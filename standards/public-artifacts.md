@@ -22,9 +22,9 @@
 | `/Users/…`, `/home/…`, `/private/tmp/`, `/var/folders/`, `~/`, `C:\Users\` | local file paths |
 | Each line of `PUBLIC_ARTIFACT_DENY_FILE` | private names: the vault's folder name, its note names, internal labels |
 
-The private-name list lives **outside** the repository (for example, in the vault), because listing those names here would publish them. **The check fails closed without it:** when `PUBLIC_ARTIFACT_DENY_FILE` is unset, empty or unreadable, it exits 2 and reports nothing clean (Alexis, 2026-11-29). Without the private names it can't tell a clean text from one that names a private note, and a pass would say otherwise. A project with no private names points the variable at a file with no patterns, an explicit choice. Tests: `scripts/tests/public-artifact-check.test.sh`.
+The private-name list lives **outside** the repository (for example, in the vault), because listing those names here would publish them. **The check fails closed without it:** when `PUBLIC_ARTIFACT_DENY_FILE` is unset, empty, not a regular file, or unreadable, it exits 2 and reports nothing clean (Alexis, 2026-11-29). Without the private names it can't tell a clean text from one that names a private note, and a pass would say otherwise. A project with no private names points the variable at a file with no patterns, an explicit choice. Tests: `scripts/tests/public-artifact-check.test.sh`.
 
-It prints the file, line and pattern, never the matched text, so its own output leaks nothing.
+It prints the file, line and pattern, never the matched text. A private-name pattern is itself a private name, so its output belongs in the operator's terminal, never in a public artifact.
 
 ## Where it is a gate
 
@@ -40,5 +40,5 @@ It prints the file, line and pattern, never the matched text, so its own output 
 
 | Date | Change |
 |---|---|
-| 2026-11-29 | v0.2. The check fails closed without the deny file (unset, empty or unreadable: exit 2); fixture tests. |
+| 2026-11-29 | v0.2. The check fails closed without the deny file (unset, empty, not a regular file, or unreadable: exit 2); a last line without a newline loads; fixture tests; the output note corrected. |
 | 2026-11-29 | v0.1. Created: the boundary, the check and where it gates. |

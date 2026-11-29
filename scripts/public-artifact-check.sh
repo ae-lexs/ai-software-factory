@@ -35,11 +35,14 @@ builtin_patterns=(
 patterns=("${builtin_patterns[@]}")
 deny="${PUBLIC_ARTIFACT_DENY_FILE:-}"
 if [[ -z "${deny}" ]]; then
-  echo "public-artifact-check: FAILED CLOSED. PUBLIC_ARTIFACT_DENY_FILE is unset, so private names can't be checked. Set it to your deny file (a file with no patterns if the project has no private names)." >&2
+  echo "public-artifact-check: FAILED CLOSED. PUBLIC_ARTIFACT_DENY_FILE is unset or empty, so private names can't be checked. Set it to your deny file (a file with no patterns if the project has no private names)." >&2
   exit 2
 fi
-[[ -r "${deny}" ]] || { echo "public-artifact-check: FAILED CLOSED. cannot read PUBLIC_ARTIFACT_DENY_FILE=${deny}" >&2; exit 2; }
-while IFS= read -r line; do
+# A regular, readable file: a directory passes -r, but read fails on it and
+# would load no names (review F1).
+[[ -f "${deny}" && -r "${deny}" ]] || { echo "public-artifact-check: FAILED CLOSED. PUBLIC_ARTIFACT_DENY_FILE=${deny} is not a readable file" >&2; exit 2; }
+# `|| [[ -n ... ]]` keeps a last line that has no final newline (review F2).
+while IFS= read -r line || [[ -n "${line}" ]]; do
   line="${line%%#*}"; line="${line%"${line##*[![:space:]]}"}"
   [[ -n "${line}" ]] && patterns+=("${line}")
 done <"${deny}"
