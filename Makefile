@@ -1,5 +1,5 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
-GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.28.0
+# The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
 .PHONY: help hooks scan
 
@@ -14,5 +14,4 @@ hooks:
 
 ## Scan every commit for secrets, as CI does
 scan:
-	docker run --rm -v "$(CURDIR):/repo" -w /repo $(GITLEAKS_IMAGE) \
-	  git /repo --redact --no-banner --verbose --exit-code 1
+	scripts/gitleaks-scan.sh history

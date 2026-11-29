@@ -42,7 +42,7 @@ These principles are drafted from the project brief. Where they differ, the [des
 ## Security
 
 - **gitleaks** scans for secrets on every pull request and every push to `main` (`.github/workflows/gitleaks.yaml`). Its check is required to merge.
-- **Locally**, run `make hooks` once per clone to scan staged changes before each commit, and `make scan` to scan the full history. Both run the same pinned gitleaks container.
+- **Locally**, run `make hooks` once per clone to scan staged changes before each commit, and `make scan` to scan the full history. Both run the same pinned gitleaks container through `scripts/gitleaks-scan.sh`, which works from a git worktree and fails closed: a gitleaks error, or a scan that read nothing when there was something to read, fails the commit.
 - GitHub **secret scanning** and **push protection** are enabled on this repository.
 - `.gitignore` excludes environment files, gcloud and Application Default Credentials files, and logs outside `docs/`.
 
