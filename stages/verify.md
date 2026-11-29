@@ -33,7 +33,7 @@
 - Inconclusive stays in verify, with a longer window or more data.
 
 ## Next stage
-done: set the Project's `Stage` to `done` and close the issue.
+done: set the Project's `Stage` to `done` (`scripts/tracker-gh.sh set-stage <repo> <n> done`), then close the issue with its own operation (`scripts/tracker-gh.sh close <repo> <n>`). `set-stage` never closes an issue (#26). An exit 4 from either (budget spent, or a rate limit not waited out) is logged as "deferred" and retried at the next stop.
 
 ## Open questions
 - Single-environment projects such as RMP, with no CD: verify runs as the last step of a paid deploy session, so it may lag the merge by days.

@@ -27,7 +27,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
    - review: diff read; `review.md` written.
    Every text bound for the tracker or a PR passes `scripts/public-artifact-check.sh` first. Every artifact file (packet, spec, compiled prompt, review, verify report) is created with `/factory-new`, never written from scratch ([standards/artifacts.md](../../standards/artifacts.md)); `manifest.sh set` refuses a key the manifest schema doesn't define.
 8. **Run the gate** exactly as the contract writes it. Gate evidence is a link or a commit, never "looks fine".
-   - **Passes, and the next step needs no person:** close the stage with `scripts/manifest.sh advance "$manifest" <evidence> <next> "<log text>"` (it first runs `scripts/artifact-check.sh` on `work_dir` and refuses on a violation; then it sets `left` and `gate_evidence` together, appends the next entry, sets `stage`, and writes the log row). Then mirror it: `scripts/tracker-gh.sh set-stage R N <next>`, read the issue's `updatedAt` back into `external_updated`. Release the claim (`scripts/claim.sh release`), claim again, and go to step 6 for the next stage.
+   - **Passes, and the next step needs no person:** close the stage with `scripts/manifest.sh advance "$manifest" <evidence> <next> "<log text>"` (it first runs `scripts/artifact-check.sh` on `work_dir` and refuses on a violation; then it sets `left` and `gate_evidence` together, appends the next entry, sets `stage`, and writes the log row). Then mirror it: `scripts/tracker-gh.sh set-stage R N <next>`, read the issue's `updatedAt` back into `external_updated`. At `done`, also `scripts/tracker-gh.sh close R N`: `set-stage` never closes. **Exit 4 from any tracker call** (sync-check included) means deferred: the session's GraphQL budget is spent, or a rate limit couldn't be waited out. Log "mirror deferred" with the time it gives, go on with work that needs no tracker call, and retry at the next stop. Never retry in a loop (#26). Release the claim (`scripts/claim.sh release`), claim again, and go to step 6 for the next stage.
    - **Fails:** log the failure and go where the contract's *On fail* says, within its retry budget.
    - **Needs Alexis** (an open `needs-human-approval`, a new design concern, the merge after review, a paid action): stop at the gate. Post the decision table on the issue (public check first) and write it in the manifest log: **Question · Options · Evidence (links) · Recommendation · What changes if yes**, each question opening with two sentences of context. Then release the claim and print the status view.
 
@@ -67,6 +67,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.6. Tracker exit 4 is "deferred", logged and retried at the next stop; `close` after `done` (#26). |
 | 2026-11-29 | v0.5. Verify's gate runs `scripts/merge-checks.sh --wait` on the merge commit; a flaky check needs Alexis and a tracking issue (#34). |
 | 2026-11-29 | v0.4. Artifact files only through `/factory-new`; `advance` validates `work_dir`; resume's notes-hook warning (factory#21). |
 | 2026-11-29 | v0.3. One item held at a time, not one per session (Alexis, 2026-11-29); resume's vault warning. |

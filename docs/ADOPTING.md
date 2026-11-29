@@ -160,6 +160,7 @@ PUBLIC_ARTIFACT_DENY_FILE="<file of private-name patterns>"   # required by the 
 FACTORY_PROMPTS="<where compiled prompts are stored>"         # optional
 FACTORY_REPORTS="<where phase reports are stored>"            # optional
 FACTORY_NOTES_REPO="<the git repo holding the work roots>"    # optional: make install-notes-hook
+FACTORY_TRACKER_BUDGET=1000   # optional: GraphQL points per session per hour for scripts/tracker-gh.sh
 ```
 
 The work root can be the repo's own `docs/work/` or a private notes folder; the scripts only need the path.
@@ -178,7 +179,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Script | Does | Tests |
 |---|---|---|
-| `scripts/tracker-gh.sh` | Project item lookup by repo **and** number; `set-stage` with read-back | `scripts/tests/tracker-gh.test.sh` |
+| `scripts/tracker-gh.sh` | Project item lookup by repo **and** number (a narrow GraphQL read); `set-stage` with read-back, never closing; `close`; a per-session budget (`FACTORY_TRACKER_BUDGET`) and bounded back-off, exit 4 when deferred | `scripts/tests/tracker-gh.test.sh` |
 | `scripts/sync-check.sh` | Manifest stage against the Project, the PR and the issue state | `scripts/tests/sync-check.test.sh` |
 | `scripts/claim.sh` | Owner field: claim, release, refuse a held item, one item per session | `scripts/tests/claim.test.sh` |
 | `scripts/checkpoint.sh`, `scripts/resume.sh` | Mid-stage checkpoints; resume reads them and re-checks `gh`, the remote and Docker | `scripts/tests/claim.test.sh` |
@@ -204,6 +205,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.5. §9: `FACTORY_TRACKER_BUDGET`; `tracker-gh.sh` reads narrowly, budgets, backs off and closes explicitly (factory#26); `merge-checks.sh` (factory#34). |
 | 2026-11-29 | v0.4. §6, §9: artifacts through `/factory-new`; `FACTORY_REPORTS`, `FACTORY_NOTES_REPO` and the notes-repo hook; the artifact scripts (factory#21). |
 | 2026-11-29 | v0.3. §3 Secret scanning: copies carry a `# shared-from:` header, checked by `scripts/shared-drift-check.sh` (factory#19). |
 | 2026-11-29 | v0.2. §9: local config, the `/factory-run` entry command, and the scripts it uses. |

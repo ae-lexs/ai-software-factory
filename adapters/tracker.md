@@ -26,9 +26,12 @@ This is the one exception to "external systems are the source of truth" ([DESIGN
 | **update** | id, title and/or body | the new last-updated timestamp | Replaces the body. A decision Alexis has answered is never deleted by an update; summarize it and link the comment |
 | **comment** | id, body | the comment's URL | Comments are append-only. The factory never edits or deletes a human's comment |
 | **read changes** | id, `since` (the manifest's `external_updated`) | `updated` (the tracker's last-updated time), the stage mirror's value, state, title, body, and every comment created after `since`, each with author and time | The only read stages need. If `updated` ≤ `since`, nothing changed |
-| **set stage** | id, stage (one of `factory.yaml` `stages`, or `done`) | the mirror's value after the write | Idempotent. `done` also closes the item |
+| **set stage** | id, stage (one of `factory.yaml` `stages`, or `done`) | the mirror's value after the write | Idempotent. Never closes the item, `done` included (Alexis, 2026-11-29, #26) |
+| **close** | id | the item's state after the write (closed) | Its own operation, called by verify after `set stage done` (#26) |
 
 A failure is reported with the tool's error, and the stage stops: the factory does not retry a tracker write blindly, because a partial write (for example, an issue created but its stage not set) must be seen first.
+
+**Budget** (#26). The adapter spends from a per-session budget of API points (local config, default 1,000 an hour). A spent budget, or a rate-limit refusal it can't wait out within the gate's 10-minute cap, is reported as **deferred**, not failed. The caller logs it and retries the mirror at its next stop. It never retries in a loop.
 
 ## Stage values
 
@@ -47,4 +50,5 @@ The operations write the tracker only, never code or infrastructure. Every stage
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.2. `close` is its own operation; `set stage` never closes; the per-session budget and "deferred" (#26). |
 | 2026-11-29 | v0.1. Created: ownership, write preconditions, five operations, stage values. |

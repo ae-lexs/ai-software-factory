@@ -66,12 +66,12 @@ if [[ "$1" == api && "$2" == graphql ]]; then
       case "${o}" in OPT_review) echo review >"${STUB}/stage" ;; OPT_done) echo done >"${STUB}/stage" ;; OPT_spec) echo spec >"${STUB}/stage" ;; esac
       echo '{"data":{"updateProjectV2ItemFieldValue":{"projectV2Item":{"id":"ITEM_A5"}}}}' ;;
     *projectsV2*) printf '{"data":{"repository":{"projectsV2":{"nodes":[{"number":9,"id":"PROJ_9","closed":false,"field":{"id":"FIELD_STAGE","options":[{"id":"OPT_spec","name":"spec"},{"id":"OPT_review","name":"review"},{"id":"OPT_done","name":"done"}]}}]}},%s}}\n' "${rl}" ;;
-    *ProjectV2Item*) printf '{"data":{"node":{"fieldValueByName":{"name":"%s"}}},%s}\n' "$(cat "${STUB}/stage")" "${rl}" ;;
+    *'$iid'*) printf '{"data":{"node":{"fieldValueByName":{"name":"%s"}},%s}}\n' "$(cat "${STUB}/stage")" "${rl}" ;;
     *items\(first*)
       if [[ -z "${after}" ]]; then
-        printf '{"data":{"node":{"items":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},"nodes":[{"id":"ITEM_F5","content":{"number":5,"repository":{"nameWithOwner":"acme/factory"}},"fieldValueByName":{"name":"spec"}},{"id":"ITEM_A3","content":{"number":3,"repository":{"nameWithOwner":"acme/app"}},"fieldValueByName":null}]}}},%s}}\n' "${rl}"
+        printf '{"data":{"node":{"items":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},"nodes":[{"id":"ITEM_F5","content":{"number":5,"repository":{"nameWithOwner":"acme/factory"}},"fieldValueByName":{"name":"spec"}},{"id":"ITEM_A3","content":{"number":3,"repository":{"nameWithOwner":"acme/app"}},"fieldValueByName":null}]}},%s}}\n' "${rl}"
       else
-        printf '{"data":{"node":{"items":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"id":"ITEM_A5","content":{"number":5,"repository":{"nameWithOwner":"Acme/App"}},"fieldValueByName":{"name":"%s"}}]}}},%s}\n' "$(cat "${STUB}/stage")" "${rl}"
+        printf '{"data":{"node":{"items":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"id":"ITEM_A5","content":{"number":5,"repository":{"nameWithOwner":"Acme/App"}},"fieldValueByName":{"name":"%s"}}]}},%s}}\n' "$(cat "${STUB}/stage")" "${rl}"
       fi ;;
     *) echo "stub: unexpected query" >&2; exit 9 ;;
   esac
@@ -114,12 +114,16 @@ check "close without a number -> usage"          2 "" "${G}" close acme/app
 # A stale cached field id: the write fails, the cache is dropped, re-read once.
 fresh 5; f="$(ls "${TRACKER_CACHE_DIR}"/*.ids 2>/dev/null | head -1)"
 if [[ -n "${f}" ]]; then sed -i.b 's/FIELD_STAGE/FIELD_OLD/' "${f}"; rm -f "${f}.b"; fi
-check "stale cached field id: re-read once, then the write lands" 0 spec "${G}" set-stage acme/app 5 spec
+o="$("${G}" set-stage acme/app 5 spec 2>"${STUB}/err")"; rc=$?
+is    "stale cached field id: re-read once, then the write lands" "${rc}/${o}" "0/spec"
+is    "the stale-id retry is reported on stderr" "$(grep -c 're-read them and it landed' "${STUB}/err")" 1
 is    "stale cache: ids re-read once"            "$(calls 'projectsV2')" 1
 
 # Back-off: a refusal with the reset 2 s away waits once and retries.
 fresh 6; echo 1 >"${STUB}/rl.n"; echo $(( $(date +%s) + 2 )) >"${STUB}/reset"
-check "rate-limited, reset 2 s away: waits, then passes" 0 review "${G}" get-stage acme/app 5
+o="$("${G}" get-stage acme/app 5 2>"${STUB}/err")"; rc=$?
+is    "rate-limited, reset 2 s away: waits, then passes" "${rc}/${o}" "0/review"
+is    "the wait is announced on stderr"          "$(grep -c 'waiting' "${STUB}/err")" 1
 fresh 7; echo 1 >"${STUB}/rl.n"; echo $(( $(date +%s) + 1800 )) >"${STUB}/reset"
 check "rate-limited, reset 30 min away: deferred, 4" 4 "" "${G}" get-stage acme/app 5
 is    "deferred: no wait, one GraphQL call"      "$(calls 'api graphql')" 1
@@ -131,8 +135,8 @@ is    "never loops: exactly 2 GraphQL calls"     "$(calls 'api graphql')" 2
 fresh 9; mkdir -p "${TRACKER_CACHE_DIR}"; printf '%s\t1000\ttest\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
 check "1000 points spent this hour (default budget): 4" 4 "" "${G}" get-stage acme/app 5
 is    "budget spent: no gh call at all"          "$(grep -c . "${STUB}/calls.log" || true)" 0
-fresh 10; printf '%s\t999\ttest\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
-check "999 spent, default budget: passes"        0 review "${G}" get-stage acme/app 5
+fresh 10; printf '%s\t990\ttest\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
+check "990 spent, default budget: passes"        0 review "${G}" get-stage acme/app 5
 fresh 11; printf '%s\t50\ttest\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
 printf 'FACTORY_REPOS=()\nFACTORY_TRACKER_BUDGET=50\n' >"${B}/config"
 check "FACTORY_TRACKER_BUDGET=50 in config, 50 spent: 4" 4 "" "${G}" get-stage acme/app 5

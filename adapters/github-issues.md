@@ -39,8 +39,24 @@ Run [`scripts/public-artifact-check.sh`](../scripts/public-artifact-check.sh) on
 | **create** | `gh issue create --repo "$REPO" --title "$T" --body-file body.md`, then `gh project item-add "$N" --owner "$OWNER" --url "$URL"` and **set stage** | The issue URL (its number is the work item id) |
 | **update** | `gh issue edit "$ID" --repo "$REPO" [--title "$T"] [--body-file body.md]` | Then read back `updatedAt` |
 | **comment** | `gh issue comment "$ID" --repo "$REPO" --body-file comment.md` | The comment URL |
-| **read changes** | `gh issue view "$ID" --repo "$REPO" --json updatedAt,state,title,body,labels,comments` and filter `comments` by `createdAt > since`. The stage mirror: `gh project item-list "$N" --owner "$OWNER" --format json` (`.stage` on the item) | `updatedAt` is the external last-updated timestamp |
-| **set stage** | `scripts/tracker-gh.sh set-stage "$REPO" "$ID" "$S"` (`gh project item-edit` on the item found by repo and number). For `done`, it also runs `gh issue close` | The field, read back; exit 1 if it differs |
+| **read changes** | `gh issue view "$ID" --repo "$REPO" --json updatedAt,state,title,body,labels,comments` and filter `comments` by `createdAt > since`. The stage mirror: `scripts/tracker-gh.sh get-stage "$REPO" "$ID"` (a narrow GraphQL read) | `updatedAt` is the external last-updated timestamp |
+| **set stage** | `scripts/tracker-gh.sh set-stage "$REPO" "$ID" "$S"` (a GraphQL `updateProjectV2ItemFieldValue` on the item found by repo and number). It never closes the issue | The field, read back narrowly; exit 1 if it differs, 4 if deferred |
+| **close** | `scripts/tracker-gh.sh close "$REPO" "$ID"` (`gh issue close --reason completed`) | `CLOSED`, read back; called by verify after `set stage done` |
+
+### Cost and budget (#26)
+
+GraphQL costs come from the nodes a query requests (5,000 points an hour per user). Measured on the factory's Project 2 (42 items), 2026-11-29:
+
+| Read | Cost |
+|---|---|
+| `gh project item-list --limit 1000` (every field of every item) | ≈101 points. The adapter no longer uses it |
+| The adapter's narrow item read (id, repo and number, `Stage`), per page of 100 | ≈1 point |
+| The Project's fixed ids (number, id, `Stage` field and options) | ≈1 point, then cached 24 h per repo |
+| `set-stage` on a warm cache: item pages, the write, the narrow read-back | ≈3–4 points (was ≈303) |
+
+- **Ledger.** Every call records its cost (the response's `rateLimit.cost`; 1 as an estimate for `gh issue`/`gh pr` calls and the write) in a per-session ledger under the user cache directory. At `FACTORY_TRACKER_BUDGET` (local config, default 1000) points in the last hour, the next call exits 4 without calling GitHub.
+- **Back-off.** On a rate-limit refusal it waits for the reset only when it is at most 10 minutes away, then retries once. Otherwise it exits 4, "deferred until <time>".
+- **Which counter.** Trust the cost each response reports. GraphQL `rateLimit.remaining` can return a frozen value alternating with the live one, and REST `/rate_limit` showed the frozen one (2026-11-29). Neither is read to decide anything.
 
 **Measured (2026-11-29, RMP #36):** editing the Project field did **not** change the issue's `updatedAt` (`03:22:03Z` before and after). So `read changes` cannot see a stage moved on the board from `updatedAt` alone. It reads the field value and compares it with the manifest. A label change does update `updatedAt`, which is why the contract's read-back step stores `updatedAt` after every write.
 
@@ -67,6 +83,7 @@ The `stage:*` label definitions are **retired, not deleted** (Alexis, 2026-11-29
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.5. Narrow GraphQL reads, cached ids, a per-session budget and bounded back-off; `close` is its own operation and `set stage` never closes (#26). |
 | 2026-11-29 | v0.4. One Project per repo (Alexis); `Order` and `Appetite` in setup; `scripts/tracker-gh.sh` looks items up by repo and number, with the failing case as a test. |
 | 2026-11-29 | v0.3. The `stage:*` label definitions are retired, not deleted, and kept for closed history (Alexis's decision). |
 | 2026-11-29 | v0.2. Decided: the Project `Stage` field replaces the `stage:*` labels; `create` and `set stage` no longer touch labels; Project made public. |

@@ -12,6 +12,8 @@
 # SYNC_PR_STATE and SYNC_ISSUE_STATE replace the two gh reads with a fixture value.
 #
 # Exit 0: in sync. Exit 1: out of sync (each mismatch printed). Exit 2: usage.
+# Exit 4: the tracker read was deferred (the session's GraphQL budget is spent, or
+# a rate limit; scripts/tracker-gh.sh): sync is unknown, so don't act on the item.
 set -euo pipefail
 [[ $# -eq 1 ]] || { echo "usage: sync-check.sh MANIFEST" >&2; exit 2; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -22,7 +24,9 @@ repo="$(get repo)"; id="$(get id)"; stage="$(get stage)"; pr="$(get pr)"
 id="${id##*#}"   # accept repo-qualified ids such as factory#3
 
 bad=0
-mirror="$("${HERE}/tracker-gh.sh" get-stage "${repo}" "${id}")" || { echo "sync-check: ${repo}#${id} is not on its Project" >&2; exit 1; }
+rc=0; mirror="$("${HERE}/tracker-gh.sh" get-stage "${repo}" "${id}")" || rc=$?
+if [[ ${rc} -eq 4 ]]; then echo "sync-check: ${repo}#${id}: tracker read deferred (budget or rate limit); sync unknown" >&2; exit 4; fi
+[[ ${rc} -eq 0 ]] || { echo "sync-check: ${repo}#${id} is not on its Project" >&2; exit 1; }
 if [[ "${mirror}" != "${stage}" ]]; then
   echo "sync-check: ${repo}#${id}: tracker Stage '${mirror:-unset}' != manifest stage '${stage}'" >&2; bad=1
 fi

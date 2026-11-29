@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tracker adapter, GitHub implementation (adapters/github-issues.md), as a
-# script: the operations that need a Project item. Everything else (create,
-# update, comment, read changes) is one `gh issue` command, documented there.
+# script: the operations that need a Project item, plus closing an issue.
+# Everything else (create, update, comment, read changes) is one `gh issue`
+# command, documented there.
 #
 # A work item is always named by repo AND number. Issue numbers are unique per
 # repo only, so a lookup by number alone can return another repo's item, or
@@ -13,98 +14,214 @@
 #   scripts/tracker-gh.sh project   OWNER/REPO               -> Project number
 #   scripts/tracker-gh.sh item      OWNER/REPO NUMBER        -> Project item id
 #   scripts/tracker-gh.sh get-stage OWNER/REPO NUMBER        -> Stage value
-#   scripts/tracker-gh.sh set-stage OWNER/REPO NUMBER STAGE  -> Stage read back
+#   scripts/tracker-gh.sh set-stage OWNER/REPO NUMBER STAGE  -> Stage read back (never closes the issue)
+#   scripts/tracker-gh.sh close     OWNER/REPO NUMBER        -> close the issue as completed; CLOSED read back
 #   scripts/tracker-gh.sh pr-state  PR_URL                   -> OPEN|MERGED|CLOSED
 #   scripts/tracker-gh.sh issue-state OWNER/REPO NUMBER      -> OPEN|CLOSED
+#
+# The GraphQL budget (#26; adapters/github-issues.md has the cost table):
+#   - Reads are narrow: one query asks for each item's id, its issue's repo and
+#     number, and its `Stage` value only (about 1 point a page of 100; the old
+#     `gh project item-list` read cost about 101), and stops at the match.
+#   - The Project's number and id and the Stage field's id and option ids are
+#     cached per repo for 24 hours in ${TRACKER_CACHE_DIR:-${XDG_CACHE_HOME:-
+#     ~/.cache}/ai-software-factory/tracker}. A write that fails drops the cache
+#     and re-reads it once. Stage values are never cached.
+#   - Each call's cost goes into a ledger per session (FACTORY_SESSION_ID, else
+#     CLAUDE_CODE_SESSION_ID). A session that has spent FACTORY_TRACKER_BUDGET
+#     points (local config, default 1000) in the last hour gets exit 4 before
+#     its next call. GraphQL calls record the cost the response reports; gh
+#     issue/pr calls and the write record 1 (an estimate).
+#   - A rate-limit refusal waits for the reset only when it is at most
+#     TRACKER_BACKOFF_CAP seconds away (default 600), then retries once.
+#     Otherwise, or when the retry is refused too, exit 4 ("deferred until").
+#     Never a loop.
 #
 # Test seams (fixtures, not stubs of this script): TRACKER_ITEMS_JSON is a file
 # holding `gh project item-list --format json` output; TRACKER_PROJECT pins the
 # Project number. With both set, `item` and `get-stage` make no network call.
+# TRACKER_CACHE_DIR moves the cache and the ledgers.
 #
-# Exit 0: ok. Exit 1: not found, ambiguous, or the write did not read back.
-# Exit 2: usage.
+# Exit 0: ok. Exit 1: not found, ambiguous, a failed call, or the write did not
+# read back. Exit 2: usage. Exit 4: the session's budget is spent, or the call
+# was rate-limited and deferred (try again at the next stop).
 set -euo pipefail
 
-usage() { sed -n '/^# Usage:/,/^# Test seams/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '/^# Usage:/,/^# The GraphQL budget/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 [[ $# -ge 2 ]] || usage
 op="$1"; shift
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 valid_repo() { [[ "$1" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "tracker-gh: repo must be OWNER/REPO, got '$1'" >&2; exit 2; }; }
 valid_num()  { [[ "$1" =~ ^[0-9]+$ ]] || { echo "tracker-gh: issue number must be a number, got '$1'" >&2; exit 2; }; }
 
-project() { # repo -> number of the one open Project linked to it
-  local repo="$1"
-  if [[ -n "${TRACKER_PROJECT:-}" ]]; then echo "${TRACKER_PROJECT}"; return; fi
-  local nums
-  nums="$(gh api graphql -f owner="${repo%%/*}" -f name="${repo#*/}" -f query='
-    query($owner:String!,$name:String!){ repository(owner:$owner,name:$name){
-      projectsV2(first:20){ nodes{ number closed } } } }' \
-    --jq '[.data.repository.projectsV2.nodes[] | select(.closed|not) | .number] | .[]')"
-  local count; count="$(grep -c . <<<"${nums}" || true)"
-  if [[ "${count}" -ne 1 ]]; then
-    echo "tracker-gh: ${repo} must have exactly one open linked Project, has ${count} (${nums//$'\n'/ })" >&2
-    exit 1
+# ---- budget: the ledger, the limit, the back-off -------------------------
+FACTORY_TRACKER_BUDGET="${FACTORY_TRACKER_BUDGET:-}"
+if [[ -z "${FACTORY_TRACKER_BUDGET}" ]]; then
+  cfg="$("${HERE}/factory-config.sh" env 2>/dev/null || true)"
+  FACTORY_TRACKER_BUDGET="$(eval "${cfg}" 2>/dev/null; printf '%s' "${FACTORY_TRACKER_BUDGET:-}")"   # %q-quoted by factory-config.sh
+fi
+BUDGET="${FACTORY_TRACKER_BUDGET:-1000}"
+[[ "${BUDGET}" =~ ^[0-9]+$ ]] || { echo "tracker-gh: FACTORY_TRACKER_BUDGET must be a number, got '${BUDGET}'" >&2; exit 2; }
+CACHE="${TRACKER_CACHE_DIR:-${XDG_CACHE_HOME:-${HOME}/.cache}/ai-software-factory/tracker}"
+SESSION="${FACTORY_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-nosession}}"
+LEDGER="${CACHE}/ledger-${SESSION//[^A-Za-z0-9_.-]/_}.tsv"
+CAP="${TRACKER_BACKOFF_CAP:-600}"
+
+spent() { # points this session spent in the last hour
+  [[ -f "${LEDGER}" ]] || { echo 0; return; }
+  awk -F'\t' -v since="$(( $(date +%s) - 3600 ))" '$1 > since { s += $2 } END { print s + 0 }' "${LEDGER}"
+}
+budget_check() {
+  local s; s="$(spent)"
+  if [[ ${s} -ge ${BUDGET} ]]; then
+    echo "tracker-gh: budget spent: ${s} of ${BUDGET} points this hour for session ${SESSION}; nothing called (exit 4)" >&2; exit 4
   fi
-  echo "${nums}"
+}
+record() { # cost label
+  mkdir -p "${CACHE}"; printf '%s\t%s\t%s\n' "$(date +%s)" "$1" "$2" >>"${LEDGER}"
 }
 
-items_json() { # repo -> item-list JSON for the repo's Project; exit 1 if the read fails
-  local out
-  if [[ -n "${TRACKER_ITEMS_JSON:-}" ]]; then
-    out="$(cat "${TRACKER_ITEMS_JSON}")" || { echo "tracker-gh: cannot read TRACKER_ITEMS_JSON" >&2; exit 1; }
-  else
-    local n; n="$(project "$1")"
-    out="$(gh project item-list "${n}" --owner "${1%%/*}" --format json --limit 1000)" \
-      || { echo "tracker-gh: reading Project ${n} failed (see the gh error above); nothing written" >&2; exit 1; }
-  fi
-  jq -e '.items | type == "array"' >/dev/null 2>&1 <<<"${out}" \
-    || { echo "tracker-gh: Project item list is not valid item-list JSON; nothing written" >&2; exit 1; }
-  printf '%s\n' "${out}"
+# call LABEL COST|response -- gh ARGS... : budget, one bounded retry on a
+# rate-limit refusal, the cost recorded. COST "response" reads the cost from
+# the GraphQL response's rateLimit; a number records that estimate.
+call() {
+  local label="$1" cost="$2"; shift 3
+  local err out attempt reset wait c
+  budget_check
+  err="$(mktemp)"
+  for attempt in 1 2; do
+    if out="$(gh "$@" 2>"${err}")"; then
+      if [[ "${cost}" == response ]]; then c="$(jq -r '.data.rateLimit.cost // 1' <<<"${out}" 2>/dev/null || echo 1)"; else c="${cost}"; fi
+      record "${c}" "${label}"; rm -f "${err}"
+      printf '%s\n' "${out}"; return 0
+    fi
+    if ! grep -qi 'rate limit' "${err}"; then cat "${err}" >&2; rm -f "${err}"; return 1; fi
+    record 1 "${label} (refused)"
+    if [[ ${attempt} -eq 2 ]]; then
+      rm -f "${err}"; echo "tracker-gh: rate-limited again on the retry; deferred (exit 4)" >&2; exit 4; fi
+    reset="$(gh api rate_limit 2>/dev/null | jq -r '.resources.graphql.reset // empty' 2>/dev/null || true)"
+    [[ "${reset}" =~ ^[0-9]+$ ]] || { rm -f "${err}"; echo "tracker-gh: rate-limited and the reset time can't be read; deferred (exit 4)" >&2; exit 4; }
+    wait=$(( reset - $(date +%s) + 1 )); [[ ${wait} -ge 0 ]] || wait=0
+    if [[ ${wait} -gt ${CAP} ]]; then
+      rm -f "${err}"; echo "tracker-gh: rate-limited; deferred until $(date -u -r "${reset}" +%FT%TZ 2>/dev/null || date -u -d "@${reset}" +%FT%TZ) (more than ${CAP} s away; exit 4)" >&2; exit 4
+    fi
+    echo "tracker-gh: rate-limited; waiting ${wait} s for the reset, then one retry" >&2
+    sleep "${wait}"
+  done
 }
+
+# ---- the Project's fixed ids, cached ---------------------------------------
+Q_IDS='query($owner:String!,$name:String!){ repository(owner:$owner,name:$name){
+  projectsV2(first:20){ nodes{ number id closed
+    field(name:"Stage"){ ... on ProjectV2SingleSelectField{ id options{ id name } } } } } }
+  rateLimit{ cost resetAt } }'
+ids_file() { local r; r="$(tr '[:upper:]' '[:lower:]' <<<"$1")"; printf '%s/%s.ids' "${CACHE}" "${r//\//_}"; }
+ids() { # repo -> JSON {number,id,field:{id,options}} for the one open linked Project
+  local repo="$1" f out nodes count
+  f="$(ids_file "${repo}")"
+  if [[ -f "${f}" && $(( $(date +%s) - $(stat -f %m "${f}" 2>/dev/null || stat -c %Y "${f}") )) -lt 86400 ]]; then cat "${f}"; return; fi
+  out="$(call ids response -- api graphql -f owner="${repo%%/*}" -f name="${repo#*/}" -f query="${Q_IDS}")" || exit $?
+  nodes="$(jq -c '[.data.repository.projectsV2.nodes[] | select(.closed|not)]' <<<"${out}")"
+  count="$(jq length <<<"${nodes}")"
+  if [[ "${count}" -ne 1 ]]; then
+    echo "tracker-gh: ${repo} must have exactly one open linked Project, has ${count} ($(jq -r '[.[].number]|join(" ")' <<<"${nodes}"))" >&2; exit 1
+  fi
+  mkdir -p "${CACHE}"; jq -c '.[0]' <<<"${nodes}" >"${f}"; cat "${f}"
+}
+drop_ids() { rm -f "$(ids_file "$1")"; }
+
+project() { # repo -> Project number
+  if [[ -n "${TRACKER_PROJECT:-}" ]]; then echo "${TRACKER_PROJECT}"; return; fi
+  local j; j="$(ids "$1")" || exit $?; jq -r .number <<<"${j}"
+}
+
+# ---- the narrow lookup ------------------------------------------------------
+Q_ITEMS='query($pid:ID!,$after:String){ node(id:$pid){ ... on ProjectV2{
+  items(first:100, after:$after){ pageInfo{ hasNextPage endCursor }
+    nodes{ id content{ ... on Issue{ number repository{ nameWithOwner } } ... on PullRequest{ number repository{ nameWithOwner } } }
+      fieldValueByName(name:"Stage"){ ... on ProjectV2ItemFieldSingleSelectValue{ name } } } } } }
+  rateLimit{ cost resetAt } }'
+Q_STAGE='query($iid:ID!){ node(id:$iid){ ... on ProjectV2Item{
+  fieldValueByName(name:"Stage"){ ... on ProjectV2ItemFieldSingleSelectValue{ name } } } }
+  rateLimit{ cost resetAt } }'
 
 # The lookup. Both repo and number must match: never number alone.
 item_filter='.items[] | select(.content.number == $n and
   ((.repository // .content.repository // "") | ascii_downcase | sub("^https://github.com/"; "")) == ($r | ascii_downcase))'
 
-item() { # repo number -> one item id, or exit 1
-  local repo="$1" n="$2" ids count json
-  json="$(items_json "${repo}")" || exit 1
-  ids="$(jq -r --arg r "${repo}" --argjson n "${n}" "${item_filter} | .id" <<<"${json}")"
-  count="$(grep -c . <<<"${ids}" || true)"
-  [[ "${count}" -eq 1 ]] || { echo "tracker-gh: ${repo}#${n}: expected one Project item, found ${count}" >&2; exit 1; }
-  echo "${ids}"
+find_item() { # repo number -> "id<TAB>stage", or exit 1
+  local repo="$1" n="$2" out pid after="" hit ids count
+  if [[ -n "${TRACKER_ITEMS_JSON:-}" ]]; then   # the offline seam
+    out="$(cat "${TRACKER_ITEMS_JSON}")" || { echo "tracker-gh: cannot read TRACKER_ITEMS_JSON" >&2; exit 1; }
+    jq -e '.items | type == "array"' >/dev/null 2>&1 <<<"${out}" \
+      || { echo "tracker-gh: Project item list is not valid item-list JSON; nothing written" >&2; exit 1; }
+    ids="$(jq -r --arg r "${repo}" --argjson n "${n}" "${item_filter} | [.id, (.stage // \"\")] | @tsv" <<<"${out}")"
+    count="$(grep -c . <<<"${ids}" || true)"
+    [[ "${count}" -eq 1 ]] || { echo "tracker-gh: ${repo}#${n}: expected one Project item, found ${count}" >&2; exit 1; }
+    echo "${ids}"; return
+  fi
+  local j; j="$(ids "${repo}")" || exit $?; pid="$(jq -r .id <<<"${j}")"
+  while :; do
+    if [[ -n "${after}" ]]; then
+      out="$(call items response -- api graphql -f pid="${pid}" -f after="${after}" -f query="${Q_ITEMS}")" || exit $?
+    else
+      out="$(call items response -- api graphql -f pid="${pid}" -f query="${Q_ITEMS}")" || exit $?
+    fi
+    hit="$(jq -r --arg r "${repo}" --argjson n "${n}" '.data.node.items.nodes[]
+      | select(.content.number == $n and ((.content.repository.nameWithOwner // "") | ascii_downcase) == ($r | ascii_downcase))
+      | [.id, (.fieldValueByName.name // "")] | @tsv' <<<"${out}" | head -n 1)"
+    [[ -z "${hit}" ]] || { echo "${hit}"; return; }
+    [[ "$(jq -r '.data.node.items.pageInfo.hasNextPage' <<<"${out}")" == true ]] || break
+    after="$(jq -r '.data.node.items.pageInfo.endCursor' <<<"${out}")"
+  done
+  echo "tracker-gh: ${repo}#${n}: expected one Project item, found 0" >&2; exit 1
 }
 
-get_stage() { # repo number -> stage, or empty when the field is unset
-  local repo="$1" n="$2"
-  item "${repo}" "${n}" >/dev/null || exit 1
-  items_json "${repo}" | jq -r --arg r "${repo}" --argjson n "${n}" "${item_filter} | .stage // \"\""
+M_SET='mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){ updateProjectV2ItemFieldValue(
+  input:{projectId:$p, itemId:$i, fieldId:$f, value:{singleSelectOptionId:$o}}){ projectV2Item{ id } } }'
+write_stage() { # repo item stage -> 0, or 1 (prints the error)
+  local repo="$1" iid="$2" s="$3" j pid fid opt
+  j="$(ids "${repo}")" || return $?; pid="$(jq -r .id <<<"${j}")"; fid="$(jq -r '.field.id // ""' <<<"${j}")"
+  opt="$(jq -r --arg s "${s}" '.field.options[]? | select(.name==$s) | .id' <<<"${j}")"
+  [[ -n "${fid}" && -n "${opt}" ]] || { echo "tracker-gh: Project $(jq -r .number <<<"${j}") has no Stage option '${s}'" >&2; return 1; }
+  call write 1 -- api graphql -f p="${pid}" -f i="${iid}" -f f="${fid}" -f o="${opt}" -f query="${M_SET}" >/dev/null
 }
 
 case "${op}" in
   project)   valid_repo "$1"; project "$1" ;;
-  item)      [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"; item "$1" "$2" ;;
-  get-stage) [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"; get_stage "$1" "$2" ;;
+  item)      [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"; hit="$(find_item "$1" "$2")" || exit $?; cut -f1 <<<"${hit}" ;;
+  get-stage) [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"; hit="$(find_item "$1" "$2")" || exit $?; cut -f2 <<<"${hit}" ;;
   set-stage)
     [[ $# -eq 3 ]] || usage; valid_repo "$1"; valid_num "$2"
     repo="$1"; n="$2"; s="$3"
     case "${s}" in context|spec|split|execute|review|verify|done) ;; *) echo "tracker-gh: unknown stage '${s}'" >&2; exit 2 ;; esac
-    N="$(project "${repo}")" || exit 1; owner="${repo%%/*}"
     # Resolve the item before any write: a failed lookup must stop here, not
-    # reach item-edit with an empty id (phase 11: a rate-limited read did).
-    IID="$(item "${repo}" "${n}")" || exit 1
-    PID="$(gh project view "${N}" --owner "${owner}" --format json | jq -r .id)"
-    FIELD="$(gh project field-list "${N}" --owner "${owner}" --format json | jq -c '.fields[] | select(.name=="Stage")')"
-    FID="$(jq -r .id <<<"${FIELD}")"
-    OPT="$(jq -r --arg s "${s}" '.options[] | select(.name==$s) | .id' <<<"${FIELD}")"
-    [[ -n "${OPT}" ]] || { echo "tracker-gh: Project ${N} has no Stage option '${s}'" >&2; exit 1; }
-    gh project item-edit --id "${IID}" --project-id "${PID}" --field-id "${FID}" --single-select-option-id "${OPT}" >/dev/null
-    [[ "${s}" == done ]] && gh issue close "${n}" --repo "${repo}" >/dev/null 2>&1 || true
-    got="$(get_stage "${repo}" "${n}")"
+    # reach the write with an empty id (phase 11: a rate-limited read did).
+    hit="$(find_item "${repo}" "${n}")" || exit $?
+    IID="$(cut -f1 <<<"${hit}")"
+    werr="$(mktemp)"
+    if ! write_stage "${repo}" "${IID}" "${s}" 2>"${werr}"; then
+      # A stale cached id (a field or option re-created): drop the cache, re-read once.
+      cat "${werr}" >&2; rm -f "${werr}"
+      drop_ids "${repo}"
+      write_stage "${repo}" "${IID}" "${s}" || exit $?
+      echo "tracker-gh: the write failed once on cached ids; re-read them and it landed" >&2
+    fi
+    rm -f "${werr}"
+    out="$(call readback response -- api graphql -f iid="${IID}" -f query="${Q_STAGE}")" || exit $?
+    got="$(jq -r '.data.node.fieldValueByName.name // ""' <<<"${out}")"
     [[ "${got}" == "${s}" ]] || { echo "tracker-gh: set-stage read back '${got}', wanted '${s}'" >&2; exit 1; }
     echo "${got}"
     ;;
-  pr-state)  gh pr view "$1" --json state --jq .state ;;
-  issue-state) [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"; gh issue view "$2" --repo "$1" --json state --jq .state ;;
+  close)
+    [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"
+    call close 1 -- issue close "$2" --repo "$1" --reason completed >/dev/null || exit $?
+    got="$(call issue-state 1 -- issue view "$2" --repo "$1" --json state --jq .state)" || exit $?
+    [[ "${got}" == CLOSED ]] || { echo "tracker-gh: close read back '${got}', wanted CLOSED" >&2; exit 1; }
+    echo "${got}"
+    ;;
+  pr-state)  call pr-state 1 -- pr view "$1" --json state --jq .state ;;
+  issue-state) [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"; call issue-state 1 -- issue view "$2" --repo "$1" --json state --jq .state ;;
   *) usage ;;
 esac
