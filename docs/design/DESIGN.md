@@ -1,6 +1,6 @@
 # Software Factory — Design Doc
 
-Status: Draft v0.3 (2026-11-29) · Owner: Alexis · Pilot: realtime-messaging-platform
+Status: Draft v0.4 (2026-11-29) · Owner: Alexis · Pilot: realtime-messaging-platform
 
 ## 1. Purpose
 
@@ -18,6 +18,7 @@ Build a portable, open-source software factory: a pipeline of AI agent stages, d
 - **Observed vs intended are separate artifacts.** Context describes the world as it is; the spec describes it as it should be.
 - **External systems are the source of truth.** The vault and the repo mirror them; they never win a conflict. Exception: a work item's stage is owned by its manifest, and the tracker mirrors it (§4, Stage awareness).
 - **The vault is private; what it produces is public.** Tickets, PRs, published docs and comments count as public artifacts, even in private repositories. They cite only resources their readers can open (PRs, commits, published ADRs, dashboards), never vault paths, wiki-links or internal notes. The vault links out to them; they never link back. Standard and check: `standards/public-artifacts.md`.
+- **Every correction becomes a check.** Agents will make mistakes. Each correction becomes a deterministic check where possible, proven by a failing case. Where it can't, it becomes a review rubric item with the reason recorded. Each phase report lists the corrections received and what each became. Standards that came from corrections say so (for example `standards/adr-amendments.md`).
 - **Least privilege.** Read-only until execution; write access only on the execution runner.
 - **Portable.** No machine paths, vault links or credentials in the factory repo; each project keeps its own work items.
 

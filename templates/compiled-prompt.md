@@ -1,7 +1,7 @@
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.1 (stages/execute.md, DESIGN.md §4 point 4).
+Compiled prompt template v0.2 (stages/execute.md, DESIGN.md §4 point 4).
 An execute prompt is an artifact with its own id, built from this template plus
 the ticket and spec. The executor works from it alone and writes back the run
 report it names. Store it at docs/work/<id>/prompt-<n>.md, or link it from the
@@ -54,6 +54,7 @@ Required sections, in order:
 3. Checks and red-to-green attempts
 4. Findings, if a review ran
 5. Decisions for Alexis, in the table format
-6. Anything failed or skipped, and why
+6. Corrections received: one row per correction this run received (from Alexis, a reviewer, or a check that caught the agent). Columns: correction · what it became (a check, with its failing case; or a review rubric item, with the reason a check is not possible) · link
+7. Anything failed or skipped, and why
 
 Short, factual, "unknown" rather than guess.

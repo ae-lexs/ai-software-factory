@@ -26,6 +26,8 @@ These principles are drafted from the project brief. Where they differ, the [des
 
 **The vault is private; what it produces is public.** Tickets, PRs, published docs and comments are public artifacts, even in private repositories. They cite only resources their readers can open (PRs, commits, published ADRs, dashboards), never vault paths, wiki-links or internal notes. The vault links out to them; they never link back. A check enforces it at review ([`standards/public-artifacts.md`](standards/public-artifacts.md)).
 
+**Every correction becomes a check.** Agents will make mistakes. Each correction becomes a deterministic check where possible, proven by a failing case. Where it can't, it becomes a review rubric item with the reason recorded. Each phase report lists the corrections received and what each became.
+
 **Reproducible anywhere.** Everything runs in Docker. The host needs Docker, git and make, nothing else.
 
 ## Layout
@@ -38,7 +40,7 @@ These principles are drafted from the project brief. Where they differ, the [des
 | `templates/` | Artifact templates: manifest, context packet, ticket, compiled prompt, PR, review, verify report |
 | `standards/` | The standards gates check against |
 | `adapters/` | Integrations with external systems: the tracker contract and its GitHub Issues and Jira mappings |
-| `scripts/` | `gitleaks-scan.sh` (hook and `make scan`), `public-artifact-check.sh` (the public-boundary check) |
+| `scripts/` | `gitleaks-scan.sh` (hook and `make scan`), `public-artifact-check.sh` (the public-boundary check), `adr-amendment-check.sh` (the ADR amendment check); tests in `scripts/tests/` (`make test`) |
 | `docs/design/` | The design doc |
 | `docs/ADOPTING.md` | How to set the factory up in a new project |
 
@@ -73,6 +75,7 @@ These principles are drafted from the project brief. Where they differ, the [des
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.6. Corrections principle; ADR amendment standard and check, with tests; stage mirror is the Project `Stage` field (labels retired); report template lists corrections received. |
 | 2026-11-29 | v0.5. Public artifact boundary (principle, standard, check, review gate); tracker adapter contract with GitHub Issues and a Jira stub; gitleaks works from a worktree and fails closed. |
 | 2026-11-29 | v0.4. Manifest log written at every stage close; documents as a gate (ticket, context, review); five templates; adoption guide. |
 | 2026-11-29 | v0.3. Stage contracts and `factory.yaml` stages; manifest records gate evidence per stage. |
