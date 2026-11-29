@@ -134,5 +134,11 @@ prod "${r}"; pcheck "header path with '%': refuses" 2
 r="$(consumer nonascii)"; mkdir -p "${r}/scripts/ñ"; cp "${r}/scripts/a.sh" "${r}/scripts/ñ/a.sh"; /usr/bin/sed -i.bak 's/echo two/echo tw0/' "${r}/scripts/ñ/a.sh"; rm -f "${r}/scripts/ñ/a.sh.bak"; g -C "${r}" add -A; g -C "${r}" commit -qm nonascii
 check "drifted copy under a non-ASCII path: drift found" 1 "${r}" "a.sh"
 
+# A dot-directory is a plain path (the pre-commit hook lives in .githooks/);
+# only '.' and '..' segments are refused (attempt 3, found by the RMP run).
+mkdir -p "${src}/.githooks"; printf '#!/usr/bin/env bash\necho hook\n' >"${src}/.githooks/pre-commit"; g -C "${src}" add -A; g -C "${src}" commit -qm c3; c3="$(g -C "${src}" rev-parse HEAD)"
+r="${T}/dotdir"; g init -q "${r}"; mkdir -p "${r}/.githooks"; { printf '#!/usr/bin/env bash\n'; hdr "${c3}" .githooks/pre-commit; printf 'echo hook\n'; } >"${r}/.githooks/pre-commit"; g -C "${r}" add -A; g -C "${r}" commit -qm dotdir
+check "path in a dot-directory (.githooks/): ok" 0 "${r}"
+
 echo "shared-drift-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
