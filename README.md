@@ -8,6 +8,10 @@ A portable, open-source software factory: a pipeline of agent stages, defined as
 
 ## Principles
 
+These principles are drafted from the project brief. Where they differ, the [design doc](docs/design/DESIGN.md) is authoritative.
+
+**Alexis owns essential design decisions.** In any decision section, an agent may present options, evidence and trade-offs, and may flag a missing decision. It may never choose an option or write "we decided". When the decision already exists in an ADR or the execution plan, the agent cites it and the gate passes without asking. When the agent sees a new design concern, it marks it **needs human approval**, which blocks the gate until Alexis answers. (v0.1 of this rule; it will be refined.)
+
 **The factory is code.** YAML (`factory.yaml`) defines the structure: stages, their inputs and outputs, permissions, MCP scopes, gates and triggers. Markdown defines the skills, templates, standards and principles. Changing how the factory works means changing a file in review, so every change can be compared and measured. At first the YAML is a contract that agents read, not something an engine runs.
 
 **State lives in artifacts, not in conversations.** Each work item has a manifest with its current stage and links to its artifacts. An entry skill reads the manifest and loads that stage's contract. The handoff between stages is always an artifact, never a chat history.
@@ -65,4 +69,5 @@ A portable, open-source software factory: a pipeline of agent stages, defined as
 
 | Date | Change |
 |---|---|
+| 2026-11-28 | v0.2. Ownership principle added; principles marked as drafted from the brief. |
 | 2026-11-28 | v0.1. Skeleton: README, design placeholder, `factory.yaml` stub, folder READMEs, gitleaks. |
