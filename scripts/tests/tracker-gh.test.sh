@@ -39,5 +39,13 @@ check "get-stage factory#5"                0 spec    "${HERE}/tracker-gh.sh" get
 check "number alone -> usage error"        2 ""      "${HERE}/tracker-gh.sh" item 5
 check "bad repo -> usage error"            2 ""      "${HERE}/tracker-gh.sh" item app 5
 
+# A failed or garbled Project read is an error, never "found 0" (phase 11:
+# a rate-limited read let set-stage reach item-edit with an empty id).
+printf 'GraphQL: API rate limit exceeded\n' >"${T}/ratelimited.json"
+check "unreadable item list -> error, not 'found 0'" 1 "" env TRACKER_ITEMS_JSON="${T}/ratelimited.json" "${HERE}/tracker-gh.sh" item acme/app 5
+out="$(TRACKER_ITEMS_JSON="${T}/ratelimited.json" "${HERE}/tracker-gh.sh" item acme/app 5 2>&1)"
+if grep -q "not valid item-list JSON" <<<"${out}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-52s\n' "${s}" "says the read failed, nothing written"
+
 echo "tracker-gh: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -48,9 +48,18 @@ project() { # repo -> number of the one open Project linked to it
   echo "${nums}"
 }
 
-items_json() { # repo -> item-list JSON for the repo's Project
-  if [[ -n "${TRACKER_ITEMS_JSON:-}" ]]; then cat "${TRACKER_ITEMS_JSON}"; return; fi
-  gh project item-list "$(project "$1")" --owner "${1%%/*}" --format json --limit 1000
+items_json() { # repo -> item-list JSON for the repo's Project; exit 1 if the read fails
+  local out
+  if [[ -n "${TRACKER_ITEMS_JSON:-}" ]]; then
+    out="$(cat "${TRACKER_ITEMS_JSON}")" || { echo "tracker-gh: cannot read TRACKER_ITEMS_JSON" >&2; exit 1; }
+  else
+    local n; n="$(project "$1")"
+    out="$(gh project item-list "${n}" --owner "${1%%/*}" --format json --limit 1000)" \
+      || { echo "tracker-gh: reading Project ${n} failed (see the gh error above); nothing written" >&2; exit 1; }
+  fi
+  jq -e '.items | type == "array"' >/dev/null 2>&1 <<<"${out}" \
+    || { echo "tracker-gh: Project item list is not valid item-list JSON; nothing written" >&2; exit 1; }
+  printf '%s\n' "${out}"
 }
 
 # The lookup. Both repo and number must match: never number alone.
@@ -58,8 +67,9 @@ item_filter='.items[] | select(.content.number == $n and
   ((.repository // .content.repository // "") | ascii_downcase | sub("^https://github.com/"; "")) == ($r | ascii_downcase))'
 
 item() { # repo number -> one item id, or exit 1
-  local repo="$1" n="$2" ids count
-  ids="$(items_json "${repo}" | jq -r --arg r "${repo}" --argjson n "${n}" "${item_filter} | .id")"
+  local repo="$1" n="$2" ids count json
+  json="$(items_json "${repo}")" || exit 1
+  ids="$(jq -r --arg r "${repo}" --argjson n "${n}" "${item_filter} | .id" <<<"${json}")"
   count="$(grep -c . <<<"${ids}" || true)"
   [[ "${count}" -eq 1 ]] || { echo "tracker-gh: ${repo}#${n}: expected one Project item, found ${count}" >&2; exit 1; }
   echo "${ids}"
@@ -67,7 +77,7 @@ item() { # repo number -> one item id, or exit 1
 
 get_stage() { # repo number -> stage, or empty when the field is unset
   local repo="$1" n="$2"
-  item "${repo}" "${n}" >/dev/null
+  item "${repo}" "${n}" >/dev/null || exit 1
   items_json "${repo}" | jq -r --arg r "${repo}" --argjson n "${n}" "${item_filter} | .stage // \"\""
 }
 
@@ -79,13 +89,16 @@ case "${op}" in
     [[ $# -eq 3 ]] || usage; valid_repo "$1"; valid_num "$2"
     repo="$1"; n="$2"; s="$3"
     case "${s}" in context|spec|split|execute|review|verify|done) ;; *) echo "tracker-gh: unknown stage '${s}'" >&2; exit 2 ;; esac
-    N="$(project "${repo}")"; owner="${repo%%/*}"
+    N="$(project "${repo}")" || exit 1; owner="${repo%%/*}"
+    # Resolve the item before any write: a failed lookup must stop here, not
+    # reach item-edit with an empty id (phase 11: a rate-limited read did).
+    IID="$(item "${repo}" "${n}")" || exit 1
     PID="$(gh project view "${N}" --owner "${owner}" --format json | jq -r .id)"
     FIELD="$(gh project field-list "${N}" --owner "${owner}" --format json | jq -c '.fields[] | select(.name=="Stage")')"
     FID="$(jq -r .id <<<"${FIELD}")"
     OPT="$(jq -r --arg s "${s}" '.options[] | select(.name==$s) | .id' <<<"${FIELD}")"
     [[ -n "${OPT}" ]] || { echo "tracker-gh: Project ${N} has no Stage option '${s}'" >&2; exit 1; }
-    gh project item-edit --id "$(item "${repo}" "${n}")" --project-id "${PID}" --field-id "${FID}" --single-select-option-id "${OPT}" >/dev/null
+    gh project item-edit --id "${IID}" --project-id "${PID}" --field-id "${FID}" --single-select-option-id "${OPT}" >/dev/null
     [[ "${s}" == done ]] && gh issue close "${n}" --repo "${repo}" >/dev/null 2>&1 || true
     got="$(get_stage "${repo}" "${n}")"
     [[ "${got}" == "${s}" ]] || { echo "tracker-gh: set-stage read back '${got}', wanted '${s}'" >&2; exit 1; }
