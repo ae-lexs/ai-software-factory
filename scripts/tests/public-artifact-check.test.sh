@@ -60,5 +60,18 @@ check "input file missing: refuses"               2 "${T}/deny.txt" "${T}/no-suc
 check "input is a directory: refuses"             2 "${T}/deny.txt" "${T}/input-dir"
 check "invalid deny pattern: refuses"             2 "${T}/deny-bad-regex.txt" "${T}/clean.txt"
 
+# Review F1: a NUL byte made BSD grep print "Binary file <temp path> matches",
+# so the message named the temporary copy instead of `-`. Output names `-`
+# with a line number, never the temp path.
+out="$(printf 'Details are in the Secret Garden note.\0bin\n' | PUBLIC_ARTIFACT_DENY_FILE="${T}/deny.txt" "${HERE}/public-artifact-check.sh" - 2>&1)"; rc=$?
+if [[ ${rc} -eq 1 && "${out}" == *"-:1: matches"* && "${out}" != *tmp* && "${out}" != *Binary* ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-46s want=%s got=%s\n' "${s}" "stdin with a NUL byte: names -, no temp path" 1 "${rc}"
+[[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
+# Review F2: stdin that can't be read is "cannot run" (2), not "found" (1).
+out="$(PUBLIC_ARTIFACT_DENY_FILE="${T}/deny.txt" "${HERE}/public-artifact-check.sh" - <&- 2>&1)"; rc=$?
+if [[ ${rc} -eq 2 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-46s want=%s got=%s\n' "${s}" "stdin closed: refuses" 2 "${rc}"
+[[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
+
 echo "public-artifact-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
