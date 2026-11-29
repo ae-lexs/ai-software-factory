@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Resume step, run at session start (factory#6): read the manifest, re-check the
+# CLI connections the stage needs, and say where to continue from.
+#
+# Usage: scripts/resume.sh MANIFEST
+# Prints KEY=VALUE lines: stage, owner, claimed_at, entered (the current stage's
+# entry time), last_checkpoint and last_log (rows), then one line per check:
+# check.gh, check.remote, check.docker = ok|FAILED.
+# MCP connections can't be checked from a shell; the entry command checks
+# those itself (skills/factory-run/SKILL.md, step 2).
+# Test seam: RESUME_SKIP_CHECKS=1 skips the connection checks.
+#
+# Exit 0: ready. Exit 1: a check failed (fix it before continuing). Exit 2: usage.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+M="${HERE}/manifest.sh"
+[[ $# -eq 1 ]] || { echo "usage: resume.sh MANIFEST" >&2; exit 2; }
+f="$1"; [[ -r "${f}" ]] || { echo "resume: cannot read ${f}" >&2; exit 2; }
+stage="$("${M}" get "${f}" stage)"; repo="$("${M}" get "${f}" repo)"
+# The current stage's entry: the last `- name: <stage>` entry's `entered`.
+entered="$(awk -v s="${stage}" '$0 ~ "^  - name: "s"$" {want=1; next} want && /^    entered:/ {sub(/^    entered: */,""); sub(/[ \t]+#.*$/,""); e=$0; want=0} END {print e}' "${f}")"
+echo "stage=${stage}"
+echo "owner=$("${M}" get "${f}" owner)"
+echo "claimed_at=$("${M}" get "${f}" claimed_at)"
+echo "entered=${entered}"
+cp="$("${M}" last-log "${f}" '\(checkpoint\)')"
+# A checkpoint counts only if it belongs to the current stage visit.
+if [[ -n "${cp}" && -n "${entered}" ]]; then
+  cpt="$(awk -F'|' '{gsub(/ /,"",$2); print $2}' <<<"${cp}")"
+  [[ "${cpt}" > "${entered}" || "${cpt}" == "${entered}" ]] || cp=""
+fi
+echo "last_checkpoint=${cp:-none}"
+echo "last_log=$("${M}" last-log "${f}")"
+
+[[ "${RESUME_SKIP_CHECKS:-0}" == 1 ]] && exit 0
+bad=0
+if gh auth status >/dev/null 2>&1; then echo "check.gh=ok"; else echo "check.gh=FAILED"; bad=1; fi
+if [[ -n "${repo}" ]] && git ls-remote --exit-code "https://github.com/${repo}.git" HEAD >/dev/null 2>&1; then echo "check.remote=ok"; else echo "check.remote=FAILED"; bad=1; fi
+if docker info >/dev/null 2>&1; then echo "check.docker=ok"; else echo "check.docker=FAILED"; bad=1; fi
+exit ${bad}

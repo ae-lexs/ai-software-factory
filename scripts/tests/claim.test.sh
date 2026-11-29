@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Tests for the owner field, checkpoints and resume (claim.sh, checkpoint.sh,
+# resume.sh, manifest.sh), on fixture manifests. Usage: scripts/tests/claim.test.sh
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+mkdir -p "${T}/work/1" "${T}/work/2" "${T}/work/3"
+for n in 1 2 3; do cat >"${T}/work/${n}/manifest.md" <<MD
+---
+id: ${n}
+stage: execute
+repo: acme/app
+owner: null
+claimed_at: null
+stages:
+  - name: execute
+    entered: 2000-01-01T00:00:00Z
+    left: null
+updated: 2000-01-01T00:00:00Z
+---
+
+# Work item ${n}
+
+## Log
+
+| When (UTC) | Stage | Change |
+|---|---|---|
+| 2000-01-01T00:00:00Z | execute | Entered. |
+
+## References
+MD
+done
+printf 'FACTORY_REPOS=( "acme/app|%s/work|/nowhere" )\n' "${T}" >"${T}/config"
+export FACTORY_CONFIG="${T}/config" RESUME_SKIP_CHECKS=1
+unset FACTORY_SESSION_ID CLAUDE_CODE_SESSION_ID
+m1="${T}/work/1/manifest.md"; m2="${T}/work/2/manifest.md"; m3="${T}/work/3/manifest.md"
+
+pass=0; fail=0
+check() { # name want-exit cmd...
+  local name="$1" want="$2"; shift 2
+  out="$("$@" 2>&1)"; rc=$?
+  if [[ ${rc} -eq ${want} ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+  printf '%-4s %-58s want=%s got=%s\n' "${s}" "${name}" "${want}" "${rc}"
+  [[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
+}
+has() { # name file pattern
+  if grep -q -E -- "$3" "$2"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+  printf '%-4s %-58s\n' "${s}" "$1"
+}
+
+check "session A claims item 1"                          0 "${HERE}/claim.sh" claim "${m1}" sess-A
+has   "owner and claimed_at written"                     "${m1}" '^owner: sess-A$'
+has   "claim logged"                                     "${m1}" 'Claimed by session `sess-A`'
+# The failing case: a second session tries to claim a held item.
+check "session B claims held item 1: REFUSED"            1 "${HERE}/claim.sh" claim "${m1}" sess-B
+has   "owner unchanged after the refusal"                "${m1}" '^owner: sess-A$'
+check "session A re-claims its own item (idempotent)"    0 "${HERE}/claim.sh" claim "${m1}" sess-A
+check "session A claims a second item: REFUSED (one per session)" 1 "${HERE}/claim.sh" claim "${m2}" sess-A
+check "session B checkpoints item 1: REFUSED"            1 "${HERE}/checkpoint.sh" "${m1}" "x" sess-B
+check "session A checkpoints item 1"                     0 "${HERE}/checkpoint.sh" "${m1}" "red committed; next: green" sess-A
+has   "checkpoint row in the log"                        "${m1}" '\| execute \(checkpoint\) \| red committed; next: green \|'
+out="$("${HERE}/resume.sh" "${m1}")"
+if grep -q '^last_checkpoint=.*red committed' <<<"${out}" && grep -q '^owner=sess-A$' <<<"${out}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-58s\n' "${s}" "resume reports owner and the last checkpoint"
+check "session B releases item 1: REFUSED"               1 "${HERE}/claim.sh" release "${m1}" sess-B
+check "session A releases item 1"                        0 "${HERE}/claim.sh" release "${m1}" sess-A
+has   "owner cleared"                                    "${m1}" '^owner: null$'
+check "session B claims item 1 after release"            0 "${HERE}/claim.sh" claim "${m1}" sess-B
+check "Alexis clears B's claim (--by-alexis)"            0 "${HERE}/claim.sh" release "${m1}" --by-alexis
+has   "stale-claim clearing logged"                      "${m1}" 'cleared by Alexis'
+check "no session id: usage error"                       2 "${HERE}/claim.sh" claim "${m1}"
+# Two sessions claim item 3 at the same moment: exactly one wins.
+( "${HERE}/claim.sh" claim "${m3}" sess-C >"${T}/c.out" 2>&1; echo $? >"${T}/c.rc" ) &
+( "${HERE}/claim.sh" claim "${m3}" sess-D >"${T}/d.out" 2>&1; echo $? >"${T}/d.rc" ) &
+wait
+wins=$(( ( $(cat "${T}/c.rc") == 0 ) + ( $(cat "${T}/d.rc") == 0 ) ))
+if [[ ${wins} -eq 1 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-58s wins=%s\n' "${s}" "concurrent claims: exactly one wins" "${wins}"
+
+echo "claim: ${pass} passed, ${fail} failed"
+[[ ${fail} -eq 0 ]]

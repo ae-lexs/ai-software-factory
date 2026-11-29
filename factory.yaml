@@ -10,8 +10,18 @@ agents:
 # Where agents run: local containers, CI runners, cloud sandboxes.
 runners:
 
-# The repositories the factory works on.
+# The repositories the factory works on, and how a change reaches main.
+# merge: pull-request (execute opens a PR; CI on its head is the green check;
+# Alexis merges) or direct-push (execute commits on a work/<id> branch in a
+# worktree; make test and make scan are the green check; after the review gate
+# Alexis approves and the branch is fast-forwarded onto main). Each repo has its
+# own tracker Project, found from the repo's links (scripts/tracker-gh.sh).
+# Local paths (work roots, clones) are never here: scripts/factory-config.sh.
 repos:
+  ae-lexs/realtime-messaging-platform:
+    merge: pull-request
+  ae-lexs/ai-software-factory:
+    merge: direct-push
 
 # Triggers that start work without a person: events, schedules, deploys.
 automations:
@@ -23,9 +33,15 @@ adapters:
   tracker:
     contract: adapters/tracker.md      # create, update, comment, read changes, set stage
     implementation: github-issues      # adapters/github-issues.md; jira: adapters/jira.md (stub)
+    script: scripts/tracker-gh.sh      # lookup by repo and number, set stage with read-back
     stage_source: manifest             # the manifest owns stage; the tracker mirrors it
+    sync_check: scripts/sync-check.sh  # before acting on an item
     public_check: scripts/public-artifact-check.sh   # runs on every write (standards/public-artifacts.md)
 
+# Entry: skills/factory-run/SKILL.md (/factory-run OWNER/REPO#N). Before a
+# stage, a session claims the item (scripts/claim.sh) and resumes from its last
+# checkpoint (scripts/resume.sh); it releases the claim when the stage closes.
+#
 # The pipeline. Each stage names its contract (inputs, outputs, gate, on_fail),
 # its next stage and its permission level. permission is toward code and
 # infrastructure; every stage may write its own artifacts (docs/work/<id>/,

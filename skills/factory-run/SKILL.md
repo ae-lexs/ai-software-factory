@@ -1,0 +1,68 @@
+---
+name: factory-run
+description: Run one AI Software Factory work item through its stages, from its manifest, stopping only at a human gate. Use when the user types /factory-run OWNER/REPO#N or asks to run a factory work item.
+argument-hint: OWNER/REPO#N
+---
+
+# /factory-run OWNER/REPO#N
+
+Take one work item through the factory's stages by following the stage contracts, and stop only at a gate that needs Alexis. The work item, not this session, remembers where it is: everything you need is in its manifest, `factory.yaml` and the contract for its current stage. **One work item per session.**
+
+`FACTORY` below is the factory repo: the directory two levels above this file (this skill is installed as a symlink, so resolve it: `FACTORY="$(cd "$(dirname "$(readlink -f <this file>)")/../.." && pwd)"`), or `FACTORY_HOME` from the local config. Every script named here is `"$FACTORY/scripts/<name>"`. No operator path is written in this repo: locations come from the local config (`scripts/factory-config.sh`, [ADOPTING §9](../../docs/ADOPTING.md#9-running-work-items-local-config-and-factory-run)).
+
+## Steps
+
+Run them in order. Any step that fails: stop, print the status view (end of this file) with what failed, and don't work around it.
+
+1. **Locate.** `scripts/factory-config.sh locate "$ARGUMENTS"` gives `manifest`, `work_dir`, `clone`. `scripts/factory-config.sh env` gives `PUBLIC_ARTIFACT_DENY_FILE`; export it for the whole run. No manifest yet: the item is new, so start at context and create it from `templates/manifest.md` in `work_dir`.
+2. **Session check.** `CLAUDE_CODE_SESSION_ID` must be set; export it as `FACTORY_SESSION_ID`. If the manifest's `artifacts` list a compiled prompt, run `scripts/session-check.sh <that prompt>`; else `scripts/session-check.sh none`.
+3. **Resume.** `scripts/resume.sh "$manifest"`. It prints the stage, owner, the current stage's entry time, the last checkpoint in this stage visit, and checks `gh`, the git remote and Docker. Then check the MCP servers the stage needs (none of today's contracts needs one; if one does, load its tools with ToolSearch and make one read call). If `last_checkpoint` is not `none`, continue the stage **from that checkpoint**: don't redo work it records as done; verify it (the commit exists, the file is there) and go on.
+4. **Sync.** `scripts/sync-check.sh "$manifest"`. On a mismatch, read the tracker's changes (`gh issue view N --repo R --json updatedAt,state,body,comments`): the tracker owns body, comments and answered decisions, so take those in; the manifest owns stage, so reset the mirror from the manifest and log it. A stale stage you can't resolve from the contracts: stop and report.
+5. **Claim.** `scripts/claim.sh claim "$manifest"`. **Refused: stop and report** who holds it and since when. Never take a claim over; only Alexis clears one.
+6. **Load the stage.** Read `factory.yaml`: the stage's `contract`, `next`, `permission`, budgets, and the repo's `merge` mode under `repos`. Read the contract in full, and the standards it names. Work only within its permission.
+7. **Do the stage**, writing its outputs to `work_dir` (work artifacts) and to the tracker (public artifacts). **Checkpoint** at each milestone with `scripts/checkpoint.sh "$manifest" "<done>; next: <next step>"`, at least:
+   - context: evidence gathered; packet written;
+   - spec: spec written; issue body updated;
+   - execute: compiled prompt stored; red committed; green committed; checks read;
+   - review: diff read; `review.md` written.
+   Every text bound for the tracker or a PR passes `scripts/public-artifact-check.sh` first.
+8. **Run the gate** exactly as the contract writes it. Gate evidence is a link or a commit, never "looks fine".
+   - **Passes, and the next step needs no person:** in the manifest set the stage's `left` and `gate_evidence` together, append the next stage's entry, set `stage`, and append one log row (`scripts/manifest.sh log`). Then mirror it: `scripts/tracker-gh.sh set-stage R N <next>`, read the issue's `updatedAt` back into `external_updated`. Release the claim (`scripts/claim.sh release`), claim again, and go to step 6 for the next stage.
+   - **Fails:** log the failure and go where the contract's *On fail* says, within its retry budget.
+   - **Needs Alexis** (an open `needs-human-approval`, a new design concern, the merge after review, a paid action): stop at the gate. Post the decision table on the issue (public check first) and write it in the manifest log: **Question · Options · Evidence (links) · Recommendation · What changes if yes**, each question opening with two sentences of context. Then release the claim and print the status view.
+
+## Gates that stop for Alexis
+
+| Gate | Stops when | Passes without stopping when |
+|---|---|---|
+| context | an item is marked `needs-human-approval` | the checks pass |
+| spec | the spec raises a decision nobody has made | every decision is cited: to an ADR, the plan, or an answer Alexis recorded on the issue (attributed and dated) |
+| execute | a fix would weaken a check, change scope, or the retry budget is spent | the checks are green on the head |
+| review | **always**: Alexis merges | never |
+| verify | a paid or live action is needed | the verify report needs no deploy |
+
+**Merge modes** (`factory.yaml` `repos`). `pull-request`: execute pushes a branch and opens a PR; CI on the PR head is the green check; Alexis merges the PR. `direct-push` (the factory repo): execute commits on a branch `work/<N>` in a worktree of the clone (`git worktree add`), so parallel sessions never share a checkout; the green check is `make test` and `make scan` on that head; nothing reaches `main` before the review gate; Alexis approves, then the branch is fast-forwarded onto `main` and pushed, and CI on `main` re-runs.
+
+**Review of your own work** follows the contract: a fresh context given only the spec and the diff (a fresh session, or a subagent given only those two), never this session's memory.
+
+## Status view (print at every stop)
+
+```
+/factory-run OWNER/REPO#N  ·  <verdict: stopped at <gate> | failed at <step> | refused (claimed)>
+  ✓ <stage>  <entered> → <left>  gate: <evidence>
+  → <stage>  waiting for: <Alexis's decision, or what failed>
+  manifest: <path>   issue: <url>   owner: <released | session>
+```
+
+## Never
+
+- Merge, or push to a protected `main`. Disable a hook or a check, in any copy (`standards/hooks-and-checks.md`).
+- Set `left` without `gate_evidence`, or close a stage without its log row.
+- Cite the vault, a local path or a wiki-link in a public artifact.
+- Work on a second item in this session, or on an item another session holds.
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-11-29 | v0.1. Created: locate, session check, resume, sync, claim, stage, checkpoints, gate, stop with the decision table; merge modes; status view. |

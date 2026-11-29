@@ -147,6 +147,39 @@ Each phase or run ends with a report that someone who wasn't in the session can 
 - [ ] Budget alert set
 - [ ] First work item opened with a manifest at `stage: context`
 
+## 9. Running work items: local config and /factory-run
+
+**Local config.** Nothing in this repo names a path on the operator's machine. Each machine has one file, `${XDG_CONFIG_HOME:-~/.config}/ai-software-factory/config` (override with `FACTORY_CONFIG`), a shell file read by [`scripts/factory-config.sh`](../scripts/factory-config.sh):
+
+```sh
+FACTORY_HOME="<this repo's clone>"
+FACTORY_REPOS=(
+  "<owner>/<repo>|<work root>|<clone>"   # manifest: <work root>/<issue number>/manifest.md
+)
+PUBLIC_ARTIFACT_DENY_FILE="<file of private-name patterns>"   # required by the public-artifact check
+FACTORY_PROMPTS="<where compiled prompts are stored>"         # optional
+```
+
+The work root can be the repo's own `docs/work/` or a private notes folder; the scripts only need the path.
+
+**The entry command.** [`skills/factory-run/SKILL.md`](../skills/factory-run/SKILL.md) is a Claude Code skill. Install it once per machine with `make install-skill` (a symlink into `~/.claude/skills/`), then, in a fresh session:
+
+```
+/factory-run <owner>/<repo>#<issue>
+```
+
+It locates the manifest, runs the session check, resumes from the last checkpoint, runs the sync check, claims the item, loads the current stage's contract, does the stage, runs its gate, logs, and either advances or stops at a gate that needs the owner with a decision table. Two sessions can run two items at once when the items touch different files: each holds its own claim, and in a direct-push repo each works in its own worktree.
+
+**The scripts it uses:**
+
+| Script | Does | Tests |
+|---|---|---|
+| `scripts/tracker-gh.sh` | Project item lookup by repo **and** number; `set-stage` with read-back | `scripts/tests/tracker-gh.test.sh` |
+| `scripts/sync-check.sh` | Manifest stage against the Project, the PR and the issue state | `scripts/tests/sync-check.test.sh` |
+| `scripts/claim.sh` | Owner field: claim, release, refuse a held item, one item per session | `scripts/tests/claim.test.sh` |
+| `scripts/checkpoint.sh`, `scripts/resume.sh` | Mid-stage checkpoints; resume reads them and re-checks `gh`, the remote and Docker | `scripts/tests/claim.test.sh` |
+| `scripts/manifest.sh` | Read and write manifest frontmatter and log rows | (through the above) |
+
 ## References
 
 - Factory stage contracts: [`stages/`](../stages/), order and permissions in [`factory.yaml`](../factory.yaml)
@@ -163,4 +196,5 @@ Each phase or run ends with a report that someone who wasn't in the session can 
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.2. §9: local config, the `/factory-run` entry command, and the scripts it uses. |
 | 2026-11-29 | v0.1. Created from the pilot's phases 2 to 6. |

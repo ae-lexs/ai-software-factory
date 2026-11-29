@@ -6,6 +6,8 @@ issue: <link>
 pr: <link or null>
 branch: <branch or null>
 repo: <owner/name>
+owner: null              # session id holding the item (scripts/claim.sh); null when free
+claimed_at: null         # when that session claimed it (ISO 8601 UTC)
 artifacts:               # links to every artifact this work item has produced
   - <link>
 stages:                  # one entry per stage entered, in order
@@ -20,7 +22,7 @@ external_updated: <ISO 8601 UTC>  # the tracker's last-updated timestamp at that
 # Work item <id>: <title>
 
 <!--
-Manifest template v0.4. Lives in the target repo at docs/work/<id>/manifest.md.
+Manifest template v0.5. Lives in the target repo at docs/work/<id>/manifest.md.
 
 The work item, not the agent, remembers where it is. An entry skill reads this
 frontmatter and factory.yaml, then loads the contract for `stage`.
@@ -36,6 +38,16 @@ Leaving a stage:
   between `entered` and `left`.
 - A deferred gate item is not evidence. Link the deferral (Alexis's note and its
   follow-up issue) and say so in the log.
+
+Owner. A session claims the item before it starts a stage and releases it
+when the stage closes: scripts/claim.sh claim|release <this file>. A session
+that finds `owner` set to another session stops and reports; it never takes
+the claim over. Only Alexis clears a stale claim (release --by-alexis).
+
+Checkpoints. Inside a stage, the owner appends a row with the stage written as
+"<stage> (checkpoint)" at each milestone (scripts/checkpoint.sh): what is done,
+and what comes next. At session start, scripts/resume.sh reads the last
+checkpoint of the current stage visit, and the stage continues from there.
 
 The log is the record that survives an interrupted session:
 - Every stage close appends one log row, in the same commit that sets `left`
