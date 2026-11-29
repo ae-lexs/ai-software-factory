@@ -23,6 +23,7 @@
 
 ## Gate
 - Every test-env and production item of the definition of done is pass, or explicitly deferred by Alexis with a reason and a follow-up issue.
+- **Waiting for the checks on the merge commit is part of this gate, not watching CI** (Alexis, 2026-11-29). Poll them with backoff (30 s, then 30 s longer each time, at most 120 s between polls) for at most **10 minutes**, about twice the typical CI time. Verify passes only once every check has finished green (#34). Still pending at 10 minutes: stop, checkpoint the names of the pending checks, and report. Never wait past the cap, and never retry in a loop.
 - Approver: the evidence, then Alexis for any deferral.
 
 ## On fail

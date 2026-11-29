@@ -25,6 +25,7 @@
 - The pre-merge items of the definition of done are met.
 - The red-then-green commits exist.
 - **Required checks are green on the PR head.** This gate owns green checks; review starts only on a green head (Alexis, 2026-11-29).
+- **Waiting for the required checks is part of this gate, not watching CI** (Alexis, 2026-11-29). Poll the head's checks with backoff (30 s, then 30 s longer each time, at most 120 s between polls) for at most **10 minutes**, about twice the typical CI time. All green: the gate passes. A failure: *On fail*. Still pending at 10 minutes: stop, checkpoint the names of the pending checks, and report. Never wait past the cap, and never retry in a loop. Outside a gate, a session doesn't watch CI.
 - The PR description matches the ticket.
 - Approver: the checks.
 
