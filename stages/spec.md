@@ -26,6 +26,7 @@
 - Every measurement item has a query, baseline, expected value, observation window and environment.
 - Every definition-of-done item is tagged (pre-merge, test env or production) and names an artifact.
 - **Decision rule:** a decision already in an ADR or the plan is cited. A new design concern is marked `needs-human-approval` and **blocks the gate until Alexis answers**. An agent never chooses.
+- **Pass without stopping:** the spec gate passes without stopping when every decision is cited to an ADR, the plan or Alexis's recorded answer (Alexis, 2026-11-29).
 - Approver: Alexis.
 
 ## On fail
