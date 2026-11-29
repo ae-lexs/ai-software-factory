@@ -47,5 +47,100 @@ out="$(TRACKER_ITEMS_JSON="${T}/ratelimited.json" "${HERE}/tracker-gh.sh" item a
 if grep -q "not valid item-list JSON" <<<"${out}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-52s\n' "${s}" "says the read failed, nothing written"
 
+# ---- #26: narrow reads, a cache of fixed ids, a cost ledger and its budget,
+# bounded back-off, and closing as its own operation. `gh` is stubbed on PATH
+# (counting every call); the adapter itself is never stubbed.
+unset TRACKER_ITEMS_JSON TRACKER_PROJECT
+B="${T}/b"; mkdir -p "${B}/bin"
+cat >"${B}/bin/gh" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"${STUB}/calls.log"
+q=""; after=""; for a in "$@"; do case "$a" in query=*) q="${a#query=}" ;; after=*) after="${a#after=}" ;; esac; done
+rl='"rateLimit":{"cost":1,"resetAt":"2026-11-29T21:00:00Z"}'
+if [[ "$1" == api && "$2" == graphql ]]; then
+  n=$(( $(cat "${STUB}/rl.n" 2>/dev/null || echo 0) )); if [[ ${n} -gt 0 ]]; then echo $((n-1)) >"${STUB}/rl.n"; echo "GraphQL: API rate limit exceeded for user ID 1." >&2; exit 1; fi
+  case "${q}" in
+    *updateProjectV2ItemFieldValue*)
+      for a in "$@"; do case "$a" in f=*) f="${a#f=}" ;; o=*) o="${a#o=}" ;; esac; done
+      [[ "${f}" == FIELD_STAGE ]] || { echo "GraphQL: Could not resolve to a node with the global id of '${f}'" >&2; exit 1; }
+      case "${o}" in OPT_review) echo review >"${STUB}/stage" ;; OPT_done) echo done >"${STUB}/stage" ;; OPT_spec) echo spec >"${STUB}/stage" ;; esac
+      echo '{"data":{"updateProjectV2ItemFieldValue":{"projectV2Item":{"id":"ITEM_A5"}}}}' ;;
+    *projectsV2*) printf '{"data":{"repository":{"projectsV2":{"nodes":[{"number":9,"id":"PROJ_9","closed":false,"field":{"id":"FIELD_STAGE","options":[{"id":"OPT_spec","name":"spec"},{"id":"OPT_review","name":"review"},{"id":"OPT_done","name":"done"}]}}]}},%s}}\n' "${rl}" ;;
+    *ProjectV2Item*) printf '{"data":{"node":{"fieldValueByName":{"name":"%s"}}},%s}\n' "$(cat "${STUB}/stage")" "${rl}" ;;
+    *items\(first*)
+      if [[ -z "${after}" ]]; then
+        printf '{"data":{"node":{"items":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},"nodes":[{"id":"ITEM_F5","content":{"number":5,"repository":{"nameWithOwner":"acme/factory"}},"fieldValueByName":{"name":"spec"}},{"id":"ITEM_A3","content":{"number":3,"repository":{"nameWithOwner":"acme/app"}},"fieldValueByName":null}]}}},%s}}\n' "${rl}"
+      else
+        printf '{"data":{"node":{"items":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"id":"ITEM_A5","content":{"number":5,"repository":{"nameWithOwner":"Acme/App"}},"fieldValueByName":{"name":"%s"}}]}}},%s}\n' "$(cat "${STUB}/stage")" "${rl}"
+      fi ;;
+    *) echo "stub: unexpected query" >&2; exit 9 ;;
+  esac
+elif [[ "$1" == api && "$2" == rate_limit ]]; then printf '{"resources":{"graphql":{"reset":%s}}}\n' "$(cat "${STUB}/reset")"
+elif [[ "$1" == issue && "$2" == close ]]; then echo closed >"${STUB}/issue"
+elif [[ "$1" == issue && "$2" == view ]]; then [[ -f "${STUB}/issue" ]] && echo CLOSED || echo OPEN
+elif [[ "$1" == project ]]; then echo "stub: gh project $2 is the old full read" >&2; exit 9
+else echo "stub: unexpected gh $*" >&2; exit 9; fi
+SH
+chmod +x "${B}/bin/gh"
+OLDPATH="${PATH}"; export PATH="${B}/bin:${PATH}" FACTORY_SESSION_ID=sess-T TRACKER_CACHE_DIR="${B}/cache"
+printf 'FACTORY_REPOS=()\n' >"${B}/config"; export FACTORY_CONFIG="${B}/config"
+fresh() { STUB="${B}/s$1"; rm -rf "${STUB}"; mkdir -p "${STUB}"; echo review >"${STUB}/stage"; : >"${STUB}/calls.log"; export STUB; }
+calls() { grep -c -- "$1" "${STUB}/calls.log" || true; }
+is() { # name got want
+  if [[ "$2" == "$3" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+  printf '%-4s %-52s want=%s got=%s\n' "${s}" "$1" "$3" "$2"
+}
+G="${HERE}/tracker-gh.sh"
+
+fresh 1; rm -rf "${TRACKER_CACHE_DIR}"
+check "get-stage acme/app#5 (cold cache)"        0 review "${G}" get-stage acme/app 5
+is    "get-stage: no full list read"             "$(calls 'project item-list')" 0
+fresh 2
+check "get-stage again (warm cache)"             0 review "${G}" get-stage acme/app 5
+is    "warm get-stage: GraphQL calls (2 item pages)" "$(calls 'api graphql')" 2
+check "repo match ignores case; number alone never matches" 0 ITEM_A5 "${G}" item acme/app 5
+check "acme/app#9 not on the board -> 1"         1 "" "${G}" item acme/app 9
+fresh 3
+check "set-stage acme/app#5 spec (warm)"         0 spec "${G}" set-stage acme/app 5 spec
+is    "set-stage: no full list read"             "$(calls 'project item-list')" 0
+is    "set-stage: GraphQL calls (2 pages + write + read-back)" "$(calls 'api graphql')" 4
+fresh 4
+check "set-stage ... done"                       0 done "${G}" set-stage acme/app 5 done
+is    "set-stage done never closes the issue"    "$(calls 'issue close')" 0
+check "close acme/app 5"                          0 CLOSED "${G}" close acme/app 5
+is    "close: one gh issue close"                "$(calls 'issue close')" 1
+check "close without a number -> usage"          2 "" "${G}" close acme/app
+
+# A stale cached field id: the write fails, the cache is dropped, re-read once.
+fresh 5; f="$(ls "${TRACKER_CACHE_DIR}"/*.ids 2>/dev/null | head -1)"
+if [[ -n "${f}" ]]; then sed -i.b 's/FIELD_STAGE/FIELD_OLD/' "${f}"; rm -f "${f}.b"; fi
+check "stale cached field id: re-read once, then the write lands" 0 spec "${G}" set-stage acme/app 5 spec
+is    "stale cache: ids re-read once"            "$(calls 'projectsV2')" 1
+
+# Back-off: a refusal with the reset 2 s away waits once and retries.
+fresh 6; echo 1 >"${STUB}/rl.n"; echo $(( $(date +%s) + 2 )) >"${STUB}/reset"
+check "rate-limited, reset 2 s away: waits, then passes" 0 review "${G}" get-stage acme/app 5
+fresh 7; echo 1 >"${STUB}/rl.n"; echo $(( $(date +%s) + 1800 )) >"${STUB}/reset"
+check "rate-limited, reset 30 min away: deferred, 4" 4 "" "${G}" get-stage acme/app 5
+is    "deferred: no wait, one GraphQL call"      "$(calls 'api graphql')" 1
+fresh 8; echo 5 >"${STUB}/rl.n"; echo $(( $(date +%s) + 1 )) >"${STUB}/reset"
+check "refused again on the retry: 4"            4 "" "${G}" get-stage acme/app 5
+is    "never loops: exactly 2 GraphQL calls"     "$(calls 'api graphql')" 2
+
+# The budget: a ledger per session, the limit from local config (default 1000).
+fresh 9; mkdir -p "${TRACKER_CACHE_DIR}"; printf '%s\t1000\ttest\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
+check "1000 points spent this hour (default budget): 4" 4 "" "${G}" get-stage acme/app 5
+is    "budget spent: no gh call at all"          "$(grep -c . "${STUB}/calls.log" || true)" 0
+fresh 10; printf '%s\t999\ttest\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
+check "999 spent, default budget: passes"        0 review "${G}" get-stage acme/app 5
+fresh 11; printf '%s\t50\ttest\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
+printf 'FACTORY_REPOS=()\nFACTORY_TRACKER_BUDGET=50\n' >"${B}/config"
+check "FACTORY_TRACKER_BUDGET=50 in config, 50 spent: 4" 4 "" "${G}" get-stage acme/app 5
+printf 'FACTORY_REPOS=()\n' >"${B}/config"
+fresh 12; printf '%s\t5000\told\n' "$(( $(date +%s) - 4000 ))" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
+check "spend older than an hour doesn't count"   0 review "${G}" get-stage acme/app 5
+is    "each call's cost is recorded"             "$(awk -F'\t' '$3!="old"' "${TRACKER_CACHE_DIR}/ledger-sess-T.tsv" | grep -c .)" 2
+export PATH="${OLDPATH}"
+
 echo "tracker-gh: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
