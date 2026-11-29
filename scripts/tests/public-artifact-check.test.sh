@@ -14,6 +14,8 @@ printf '# private names\nsecret garden\n'           >"${T}/deny.txt"
 printf '# no private names in this project\n'       >"${T}/empty-deny.txt"
 printf 'secret garden'                              >"${T}/deny-no-newline.txt"   # last line, no newline
 mkdir "${T}/deny-dir"
+printf 'secret garden\n(unclosed\n'               >"${T}/deny-bad-regex.txt"  # second line is an invalid ERE
+mkdir "${T}/input-dir"
 
 pass=0; fail=0
 check() { # name want-exit deny-mode file
@@ -40,6 +42,23 @@ check "private name found"                        1 "${T}/deny.txt" "${T}/privat
 check "clean text passes"                         0 "${T}/deny.txt" "${T}/clean.txt"
 check "wiki-link found (built-in pattern)"        1 "${T}/deny.txt" "${T}/wiki.txt"
 check "empty deny file (explicit): clean passes"  0 "${T}/empty-deny.txt" "${T}/clean.txt"
+
+# Every input is checked, or the check refuses (factory#20). Stdin was read by
+# the first pattern only; grep errors (missing input, invalid pattern) counted
+# as "no match", so each of these passed as clean.
+stdin_check() { # name want-exit text [args...]
+  local name="$1" want="$2" text="$3" rc out s; shift 3
+  out="$(printf '%s\n' "${text}" | PUBLIC_ARTIFACT_DENY_FILE="${T}/deny.txt" "${HERE}/public-artifact-check.sh" "$@" 2>&1)"; rc=$?
+  if [[ ${rc} -eq ${want} ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+  printf '%-4s %-46s want=%s got=%s\n' "${s}" "${name}" "${want}" "${rc}"
+  [[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
+}
+stdin_check "stdin: private name found"                  1 'Details are in the Secret Garden note.' -
+stdin_check "stdin: clean text passes"                   0 'See the design doc and PR #12.' -
+stdin_check "stdin given twice: refuses"                 2 'See the design doc and PR #12.' - -
+check "input file missing: refuses"               2 "${T}/deny.txt" "${T}/no-such-input.txt"
+check "input is a directory: refuses"             2 "${T}/deny.txt" "${T}/input-dir"
+check "invalid deny pattern: refuses"             2 "${T}/deny-bad-regex.txt" "${T}/clean.txt"
 
 echo "public-artifact-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
