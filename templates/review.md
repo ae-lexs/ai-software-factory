@@ -64,6 +64,14 @@ Rules:
 | | | | |
 | D | Documents: <list> | <diff paths, and whether each matches the code> | |
 
+## Lenses
+
+<!-- Apply every lens in standards/review-lenses.md to the diff. One row per lens; a hit is also a finding below. -->
+
+| Lens | Hit? | Where |
+|---|---|---|
+| L1 Generic equality on crypto key types | no / yes | `path:line` |
+
 ## Findings
 
 | # | Severity | Finding | Evidence | Disposition |

@@ -21,7 +21,7 @@
 ## Context loaded
 - The spec and the diff.
 - For your own PRs, also a short fresh-session check with only the spec and the diff.
-- Review lenses from `standards/`.
+- Review lenses: [`standards/review-lenses.md`](../standards/review-lenses.md). Every lens is applied to the diff; a hit is a finding at the lens's severity.
 
 ## Skills
 - None yet.
