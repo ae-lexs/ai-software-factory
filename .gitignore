@@ -1,0 +1,22 @@
+# Environment files: never commit, whatever the suffix.
+.env
+.env.*
+*.env
+
+# gcloud configuration and Application Default Credentials (ADC).
+.config/gcloud/
+gcloud/
+application_default_credentials.json
+*credentials*.json
+*service-account*.json
+*-key.json
+credentials.db
+access_tokens.db
+legacy_credentials/
+
+# Logs. Evidence logs are committed on purpose, so docs/ is exempt.
+*.log
+!docs/**/*.log
+
+# OS and editor noise.
+.DS_Store
