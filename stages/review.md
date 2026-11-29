@@ -13,6 +13,7 @@
   - each ticket claim checked against the diff;
   - **documents:** every document named in the definition of done (row D) is updated in the diff and matches the code; a named document missing from the diff, or one that contradicts the code, is an important finding;
   - **public artifacts:** the PR body and every tracker comment written for the work item pass `scripts/public-artifact-check.sh` ([standard](../standards/public-artifacts.md)); a vault path, `[[` wiki-link, local file path or vault note name in any of them is an important finding;
+  - **ADR amendments:** `scripts/adr-amendment-check.sh <base> <head>` passes on the diff ([standard](../standards/adr-amendments.md)); an ADR decision change without a dated, versioned amendment (reason, evidence, security flag, original text kept visible) is an important finding;
   - findings ranked critical, important or nice-to-have;
   - "raise the bar" as a separate list.
 - Template: [`templates/review.md`](../templates/review.md). First instance: RMP `docs/work/34/review.md`, which ran after the merge; RMP #40's is the first before a merge.
@@ -33,6 +34,7 @@
 - `review.md` is committed on the PR head.
 - Every document in the definition of done is updated and matches the code.
 - The public-artifact check passes on the PR body and the work item's tracker comments.
+- The ADR amendment check passes on the PR's diff.
 - No open critical or important findings.
 - The head is still green after `review.md` is committed.
 - **Approver: Alexis, who merges.**
