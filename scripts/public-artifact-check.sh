@@ -15,8 +15,14 @@
 # (Alexis, 2026-11-29; factory#18). A project with no private names points it at
 # a file with no patterns, which is an explicit choice.
 #
+# Every input is checked by every pattern, or the check refuses (factory#20):
+# each FILE must be a regular, readable file; stdin (`-`, at most once) is read
+# once and every pattern runs on that copy; a grep error (an invalid pattern in
+# the deny file, an unreadable input) exits 2 instead of counting as no match.
+#
 # Exit 0: clean. Exit 1: a reference was found (each is printed). Exit 2: usage,
-# or the deny file is unset, empty or unreadable.
+# the deny file is unset, empty or unreadable, an input is missing or not a
+# file, or grep failed on a pattern.
 set -euo pipefail
 
 [[ $# -ge 1 ]] || { echo "usage: public-artifact-check.sh FILE... (or -)" >&2; exit 2; }
@@ -47,15 +53,30 @@ while IFS= read -r line || [[ -n "${line}" ]]; do
   [[ -n "${line}" ]] && patterns+=("${line}")
 done <"${deny}"
 
+# Inputs first, before any pattern runs: nothing unreadable is reported clean.
+stdin_copy=""
+trap 'if [[ -n "${stdin_copy}" ]]; then rm -f "${stdin_copy}"; fi' EXIT
+for f in "$@"; do
+  if [[ "${f}" == - ]]; then
+    [[ -z "${stdin_copy}" ]] || { echo "public-artifact-check: FAILED CLOSED. stdin (-) given more than once; it can be read only once" >&2; exit 2; }
+    # Read stdin once: grep would consume it on the first pattern (review F3).
+    stdin_copy="$(mktemp)"; cat >"${stdin_copy}"
+  else
+    [[ -f "${f}" && -r "${f}" ]] || { echo "public-artifact-check: FAILED CLOSED. input ${f} is not a readable file" >&2; exit 2; }
+  fi
+done
+
 found=0
 for f in "$@"; do
+  src="${f}"; [[ "${f}" == - ]] && src="${stdin_copy}"
   for p in "${patterns[@]}"; do
-    if hits="$(grep -n -E -i -- "${p}" "${f}" 2>/dev/null)"; then
-      while IFS= read -r h; do
-        echo "${f}:${h%%:*}: matches /${p}/" >&2
-      done <<<"${hits}"
-      found=1
-    fi
+    # grep: 0 match, 1 no match, anything else an error, never "no match" (review F4).
+    rc=0; hits="$(grep -n -E -i -- "${p}" "${src}" 2>/dev/null)" || rc=$?
+    case "${rc}" in
+      0) while IFS= read -r h; do echo "${f}:${h%%:*}: matches /${p}/" >&2; done <<<"${hits}"; found=1 ;;
+      1) ;;
+      *) echo "public-artifact-check: FAILED CLOSED. grep failed (exit ${rc}) on pattern /${p}/ for input ${f} (an invalid pattern, or an input it could not read)" >&2; exit 2 ;;
+    esac
   done
 done
 

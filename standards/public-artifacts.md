@@ -22,7 +22,7 @@
 | `/Users/…`, `/home/…`, `/private/tmp/`, `/var/folders/`, `~/`, `C:\Users\` | local file paths |
 | Each line of `PUBLIC_ARTIFACT_DENY_FILE` | private names: the vault's folder name, its note names, internal labels |
 
-The private-name list lives **outside** the repository (for example, in the vault), because listing those names here would publish them. **The check fails closed without it:** when `PUBLIC_ARTIFACT_DENY_FILE` is unset, empty, not a regular file, or unreadable, it exits 2 and reports nothing clean (Alexis, 2026-11-29). Without the private names it can't tell a clean text from one that names a private note, and a pass would say otherwise. A project with no private names points the variable at a file with no patterns, an explicit choice. Tests: `scripts/tests/public-artifact-check.test.sh`.
+The private-name list lives **outside** the repository (for example, in the vault), because listing those names here would publish them. **The check fails closed without it:** when `PUBLIC_ARTIFACT_DENY_FILE` is unset, empty, not a regular file, or unreadable, it exits 2 and reports nothing clean (Alexis, 2026-11-29). Without the private names it can't tell a clean text from one that names a private note, and a pass would say otherwise. A project with no private names points the variable at a file with no patterns, an explicit choice. **Every input is checked, or none is reported clean** (factory#20): each `FILE` must be a regular, readable file; stdin (`-`, at most once) is read once and every pattern runs on that copy; a grep error, such as an invalid pattern in the deny file, exits 2 instead of counting as no match. Tests: `scripts/tests/public-artifact-check.test.sh`.
 
 It prints the file, line and pattern, never the matched text. A private-name pattern is itself a private name, so its output belongs in the operator's terminal, never in a public artifact.
 
@@ -40,5 +40,6 @@ It prints the file, line and pattern, never the matched text. A private-name pat
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.3. Every input is checked or the check exits 2: inputs validated first, stdin read once, grep errors fail closed (factory#20). |
 | 2026-11-29 | v0.2. The check fails closed without the deny file (unset, empty, not a regular file, or unreadable: exit 2); a last line without a newline loads; fixture tests; the output note corrected. |
 | 2026-11-29 | v0.1. Created: the boundary, the check and where it gates. |
