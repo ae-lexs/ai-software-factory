@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# /factory-new: create a work item's artifact file from its template, with the
+# frontmatter filled in (standards/artifacts.md). Agents create artifact files
+# only this way.
+#
+# Usage: scripts/factory-new.sh TYPE OWNER/REPO#N [key=value...]
+#   TYPE: manifest | context-packet | spec | review | verify-report | compiled-prompt
+#   Writes into the item's work_dir (scripts/factory-config.sh locate):
+#     manifest.md, context.md, spec.md, review.md, verify.md, or
+#     prompt-<stage>-<n>.md (the next free n; stage=<stage>, default execute).
+#   key=value sets a top-level frontmatter key (manifest: title= is required).
+#   The value is written as given when it is null, true, false, an integer or a
+#   [flow list]; otherwise as a double-quoted string.
+#   Placeholders filled everywhere in the file: <id>, <title>, <OWNER/REPO#N>,
+#   <owner/name>, <issue link>, <YYYY-MM-DD>, <ISO 8601 UTC>; in a compiled
+#   prompt also <prompt-id>, <stage>, <work item id>.
+#
+# The result is checked with scripts/artifact-check.sh before it is written:
+# an invalid render (an unknown key, a bad value) writes nothing. An existing
+# file is never overwritten. Prints the path written.
+# Exit 0: written. Exit 1: the file exists, or the render is invalid.
+# Exit 2: usage, an unknown type, or the repo is not configured.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+TPL="${HERE}/../templates"
+usage() { sed -n '/^# Usage:/,/^# The result/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
+[[ $# -ge 2 ]] || usage
+type="$1"; ref="$2"; shift 2
+[[ "${ref}" =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)$ ]] || { echo "factory-new: not OWNER/REPO#N: ${ref}" >&2; exit 2; }
+repo="${BASH_REMATCH[1]}"; num="${BASH_REMATCH[2]}"
+
+case "${type}" in
+  manifest)        tpl=manifest.md;        out=manifest.md ;;
+  context-packet)  tpl=context-packet.md;  out=context.md ;;
+  spec)            tpl=spec.md;            out=spec.md ;;
+  review)          tpl=review.md;          out=review.md ;;
+  verify-report)   tpl=verify-report.md;   out=verify.md ;;
+  compiled-prompt) tpl=compiled-prompt.md; out="" ;;
+  report)     echo "factory-new: a report names a phase, not a work item; write it from templates/report.md" >&2; exit 2 ;;
+  escalation) echo "factory-new: escalation has no template yet (factory#23 defines it)" >&2; exit 2 ;;
+  *)          echo "factory-new: unknown type: ${type}" >&2; exit 2 ;;
+esac
+
+keys=(); vals=(); title=""; pstage="execute"
+for kv in "$@"; do
+  [[ "${kv}" =~ ^([a-z_]+)=(.*)$ ]] || { echo "factory-new: not key=value: ${kv}" >&2; exit 2; }
+  k="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"
+  if [[ "${type}" == compiled-prompt && "${k}" == stage ]]; then
+    [[ "${v}" =~ ^[a-z]+$ ]] || { echo "factory-new: bad stage: ${v}" >&2; exit 2; }
+    pstage="${v}"; continue
+  fi
+  [[ "${k}" == title ]] && title="${v}"
+  keys+=("${k}"); vals+=("${v}")
+done
+[[ "${type}" != manifest || -n "${title}" ]] || { echo "factory-new: a manifest needs title=..." >&2; exit 2; }
+
+loc="$("${HERE}/factory-config.sh" locate "${ref}")" || exit 2
+work_dir="$(sed -n 's/^work_dir=//p' <<<"${loc}")"; eval "work_dir=${work_dir}"   # %q-quoted by factory-config.sh
+
+prompt_id=""
+if [[ "${type}" == compiled-prompt ]]; then
+  i=1; while [[ -e "${work_dir}/prompt-${pstage}-${i}.md" ]]; do i=$((i+1)); done
+  out="prompt-${pstage}-${i}.md"; prompt_id="${num}-${pstage}-${i}"
+fi
+target="${work_dir}/${out}"
+[[ ! -e "${target}" ]] || { echo "factory-new: ${target} exists; refusing to overwrite" >&2; exit 1; }
+
+tmpd="$(mktemp -d)"; trap 'rm -rf "${tmpd}"' EXIT
+tmp="${tmpd}/${out}"
+
+# Placeholders: literal replacement, values passed through the environment.
+P_ID="${num}" P_REF="${ref}" P_REPO="${repo}" P_ISSUE="https://github.com/${repo}/issues/${num}" \
+P_DATE="$(date -u +%Y-%m-%d)" P_NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)" P_TITLE="${title}" \
+P_PID="${prompt_id}" P_STAGE="${pstage}" P_TYPE="${type}" \
+awk '
+  function rep(s, a, b,   i, r) { r=""; while ((i=index(s, a)) > 0) { r=r substr(s, 1, i-1) b; s=substr(s, i+length(a)) } return r s }
+  {
+    s=$0
+    s=rep(s, "<id>", ENVIRON["P_ID"]); s=rep(s, "<OWNER/REPO#N>", ENVIRON["P_REF"])
+    s=rep(s, "<owner/name>", ENVIRON["P_REPO"]); s=rep(s, "<issue link>", ENVIRON["P_ISSUE"])
+    s=rep(s, "<YYYY-MM-DD>", ENVIRON["P_DATE"]); s=rep(s, "<ISO 8601 UTC>", ENVIRON["P_NOW"])
+    if (ENVIRON["P_TITLE"] != "") s=rep(s, "<title>", ENVIRON["P_TITLE"])
+    if (ENVIRON["P_TYPE"] == "compiled-prompt") {
+      s=rep(s, "<prompt-id>", ENVIRON["P_PID"]); s=rep(s, "<stage>", ENVIRON["P_STAGE"]); s=rep(s, "<work item id>", ENVIRON["P_REF"])
+    }
+    print s
+  }' "${TPL}/${tpl}" >"${tmp}"
+
+yaml_value() { # value -> a YAML scalar
+  if [[ "$1" =~ ^(null|true|false|-?[0-9]+)$ || "$1" =~ ^\[.*\]$ ]]; then printf '%s' "$1"; return; fi
+  local s="${1//\\/\\\\}"; s="${s//\"/\\\"}"; printf '"%s"' "${s}"
+}
+for i in ${keys[@]+"${!keys[@]}"}; do
+  K="${keys[$i]}" V="$(yaml_value "${vals[$i]}")" awk '
+    NR==1 { print; if ($0 != "---") bad=1; next }
+    !done && !bad && index($0, ENVIRON["K"]":")==1 { print ENVIRON["K"]": "ENVIRON["V"]; done=1; next }
+    !done && !bad && $0=="---" { print ENVIRON["K"]": "ENVIRON["V"]; done=1 }
+    { print }
+    END { if (bad) exit 3 }' "${tmp}" >"${tmp}.k" || { echo "factory-new: template ${tpl} has no frontmatter" >&2; exit 2; }
+  mv "${tmp}.k" "${tmp}"
+done
+
+if ! check="$("${HERE}/artifact-check.sh" --require-type "${tmp}" 2>&1)"; then
+  sed "s|${tmp}|${target}|g" <<<"${check}" >&2
+  echo "factory-new: the rendered ${type} is invalid; nothing written" >&2
+  exit 1
+fi
+mkdir -p "${work_dir}"
+( set -C; cat "${tmp}" >"${target}" ) 2>/dev/null || { echo "factory-new: ${target} exists; refusing to overwrite" >&2; exit 1; }
+echo "${target}"

@@ -3,12 +3,16 @@
 #
 # Usage:
 #   scripts/manifest.sh get MANIFEST KEY              -> value ('' when null or absent)
-#   scripts/manifest.sh set MANIFEST KEY VALUE        set a top-level frontmatter scalar
+#   scripts/manifest.sh set MANIFEST KEY VALUE        set a top-level frontmatter scalar; KEY
+#                                                     must be in schemas/manifest.schema.yaml
 #   scripts/manifest.sh log MANIFEST STAGE TEXT       append a row to the ## Log table
 #   scripts/manifest.sh last-log MANIFEST [PATTERN]   the last log row (matching PATTERN)
 #   scripts/manifest.sh advance MANIFEST EVIDENCE NEXT TEXT
-#       close the current stage through its gate: set its `left` and
-#       `gate_evidence` together, append NEXT's entry, set `stage`, log TEXT
+#       close the current stage through its gate: first validate the item's
+#       work directory (scripts/artifact-check.sh --require-type; a violation
+#       exits 1 with nothing written), then set its `left` and `gate_evidence`
+#       together, append NEXT's entry, set `stage`, log TEXT. EVIDENCE is
+#       written double-quoted when it is not a plain YAML scalar.
 #
 # Frontmatter is the block between the first two '---' lines. `get` drops a
 # trailing '# comment' and surrounding quotes. `set` replaces the key's line,
@@ -23,6 +27,25 @@ usage() { sed -n '/^# Usage:/,/^# Frontmatter/p' "$0" | sed '$d; s/^# \{0,1\}//'
 op="$1"; f="$2"; shift 2
 [[ -r "${f}" ]] || { echo "manifest: cannot read ${f}" >&2; exit 2; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+SCHEMA="${HERE}/../schemas/manifest.schema.yaml"
+
+# The keys the manifest schema defines: the two-space-indented names under its
+# top-level `properties:` (the schema keeps one key per line for this reader).
+schema_keys() {
+  [[ -r "${SCHEMA}" ]] || { echo "manifest: no schema at ${SCHEMA}" >&2; exit 2; }
+  awk '/^properties:/ {p=1; next} p && /^[^ #]/ {p=0} p && /^  [a-z_]+:/ {sub(/^  /, ""); sub(/:.*/, ""); print}' "${SCHEMA}"
+}
+
+# A value as a YAML scalar: as given when it reads as a plain scalar, else
+# double-quoted (': ', ' #', a leading indicator, or a trailing ':').
+yaml_scalar() {
+  local v="$1"
+  case "${v}" in
+    *': '*|*' #'*|*:|[-?:,\[\]{}#\&*!\|\>\'\"%@\`]*|' '*|*' ') v="${v//\\/\\\\}"; v="${v//\"/\\\"}"; printf '"%s"' "${v}" ;;
+    *) printf '%s' "${v}" ;;
+  esac
+}
 
 get() {
   awk -v k="$1" '
@@ -67,8 +90,13 @@ append_log() { # stage text
 advance() { # evidence next text
   local ev="$1" next="$2" text="$3" cur ts tmp
   [[ -n "${ev}" ]] || { echo "manifest: advance needs gate evidence (left is never set without it)" >&2; exit 2; }
+  local rc=0
+  "${HERE}/artifact-check.sh" --require-type "$(dirname "${f}")" >&2 || rc=$?
+  [[ ${rc} -eq 0 ]] || { echo "manifest: the work directory is not valid (scripts/artifact-check.sh); stage not advanced" >&2; exit "${rc}"; }
+  ev="$(yaml_scalar "${ev}")"
   cur="$(get stage)"; ts="$(now)"; tmp="$(mktemp "${f}.XXXX")"
-  awk -v cur="${cur}" -v next_="${next}" -v ts="${ts}" -v ev="${ev}" '
+  EV="${ev}" awk -v cur="${cur}" -v next_="${next}" -v ts="${ts}" '
+    BEGIN { ev=ENVIRON["EV"] }   # not -v: awk would read backslashes in it as escapes
     { line[NR]=$0 }
     $0 == "  - name: "cur { start=NR }
     END {
@@ -93,7 +121,9 @@ advance() { # evidence next text
 
 case "${op}" in
   get)      [[ $# -eq 1 ]] || usage; get "$1" ;;
-  set)      [[ $# -eq 2 ]] || usage; set_key "$1" "$2" ;;
+  set)      [[ $# -eq 2 ]] || usage
+            schema_keys | grep -qxF -- "$1" || { echo "manifest: ${1} is not a manifest key (schemas/manifest.schema.yaml)" >&2; exit 2; }
+            set_key "$1" "$2" ;;
   log)      [[ $# -eq 2 ]] || usage; append_log "$1" "$2" ;;
   advance)  [[ $# -eq 3 ]] || usage; advance "$1" "$2" "$3" ;;
   last-log) awk '/^## Log[[:space:]]*$/ {l=1; next} l && /^## / {l=0} l && /^\| [0-9][0-9][0-9][0-9]-/ {print}' "${f}" \

@@ -1,7 +1,18 @@
+---
+type: compiled-prompt
+schema_version: 1
+work_item: <OWNER/REPO#N>
+created: <YYYY-MM-DD>
+---
+
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.3 (stages/execute.md, DESIGN.md §4 point 4).
+Compiled prompt template v0.4 (stages/execute.md, DESIGN.md §4 point 4).
+Frontmatter: checked against schemas/compiled-prompt.schema.yaml (standards/artifacts.md).
+Create the file with /factory-new (scripts/factory-new.sh compiled-prompt OWNER/REPO#N),
+never by hand. A phase prompt (not a work item's) names `phase:` in place
+of `work_item:`.
 An execute prompt is an artifact with its own id, built from this template plus
 the ticket and spec. The executor works from it alone and writes back the run
 report it names. Store it at docs/work/<id>/prompt-<n>.md, or link it from the

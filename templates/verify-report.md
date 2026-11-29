@@ -1,7 +1,17 @@
+---
+type: verify-report
+schema_version: 1
+work_item: <OWNER/REPO#N>
+created: <YYYY-MM-DD>
+---
+
 # Work item <id>: verify report
 
 <!--
-Verify report template v0.1. Lives at docs/work/<id>/verify.md (stages/verify.md).
+Verify report template v0.2. Lives at docs/work/<id>/verify.md (stages/verify.md).
+Frontmatter: checked against schemas/verify-report.schema.yaml (standards/artifacts.md).
+Create the file with /factory-new (scripts/factory-new.sh verify-report OWNER/REPO#N),
+never by hand.
 Written after the merge, in the environment the measurement plan names.
 
 No verify report exists yet: the first one will be RMP #40 (M1.4), in the paid

@@ -1,15 +1,17 @@
 ---
+type: manifest          # schemas/manifest.schema.yaml (standards/artifacts.md)
+schema_version: 1
 id: <id>                 # the tracker's issue number, used as docs/work/<id>/
 title: <title>
 stage: context           # current stage: context, spec, split, execute, review, verify, done
-issue: <link>
-pr: <link or null>
-branch: <branch or null>
+issue: <issue link>
+pr: null                 # link to the pull request, once there is one
+branch: null             # the work branch, once there is one
 repo: <owner/name>
 owner: null              # session id holding the item (scripts/claim.sh); null when free
 claimed_at: null         # when that session claimed it (ISO 8601 UTC)
 artifacts:               # links to every artifact this work item has produced
-  - <link>
+  - <issue link>
 stages:                  # one entry per stage entered, in order
   - name: context
     entered: <ISO 8601 UTC>
@@ -22,7 +24,12 @@ external_updated: <ISO 8601 UTC>  # the tracker's last-updated timestamp at that
 # Work item <id>: <title>
 
 <!--
-Manifest template v0.5. Lives in the target repo at docs/work/<id>/manifest.md.
+Manifest template v0.6. Lives in the target repo at docs/work/<id>/manifest.md.
+Create it with /factory-new (scripts/factory-new.sh manifest OWNER/REPO#N
+title=...). Its frontmatter is checked against schemas/manifest.schema.yaml:
+an unknown key fails, and manifest.sh set refuses one. Optional keys the
+schema admits: backlog_order (integer), appetite (half day | 1 day | 2 days),
+blocked_by (a list of OWNER/REPO#N).
 
 The work item, not the agent, remembers where it is. An entry skill reads this
 frontmatter and factory.yaml, then loads the contract for `stage`.

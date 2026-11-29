@@ -9,18 +9,23 @@
 #   PUBLIC_ARTIFACT_DENY_FILE=<file>    private-name patterns (required by the
 #       public-artifact check)
 #   FACTORY_PROMPTS=<dir>               optional: where compiled prompts are stored
+#   FACTORY_REPORTS=<dir>               optional: where phase reports are stored
+#   FACTORY_NOTES_REPO=<dir>            optional: the notes repo that holds the work
+#       roots; make install-notes-hook links the artifact hook into it
 #
 # Usage:
 #   scripts/factory-config.sh locate OWNER/REPO#N   -> manifest, work_dir, clone (KEY=VALUE lines,
 #                                                      shell-quoted: eval "$(... locate ...)")
 #   scripts/factory-config.sh roots                 -> every work root, one per line
-#   scripts/factory-config.sh env                   -> PUBLIC_ARTIFACT_DENY_FILE and FACTORY_PROMPTS
+#   scripts/factory-config.sh env                   -> PUBLIC_ARTIFACT_DENY_FILE, FACTORY_PROMPTS,
+#                                                      FACTORY_REPORTS, FACTORY_NOTES_REPO
 # Exit 0: ok. Exit 1: the repo is not configured. Exit 2: usage or no config.
 set -euo pipefail
 
 cfg="${FACTORY_CONFIG:-${XDG_CONFIG_HOME:-${HOME}/.config}/ai-software-factory/config}"
 [[ -r "${cfg}" ]] || { echo "factory-config: no local config at ${cfg} (see docs/ADOPTING.md §6)" >&2; exit 2; }
 FACTORY_REPOS=(); PUBLIC_ARTIFACT_DENY_FILE="${PUBLIC_ARTIFACT_DENY_FILE:-}"; FACTORY_PROMPTS="${FACTORY_PROMPTS:-}"
+FACTORY_REPORTS="${FACTORY_REPORTS:-}"; FACTORY_NOTES_REPO="${FACTORY_NOTES_REPO:-}"
 # shellcheck source=/dev/null
 source "${cfg}"
 
@@ -37,6 +42,7 @@ case "${1:-}" in
     done
     echo "factory-config: ${repo} is not in FACTORY_REPOS (${cfg})" >&2; exit 1 ;;
   roots) for e in "${FACTORY_REPOS[@]}"; do IFS='|' read -r _ root _ <<<"${e}"; echo "${root}"; done ;;
-  env)   printf 'PUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_PROMPTS=%q\n' "${PUBLIC_ARTIFACT_DENY_FILE}" "${FACTORY_PROMPTS}" ;;
+  env)   printf 'PUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_PROMPTS=%q\nFACTORY_REPORTS=%q\nFACTORY_NOTES_REPO=%q\n' \
+           "${PUBLIC_ARTIFACT_DENY_FILE}" "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}" "${FACTORY_NOTES_REPO}" ;;
   *) echo "usage: factory-config.sh locate OWNER/REPO#N | roots | env" >&2; exit 2 ;;
 esac

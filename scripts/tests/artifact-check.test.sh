@@ -133,11 +133,14 @@ check "factory-new manifest acme/app#5"               0 -- "${NEW}" manifest acm
 for t in context-packet review verify-report compiled-prompt; do
   check "factory-new ${t}: created"                   0 -- "${NEW}" "${t}" acme/app#5
 done
-check "every rendered template in the work dir validates" 0 '7 checked' -- "${CHECK}" --require-type "${T}/work/5"
+check "every rendered template in the work dir validates" 0 '6 checked' -- "${CHECK}" --require-type "${T}/work/5"
 has   "the manifest keeps its title"                  "${T}/work/5/manifest.md" '^title: "Colons: and #hashes"$'
 check "factory-new a key the type lacks: refused"     1 'nonsense' -- "${NEW}" review acme/app#6 nonsense=1
 [[ ! -e "${T}/work/6/review.md" ]]; result $(( $? == 0 )) "refused render left no file"
 check "factory-new unknown type: 2"                   2 -- "${NEW}" banana acme/app#5
+check "factory-new report: 2 (a phase, not an item)"  2 'phase' -- "${NEW}" report acme/app#5
+sed -e 's/<phase>/12 A/' -e 's/<YYYY-MM-DD>/2000-01-01/' "${ROOT}/templates/report.md" >"${T}/reports/filled.md"
+check "the report template, filled, validates"       0 '1 checked' -- "${CHECK}" "${T}/reports/filled.md"
 
 # 8. manifest.sh set refuses a key the schema doesn't define.
 manifest "${T}/work/7/manifest.md"; cp "${T}/work/7/manifest.md" "${T}/m7.before"
@@ -225,8 +228,10 @@ has   "migration: body kept"                          "${M}/work/3/spec.md" '^# 
 check "migration: second run"                         0 -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
 ( cd "${M}" && find . -type f -exec cksum {} + | sort ) >"${T}/mig.2"
 cmp -s "${T}/mig.1" "${T}/mig.2"; result $(( $? == 0 )) "migration is idempotent"
-printf '# what\n' >"${M}/work/4/unknown-thing.md"
+printf '# what\n' >"${M}/work/3/unknown-thing.md"
 check "migration: an unmapped file name stops it"    1 'unknown-thing' -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
+rm "${M}/work/3/unknown-thing.md"; printf '# orphan\n' >"${M}/work/4/spec.md"
+check "migration: a work dir without a manifest stops it" 1 'work/4/spec.md' -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
 
 echo "artifact-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

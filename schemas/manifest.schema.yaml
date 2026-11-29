@@ -1,0 +1,100 @@
+# Frontmatter schema for a work item's manifest (templates/manifest.md,
+# standards/artifacts.md). JSON Schema 2020-12, written as YAML. Checked by
+# scripts/artifact-check.sh; manifest.sh set refuses a key not listed under
+# `properties` (one key per line, two-space indent: manifest.sh reads them).
+# `stage` is factory.yaml's stages plus done (a test keeps the two equal).
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://github.com/ae-lexs/ai-software-factory/blob/main/schemas/manifest.schema.yaml
+title: manifest
+description: Where a work item is. The work item, not the session, remembers its stage.
+type: object
+additionalProperties: false
+required: [type, schema_version, id, title, stage, issue, pr, branch, repo, artifacts, stages, updated, external_updated]
+properties:
+  type:
+    const: manifest
+  schema_version:
+    const: 1
+  id:
+    description: the tracker's issue number
+    type: integer
+    minimum: 1
+  title:
+    type: string
+    minLength: 1
+  stage:
+    description: the current stage
+    enum: [context, spec, split, execute, review, verify, done]
+  issue:
+    description: link to the tracker issue
+    type: string
+    pattern: '^https://'
+  pr:
+    description: link to the pull request, or null
+    type: [string, "null"]
+  branch:
+    type: [string, "null"]
+  repo:
+    $ref: '#/$defs/repo'
+  owner:
+    description: the session id holding the item (scripts/claim.sh); null when free
+    type: [string, "null"]
+  claimed_at:
+    description: when that session claimed it
+    oneOf:
+      - type: "null"
+      - $ref: '#/$defs/timestamp'
+  backlog_order:
+    description: the item's place in the backlog
+    type: integer
+    minimum: 1
+  appetite:
+    description: the time the item is worth
+    enum: [half day, 1 day, 2 days]
+  blocked_by:
+    description: the items that must be done first
+    type: array
+    items:
+      $ref: '#/$defs/item_ref'
+  artifacts:
+    description: every artifact this work item has produced (links or paths)
+    type: array
+    items:
+      type: string
+      minLength: 1
+  stages:
+    description: one entry per stage entered, in order
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [name, entered, left, gate_evidence]
+      properties:
+        name:
+          enum: [context, spec, split, execute, review, verify]
+        entered:
+          $ref: '#/$defs/timestamp'
+        left:
+          oneOf:
+            - type: "null"
+            - $ref: '#/$defs/timestamp'
+        gate_evidence:
+          description: link to the artifact or check that proves the gate passed; set only together with left
+          type: [string, "null"]
+  updated:
+    $ref: '#/$defs/timestamp'
+  external_updated:
+    $ref: '#/$defs/timestamp'
+$defs:
+  timestamp:
+    description: ISO 8601 UTC, to the second
+    type: string
+    pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
+  repo:
+    type: string
+    pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+  item_ref:
+    description: a work item, as OWNER/REPO#N
+    type: string
+    pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$'

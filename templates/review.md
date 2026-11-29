@@ -1,7 +1,17 @@
+---
+type: review
+schema_version: 1
+work_item: <OWNER/REPO#N>
+created: <YYYY-MM-DD>
+---
+
 # Work item <id>: review against the ticket
 
 <!--
-Review template v0.1. Lives at docs/work/<id>/review.md and is committed to the
+Review template v0.2. Lives at docs/work/<id>/review.md and is committed to the
+Frontmatter: checked against schemas/review.schema.yaml (standards/artifacts.md).
+Create the file with /factory-new (scripts/factory-new.sh review OWNER/REPO#N),
+never by hand.
 PR head before the merge (stages/review.md). Shape taken from RMP
 docs/work/34/review.md and the review cycle on RMP #40 (attempt 1 failed
 and went back to execute, so the Attempt field exists).

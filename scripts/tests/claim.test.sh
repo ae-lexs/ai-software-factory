@@ -8,16 +8,26 @@ T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
 mkdir -p "${T}/work/1" "${T}/work/2" "${T}/work/3"
 for n in 1 2 3; do cat >"${T}/work/${n}/manifest.md" <<MD
 ---
+type: manifest
+schema_version: 1
 id: ${n}
+title: Item ${n}
 stage: execute
+issue: https://github.com/acme/app/issues/${n}
+pr: null
+branch: null
 repo: acme/app
 owner: null
 claimed_at: null
+artifacts:
+  - https://github.com/acme/app/issues/${n}
 stages:
   - name: execute
     entered: 2000-01-01T00:00:00Z
     left: null
+    gate_evidence: null
 updated: 2000-01-01T00:00:00Z
+external_updated: 2000-01-01T00:00:00Z
 ---
 
 # Work item ${n}

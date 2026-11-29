@@ -1,7 +1,17 @@
+---
+type: context-packet
+schema_version: 1
+work_item: <OWNER/REPO#N>
+created: <YYYY-MM-DD>
+---
+
 # Work item <id>: context for <title>
 
 <!--
-Context packet template v0.1. Lives at docs/work/<id>/context.md. The context
+Context packet template v0.2. Lives at docs/work/<id>/context.md. The context
+Frontmatter: checked against schemas/context-packet.schema.yaml (standards/artifacts.md).
+Create the file with /factory-new (scripts/factory-new.sh context-packet OWNER/REPO#N),
+never by hand.
 stage fills it (stages/context.md); spec starts from it. Shape taken from the
 first instance, RMP docs/work/40/context.md.
 

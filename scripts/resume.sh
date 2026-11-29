@@ -6,7 +6,8 @@
 # Prints KEY=VALUE lines: stage, owner, claimed_at, entered (the current stage's
 # entry time), last_checkpoint and last_log (rows), then one line per check:
 # check.gh, check.remote, check.docker = ok|FAILED. Always: check.vault = ok|WARN
-# (the work-item repo is ahead of its remote, has none, or is not a repo).
+# (the work-item repo is ahead of its remote, has none, or is not a repo), and
+# check.notes_hook = ok|WARN (the notes repo's artifact hook is not installed).
 # MCP connections can't be checked from a shell; the entry command checks
 # those itself (skills/factory-run/SKILL.md, step 2).
 # Test seam: RESUME_SKIP_CHECKS=1 skips the connection checks.
@@ -44,6 +45,9 @@ else
   ahead="$(git -C "${top}" rev-list --count "${up}..HEAD")"
   if [[ "${ahead}" -eq 0 ]]; then echo "check.vault=ok"; else echo "check.vault=WARN ahead of ${up} by ${ahead} commits; push the notes"; fi
 fi
+
+# The notes repo's artifact hook (standards/artifacts.md): a warning, never a failure.
+"${HERE}/notes-hook.sh" status
 
 [[ "${RESUME_SKIP_CHECKS:-0}" == 1 ]] && exit 0
 bad=0
