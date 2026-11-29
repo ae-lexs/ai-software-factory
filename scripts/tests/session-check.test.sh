@@ -31,7 +31,7 @@ run_case "first run of a chain"              0 none aaaa-1111
 run_case "no current session id"             2 "${T}/other.md"
 run_case "unreadable previous prompt"        2 "${T}/nope.md" aaaa-1111
 # The id can come from the environment, as a Claude Code session provides it.
-out="$(CLAUDE_CODE_SESSION_ID=aaaa-1111 "${HERE}/session-check.sh" "${T}/same.md" 2>&1)"; rc=$?
+out="$(env -u FACTORY_SESSION_ID CLAUDE_CODE_SESSION_ID=aaaa-1111 "${HERE}/session-check.sh" "${T}/same.md" 2>&1)"; rc=$?
 if [[ ${rc} -eq 1 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-40s want=1 got=%s\n' "${s}" "same session, id from environment" "${rc}"
 
