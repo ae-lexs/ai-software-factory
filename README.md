@@ -1,3 +1,68 @@
 # AI Software Factory
 
-A portable, open-source software factory. The skeleton lands in the first pull request.
+A portable, open-source software factory: a pipeline of agent stages, defined as code, that takes work from a ticket or an idea to a verified production change. It is meant to run the same way on any machine and to be applied to any project that is designed and built as a full application. The first project it is applied to is the [Realtime Messaging Platform](https://github.com/ae-lexs/realtime-messaging-platform).
+
+## Status
+
+**Design phase.** This repository holds the skeleton only: the folder layout, a stub of `factory.yaml`, and secret scanning. There is no pipeline logic yet. The design lives in [`docs/design/DESIGN.md`](docs/design/DESIGN.md). The first milestone is a walking skeleton: a factory file that defines only the context stage, run on one real ticket.
+
+## Principles
+
+**The factory is code.** YAML (`factory.yaml`) defines the structure: stages, their inputs and outputs, permissions, MCP scopes, gates and triggers. Markdown defines the skills, templates, standards and principles. Changing how the factory works means changing a file in review, so every change can be compared and measured. At first the YAML is a contract that agents read, not something an engine runs.
+
+**State lives in artifacts, not in conversations.** Each work item has a manifest with its current stage and links to its artifacts. An entry skill reads the manifest and loads that stage's contract. The handoff between stages is always an artifact, never a chat history.
+
+**A stage ends only when its gate passes.** The stages are context, spec, split, execute, review and verify. Each one states what "done" means for it, and the next stage starts from the artifacts the last one produced.
+
+**Every claim cites its evidence.** Every data access leaves an evidence record: the question, the exact query, the output and what it means. A reviewer that sees only the artifacts, not the conversation, can object only to claims that cite evidence.
+
+**Least privilege, per stage.** Each stage gets only the permissions it needs. Everything before execution is read-only. Queries have time and row limits, heavy reads stay off primary databases, and no credentials ever live in this repository.
+
+**External systems stay the source of truth.** The code host, the ticket tracker and the cloud provider own their data. The factory syncs with them and does not keep a competing copy.
+
+**Reproducible anywhere.** Everything runs in Docker. The host needs Docker, git and make, nothing else.
+
+## Layout
+
+| Path | Holds |
+|---|---|
+| `factory.yaml` | The factory's structure (stub) |
+| `stages/` | One contract per stage |
+| `skills/` | Markdown skills agents load |
+| `templates/` | Artifact templates: manifest, spec, ADR, evidence record |
+| `standards/` | The standards gates check against |
+| `adapters/` | Integrations with external systems |
+| `docs/design/` | The design doc |
+
+## Security
+
+- **gitleaks** scans for secrets on every pull request and every push to `main` (`.github/workflows/gitleaks.yaml`). Its check is required to merge.
+- **Locally**, run `make hooks` once per clone to scan staged changes before each commit, and `make scan` to scan the full history. Both run the same pinned gitleaks container.
+- GitHub **secret scanning** and **push protection** are enabled on this repository.
+- `.gitignore` excludes environment files, gcloud and Application Default Credentials files, and logs outside `docs/`.
+
+## Sources
+
+1. Warp. *The Factory Stack*. https://www.warp.dev/blog/the-factory-stack
+2. Warp. *Don't vibe code your software factory*. https://www.warp.dev/blog/build-production-software-factory
+3. HumanLayer. *12-Factor Agents*. https://github.com/humanlayer/12-factor-agents
+4. HumanLayer. *Advanced Context Engineering for Coding Agents*. https://www.humanlayer.dev/blog/advanced-context-engineering
+5. Anthropic. *Building Effective Agents*. https://www.anthropic.com/engineering/building-effective-agents
+6. Anthropic. *Effective Context Engineering for AI Agents*. https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
+7. GitHub. *Spec Kit*. https://github.com/github/spec-kit
+8. Beck, Kent. *Tidy First? A Personal Exercise in Empirical Software Design*. O'Reilly, 2023.
+9. Humble, Jez, and David Farley. *Continuous Delivery: Reliable Software Releases through Build, Test, and Deployment Automation*. Addison-Wesley, 2010.
+10. Majors, Charity, Liz Fong-Jones, and George Miranda. *Observability Engineering*, 2nd ed. O'Reilly, 2026. https://www.oreilly.com/library/view/observability-engineering-2nd/9781098179915/
+11. Beyer, Betsy, et al. *Site Reliability Engineering*, 2nd ed. O'Reilly, 2026. https://www.oreilly.com/library/view/site-reliability-engineering/9798341607675/
+12. Kohavi, Ron, Diane Tang, and Ya Xu. *Trustworthy Online Controlled Experiments: A Practical Guide to A/B Testing*. Cambridge University Press, 2020.
+13. Kleppmann, Martin, and Chris Riccomini. *Designing Data-Intensive Applications*, 2nd ed. O'Reilly, 2026. https://www.oreilly.com/library/view/designing-data-intensive/9781098119058/
+
+## License
+
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-11-28 | v0.1. Skeleton: README, design placeholder, `factory.yaml` stub, folder READMEs, gitleaks. |
