@@ -55,8 +55,9 @@ GraphQL costs come from the nodes a query requests (5,000 points an hour per use
 | `set-stage` on a warm cache: item pages, the write, the narrow read-back | ≈3–4 points (was ≈303) |
 
 - **Ledger.** Every call records its cost (the response's `rateLimit.cost`; 1 as an estimate for `gh issue`/`gh pr` calls and the write) in a per-session ledger under the user cache directory. At `FACTORY_TRACKER_BUDGET` (local config, default 1000) points in the last hour, the next call exits 4 without calling GitHub.
-- **Back-off.** On a rate-limit refusal it waits for the reset only when it is at most 10 minutes away, then retries once. Otherwise it exits 4, "deferred until <time>".
-- **Which counter.** Trust the cost each response reports. GraphQL `rateLimit.remaining` can return a frozen value alternating with the live one, and REST `/rate_limit` showed the frozen one (2026-11-29). Neither is read to decide anything.
+- **Back-off.** On a rate-limit refusal it waits for the reset only when it is at most 10 minutes away, then retries once. Otherwise it exits 4, "deferred until <time>". The reset time is the refused response's own `X-RateLimit-Reset` header (GraphQL calls run with `gh api --include`).
+- **Which counter.** Trust the cost each response reports and the refused response's own headers. GraphQL `rateLimit.remaining` can return a frozen value alternating with the live one, and REST `/rate_limit` showed the frozen one (2026-11-29). Neither is read to decide anything.
+- **Cache age.** The cached ids carry their fetch time; age is read from it, not from the file's mtime, so it works the same on GNU and BSD systems.
 
 **Measured (2026-11-29, RMP #36):** editing the Project field did **not** change the issue's `updatedAt` (`03:22:03Z` before and after). So `read changes` cannot see a stage moved on the board from `updatedAt` alone. It reads the field value and compares it with the manifest. A label change does update `updatedAt`, which is why the contract's read-back step stores `updatedAt` after every write.
 

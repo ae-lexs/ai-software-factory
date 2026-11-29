@@ -125,14 +125,14 @@ is    "the stale-id retry is reported on stderr" "$(grep -c 're-read them and it
 is    "stale cache: ids re-read once"            "$(calls 'projectsV2')" 1
 
 # Back-off: a refusal with the reset 2 s away waits once and retries.
-fresh 6; echo 1 >"${STUB}/rl.n"; echo $(( $(date +%s) + 2 )) >"${STUB}/reset"
+fresh 6; echo 1 >"${STUB}/rl.n"; echo $(( $(date +%s) + 2 )) >"${STUB}/hreset"
 o="$("${G}" get-stage acme/app 5 2>"${STUB}/err")"; rc=$?
 is    "rate-limited, reset 2 s away: waits, then passes" "${rc}/${o}" "0/review"
 is    "the wait is announced on stderr"          "$(grep -c 'waiting' "${STUB}/err")" 1
-fresh 7; echo 1 >"${STUB}/rl.n"; echo $(( $(date +%s) + 1800 )) >"${STUB}/reset"
+fresh 7; echo 1 >"${STUB}/rl.n"; echo $(( $(date +%s) + 1800 )) >"${STUB}/hreset"
 check "rate-limited, reset 30 min away: deferred, 4" 4 "" "${G}" get-stage acme/app 5
 is    "deferred: no wait, one GraphQL call"      "$(calls 'api graphql')" 1
-fresh 8; echo 5 >"${STUB}/rl.n"; echo $(( $(date +%s) + 1 )) >"${STUB}/reset"
+fresh 8; echo 5 >"${STUB}/rl.n"; echo $(( $(date +%s) + 1 )) >"${STUB}/hreset"
 check "refused again on the retry: 4"            4 "" "${G}" get-stage acme/app 5
 is    "never loops: exactly 2 GraphQL calls"     "$(calls 'api graphql')" 2
 
@@ -175,7 +175,7 @@ is    "the deferral message reaches the caller"  "$(grep -c 'deferred until' "${
 is    "no temp file left behind"                 "$(ls -A "${STUB}/tmp" | grep -c .)" 0
 
 # Review attempt 1, N5: the item on page 1, warm cache: page, write, read-back.
-fresh 17; echo spec >"${STUB}/stage"
+fresh 17; echo spec >"${STUB}/stage"; "${G}" get-stage acme/factory 5 >/dev/null 2>&1; : >"${STUB}/calls.log"   # warm acme/factory's cache
 check "set-stage acme/factory#5 review (page 1, warm)" 0 review "${G}" set-stage acme/factory 5 review
 is    "one page, warm: exactly 3 GraphQL calls"  "$(calls 'api graphql')" 3
 export PATH="${OLDPATH}"

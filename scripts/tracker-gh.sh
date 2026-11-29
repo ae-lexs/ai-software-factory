@@ -25,14 +25,16 @@
 #     `gh project item-list` read cost about 101), and stops at the match.
 #   - The Project's number and id and the Stage field's id and option ids are
 #     cached per repo for 24 hours in ${TRACKER_CACHE_DIR:-${XDG_CACHE_HOME:-
-#     ~/.cache}/ai-software-factory/tracker}. A write that fails drops the cache
+#     ~/.cache}/ai-software-factory/tracker}, with the fetch time stored in the
+#     file (its age, not the file's mtime). A write that fails drops the cache
 #     and re-reads it once. Stage values are never cached.
 #   - Each call's cost goes into a ledger per session (FACTORY_SESSION_ID, else
 #     CLAUDE_CODE_SESSION_ID). A session that has spent FACTORY_TRACKER_BUDGET
 #     points (local config, default 1000) in the last hour gets exit 4 before
 #     its next call. GraphQL calls record the cost the response reports; gh
 #     issue/pr calls and the write record 1 (an estimate).
-#   - A rate-limit refusal waits for the reset only when it is at most
+#   - A rate-limit refusal waits for the reset (the refused response's own
+#     X-RateLimit-Reset header; REST /rate_limit is never read) only when it is at most
 #     TRACKER_BACKOFF_CAP seconds away (default 600), then retries once.
 #     Otherwise, or when the retry is refused too, exit 4 ("deferred until").
 #     Never a loop.
@@ -87,21 +89,28 @@ record() { # cost label
 # the GraphQL response's rateLimit; a number records that estimate.
 call() {
   local label="$1" cost="$2"; shift 3
-  local err out attempt reset wait c
+  local err out body attempt reset wait c gql=0
+  [[ "$1" == api && "$2" == graphql ]] && gql=1
   budget_check
   err="$(mktemp)"
   for attempt in 1 2; do
-    if out="$(gh "$@" 2>"${err}")"; then
-      if [[ "${cost}" == response ]]; then c="$(jq -r '.data.rateLimit.cost // 1' <<<"${out}" 2>/dev/null || echo 1)"; else c="${cost}"; fi
+    # GraphQL calls run with --include: the response's own X-RateLimit-Reset
+    # header gives the reset time when a call is refused (#26 review F2).
+    if [[ ${gql} -eq 1 ]]; then out="$(gh "$@" --include 2>"${err}")" && c=0 || c=$?
+    else out="$(gh "$@" 2>"${err}")" && c=0 || c=$?; fi
+    if [[ ${gql} -eq 1 ]]; then body="$(awk 'h { print; next } { sub(/\r$/, "") } $0 == "" { h = 1 }' <<<"${out}")"; else body="${out}"; fi
+    if [[ ${c} -eq 0 ]]; then
+      if [[ "${cost}" == response ]]; then c="$(jq -r '.data.rateLimit.cost // 1' <<<"${body}" 2>/dev/null || echo 1)"; else c="${cost}"; fi
       record "${c}" "${label}"; rm -f "${err}"
-      printf '%s\n' "${out}"; return 0
+      printf '%s\n' "${body}"; return 0
     fi
     if ! grep -qi 'rate limit' "${err}"; then cat "${err}" >&2; rm -f "${err}"; return 1; fi
+    rm -f "${err}"; err="$(mktemp)"
     record 1 "${label} (refused)"
     if [[ ${attempt} -eq 2 ]]; then
       rm -f "${err}"; echo "tracker-gh: rate-limited again on the retry; deferred (exit 4)" >&2; exit 4; fi
-    reset="$(gh api rate_limit 2>/dev/null | jq -r '.resources.graphql.reset // empty' 2>/dev/null || true)"
-    [[ "${reset}" =~ ^[0-9]+$ ]] || { rm -f "${err}"; echo "tracker-gh: rate-limited and the reset time can't be read; deferred (exit 4)" >&2; exit 4; }
+    reset="$(awk 'tolower($0) ~ /^x-ratelimit-reset:/ { sub(/\r$/, ""); sub(/^[^:]*:[ \t]*/, ""); print; exit }' <<<"${out}")"
+    [[ "${reset}" =~ ^[0-9]+$ ]] || { rm -f "${err}"; echo "tracker-gh: rate-limited and the response carries no reset time; deferred (exit 4)" >&2; exit 4; }
     wait=$(( reset - $(date +%s) + 1 )); [[ ${wait} -ge 0 ]] || wait=0
     if [[ ${wait} -gt ${CAP} ]]; then
       rm -f "${err}"; echo "tracker-gh: rate-limited; deferred until $(date -u -r "${reset}" +%FT%TZ 2>/dev/null || date -u -d "@${reset}" +%FT%TZ) (more than ${CAP} s away; exit 4)" >&2; exit 4
@@ -120,14 +129,18 @@ ids_file() { local r; r="$(tr '[:upper:]' '[:lower:]' <<<"$1")"; printf '%s/%s.i
 ids() { # repo -> JSON {number,id,field:{id,options}} for the one open linked Project
   local repo="$1" f out nodes count
   f="$(ids_file "${repo}")"
-  if [[ -f "${f}" && $(( $(date +%s) - $(stat -f %m "${f}" 2>/dev/null || stat -c %Y "${f}") )) -lt 86400 ]]; then cat "${f}"; return; fi
+  # The cache's age is the fetch time stored in it, not the file's mtime
+  # (#26 review F1: GNU and BSD stat differ).
+  if [[ -f "${f}" ]] && jq -e --argjson now "$(date +%s)" '(.fetched // 0) > ($now - 86400)' "${f}" >/dev/null 2>&1; then cat "${f}"; return; fi
   out="$(call ids response -- api graphql -f owner="${repo%%/*}" -f name="${repo#*/}" -f query="${Q_IDS}")" || exit $?
   nodes="$(jq -c '[.data.repository.projectsV2.nodes[] | select(.closed|not)]' <<<"${out}")"
   count="$(jq length <<<"${nodes}")"
   if [[ "${count}" -ne 1 ]]; then
     echo "tracker-gh: ${repo} must have exactly one open linked Project, has ${count} ($(jq -r '[.[].number]|join(" ")' <<<"${nodes}"))" >&2; exit 1
   fi
-  mkdir -p "${CACHE}"; jq -c '.[0]' <<<"${nodes}" >"${f}"; cat "${f}"
+  mkdir -p "${CACHE}"
+  jq -c --argjson t "$(date +%s)" '.[0] + {fetched: $t}' <<<"${nodes}" >"${f}.$$" && mv "${f}.$$" "${f}"   # atomic
+  cat "${f}"
 }
 drop_ids() { rm -f "$(ids_file "$1")"; }
 
@@ -200,15 +213,18 @@ case "${op}" in
     # reach the write with an empty id (phase 11: a rate-limited read did).
     hit="$(find_item "${repo}" "${n}")" || exit $?
     IID="$(cut -f1 <<<"${hit}")"
-    werr="$(mktemp)"
-    if ! write_stage "${repo}" "${IID}" "${s}" 2>"${werr}"; then
-      # A stale cached id (a field or option re-created): drop the cache, re-read once.
-      cat "${werr}" >&2; rm -f "${werr}"
+    # The write runs in a subshell so an exit 4 (deferred, budget) keeps its
+    # message and its status (#26 review F3). Only a failed write (exit 1)
+    # means a stale cached id: drop the cache and re-read once.
+    werr="$(mktemp)"; rc=0
+    ( write_stage "${repo}" "${IID}" "${s}" ) 2>"${werr}" || rc=$?
+    cat "${werr}" >&2; rm -f "${werr}"
+    if [[ ${rc} -eq 4 ]]; then exit 4; fi
+    if [[ ${rc} -ne 0 ]]; then
       drop_ids "${repo}"
       write_stage "${repo}" "${IID}" "${s}" || exit $?
       echo "tracker-gh: the write failed once on cached ids; re-read them and it landed" >&2
     fi
-    rm -f "${werr}"
     out="$(call readback response -- api graphql -f iid="${IID}" -f query="${Q_STAGE}")" || exit $?
     got="$(jq -r '.data.node.fieldValueByName.name // ""' <<<"${out}")"
     [[ "${got}" == "${s}" ]] || { echo "tracker-gh: set-stage read back '${got}', wanted '${s}'" >&2; exit 1; }
