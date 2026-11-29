@@ -97,5 +97,42 @@ if [[ ${rc} -eq 2 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FA
 printf '%-4s %-56s want=2 got=%s\n' "${s}" "fetch exits 0 but writes nothing: refuses" "${rc}"
 [[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
 
+
+# Review attempt 2 (factory#19). Production path through a curl stub (a tool on
+# PATH; the check itself runs unchanged): the stub records the URL it is given
+# and serves the source from the fixture repo.
+cat >"${T}/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+url=""; out=""
+while [[ $# -gt 0 ]]; do case "$1" in -o) out="$2"; shift 2 ;; http*) url="$1"; shift ;; *) shift ;; esac; done
+printf '%s\n' "${url}" >>"${CURL_LOG}"
+rest="${url#https://raw.githubusercontent.com/ae-lexs/ai-software-factory/}"
+[[ "${rest}" != "${url}" ]] || exit 22
+git -C "${SHARED_FIXTURE_SRC}" cat-file blob "${rest%%/*}:${rest#*/}" >"${out}" 2>/dev/null || exit 22
+STUB
+chmod +x "${T}/bin/curl"
+prod() { # repo -> output of the check through the stub; sets rc
+  : >"${T}/curl.log"
+  out="$(cd "$1" && env -u SHARED_SOURCE_REPO PATH="${T}/bin:${PATH}" CURL_LOG="${T}/curl.log" SHARED_FIXTURE_SRC="${src}" "${HERE}/shared-drift-check.sh" 2>&1)"; rc=$?
+}
+pcheck() { # name want-exit
+  local s; if [[ ${rc} -eq $2 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+  printf '%-4s %-56s want=%s got=%s\n' "${s}" "$1" "$2" "${rc}"
+  [[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
+}
+r="$(consumer prod)"; prod "${r}"; pcheck "production fetch: identical copies ok" 0
+if grep -qx "https://raw.githubusercontent.com/ae-lexs/ai-software-factory/${c2}/scripts/a.sh" "${T}/curl.log"; then pass=$((pass+1)); echo "PASS production fetch: the URL names the factory, pin and path"; else fail=$((fail+1)); echo "FAIL production fetch: the URL names the factory, pin and path"; sed 's/^/       /' "${T}/curl.log"; fi
+# R2-1: '..' in the header path would let the URL leave the factory.
+r="$(consumer dotdot)"; /usr/bin/sed -i.bak "s| scripts/a.sh$| ../../../evil/repo/abc/scripts/a.sh|" "${r}/scripts/a.sh"; rm -f "${r}/scripts/a.sh.bak"; g -C "${r}" commit -qam dotdot
+prod "${r}"; pcheck "header path with '..': refuses before any fetch" 2
+if [[ ! -s "${T}/curl.log" ]]; then pass=$((pass+1)); echo "PASS header path with '..': nothing fetched"; else fail=$((fail+1)); echo "FAIL header path with '..': nothing fetched"; sed 's/^/       /' "${T}/curl.log"; fi
+r="$(consumer dot)"; /usr/bin/sed -i.bak "s| scripts/a.sh$| scripts/./a.sh|" "${r}/scripts/a.sh"; rm -f "${r}/scripts/a.sh.bak"; g -C "${r}" commit -qam dot
+prod "${r}"; pcheck "header path with a '.' segment: refuses" 2
+r="$(consumer pct)"; /usr/bin/sed -i.bak "s| scripts/a.sh$| scripts/%2e%2e/a.sh|" "${r}/scripts/a.sh"; rm -f "${r}/scripts/a.sh.bak"; g -C "${r}" commit -qam pct
+prod "${r}"; pcheck "header path with '%': refuses" 2
+# R2-2: git quotes non-ASCII paths; a copy there must still be checked.
+r="$(consumer nonascii)"; mkdir -p "${r}/scripts/ñ"; cp "${r}/scripts/a.sh" "${r}/scripts/ñ/a.sh"; /usr/bin/sed -i.bak 's/echo two/echo tw0/' "${r}/scripts/ñ/a.sh"; rm -f "${r}/scripts/ñ/a.sh.bak"; g -C "${r}" add -A; g -C "${r}" commit -qm nonascii
+check "drifted copy under a non-ASCII path: drift found" 1 "${r}" "a.sh"
+
 echo "shared-drift-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
