@@ -41,7 +41,9 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 | review | **always**: Alexis merges | never |
 | verify | a paid or live action is needed | the verify report needs no deploy |
 
-**Merge modes** (`factory.yaml` `repos`). `pull-request`: execute pushes a branch and opens a PR; CI on the PR head is the green check; Alexis merges the PR. `direct-push` (the factory repo): execute commits on a branch `work/<N>` in a worktree of the clone (`git worktree add`), so parallel sessions never share a checkout; the green check is `make test` and `make scan` on that head; nothing reaches `main` before the review gate; Alexis approves, then the branch is fast-forwarded onto `main` and pushed, and CI on `main` re-runs.
+**Worktrees, always.** Execute never works in the clone's own checkout: it runs `git worktree add -b work/<N> <dir> origin/main` from the clone, so two sessions on the same repo never share a checkout or switch each other's branch. Hooks stay on in the worktree.
+
+**Merge modes** (`factory.yaml` `repos`). `pull-request`: execute pushes the `work/<N>` branch and opens a PR; CI on the PR head is the green check; Alexis merges the PR. `direct-push` (the factory repo): execute commits on `work/<N>` in its worktree; the green check is `make test` and `make scan` on that head; nothing reaches `main` before the review gate; Alexis approves, then the branch is rebased onto `origin/main` if `main` moved (only when the two touch different files; otherwise back to review), `make test` re-runs, it is pushed to `main`, and CI on `main` re-runs.
 
 **Review of your own work** follows the contract: a fresh context given only the spec and the diff (a fresh session, or a subagent given only those two), never this session's memory.
 
@@ -65,4 +67,5 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.2. Worktrees in every repo, not only direct-push; rebase rule at the direct-push gate; `manifest.sh advance`. |
 | 2026-11-29 | v0.1. Created: locate, session check, resume, sync, claim, stage, checkpoints, gate, stop with the decision table; merge modes; status view. |
