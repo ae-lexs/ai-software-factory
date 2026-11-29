@@ -57,8 +57,13 @@ cat >"${B}/bin/gh" <<'SH'
 echo "$*" >>"${STUB}/calls.log"
 q=""; after=""; for a in "$@"; do case "$a" in query=*) q="${a#query=}" ;; after=*) after="${a#after=}" ;; esac; done
 rl='"rateLimit":{"cost":1,"resetAt":"2026-11-29T21:00:00Z"}'
+inc=0; for a in "$@"; do [[ "$a" == -i || "$a" == --include ]] && inc=1; done
+hdr() { [[ ${inc} -eq 1 ]] && printf 'HTTP/2.0 %s\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: %s\r\n\r\n' "$1" "$(cat "${STUB}/hreset" 2>/dev/null || echo 4102444800)"; return 0; }
 if [[ "$1" == api && "$2" == graphql ]]; then
-  n=$(( $(cat "${STUB}/rl.n" 2>/dev/null || echo 0) )); if [[ ${n} -gt 0 ]]; then echo $((n-1)) >"${STUB}/rl.n"; echo "GraphQL: API rate limit exceeded for user ID 1." >&2; exit 1; fi
+  # A refusal: rl.n counts how many; rl.on (when present) limits it to queries holding that text.
+  n=$(( $(cat "${STUB}/rl.n" 2>/dev/null || echo 0) )); on="$(cat "${STUB}/rl.on" 2>/dev/null || true)"
+  if [[ ${n} -gt 0 && ( -z "${on}" || "${q}" == *"${on}"* ) ]]; then echo $((n-1)) >"${STUB}/rl.n"; hdr "403 Forbidden"; echo "GraphQL: API rate limit exceeded for user ID 1." >&2; exit 1; fi
+  hdr "200 OK"
   case "${q}" in
     *updateProjectV2ItemFieldValue*)
       for a in "$@"; do case "$a" in f=*) f="${a#f=}" ;; o=*) o="${a#o=}" ;; esac; done
@@ -144,6 +149,35 @@ printf 'FACTORY_REPOS=()\n' >"${B}/config"
 fresh 12; printf '%s\t5000\told\n' "$(( $(date +%s) - 4000 ))" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
 check "spend older than an hour doesn't count"   0 review "${G}" get-stage acme/app 5
 is    "each call's cost is recorded"             "$(awk -F'\t' '$3!="old"' "${TRACKER_CACHE_DIR}/ledger-sess-T.tsv" | grep -c .)" 2
+
+# Review attempt 1, F1: the cache's age is the fetch time stored in the file,
+# not the file's mtime (GNU and BSD stat differ; a touched file isn't fresh).
+fresh 13; c="${TRACKER_CACHE_DIR}/acme_app.ids"
+jq -c --argjson t "$(( $(date +%s) - 90000 ))" '. + {fetched: $t}' "${c}" >"${c}.n" && mv "${c}.n" "${c}"
+"${G}" get-stage acme/app 5 >/dev/null 2>&1
+is    "a cache fetched 25 h ago is re-read, whatever its mtime" "$(calls 'projectsV2')" 1
+fresh 14; "${G}" get-stage acme/app 5 >/dev/null 2>&1
+is    "a cache fetched just now is not re-read"  "$(calls 'projectsV2')" 0
+
+# Review attempt 1, F2: the reset time comes from the refused response's own
+# X-RateLimit-Reset header, never from REST /rate_limit.
+fresh 15; echo 1 >"${STUB}/rl.n"; echo $(( $(date +%s) + 2 )) >"${STUB}/hreset"; echo $(( $(date +%s) + 1800 )) >"${STUB}/reset"
+o="$("${G}" get-stage acme/app 5 2>/dev/null)"; rc=$?
+is    "reset from the refused response's header (2 s), not REST (30 min)" "${rc}/${o}" "0/review"
+is    "REST /rate_limit is never read"           "$(calls 'api rate_limit')" 0
+
+# Review attempt 1, F3: a deferral during the write keeps its message, and no
+# temp file is left behind.
+fresh 16; mkdir -p "${STUB}/tmp"; echo 5 >"${STUB}/rl.n"; echo updateProjectV2ItemFieldValue >"${STUB}/rl.on"; echo $(( $(date +%s) + 1800 )) >"${STUB}/hreset"
+TMPDIR="${STUB}/tmp" "${G}" set-stage acme/app 5 spec >/dev/null 2>"${STUB}/err"; rc=$?
+is    "write rate-limited, reset 30 min away: 4"  "${rc}" 4
+is    "the deferral message reaches the caller"  "$(grep -c 'deferred until' "${STUB}/err")" 1
+is    "no temp file left behind"                 "$(ls -A "${STUB}/tmp" | grep -c .)" 0
+
+# Review attempt 1, N5: the item on page 1, warm cache: page, write, read-back.
+fresh 17; echo spec >"${STUB}/stage"
+check "set-stage acme/factory#5 review (page 1, warm)" 0 review "${G}" set-stage acme/factory 5 review
+is    "one page, warm: exactly 3 GraphQL calls"  "$(calls 'api graphql')" 3
 export PATH="${OLDPATH}"
 
 echo "tracker-gh: ${pass} passed, ${fail} failed"
