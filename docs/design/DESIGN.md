@@ -46,7 +46,7 @@ A `factory.yaml` modelled on Warp's shape (agents, runners, repos, automations),
 
 ### Stage awareness
 
-The work item, not the agent, remembers where it is. Each work item has a **manifest** (frontmatter) in the target repo under `docs/work/<id>/`: `id`, `title`, `stage`, `issue`, `pr`, `branch`, `repo`, `artifacts`, `updated`, `external_updated`.
+The work item, not the agent, remembers where it is. Each work item has a **manifest** (frontmatter) in the target repo under `docs/work/<id>/`: `type`, `schema_version`, `id`, `title`, `stage`, `issue`, `pr`, `branch`, `repo`, `owner` and `claimed_at` (the claim), `artifacts`, `stages` (one entry per stage entered: `name`, `entered`, `left`, `gate_evidence`), `updated`, `external_updated`, and optionally the backlog fields `backlog_order`, `appetite`, `blocked_by`. Every artifact type has a schema in `schemas/` and a template in `templates/`. Artifact files are created only through `/factory-new`, and `scripts/artifact-check.sh` validates them at every gate and before every commit of the notes repo ([standards/artifacts.md](../../standards/artifacts.md)).
 
 1. An entry skill reads the manifest and `factory.yaml`, and loads the stage contract: inputs, output template, skills, permissions, gate, next stage.
 2. A stage ends only through its gate; the agent writes the output, runs the gate, then advances the manifest.

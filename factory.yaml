@@ -43,7 +43,10 @@ adapters:
 # checkpoint (scripts/resume.sh); it releases the claim when the stage closes.
 #
 # The pipeline. Each stage names its contract (inputs, outputs, gate, on_fail),
-# its next stage and its permission level. permission is toward code and
+# its next stage and its permission level. `inputs` / `outputs` are artifact
+# types (schemas/<type>.schema.yaml, standards/artifacts.md); `issue-body` and
+# `pull-request` are tracker text, not files. Every stage reads and writes the
+# `manifest`. permission is toward code and
 # infrastructure; every stage may write its own artifacts (docs/work/<id>/,
 # the tracker issue, the manifest).
 # Order rules: execute owns green checks, and review starts only on a green
@@ -52,28 +55,40 @@ adapters:
 stages:
   context:
     contract: stages/context.md
+    inputs: [manifest]
+    outputs: [context-packet]
     next: spec
     permission: read-only
   spec:
     contract: stages/spec.md
+    inputs: [context-packet]
+    outputs: [spec, issue-body]
     next: split        # or execute, when the ticket is already one to two days
     permission: read-only
   split:
     contract: stages/split.md
+    inputs: [spec]
+    outputs: [manifest, issue-body]   # one per child item
     next: execute
     permission: read-only
   execute:
     contract: stages/execute.md
+    inputs: [spec, context-packet]
+    outputs: [compiled-prompt, pull-request]
     next: review       # only on a green head; never merge from execute
     permission: write
     retry_budget: 3    # red -> green attempts, then stop and report
     infra_reruns: 1    # one re-run for an infrastructure failure, recorded in the manifest
   review:
     contract: stages/review.md
+    inputs: [spec]
+    outputs: [review]
     next: verify       # via the merge, which needs review.md on the PR head
     permission: read-only
     merge_by: alexis   # planned: agent, once all gates are set up (not active)
   verify:
     contract: stages/verify.md
+    inputs: [spec, review]
+    outputs: [verify-report]
     next: done
     permission: read-only

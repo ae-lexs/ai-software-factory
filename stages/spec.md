@@ -8,7 +8,7 @@
 ## Outputs
 - The **ticket**, from [`templates/ticket.md`](../templates/ticket.md), in two parts:
   - the **issue body**, in the short public shape (problem, decision, status, links), written through the tracker adapter and checked with `scripts/public-artifact-check.sh`;
-  - the **spec**, with every section (problem, context, proposed solution, decision, test plan, measurement plan, definition of done), kept with the work item (today `docs/work/<id>/spec.md`).
+  - the **spec**, from [`templates/spec.md`](../templates/spec.md), with every section (problem, context, proposed solution, decision, test plan, measurement plan, definition of done), kept with the work item (today `docs/work/<id>/spec.md`) and created with `/factory-new spec` ([standards/artifacts.md](../standards/artifacts.md)).
 - An **ADR** (MADR format) when the change crosses the threshold: new components, schema changes, cross-team contracts.
 
 ## Context loaded

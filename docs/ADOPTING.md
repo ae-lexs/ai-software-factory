@@ -112,9 +112,9 @@ Briefs also state the expected cost of any paid step before it runs. "No deploy,
 
 Pick something small that already has a governing ADR or plan item, so most decisions can be cited and not asked.
 
-1. **Issue.** Open an issue, add it to the Project with `Stage` = `context`, and create `docs/work/<n>/manifest.md` from `templates/manifest.md`, with the first stage entry and its `entered` time. Open a draft PR from a branch off `main` to hold the work files.
-2. **Context.** Fill `docs/work/<n>/context.md` from `templates/context-packet.md`: governing text, code genealogy, evidence records, current metrics, predictions, documentation gaps, unknowns. Close the stage: set `left` and `gate_evidence` (the committed packet), and append a log row in the same commit.
-3. **Spec.** Write the issue body from `templates/ticket.md`, including the Documents row in the definition of done. Concerns an ADR already settles are cited. New ones are marked `needs-human-approval`, and the gate waits for the owner's answers in the issue.
+1. **Issue.** Open an issue, add it to the Project with `Stage` = `context`, and create `docs/work/<n>/manifest.md` with `scripts/factory-new.sh manifest <owner>/<repo>#<n> title=...` (it fills in the first stage entry and its `entered` time). Every artifact file below is created the same way, never by hand ([standards/artifacts.md](../standards/artifacts.md)). Open a draft PR from a branch off `main` to hold the work files.
+2. **Context.** Fill `docs/work/<n>/context.md` (`factory-new.sh context-packet`): governing text, code genealogy, evidence records, current metrics, predictions, documentation gaps, unknowns. Close the stage: set `left` and `gate_evidence` (the committed packet), and append a log row in the same commit.
+3. **Spec.** Write the issue body from `templates/ticket.md` and the spec in `docs/work/<n>/spec.md` (`factory-new.sh spec`, from `templates/spec.md`), including the Documents row in the definition of done. Concerns an ADR already settles are cited. New ones are marked `needs-human-approval`, and the gate waits for the owner's answers in the issue.
 4. **Execute.** Red first: commit failing tests for the predictions and record the failing output (`red-<n>.log`) in the manifest before any implementation commit. Then green, then refactor (structure and behaviour in separate commits), then documents. The PR description follows `templates/pr.md`. The gate is every required check green on the PR head.
 5. **Review.** A fresh session given only the spec and the diff fills `templates/review.md` and commits it to the PR head. Important findings send the work back to execute.
 6. **Merge.** The owner merges.
@@ -158,9 +158,13 @@ FACTORY_REPOS=(
 )
 PUBLIC_ARTIFACT_DENY_FILE="<file of private-name patterns>"   # required by the public-artifact check
 FACTORY_PROMPTS="<where compiled prompts are stored>"         # optional
+FACTORY_REPORTS="<where phase reports are stored>"            # optional
+FACTORY_NOTES_REPO="<the git repo holding the work roots>"    # optional: make install-notes-hook
 ```
 
 The work root can be the repo's own `docs/work/` or a private notes folder; the scripts only need the path.
+
+**The notes-repo hook.** When the work roots live in a notes repo, set `FACTORY_NOTES_REPO` and run `make install-notes-hook` once per machine. It links `hooks/notes-pre-commit` as that repo's `pre-commit` (a local link, not committed; it refuses to replace another hook), so every commit there runs `scripts/artifact-check.sh` on the staged artifacts. `resume.sh` warns while it isn't installed. Existing artifacts written before the schemas are migrated once with `scripts/artifact-migrate.sh`, committed on their own ([standards/artifacts.md](../standards/artifacts.md#migration-once)).
 
 **The entry command.** [`skills/factory-run/SKILL.md`](../skills/factory-run/SKILL.md) is a Claude Code skill. Install it once per machine with `make install-skill` (a symlink into `~/.claude/skills/`), then, in a fresh session:
 
@@ -178,12 +182,15 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/sync-check.sh` | Manifest stage against the Project, the PR and the issue state | `scripts/tests/sync-check.test.sh` |
 | `scripts/claim.sh` | Owner field: claim, release, refuse a held item, one item per session | `scripts/tests/claim.test.sh` |
 | `scripts/checkpoint.sh`, `scripts/resume.sh` | Mid-stage checkpoints; resume reads them and re-checks `gh`, the remote and Docker | `scripts/tests/claim.test.sh` |
-| `scripts/manifest.sh` | Read and write manifest frontmatter and log rows | (through the above) |
+| `scripts/manifest.sh` | Read and write manifest frontmatter and log rows; `set` refuses a key the schema lacks; `advance` validates the work dir first | `scripts/tests/claim.test.sh`, `scripts/tests/artifact-check.test.sh` |
+| `scripts/factory-new.sh` | `/factory-new`: render a template into the work dir, validated, never overwriting | `scripts/tests/artifact-check.test.sh` |
+| `scripts/artifact-check.sh` | Validate artifacts against `schemas/` (gate, notes hook, by hand) | `scripts/tests/artifact-check.test.sh` |
+| `scripts/notes-hook.sh`, `hooks/notes-pre-commit` | Install and run the notes-repo artifact hook | `scripts/tests/artifact-check.test.sh` |
 
 ## References
 
 - Factory stage contracts: [`stages/`](../stages/), order and permissions in [`factory.yaml`](../factory.yaml)
-- Templates: [`templates/`](../templates/)
+- Templates: [`templates/`](../templates/); schemas: [`schemas/`](../schemas/) ([standards/artifacts.md](../standards/artifacts.md))
 - GitHub. *About protected branches*. https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches
 - GitHub. *About secret scanning*. https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning
 - GitHub CLI. *gh label create*. https://cli.github.com/manual/gh_label_create
@@ -196,6 +203,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.4. §6, §9: artifacts through `/factory-new`; `FACTORY_REPORTS`, `FACTORY_NOTES_REPO` and the notes-repo hook; the artifact scripts (factory#21). |
 | 2026-11-29 | v0.3. §3 Secret scanning: copies carry a `# shared-from:` header, checked by `scripts/shared-drift-check.sh` (factory#19). |
 | 2026-11-29 | v0.2. §9: local config, the `/factory-run` entry command, and the scripts it uses. |
 | 2026-11-29 | v0.1. Created from the pilot's phases 2 to 6. |
