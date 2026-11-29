@@ -1,0 +1,59 @@
+# Compiled prompt <prompt-id>: <work item id>, <stage>
+
+<!--
+Compiled prompt template v0.1 (stages/execute.md, DESIGN.md §4 point 4).
+An execute prompt is an artifact with its own id, built from this template plus
+the ticket and spec. The executor works from it alone and writes back the run
+report it names. Store it at docs/work/<id>/prompt-<n>.md, or link it from the
+manifest's artifacts if it lives elsewhere.
+
+Shape taken from the phase briefs Alexis carried from voice Claude to Claude
+Code in phases 5 to 7 (goal, standing rules, numbered steps, final report).
+Those briefs were pasted into the session, not stored with an id; this template
+is the step that makes them artifacts.
+
+Id: <work item id>-<stage>-<n>, e.g. 40-execute-1. A re-issued prompt gets a new n.
+-->
+
+**Prompt id:** `<prompt-id>` · **Work item:** `docs/work/<id>/manifest.md` · **Stage:** <stage>
+**Issued by:** <who>, <YYYY-MM-DD> · **Run report:** `<path where the run report must be written>`
+
+## Goal
+
+<One paragraph: the outcome, and where the run stops (for example "stop before merge").>
+
+## Inputs
+
+- Ticket: #<id> (spec, decisions, definition of done)
+- Context packet: `docs/work/<id>/context.md`
+- Contracts: `stages/<stage>.md`, and the next stage's contract if the run crosses into it
+
+## Standing rules
+
+- The limits from the stage contract (execute: never weaken a check; stay within the spec; three attempts, then stop and report; one recorded re-run for infrastructure failures).
+- Where commits go (direct to `main`, or a PR branch from `main`).
+- Report format: <status view on screen; full report to the named path>.
+- Decisions for Alexis use the table: Question · Options · Evidence for each · Recommendation · What changes if yes.
+
+## Steps
+
+<!-- Numbered. Each step names its output and the manifest log row it closes with. -->
+
+1. 
+2. 
+
+## Run report
+
+<!--
+The executor writes this at <run report path>, assembled from the manifest log.
+Required sections, in order:
+-->
+
+1. Table: item · link or path · state
+2. Gate evidence per stage closed (manifest timestamps)
+3. Checks and red-to-green attempts
+4. Findings, if a review ran
+5. Decisions for Alexis, in the table format
+6. Anything failed or skipped, and why
+
+Short, factual, "unknown" rather than guess.

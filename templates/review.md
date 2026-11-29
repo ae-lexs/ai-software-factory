@@ -1,0 +1,80 @@
+# Work item <id>: review against the ticket
+
+<!--
+Review template v0.1. Lives at docs/work/<id>/review.md and is committed to the
+PR head before the merge (stages/review.md). Shape taken from RMP
+docs/work/34/review.md and the review cycle on RMP #40 (attempt 1 failed
+and went back to execute, so the Attempt field exists).
+
+Rules:
+- The reviewer is given the spec (the ticket) and the diff. State what else it saw.
+- Every result cites a path, a commit, a check run or a command.
+- Severity: critical (wrong or unsafe; blocks), important (a ticket promise not
+  kept, a weakened check, a document not updated; blocks), nice-to-have (does not block).
+- "Raise the bar" is separate: improvements beyond the ticket, never blocking.
+-->
+
+**Spec source:** issue #<id> (ticket template v<x>). **Diff:** PR #<n>, `main...<head sha>`.
+**Reviewer:** <who>, <YYYY-MM-DD>, <context given: spec and diff only / full context>. **Attempt:** <n>
+
+## Step zero: grade the spec
+
+| Check | Result |
+|---|---|
+| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | |
+| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | |
+| Definition of done: each item tagged and naming an artifact; Documents row present | |
+
+**Grade:** <usable as is / usable with the gaps below / send back to spec>
+
+## Diff stat
+
+<!-- `git diff --stat main...<head>`, summarised. Compare with the context packet's file prediction. -->
+
+| Area | Files | Inside the predicted set? |
+|---|---|---|
+| | | yes / no (finding) |
+
+## Red-first proof
+
+| Red commit | Failing output | Precedes the first implementation commit? |
+|---|---|---|
+| `<sha>` | `docs/work/<id>/red-<n>.log`: <summary> | yes / no |
+
+## Claims checked against the diff
+
+| Ticket claim | Where it holds | Result |
+|---|---|---|
+| | `path` (symbol) | holds / does not hold |
+
+## Definition of done (pre-merge items)
+
+| # | Item | Evidence | Met? |
+|---|---|---|---|
+| | | | |
+| D | Documents: <list> | <diff paths, and whether each matches the code> | |
+
+## Findings
+
+| # | Severity | Finding | Evidence | Disposition |
+|---|---|---|---|---|
+| F1 | | | | |
+
+<If none: "No critical or important findings.">
+
+## Raise the bar (not blocking)
+
+- 
+
+## Gate
+
+- [ ] `review.md` committed on the PR head
+- [ ] No open critical or important findings
+- [ ] Every document in the definition of done updated and matching the code
+- [ ] Head still green after this commit: <check run link>
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| <YYYY-MM-DD> | Review attempt <n> of PR #<n> against #<id>. |
