@@ -18,16 +18,18 @@
 
 A Claude Code hook is a check too, and the same rule holds: never disabled, tested against fixtures.
 
+**What it promises** (Alexis, 2026-11-29). The guard **catches mistakes**: an agent deleting outside its folders by an honest error (a variable pointing at the wrong folder, a `cd` that failed, a subshell, a wrapper, a `case` arm). It reads the command as text, before the shell expands it, so it does **not** stop deliberate obfuscation. Known limits: a delete word built by expansion (`r$'\x6d'`, `r{m,}`, `$a$b`, a line continuation, `RM` on a case-insensitive file system); arithmetic that puts its parser out of step with the shell; a zsh glob qualifier that runs code. Enforcement against those belongs at the OS level (#51).
+
 **The guard** (`hooks/claude-delete-guard`, #46). A PreToolUse hook on `Bash`, installed in the user's Claude Code settings with `make install-claude-hook` (`scripts/claude-hook.sh`), so it covers every project and every subagent. `resume.sh` warns (`check.delete_guard=WARN`) while it's missing.
 
 - **What it blocks.** A delete (`rm`, `rmdir`, `unlink`, `shred`, `truncate`, `find -delete`/`-exec rm`, `git clean`, `git worktree remove`, also inside `bash -c` and `eval`) is denied unless every target resolves strictly inside an allowed root.
-- **Fail closed: a command with a delete must be plain.** The guard looks for a delete word in the command with quotes and backslashes stripped (so `r''m` is `rm`). When it finds one, it allows the command only when it can read all of it: no command substitution, no variable or ANSI-C word as a command, no brace expansion in a target, no shell running code it can't see (`-c`, a pipe or a redirect into a shell), no `eval`, `source` or `trap`, no wrapper (`sudo`, `env`, `nice`, `timeout`, `xargs`, …) in front of a delete. Anything else is denied with "run the delete as a plain command with literal paths". Paths are resolved physically, one component at a time, so a symlink is followed before a later `..`. A target that is, or holds, a configured root is denied, and so is a glob that could match one.
+- **Fail closed: a command with a delete must be plain.** The guard looks for a delete word in the command with quotes and backslashes stripped (so `r''m` is `rm`). When it finds one, it denies the constructs it knows it can't check: no command substitution, no variable or ANSI-C word as a command, no brace expansion in a target, no shell running code it can't see (`-c`, a pipe or a redirect into a shell), no `eval`, `source` or `trap`, no wrapper (`sudo`, `env`, `nice`, `timeout`, `xargs`, …) and no unknown command (`noglob`, `busybox`, `ssh`, a function name, …) in front of a delete word. These are denied with "run the delete as a plain command with literal paths". Paths are resolved physically, one component at a time, so a symlink is followed before a later `..`. A target that is, or holds, a configured root is denied, and so is a glob that could match one. The working folder is followed through literal `cd`/`pushd`; it becomes unknown after a `cd` that fails, a `cd` in a pipe or background job, or a `cd` anywhere in a loop, and a subshell's `cd` doesn't leak out of it. A heredoc printed by `cat` inside `$( )` is data when its delimiter is quoted (`$(cat <<'EOF' … EOF)`, the usual commit-message form); with an unquoted delimiter it is still checked.
 - **Unresolvable targets.** A target the guard can't resolve (a variable, `$(…)`, `~user`, a relative path after a `cd` to a variable) is denied, with "use a literal path".
 - **Allowed roots, from the local config.**
   - the work roots and clones, prompts and reports;
   - `FACTORY_DELETE_ROOTS`;
   - the session's own scratch under `FACTORY_SCRATCH_ROOT`;
-  - `FACTORY_PROJECTS_ROOT`. Inside the notes repo, only its work roots, prompts and reports count. A configured root itself is never a target. A projects root that is home, above home, or `/` is refused, so the rest of home and the system temp folder stay denied. With no config, every delete is denied.
+  - `FACTORY_PROJECTS_ROOT`. Inside the notes repo, only its work roots, prompts and reports count. A configured root itself is never a target. A projects root that is home or above it, `/`, the system temp folder or above it, or anything under `/var/folders` is refused, so the rest of home and the temp folders stay denied. With no config, every delete is denied.
 - **Not covered here.** Overwrites (redirection over a file, `mv`, the Write tool) are #47. Commands inside a script the agent runs are not seen: the guard reads the command Claude types.
 
 **Where it came from.** A correction (2026-11-29, #26's review): a review subagent ran `rm -f "$D"/tmp.*(N)` with `$D` set to the system temp folder and deleted files other processes may have been using. Claude Code's built-in delete check let it through. A memory note was not enough under the corrections rule; this is the check, and that command is its first failing case.
@@ -61,7 +63,7 @@ A Claude Code hook is a check too, and the same rule holds: never disabled, test
 
 | Date | Change |
 |---|---|
-| 2026-11-29 | v0.4. Claude Code hooks: the deletion guard (#46). |
+| 2026-11-29 | v0.4. Claude Code hooks: the deletion guard (#46): fail closed; the threat model (catch mistakes) and its known limits; quoted-heredoc data. |
 | 2026-11-29 | v0.3. Shared scripts: one source here, a header on each copy pinning the source commit, and `shared-drift-check.sh` (factory#19). |
 | 2026-11-29 | v0.2. CI runs `gitleaks-scan.sh history`, so the backstop has the count guard, plus a shallow-clone guard; stale-hook check; a test may stub the tool a check calls, never the check. |
 | 2026-11-29 | v0.1. Created from the phase 9 correction: the rule, fixture testing, and CI as the server-side backstop. |

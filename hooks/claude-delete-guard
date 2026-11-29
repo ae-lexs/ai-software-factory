@@ -27,6 +27,13 @@
 # resolved physically (symlinks first, then ..). A glob is judged by its
 # literal folder; `..` after a glob is denied.
 #
+# Threat model (Alexis, 2026-11-29): the guard CATCHES MISTAKES. It doesn't stop
+# deliberate obfuscation, because it reads the command before the shell expands
+# it. Known limits: a delete word built by expansion (r$'\x6d', r{m,}, $a$b, a
+# line continuation, RM on a case-insensitive file system); arithmetic that puts
+# the parser out of step with the shell; a zsh glob qualifier that runs code.
+# OS-level enforcement against those is #51.
+#
 # Allowed roots, from the local config (scripts/factory-config.sh): the work
 # roots and clones in FACTORY_REPOS, FACTORY_PROMPTS, FACTORY_REPORTS,
 # FACTORY_DELETE_ROOTS (colon-separated), the session's own scratch dirs
@@ -49,13 +56,36 @@ cmd="$(jq -r '.tool_input.command // ""' <<<"${payload}")"
 cwd0="$(jq -r '.cwd // ""' <<<"${payload}")"
 sid="$(jq -r '.session_id // ""' <<<"${payload}")"
 
+# A heredoc printed by cat inside $( ) with a QUOTED delimiter is data (Alexis,
+# 2026-11-29, Q2 a): $(cat <<'X' … X) and $(cat <<"X" … X) become a plain word
+# before anything is checked. An unquoted delimiter can expand code: kept.
+cmd="$(printf '%s' "${cmd}" | awk 'BEGIN { RS = "\001" } {
+  s = $0; out = ""
+  while ((i = index(s, "$(cat <<")) > 0) {
+    out = out substr(s, 1, i - 1); orig = substr(s, i + 8); r = orig
+    if (substr(r, 1, 1) == "-") r = substr(r, 2)
+    sub(/^[ \t]*/, "", r); q = substr(r, 1, 1)
+    if (q != "\047" && q != "\"") { out = out "$(cat <<"; s = orig; continue }
+    r = substr(r, 2); j = index(r, q)
+    if (!j) { out = out "$(cat <<"; s = orig; continue }
+    d = substr(r, 1, j - 1); r = substr(r, j + 1); nl = index(r, "\n")
+    if (!nl || d == "") { out = out "$(cat <<"; s = orig; continue }
+    body = substr(r, nl + 1)
+    if (substr(body, 1, length(d) + 1) == d "\n") e = 1
+    else { e = index(body, "\n" d "\n"); if (!e) { out = out "$(cat <<"; s = orig; continue }; e = e + 1 }
+    after = substr(body, e + length(d) + 1)
+    if (!match(after, /^[ \t\n]*\)/)) { out = out "$(cat <<"; s = orig; continue }
+    out = out "CAT_HEREDOC_DATA"; s = substr(after, RLENGTH + 1)
+  }
+  printf "%s", out s }')"
+
 # The trigger, on the text with quotes and backslashes stripped (r''m is rm).
 bare="$(printf '%s' "${cmd}" | tr -d "'\"\\\\")"   # tr, not ${cmd//…}: bash 3.2's pattern substitution is quadratic (31 s on 9 KB)
 B='(^|[^[:alnum:]_.-])'; E='([^[:alnum:]_.-]|$)'
 strict=0
 grep -qE "${B}(rm|rmdir|unlink|shred|truncate|xargs)${E}" <<<"${bare}" && strict=1
 grep -qE "${B}find${E}" <<<"${bare}" && grep -qE -- '-(delete|exec|execdir|ok|okdir)' <<<"${bare}" && strict=1
-grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree)${E}" <<<"${bare}" && strict=1
+grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" <<<"${bare}" && strict=1
 [[ ${strict} -eq 1 ]] || exit 0
 
 self="${BASH_SOURCE[0]}"
@@ -110,6 +140,8 @@ load_roots() {
   fi
   if [[ -n "${FACTORY_PROJECTS_ROOT}" ]]; then
     local pr h tmp1 tmp2; pr="$(real "${FACTORY_PROJECTS_ROOT}")"; h="$(real "${HOME}")"; tmp1="$(real /tmp)"; tmp2="$(real "${TMPDIR:-/tmp}")"
+    local vf
+    for vf in /var/folders /private/var/folders; do [[ "${pr}" == "${vf}" || "${pr}" == "${vf}/"* ]] || inside "${vf}" "${pr}" && tmp2="${pr}"; done
     if [[ "${pr}" == / || "${pr}" == "${h}" || "${pr}" == "${tmp1}" || "${pr}" == "${tmp2}" ]] || inside "${h}" "${pr}" || inside "${tmp1}" "${pr}" || inside "${tmp2}" "${pr}"; then
       PROJECTS_BAD="FACTORY_PROJECTS_ROOT (${pr}) is home or above it, /, or the system temp folder or above it; refused"
     else ROOTS+=("${pr}"); fi
@@ -197,7 +229,8 @@ tokenize() {
       ' '|$'\t') flush ;;
       '#') if [[ ${inw} -eq 0 ]]; then while (( i < n )) && [[ "${s:i:1}" != $'\n' ]]; do i=$((i+1)); done; continue; else w+="${c}"; fi ;;
       $'\n'|';'|'&'|'|')
-        flush; TOK+=("${c}"); TOKF+=(s)
+        flush
+        if [[ "${c}" != $'\n' && "${s:i+1:1}" == "${c}" ]]; then TOK+=("${c}${c}"); i=$((i+1)); else TOK+=("${c}"); fi; TOKF+=(s)
         if [[ "${c}" == $'\n' && ${#hd[@]} -gt 0 ]]; then
           local d line t; for d in "${hd[@]}"; do
             while (( i < n )); do
@@ -222,7 +255,7 @@ tokenize() {
         while [[ "${s:i+1:1}" == '>' || "${s:i+1:1}" == '&' || "${s:i+1:1}" == '|' || "${s:i+1:1}" == '<' ]]; do i=$((i+1)); op+="${s:i:1}"; done
         if [[ "${s:i+1:1}" == '(' ]]; then TOK+=("${op}("); TOKF+=(s); i=$((i+2)); continue; fi   # process substitution: its body is a command
         TOK+=("${op}"); TOKF+=(r) ;;
-      '(' | ')') if [[ ${inw} -eq 1 ]]; then f+=g; w+="${c}"; else flush; TOK+=(";"); TOKF+=(s); fi ;;
+      '(' | ')') if [[ ${inw} -eq 1 && ! ( "${c}" == ')' && "${w}" != *'('* && ${#w} -gt 0 && "${s:i+1:1}" =~ [[:space:]\;] ) ]]; then f+=g; w+="${c}"; else flush; TOK+=("${c}"); TOKF+=(s); fi ;;
       '{' | '}') f+=b; w+="${c}"; inw=1 ;;
       '`') f+=vc; w+="${c}"; inw=1 ;;
       '$') f+=v; [[ "${s:i+1:1}" == '(' ]] && f+=c; w+="${c}"; inw=1 ;;
@@ -236,18 +269,31 @@ tokenize() {
 
 DELETES=" rm rmdir unlink shred truncate "
 SHELLS=" bash sh zsh dash ksh mksh fish csh tcsh "
-NEVER=" eval source . trap "
+NEVER=" eval source . trap alias "
 WRAPPERS=" sudo doas su runuser env nice ionice timeout nohup stdbuf chroot unbuffer watch exec command builtin xargs parallel setsid time "
 KEYWORDS=" if then elif else fi do done while until for in case esac { } ! function select coproc [[ ]] "
+# Commands the guard handles, or that only print or read their arguments (a delete word after them is data).
+KNOWN=" rm rmdir unlink shred truncate find git cd pushd popd echo printf grep egrep fgrep rg ag cat ls head tail wc man which whereis type file stat diff cmp jq sort uniq cut column true false : test [ mkdir touch gh make docker tr sed awk basename dirname realpath readlink date sleep "
 
 analyze() { # command-string cwd
-  cwd="$2"; local k=0 words=() flags=() prev="" redir_in=0
+  cwd="$2"; local k=0 words=() flags=() prev="" next="" redir_in=0 stack=() loopcd=0 x
   tokenize "$1"
   local tok=(${TOK[@]+"${TOK[@]}"}) tokf=(${TOKF[@]+"${TOKF[@]}"}) total=${#TOK[@]}
+  # A loop that holds a cd: later iterations run elsewhere, so the cwd is unknown inside it.
+  local hasloop=0 hascd=0
+  for (( x=0; x<total; x++ )); do
+    case " ${tok[x]} " in " for "|" while "|" until "|" select ") hasloop=1 ;; " cd "|" pushd "|" popd ") hascd=1 ;; esac
+  done
+  [[ ${hasloop} -eq 1 && ${hascd} -eq 1 ]] && loopcd=1
   while (( k <= total )); do
     if (( k == total )) || [[ "${tokf[k]}" == s ]]; then
+      next="${tok[k]:-}"
       [[ ${#words[@]} -gt 0 ]] && simple
-      prev="${tok[k]:-}"; words=(); flags=(); redir_in=0; k=$((k+1)); continue
+      case "${next}" in
+        '('|'<('|'>(') stack+=("${cwd}") ;;
+        ')') if [[ ${#stack[@]} -gt 0 ]]; then cwd="${stack[${#stack[@]}-1]}"; unset "stack[${#stack[@]}-1]"; stack=(${stack[@]+"${stack[@]}"}); fi ;;
+      esac
+      prev="${next}"; words=(); flags=(); redir_in=0; k=$((k+1)); continue
     fi
     if [[ "${tokf[k]}" == r ]]; then [[ "${tok[k]}" == "<"* ]] && redir_in=1; k=$((k+2)); continue; fi
     words+=("${tok[k]}"); flags+=("${tokf[k]}"); k=$((k+1))
@@ -260,7 +306,10 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
   for (( x=0; x<n; x++ )); do [[ "${flags[x]}" == *c* ]] && deny "the command holds a delete and a command substitution ('${words[x]}'); ${PLAIN}."; done
   while (( j < n )); do
     a="${words[j]}"
-    if [[ "${flags[j]}" != *v* && "${KEYWORDS}" == *" ${a} "* ]]; then j=$((j+1)); continue; fi
+    if [[ "${flags[j]}" != *v* && "${KEYWORDS}" == *" ${a} "* ]]; then
+      [[ ${loopcd} -eq 1 && " for while until select " == *" ${a} "* ]] && cwd=""
+      j=$((j+1)); continue; fi
+    if [[ "${a}" == *')' && "${a}" != *'('* ]]; then j=$((j+1)); continue; fi   # a case pattern
     if [[ "${a}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then j=$((j+1)); continue; fi
     break
   done
@@ -268,6 +317,7 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
   [[ "${flags[j]}" == *v* ]] && deny "the command word '${words[j]}' is a variable; the guard can't tell what runs. ${PLAIN}."
   [[ "${flags[j]}" == *b* ]] && deny "the command word '${words[j]}' uses braces; ${PLAIN}."
   name="${words[j]##*/}"
+  [[ "${words[j]}" == -* || "${words[j]}" == =* ]] && deny "the command word '${words[j]}' expands to a command the guard can't name; ${PLAIN}."
   if [[ "${NEVER}" == *" ${name} "* ]]; then deny "\`${name}\` runs code the guard can't read, in a command that holds a delete; ${PLAIN}."; fi
   if [[ "${SHELLS}" == *" ${name} "* ]]; then
     local script=""; for (( x=j+1; x<n; x++ )); do
@@ -282,6 +332,15 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
     done
     return 0
   fi
+  # An unknown command in front of a delete word (noglob, busybox, ssh, flock, a function name, …):
+  # it may run the delete, so it is denied (Alexis, 2026-11-29: catch mistakes).
+  if [[ "${KNOWN}" != *" ${name} "* ]]; then
+    for (( x=j+1; x<n; x++ )); do
+      [[ "${flags[x]}" == *v* ]] && continue
+      [[ "${DELETES}${SHELLS} find " == *" ${words[x]##*/} "* ]] && deny "\`${name}\` stands in front of \`${words[x]}\`, and the guard can't tell whether it runs it; ${PLAIN}."
+    done
+    return 0
+  fi
   case "${name}" in
     cd|pushd)
       x=$((j+1)); while (( x < n )) && [[ "${words[x]}" == -[LPe@]* ]]; do x=$((x+1)); done
@@ -290,7 +349,10 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
         if [[ "${flags[x]}" == *[vcb]* || "${words[x]}" == - || "${words[x]}" == +* || ( "${words[x]}" == "~"* && "${words[x]}" != "~" && "${words[x]}" != "~/"* ) ]]; then cwd=""
         else local t="${words[x]}"; [[ "${t}" == "~"* ]] && t="${HOME}${t#\~}"
           if [[ "${t}" == /* ]]; then cwd="$(real "${t}")"; elif [[ -n "${cwd}" ]]; then cwd="$(real "${cwd}/${t}")"; else cwd=""; fi; fi
-      else if [[ "${name}" == cd ]]; then cwd="${HOME}"; else cwd=""; fi; fi ;;
+      else if [[ "${name}" == cd ]]; then cwd="${HOME}"; else cwd=""; fi; fi
+      # a cd to a missing folder fails; a cd in a pipe or a background job doesn't move this shell
+      [[ -n "${cwd}" && ! -d "${cwd}" ]] && cwd=""
+      [[ "${prev}" == '|' || "${next}" == '|' || "${next}" == '&' ]] && cwd="" ;;
     popd) cwd="" ;;
     rm|rmdir|unlink|shred)
       local dd=0; for (( x=j+1; x<n; x++ )); do
@@ -307,7 +369,16 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
       done ;;
     find)
       local paths=() pf=() del=0 seen=0 extra=() ef=() e y
-      for (( x=j+1; x<n; x++ )); do
+      x=$((j+1))
+      while (( x < n )); do   # leading options: -H -L -P (POSIX), -E -X -d -s -x (BSD), -f path (BSD), -D … -O… (GNU)
+        case "${words[x]}" in
+          -H|-L|-P|-E|-X|-d|-s|-x|-O*) x=$((x+1)) ;;
+          -f) paths+=("${words[x+1]:-}"); pf+=("${flags[x+1]:--}"); x=$((x+2)) ;;
+          -D) x=$((x+2)) ;;
+          *) break ;;
+        esac
+      done
+      for (( ; x<n; x++ )); do
         a="${words[x]}"
         if [[ ${seen} -eq 0 && "${a}" != -* && "${a}" != '!' && "${a}" != '(' ]]; then paths+=("${a}"); pf+=("${flags[x]}"); continue; fi
         seen=1
