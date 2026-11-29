@@ -231,16 +231,17 @@ external_updated: 2000-01-01T00:00:00Z
 | When (UTC) | Stage | Change |
 |---|---|---|
 MD
-for f in context spec review verify prompt-execute-1 gate-decision-pending; do printf '# %s\n\nBody.\n' "${f}" >"${M}/work/3/${f}.md"; done
+for f in context spec review review-1 review-2 verify prompt-execute-1 gate-decision-pending; do printf '# %s\n\nBody.\n' "${f}" >"${M}/work/3/${f}.md"; done
 echo "a log" >"${M}/work/3/red-1.log"
 printf '# Prompt\n' >"${M}/prompts/factory-phase-9-1 — something.md"
 printf '# Report\n' >"${M}/reports/2026-11-29 Phase 9 — something.md"
 check "migration: before, the validator fails"        1 -- env FACTORY_CONFIG="${T}/mig.config" "${CHECK}" "${M}/work" "${M}/prompts" "${M}/reports"
 check "migration runs"                                0 -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
-check "migration: after, every artifact validates"    0 '9 checked, 0 skipped, 0 violations' -- env FACTORY_CONFIG="${T}/mig.config" "${CHECK}" --require-type "${M}/work" "${M}/prompts" "${M}/reports"
+check "migration: after, every artifact validates"    0 '11 checked, 0 skipped, 0 violations' -- env FACTORY_CONFIG="${T}/mig.config" "${CHECK}" --require-type "${M}/work" "${M}/prompts" "${M}/reports"
 has   "migration: blocked_by rewritten to OWNER/REPO#N" "${M}/work/3/manifest.md" '^blocked_by: \[acme/app#21\]$'
 has   "migration: claimed_at filled"                  "${M}/work/3/manifest.md" '^claimed_at: null$'
 has   "migration: prose type from the file name"      "${M}/work/3/gate-decision-pending.md" '^type: escalation$'
+has   "migration: review-N (a review attempt) is a review" "${M}/work/3/review-2.md" '^type: review$'
 has   "migration: report phase from the file name"    "${M}/reports/2026-11-29 Phase 9 — something.md" '^phase: '
 has   "migration: body kept"                          "${M}/work/3/spec.md" '^# spec$'
 ( cd "${M}" && find . -type f -exec cksum {} + | sort ) >"${T}/mig.1"
