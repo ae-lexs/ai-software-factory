@@ -16,10 +16,13 @@
 #   prompt also <prompt-id>, <stage>, <work item id>.
 #
 # The result is checked with scripts/artifact-check.sh before it is written:
-# an invalid render (an unknown key, a bad value) writes nothing. An existing
-# file is never overwritten. Prints the path written.
+# an invalid render (an unknown key, a bad value) writes nothing, and neither
+# does a check that cannot run (its exit 2: a missing schema, Docker down). The
+# check's output names the target file, not the temp file. An existing file is
+# never overwritten. Prints the path written.
 # Exit 0: written. Exit 1: the file exists, or the render is invalid.
-# Exit 2: usage, an unknown type, or the repo is not configured.
+# Exit 2: usage, an unknown type, the repo is not configured, or the check
+# could not run.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -101,10 +104,20 @@ for i in ${keys[@]+"${!keys[@]}"}; do
   mv "${tmp}.k" "${tmp}"
 done
 
-if ! check="$("${HERE}/artifact-check.sh" --require-type "${tmp}" 2>&1)"; then
-  sed "s|${tmp}|${target}|g" <<<"${check}" >&2
-  echo "factory-new: the rendered ${type} is invalid; nothing written" >&2
-  exit 1
+rc=0; check="$("${HERE}/artifact-check.sh" --require-type "${tmp}" 2>&1)" || rc=$?
+if [[ ${rc} -ne 0 ]]; then
+  # The check prints the resolved path (macOS: /private/var/...), so rewrite
+  # that one first, then the path as created. Literal replacement, not sed.
+  rtmp="$(cd "$(dirname "${tmp}")" && pwd -P)/$(basename "${tmp}")"
+  A="${rtmp}" B="${tmp}" TGT="${target}" awk '
+    function rep(s, a, b,   i, r) { r=""; while ((i=index(s, a)) > 0) { r=r substr(s, 1, i-1) b; s=substr(s, i+length(a)) } return r s }
+    { print rep(rep($0, ENVIRON["A"], ENVIRON["TGT"]), ENVIRON["B"], ENVIRON["TGT"]) }' <<<"${check}" >&2
+  if [[ ${rc} -eq 1 ]]; then
+    echo "factory-new: the rendered ${type} is invalid; nothing written" >&2
+    exit 1
+  fi
+  echo "factory-new: scripts/artifact-check.sh could not run the check (exit ${rc}); nothing written" >&2
+  exit 2
 fi
 mkdir -p "${work_dir}"
 ( set -C; cat "${tmp}" >"${target}" ) 2>/dev/null || { echo "factory-new: ${target} exists; refusing to overwrite" >&2; exit 1; }

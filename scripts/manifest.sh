@@ -8,11 +8,14 @@
 #   scripts/manifest.sh log MANIFEST STAGE TEXT       append a row to the ## Log table
 #   scripts/manifest.sh last-log MANIFEST [PATTERN]   the last log row (matching PATTERN)
 #   scripts/manifest.sh advance MANIFEST EVIDENCE NEXT TEXT
-#       close the current stage through its gate: first validate the item's
+#       close the current stage through its gate: refuse a NEXT that is not
+#       one of the schema's `stage` values (exit 2), then validate the item's
 #       work directory (scripts/artifact-check.sh --require-type; a violation
 #       exits 1 with nothing written), then set its `left` and `gate_evidence`
-#       together, append NEXT's entry, set `stage`, log TEXT. EVIDENCE is
-#       written double-quoted when it is not a plain YAML scalar.
+#       together, append NEXT's entry, set `stage`, log TEXT. Last, validate
+#       the manifest as written; on a violation it is restored to its previous
+#       content (exit 1). EVIDENCE is written double-quoted when it is not a
+#       plain YAML scalar.
 #
 # Frontmatter is the block between the first two '---' lines. `get` drops a
 # trailing '# comment' and surrounding quotes. `set` replaces the key's line,
@@ -35,6 +38,15 @@ SCHEMA="${HERE}/../schemas/manifest.schema.yaml"
 schema_keys() {
   [[ -r "${SCHEMA}" ]] || { echo "manifest: no schema at ${SCHEMA}" >&2; exit 2; }
   awk '/^properties:/ {p=1; next} p && /^[^ #]/ {p=0} p && /^  [a-z_]+:/ {sub(/^  /, ""); sub(/:.*/, ""); print}' "${SCHEMA}"
+}
+
+# The values the manifest schema allows for `stage`: the flow list on the
+# `enum:` line under the two-space-indented `stage:` property.
+stage_values() {
+  [[ -r "${SCHEMA}" ]] || { echo "manifest: no schema at ${SCHEMA}" >&2; exit 2; }
+  awk '/^properties:/ {p=1; next} p && /^[^ #]/ {p=0}
+       p && /^  stage:/ {s=1; next} s && /^  [a-z_]+:/ {exit}
+       s && /^    enum: *\[/ { sub(/^    enum: *\[/, ""); sub(/\].*$/, ""); n=split($0, a, /, */); for (i=1; i<=n; i++) print a[i]; exit }' "${SCHEMA}"
 }
 
 # A value as a YAML scalar: as given when it reads as a plain scalar, else
@@ -90,10 +102,16 @@ append_log() { # stage text
 advance() { # evidence next text
   local ev="$1" next="$2" text="$3" cur ts tmp
   [[ -n "${ev}" ]] || { echo "manifest: advance needs gate evidence (left is never set without it)" >&2; exit 2; }
+  local stages; stages="$(stage_values)"
+  [[ -n "${stages}" ]] || { echo "manifest: no stage values in ${SCHEMA}" >&2; exit 2; }
+  grep -qxF -- "${next}" <<<"${stages}" || { echo "manifest: ${next} is not a stage (schemas/manifest.schema.yaml: $(tr '\n' ' ' <<<"${stages}"| sed 's/ $//')); stage not advanced" >&2; exit 2; }
   local rc=0
   "${HERE}/artifact-check.sh" --require-type "$(dirname "${f}")" >&2 || rc=$?
   [[ ${rc} -eq 0 ]] || { echo "manifest: the work directory is not valid (scripts/artifact-check.sh); stage not advanced" >&2; exit "${rc}"; }
   ev="$(yaml_scalar "${ev}")"
+  # From here on, any exit before the end puts the previous content back.
+  bak="$(mktemp)"; cp "${f}" "${bak}"; restore=1
+  trap 'if [[ ${restore} -eq 1 ]]; then cp "${bak}" "${f}"; fi; rm -f "${bak}"' EXIT
   cur="$(get stage)"; ts="$(now)"; tmp="$(mktemp "${f}.XXXX")"
   EV="${ev}" awk -v cur="${cur}" -v next_="${next}" -v ts="${ts}" '
     BEGIN { ev=ENVIRON["EV"] }   # not -v: awk would read backslashes in it as escapes
@@ -116,7 +134,11 @@ advance() { # evidence next text
   ' "${f}" >"${tmp}" || { rc=$?; rm -f "${tmp}"; [[ ${rc} -eq 4 ]] && echo "manifest: stage ${cur} is already closed" >&2 || echo "manifest: no entry for stage ${cur}" >&2; exit 2; }
   mv "${tmp}" "${f}"
   set_key stage "${next}"
-  append_log "${cur} → ${next}" "${text}"
+  local row; row="$(append_log "${cur} → ${next}" "${text}")"
+  rc=0; "${HERE}/artifact-check.sh" --require-type "${f}" >&2 || rc=$?
+  [[ ${rc} -eq 0 ]] || { echo "manifest: the advanced manifest is not valid (scripts/artifact-check.sh); restored, stage not advanced" >&2; exit "${rc}"; }
+  restore=0
+  echo "${row}"
 }
 
 case "${op}" in

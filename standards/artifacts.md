@@ -24,7 +24,7 @@
 - JSON Schema 2020-12, written as YAML, one file per type in `schemas/`.
 - Every type has `type` (a const naming the type) and `schema_version` (the integer `1` today).
 - **Unknown keys fail** (`additionalProperties: false`), for every type.
-- **Manifest.** The required fields are `id`, `title`, `stage`, `issue`, `pr`, `branch`, `repo`, `artifacts`, `stages` (each with `name`, `entered`, `left`, `gate_evidence`), `updated` and `external_updated`. `owner` and `claimed_at` (a string, or null) are optional. So are the backlog fields: `backlog_order` (an integer), `appetite` (`half day` \| `1 day` \| `2 days`) and `blocked_by` (a list of `OWNER/REPO#N`). `stage` takes `factory.yaml`'s stages plus `done`, and a test keeps the two lists equal. Timestamps are ISO 8601 UTC to the second.
+- **Manifest.** The required fields are `id`, `title`, `stage`, `issue`, `pr`, `branch`, `repo`, `artifacts`, `stages` (each with `name`, `entered`, `left`, `gate_evidence`), `updated` and `external_updated`. `owner` (a string, or null) and `claimed_at` (an ISO 8601 UTC timestamp, or null) are optional. So are the backlog fields: `backlog_order` (an integer), `appetite` (`half day` \| `1 day` \| `2 days`) and `blocked_by` (a list of `OWNER/REPO#N`). `stage` takes `factory.yaml`'s stages plus `done`, and a test keeps the two lists equal. Timestamps are ISO 8601 UTC to the second.
 - **Prose types.** These have a small block: `type`, `schema_version`, `work_item` (`OWNER/REPO#N`) or `phase`, and `created` (`YYYY-MM-DD`). The body stays free Markdown.
 - **Changing a schema.** Bump `schema_version` when an existing valid file would stop validating, and migrate the files in the same change.
 
@@ -33,28 +33,28 @@
 `scripts/factory-new.sh TYPE OWNER/REPO#N [key=value...]`, with the skill [`skills/factory-new`](../skills/factory-new/SKILL.md) as the agent's entry to it.
 
 - It renders the type's template into the item's `work_dir`, found from the local config. It fills in the frontmatter and the common placeholders (`<id>`, `<title>`, `<OWNER/REPO#N>`, the dates).
-- It validates the result before writing it. An invalid render writes nothing (exit 1).
+- It validates the result before writing it. An invalid render writes nothing (exit 1). A check that cannot run (a missing schema, Docker down) writes nothing either (exit 2).
 - It never overwrites a file (exit 1).
-- `report` names a phase, not a work item, so it is written from `templates/report.md` by hand and then checked. `escalation` has no template until factory#23.
+- `report` names a phase, not a work item, so it is written from `templates/report.md` by hand. `FACTORY_REPORTS` is a validator root, so the notes-repo hook refuses a report there without frontmatter and a `type`. `escalation` has no template until factory#23.
 - `/factory-run` creates artifact files only this way.
 - `scripts/manifest.sh set` refuses a key that `schemas/manifest.schema.yaml` doesn't define.
 
 ## The validator
 
-`scripts/artifact-check.sh [--require-type] PATH...` takes files or directories. It reads each Markdown file's `type` and checks the frontmatter against that type's schema. The rules run in the pinned uv container (`scripts/artifact_check.py`, PEP 723: `jsonschema`, `pyyaml`). Timestamps stay strings, as written.
+`scripts/artifact-check.sh [--require-type] PATH...` takes files or directories. It reads each Markdown file's `type` and checks the frontmatter against that type's schema. Its roots are the work roots (`scripts/factory-config.sh roots`) and the `FACTORY_PROMPTS` and `FACTORY_REPORTS` directories (`scripts/factory-config.sh env`). A Markdown file under a root must carry frontmatter with a `type`; elsewhere a file without one is not an artifact and is skipped. The rules run in the pinned uv container (`scripts/artifact_check.py`, PEP 723: `jsonschema`, `pyyaml`). Timestamps stay strings, as written.
 
 | Exit | Means |
 |---|---|
 | 0 | every artifact valid |
-| 1 | a violation, printed as `<file>: <field>: <rule>`. Also: a Markdown file under a work root (or any file, with `--require-type`) with no frontmatter or no `type`, or frontmatter that is not valid YAML |
+| 1 | a violation, printed as `<file>: <field>: <rule>`. Also: a Markdown file under a root (or any file, with `--require-type`) with no frontmatter or no `type`, or frontmatter that is not valid YAML |
 | 2 | usage, an unknown `type`, a missing or broken schema, or the container failed |
 
 ## Where it runs
 
 | Where | How |
 |---|---|
-| At every gate | `scripts/manifest.sh advance` runs `artifact-check.sh --require-type <work dir>` before it sets `left`. A violation blocks the advance (exit 1, nothing written) |
-| Before every commit of the notes repo | `hooks/notes-pre-commit` checks the staged Markdown files. It refuses a staged file that also has unstaged changes, because it checks the working copy. Install it with `make install-notes-hook`: a local, uncommitted link into `FACTORY_NOTES_REPO`'s hooks, the same model as `make install-skill`. `resume.sh` warns (`check.notes_hook=WARN`) while it isn't installed. The install refuses to replace another pre-commit hook |
+| At every gate | `scripts/manifest.sh advance` refuses a next stage that is not one of the schema's `stage` values (exit 2, nothing written). It runs `artifact-check.sh --require-type <work dir>` before it sets `left`; a violation blocks the advance (exit 1, nothing written). After writing, it checks the manifest itself; a violation restores the previous content (exit 1) |
+| Before every commit of the notes repo | `hooks/notes-pre-commit` checks the staged Markdown files, with the roots above: a staged file under a work root, `FACTORY_PROMPTS` or `FACTORY_REPORTS` needs frontmatter with a `type`. It refuses a staged file that also has unstaged changes, because it checks the working copy. Install it with `make install-notes-hook`: a local, uncommitted link into `FACTORY_NOTES_REPO`'s hooks, the same model as `make install-skill`. `resume.sh` warns (`check.notes_hook=WARN`) while it isn't installed. The install refuses to replace another pre-commit hook |
 | By hand | `scripts/artifact-check.sh <path>` |
 | Writing a value | `manifest.sh advance` double-quotes gate evidence that would not be a plain YAML scalar (a `: ` or ` #` inside it, for example) |
 
@@ -81,3 +81,4 @@
 | Date | Change |
 |---|---|
 | 2026-11-29 | v0.1. Created (factory#21): eight types, schemas, `/factory-new`, the validator, the gate and the notes-repo hook, the one-off migration. |
+| 2026-11-29 | v0.2. Review fixes (factory#21): `FACTORY_PROMPTS` and `FACTORY_REPORTS` are validator roots; `advance` refuses an unknown stage and checks the manifest it writes; `/factory-new` passes the check's exit 2 through; `claimed_at` is a timestamp or null. |

@@ -5,9 +5,10 @@
 #
 # Usage: scripts/artifact-check.sh [--require-type] PATH...
 #   PATH: files or directories (searched for *.md, skipping dot-directories).
-#   A Markdown file under a work root (scripts/factory-config.sh roots) must
-#   carry frontmatter with a `type`; elsewhere a file without `type` is not an
-#   artifact and is skipped. --require-type applies that rule to every file
+#   A Markdown file under a root must carry frontmatter with a `type`. The
+#   roots are the work roots (scripts/factory-config.sh roots) and the
+#   FACTORY_PROMPTS and FACTORY_REPORTS directories (scripts/factory-config.sh
+#   env). Elsewhere a file without `type` is not an artifact and is skipped. --require-type applies that rule to every file
 #   (manifest.sh advance uses it on the item's work directory).
 #   ARTIFACT_SCHEMA_DIR overrides the schema directory (default: schemas/).
 #
@@ -36,6 +37,11 @@ roots=()
 while IFS= read -r r; do
   [[ -n "${r}" && -d "${r}" ]] && roots+=("$(cd "${r}" && pwd -P)")
 done < <("${HERE}/factory-config.sh" roots 2>/dev/null || true)
+cfg_env="$("${HERE}/factory-config.sh" env 2>/dev/null || true)"
+for k in FACTORY_PROMPTS FACTORY_REPORTS; do
+  r="$(sed -n "s/^${k}=//p" <<<"${cfg_env}")"; eval "r=${r}"   # %q-quoted by factory-config.sh
+  [[ -n "${r}" && -d "${r}" ]] && roots+=("$(cd "${r}" && pwd -P)")
+done
 
 resolve() { # path -> absolute path with the directory part resolved
   local d b; d="$(dirname "$1")"; b="$(basename "$1")"
