@@ -65,7 +65,8 @@ for f in "${files[@]}"; do
   [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || die "${name}: the header must pin a full 40-hex commit, got '${commit}'"
   # The path stays inside the source repo (review R2-1): plain segments only, no
   # '.' or '..' (curl would resolve them out of the repo) and no '%' escapes.
-  [[ "${path}" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "/${path}/" != *"/./"* && "/${path}/" != *"/../"* ]] \
+  # A segment may start with a dot (.githooks/); a leading '/' is refused.
+  [[ "${path}" =~ ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$ && "/${path}/" != *"/./"* && "/${path}/" != *"/../"* ]] \
     || die "${name}: the header path '${path}' must be a plain repo-relative path (no '.', '..' or '%')"
 
   rm -f "${src}"  # never compare against the previous file's source (review F5)
