@@ -1,0 +1,131 @@
+# Software Factory — Design Doc
+
+Status: Draft v0.2 (2026-11-28) · Owner: Alexis · Pilot: realtime-messaging-platform
+
+## 1. Purpose
+
+Build a portable, open-source software factory: a pipeline of AI agent stages, defined as code, that takes work from a ticket or an idea to a verified production change. It must be reusable across personal and work projects, agnostic to the tools behind it (issue tracker, observability, data stores), and safe with credentials.
+
+## 2. Principles
+
+- **Alexis owns essential design decisions.** In a decision section an agent may present options, evidence and trade-offs, and flag a missing decision. It may never choose an option or write "we decided". When the decision already exists in an ADR or the execution plan, the agent cites it and the gate passes. A new design concern is marked **needs human approval** and blocks the gate until Alexis answers. (v0.1 of this rule; to be refined.)
+- **Workflow before autonomy.** Fixed stages with gates; agents are bounded inside stages (Anthropic, *Building Effective Agents*).
+- **Each stage is a finished unit.** A stage ends at its gate with a committed artifact, so the pipeline is a chain of small finished units, not one long run.
+- **Own the prompt and the context window.** Prompts are compiled from versioned templates, never hand-pasted (*12-Factor Agents*).
+- **Every stage has a contract:** inputs, outputs, context, skills, permissions, gate.
+- **Everything is human-reviewable.** Every artifact is a templated markdown note with citations.
+- **Evidence over assertion.** Every claim cites a runnable query, code reference or trace.
+- **Observed vs intended are separate artifacts.** Context describes the world as it is; the spec describes it as it should be.
+- **External systems are the source of truth.** The vault and the repo mirror them; they never win a conflict.
+- **Least privilege.** Read-only until execution; write access only on the execution runner.
+- **Portable.** No machine paths, vault links or credentials in the factory repo; each project keeps its own work items.
+
+## 3. Architecture
+
+- **Factory repo (open source):** factory definition, stage contracts, skills, templates, standards, adapters. No secrets.
+- **Vault (private):** the knowledge graph — dossiers, evidence, specs, ADRs, ticket and PR mirrors.
+- **Local runner:** read-only stages (context, spec, splitting, review).
+- **Remote runner:** isolated environment with write access (execution).
+- **Adapters:** a thin interface per tool type — tracker (GitHub Issues, Jira), code host, observability (Datadog, Cloud Monitoring), data (Postgres, Firestore, BigQuery), flags.
+
+## 4. Factory as code
+
+A `factory.yaml` modelled on Warp's shape (agents, runners, repos, automations), extended with a `stages` section. Each stage declares:
+
+- `inputs` / `outputs` (artifact types)
+- `context` (which artifacts and standards it loads)
+- `skills`
+- `permissions` (read-only or write, per adapter)
+- `gate` (checks that must pass, and who approves)
+- `on_fail` (where work goes back to)
+
+**YAML for structure, Markdown for prose.** The YAML holds stages, permissions, MCP scopes, gates and triggers, and is schema-validated. Skills, templates, standards and principles are Markdown that the YAML points to. At first the YAML is a contract Claude Code reads and follows; an engine that executes it comes only once the stage contracts are stable.
+
+### Stage awareness
+
+The work item, not the agent, remembers where it is. Each work item has a **manifest** (frontmatter) in the target repo under `docs/work/<id>/`: `id`, `title`, `stage`, `issue`, `pr`, `branch`, `repo`, `artifacts`, `updated`, `external_updated`.
+
+1. An entry skill reads the manifest and `factory.yaml`, and loads the stage contract: inputs, output template, skills, permissions, gate, next stage.
+2. A stage ends only through its gate; the agent writes the output, runs the gate, then advances the manifest.
+3. The handoff is the artifact, never the conversation. A fresh session can resume from the manifest alone.
+4. A compiled execution prompt is an artifact with its own id; the executor writes back a run report linked to it.
+5. The tracker carries the stage too (labels such as `stage:spec`, `needs-human-approval`), so status is visible outside the repo.
+
+Later: a per-terminal-tab status line (project, stage, current artifact) generated from the manifest, and a fixed, low-noise output format per stage (tables, diagrams).
+
+## 5. Stages
+
+### 5.1 Context ("grow the elephant")
+
+Two flavours, one output. Input: a ticket, or an idea. Work: code genealogy on latest main, data queries, observability. Output: a context packet plus evidence records; dossier created or updated when the feature warrants it. Backward edge: a findings artifact when evidence contradicts the ticket. Gate: the agent states checkable predictions that hold against main and live data; every claim is cited; unknowns are listed.
+
+### 5.2 Spec
+
+Output: problem, proposed solution, test plan, measurement plan, definition of done. Escalates to an ADR (MADR format) past a written threshold: new components, schema changes, cross-team contracts. Measurement items are runnable queries, each with a baseline from 5.1, an expected value, an observation window and the environment where it is verified. Every section is present for every change; low-risk changes may say "none" with a reason. Goldfish review runs here.
+
+### 5.3 Split
+
+Tickets of one to two days. Gates: each ticket's definition of done names an artifact whose state changes; independently deployable and revertible; one kind of change per ticket (structure vs behaviour); breaking changes split into expand, migrate, contract; flag wherever behaviour changes.
+
+### 5.4 Execute
+
+Prompt compiled from template + ticket + spec. TDD with proof: failing test output and commit recorded before the green commit. Smell review (Refactoring Guru). Verifies pre-merge items of the definition of done. Output: PR from template.
+
+### 5.5 Review
+
+Step zero grades the spec source (ticket or PR description); a missing definition of done is a finding. Diff stat, then full diff, candidate verification loop, rollout safety, data validation. Findings: critical / important / nice-to-have, with "raise the bar" kept as a separate list. Own PRs are reviewed in a fresh session given only the spec and the diff.
+
+### 5.6 Verify (test, then production)
+
+Triggered by the deploy event, not by memory. Runs the measurement plan for that environment. Outcomes: pass, fail, inconclusive. Rollback criteria are written before production. Results go out through the communication layer.
+
+## 6. Cross-cutting layers
+
+- **Evidence records:** question, exact query, raw output, meaning. Required for every data access.
+- **Goldfish gate:** no context by design; may only object by pointing at a cited claim; at most three objections, ranked; triaged (critical, high, low) before anything returns to the context agent; acceptance rate tracked.
+- **Communication:** every sentence states a sourced fact, a decision or an ask; the audience is named; the draft is checked against the thread.
+- **Sync:** vault notes store the external "updated" timestamp; agents sync before acting; writes go to the external system first, then are pulled back.
+
+**Review lenses.** Book knowledge enters review as specific questions Alexis distils himself, never as an agent's summary of a book. Example lens from *Designing Data-Intensive Applications*: what happens on retry; is the write idempotent; what is the ordering guarantee; what if two writers race; which store is the source of truth. The shared "not worth raising" filter (pre-existing and untouched, style without correctness impact, speculation not confirmed against the code) applies to both the goldfish and PR review.
+
+**PR review additions.** Step zero grades the spec source (ticket, or PR description for teammates' work). "Raise the bar" is a separate list from blocking findings. Own PRs: full-context review against the spec, plus a short fresh-session check for critical findings.
+
+## 7. Security
+
+- **No secrets in any repo.** Adapters read credentials from the environment or a secret manager. gitleaks runs as a versioned pre-commit hook and a required CI check; GitHub secret scanning and push protection are on.
+- **Read-only by credential, not by promise.** The context stage uses a dedicated viewer service account through impersonation, with no key files; a script that only behaves read-only is not enough.
+- **Query budgets.** Statement timeout on every agent connection (5 minutes, then stop and optimise or hand to a human); `EXPLAIN` before large scans; row limits on exploratory queries.
+- **Polite tenant in shared environments.** Dedicated role and connection limits for agents; heavy agent and analytics reads go to replicas or the warehouse. This does not change application read routing.
+- **MCPs as declared dependencies.** Each MCP is listed with name, version, scope and read/write; a stage gets only the MCPs its contract names.
+- **Redaction is a gate.** Evidence records, issues and PR text pass redaction (project numbers, billing IDs, IPs, tokens, personal data) before they are committed, because the repos are public.
+- **Cost guard.** A budget alert at 1,000 MXN per month; cost is estimated before every deploy; no always-on infrastructure for learning projects.
+
+## 8. Self-improvement (to define)
+
+Instances are reached by link; patterns are promoted into standards (for example, golden-signals dashboards for every service). A periodic retrospective proposes promotions to standards, skills or gate rules; a human approves each one. Gate metrics drive revisions.
+
+## 9. Pilot plan
+
+Pilot on realtime-messaging-platform (RMP), with GitHub Issues as the tracker.
+
+1. **Phase 1, done:** public `ae-lexs/ai-software-factory` repo, Apache-2.0, gitleaks required on `main`, skeleton PR.
+2. **Phase 2, guardrails:** Issues and stage labels on RMP, required CI checks, gitleaks on RMP, `factory-readonly` service account via impersonation, budget alert, ticket and manifest templates.
+3. **Phase 3, first work item:** close RMP PR #32 (ListChats per-caller membership fields). The code exists, so this exercises spec, review and verify. M1.4 (Idempotency-Key) follows as the first full run from context.
+
+**Pilot adaptations.** RMP has one dev environment and manual deploy and teardown, with no CD. So verify runs as the last step of a session's deploy, before teardown, and "test then production" collapses to that one environment. Live context reads either pay for a deploy or use committed evidence.
+
+## 10. Sources
+
+Warp, *The Factory Stack* and *Don't vibe code your software factory* · HumanLayer, *12-Factor Agents* and *Advanced Context Engineering for Coding Agents* · Anthropic, *Building Effective Agents* and *Effective Context Engineering for AI Agents* · GitHub Spec Kit · Beck, *Tidy First?* · Humble and Farley, *Continuous Delivery* · *Observability Engineering*, 2nd ed. · *Site Reliability Engineering*, 2nd ed. · Kohavi et al., *Trustworthy Online Controlled Experiments*.
+
+Also: Kleppmann and Riccomini, *Designing Data-Intensive Applications*, 2nd ed. (2026); Nygard ADR format and MADR.
+
+## 11. Open questions
+
+- Severity definitions for goldfish triage, with real examples.
+- The ADR threshold, written precisely.
+- The adapter interface for each tool type.
+- How the retrospective is scheduled and scored.
+- The written PR review standard, committed to the factory repo.
+- The per-stage output formats and the terminal status line.
+- Refinement of the ownership rule after the pilot.
