@@ -108,6 +108,11 @@ printf '# A note\n' >"${T}/other/note.md"
 check "no frontmatter outside a work root: skipped"  0 '1 skipped' -- "${CHECK}" "${T}/other/note.md"
 check "--require-type: no frontmatter anywhere: 1"   1 -- "${CHECK}" --require-type "${T}/other/note.md"
 check "non-Markdown files are ignored"                0 -- "${CHECK}" "${T}/work/1"
+printf '# A loose report\n' >"${T}/reports/loose.md"
+check "no frontmatter under FACTORY_REPORTS: 1"      1 'loose.md' -- "${CHECK}" "${T}/reports/loose.md"
+printf '# A loose prompt\n' >"${T}/prompts/loose.md"
+check "no frontmatter under FACTORY_PROMPTS: 1"      1 'loose.md' -- "${CHECK}" "${T}/prompts/loose.md"
+rm -f "${T}/reports/loose.md" "${T}/prompts/loose.md"
 
 # 6. Fails closed.
 prose "${T}/bad/banana.md" banana
@@ -139,6 +144,17 @@ check "factory-new a key the type lacks: refused"     1 'nonsense' -- "${NEW}" r
 [[ ! -e "${T}/work/6/review.md" ]]; result $(( $? == 0 )) "refused render left no file"
 check "factory-new unknown type: 2"                   2 -- "${NEW}" banana acme/app#5
 check "factory-new report: 2 (a phase, not an item)"  2 'phase' -- "${NEW}" report acme/app#5
+# A check that cannot run (no review schema) is exit 2, not an invalid render,
+# and its output names the target, never the temp file (resolved or not). The
+# work root is given unresolved, so a leaked macOS /private prefix shows.
+U="${T}"; [[ "${T}" == /private/* && -d "${T#/private}" ]] && U="${T#/private}"
+printf 'FACTORY_REPOS=( "acme/app|%s/work|/nowhere" )\n' "${U}" >"${T}/unresolved.config"
+mkdir -p "${T}/noreview"; cp "${ROOT}"/schemas/*.schema.yaml "${T}/noreview/"; rm -f "${T}/noreview/review.schema.yaml"
+out="$(env FACTORY_CONFIG="${T}/unresolved.config" ARTIFACT_SCHEMA_DIR="${T}/noreview" "${NEW}" review acme/app#10 2>&1)"; rc=$?
+result $(( rc == 2 )) "factory-new with the check unable to run: 2 (got=${rc})" "${out}"
+[[ ! -e "${T}/work/10/review.md" ]]; result $(( $? == 0 )) "the check that could not run left no file"
+grep -q '/private/' <<<"${out}"; result $(( $? != 0 )) "its output has no /private/ path" "${out}"
+grep -q -F "${U}/work/10/review.md" <<<"${out}"; result $(( $? == 0 )) "its output names the target" "${out}"
 sed -e 's/<phase>/12 A/' -e 's/<YYYY-MM-DD>/2000-01-01/' "${ROOT}/templates/report.md" >"${T}/reports/filled.md"
 check "the report template, filled, validates"       0 '1 checked' -- "${CHECK}" "${T}/reports/filled.md"
 
@@ -149,13 +165,16 @@ cmp -s "${T}/m7.before" "${T}/work/7/manifest.md"; result $(( $? == 0 )) "refuse
 check "manifest.sh set owner: allowed"                0 -- "${HERE}/manifest.sh" set "${T}/work/7/manifest.md" owner sess-A
 
 # 9. manifest.sh advance validates the work dir before it sets left.
-manifest "${T}/work/8/manifest.md"; printf '# loose note\n' >"${T}/work/8/notes.md"
+manifest "${T}/work/8/manifest.md"; printf '# loose note\n' >"${T}/work/8/notes.md"; cp "${T}/work/8/manifest.md" "${T}/m8.before"
 check "advance on an invalid work dir: 1"             1 'notes.md' -- "${HERE}/manifest.sh" advance "${T}/work/8/manifest.md" ev review "x"
-has   "left unchanged after the refused advance"      "${T}/work/8/manifest.md" '^    left: null$'
+cmp -s "${T}/m8.before" "${T}/work/8/manifest.md"; result $(( $? == 0 )) "refused advance left the manifest unchanged"
 has   "stage unchanged after the refused advance"     "${T}/work/8/manifest.md" '^stage: execute$'
 rm "${T}/work/8/notes.md"
 check "advance with evidence holding ': ' and ' #'"   0 -- "${HERE}/manifest.sh" advance "${T}/work/8/manifest.md" 'spec.md: D1 answered on issue #21' review "Gate: green."
 check "the advanced manifest still validates"         0 -- "${CHECK}" --require-type "${T}/work/8"
+manifest "${T}/work/9/manifest.md"; cp "${T}/work/9/manifest.md" "${T}/m9.before"
+check "advance to a stage the schema lacks: 2"        2 'shipping' -- "${HERE}/manifest.sh" advance "${T}/work/9/manifest.md" ev shipping "x"
+cmp -s "${T}/m9.before" "${T}/work/9/manifest.md"; result $(( $? == 0 )) "refused advance to shipping left the manifest unchanged"
 
 # 10. The notes-repo hook, installed in a fixture notes repo (hooks on).
 N="${T}/notes"; g init -q "${N}"; mkdir -p "${N}/work"
