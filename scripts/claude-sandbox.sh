@@ -23,9 +23,12 @@
 # CLAUDE_SETTINGS_FILE overrides the settings file (default: the user-level
 # settings.json in ~/.claude). CLAUDE_SANDBOX_USER_TEMP overrides the per-user
 # temp folder (default: `getconf DARWIN_USER_TEMP_DIR` on macOS; elsewhere it
-# must be set). install refuses (exit 1) a settings file that isn't valid JSON,
-# a missing config or scratch root, and a temp folder that holds or sits in the
-# scratch root; it writes atomically.
+# must be set). install refuses (exit 1) a settings file that isn't valid JSON
+# or has a wrong-typed value under sandbox, hooks or permissions; a missing
+# config or scratch root; and a root that the temp deny would cover (in either
+# macOS spelling, or anywhere under /var/folders) or that holds the temp folder.
+# It writes atomically. status warns, too, when filesystem isolation is disabled
+# or a command other than docker is excluded.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 HOOK="$(cd "${HERE}/../hooks" && pwd -P)/claude-session-tmpdir"
@@ -34,6 +37,9 @@ die() { echo "claude-sandbox: $*" >&2; exit 1; }
 
 DOMAINS='["github.com","*.github.com","*.githubusercontent.com","ghcr.io","registry-1.docker.io","auth.docker.io","*.docker.io","production.cloudflare.docker.com"]'
 EDIT_DENY='["Edit(//var/folders/**)","Edit(//private/var/folders/**)"]'
+
+# One spelling for comparison: macOS's /private/var and /private/tmp as /var and /tmp.
+canon() { case "$1" in /private/var/*|/private/var|/private/tmp/*|/private/tmp) printf '%s\n' "${1#/private}" ;; *) printf '%s\n' "$1" ;; esac; }
 
 # The wanted fragment, as JSON, from the local config. Fails (non-zero) with a reason.
 wanted() {
@@ -47,9 +53,18 @@ wanted() {
   local IFS=:; for r in ${FACTORY_DELETE_ROOTS}; do [[ -n "${r}" ]] && roots+=("${r}"); done; unset IFS
   ut="${CLAUDE_SANDBOX_USER_TEMP:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)}"
   [[ -n "${ut}" ]] || { echo "can't tell the per-user temp folder (set CLAUDE_SANDBOX_USER_TEMP)"; return 1; }
-  ut="${ut%/}"; local sr="${FACTORY_SCRATCH_ROOT%/}"
-  case "${ut}/" in "${sr}/"*) echo "the temp folder to deny (${ut}) is inside the scratch root"; return 1 ;; esac
-  case "${sr}/" in "${ut}/"*) echo "the scratch root is inside the temp folder to deny (${ut})"; return 1 ;; esac
+  ut="${ut%/}"
+  # A root the deny would cover makes it unwritable; a deny inside a root is a
+  # mistake too. Compared in one spelling (macOS /var and /tmp are /private/...),
+  # since the deny is written in both (review attempt 1, F1). Anything under
+  # /var/folders is refused: the Edit deny there is merged into the write deny.
+  local cu cr; cu="$(canon "${ut}")"
+  for r in "${roots[@]}"; do
+    cr="$(canon "${r%/}")"
+    case "${cr}/" in /var/folders/*) echo "the root ${r} is under /var/folders, which the temp and Edit denies cover"; return 1 ;; esac
+    case "${cr}/" in "${cu}/"*) echo "the root ${r} is inside the temp folder to deny (${ut})"; return 1 ;; esac
+    case "${cu}/" in "${cr}/"*) echo "the temp folder to deny (${ut}) is inside the root ${r}"; return 1 ;; esac
+  done
   deny+=("${ut}")
   [[ "${ut}" == /var/* ]] && deny+=("/private${ut}")
   [[ "${ut}" == /private/var/* ]] && deny+=("${ut#/private}")
@@ -67,6 +82,8 @@ case "${1:-}" in
     why="$(jq -r --argjson w "${w}" '
       def missing(a; b): (a // []) as $a | [b[] | select(. as $x | $a | any(.[]; . == $x) | not)];
       if .sandbox.enabled != true then "sandbox.enabled is not true"
+      elif .sandbox.filesystem.disabled == true then "sandbox.filesystem.disabled is true (no filesystem isolation)"
+      elif ([(.sandbox.excludedCommands // [])[] | select(. != "docker *")] | length) > 0 then "excludedCommands holds more than docker * (" + ([(.sandbox.excludedCommands // [])[] | select(. != "docker *")] | join(", ")) + "): each runs outside the sandbox"
       elif .sandbox.failIfUnavailable != true then "sandbox.failIfUnavailable is not true"
       elif .sandbox.allowUnsandboxedCommands != false then "sandbox.allowUnsandboxedCommands is not false (the unsandboxed retry is on)"
       elif (missing(.sandbox.filesystem.allowWrite; $w.allow) | length) > 0 then "allowWrite lacks " + (missing(.sandbox.filesystem.allowWrite; $w.allow) | join(", "))
@@ -79,8 +96,11 @@ case "${1:-}" in
     w="$(wanted)" || die "$(wanted 2>&1 || true); not touching ${SF}"
     if [[ -f "${SF}" ]]; then jq -e 'type == "object"' "${SF}" >/dev/null 2>&1 || die "${SF} isn't valid JSON (an object); not touching it"
     else mkdir -p "$(dirname "${SF}")"; echo '{}' >"${SF}"; fi
-    jq -e '((.sandbox // {}) | type == "object") and ((.hooks // {}) | type == "object") and ((.hooks.SessionStart // []) | type == "array") and ((.permissions // {}) | type == "object")' "${SF}" >/dev/null 2>&1 \
-      || die "${SF} isn't shaped like Claude Code settings (sandbox, hooks, permissions objects; hooks.SessionStart a list); not touching it"
+    jq -e 'def obj(x): (x // {}) | type == "object"; def arr(x): (x // []) | type == "array";
+      obj(.sandbox) and obj(.sandbox.filesystem) and obj(.sandbox.network) and obj(.hooks) and obj(.permissions)
+      and arr(.sandbox.excludedCommands) and arr(.sandbox.filesystem.allowWrite) and arr(.sandbox.filesystem.denyWrite)
+      and arr(.sandbox.network.allowedDomains) and arr(.permissions.deny) and arr(.hooks.SessionStart)' "${SF}" >/dev/null 2>&1 \
+      || die "${SF} isn't shaped like Claude Code settings (an object or list where one is expected, under sandbox, hooks or permissions); not touching it"
     tmp="${SF}.tmp.$$"; trap 'rm -f "${tmp}"' EXIT
     jq --argjson w "${w}" '
       def union(a; b): (a // []) as $a | $a + [b[] | select(. as $x | $a | any(.[]; . == $x) | not)];

@@ -46,7 +46,7 @@ A Claude Code hook is a check too, and the same rule holds: never disabled, test
 - `sandbox.excludedCommands`: `docker *`. `sandbox.network.allowedDomains`: GitHub and the Docker registries; add a host when a measured run needs one.
 - `permissions.deny`: `Edit(//var/folders/**)`, `Edit(//private/var/folders/**)`. A deny rule can't carry exceptions, so the file tools can't be confined to the roots this way.
 
-`resume.sh` warns (`check.sandbox=WARN`) while the sandbox is off, the retry is back on, a root or the temp deny is missing, or the `TMPDIR` hook is gone. Git over SSH can fail inside the macOS sandbox, so the factory's remotes use HTTPS.
+Install refuses a root the temp deny would cover (compared in one spelling, since macOS's `/var` is `/private/var`; anything under `/var/folders`, which the Edit deny covers too) and a root that holds the temp folder. `resume.sh` warns (`check.sandbox=WARN`) while the sandbox is off, filesystem isolation is disabled, a command other than `docker *` is excluded, the retry is back on, a root, the temp deny or an Edit deny is missing, or the `TMPDIR` hook is gone. Git over SSH can fail inside the macOS sandbox, so the factory's remotes use HTTPS.
 
 ## Shared scripts
 
