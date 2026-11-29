@@ -40,7 +40,7 @@ Loader.yaml_implicit_resolvers = {
 BY_NAME = [
     (re.compile(r"^context\.md$"), "context-packet"),
     (re.compile(r"^spec\.md$"), "spec"),
-    (re.compile(r"^review\.md$"), "review"),
+    (re.compile(r"^review(-[0-9]+)?\.md$"), "review"),  # review-N: one file per review attempt
     (re.compile(r"^verify\.md$"), "verify-report"),
     (re.compile(r"^prompt-.+\.md$"), "compiled-prompt"),
     (re.compile(r"^gate-decision.*\.md$"), "escalation"),

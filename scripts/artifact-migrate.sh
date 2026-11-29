@@ -5,7 +5,7 @@
 #   - every <work root>/<N>/manifest.md: type, schema_version, claimed_at,
 #     blocked_by as OWNER/REPO#N, a value that is not valid YAML double-quoted;
 #   - every other <work root>/<N>/*.md: type by file name (context.md,
-#     spec.md, review.md, verify.md, prompt-*.md, gate-decision*.md),
+#     spec.md, review.md or review-N.md, verify.md, prompt-*.md, gate-decision*.md),
 #     work_item = <that manifest's repo>#<N>, created;
 #   - FACTORY_PROMPTS/*.md: compiled-prompt with phase; FACTORY_REPORTS/*.md:
 #     report with phase.

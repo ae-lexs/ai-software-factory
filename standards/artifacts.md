@@ -12,7 +12,7 @@
 | `context-packet` | [`schemas/context-packet.schema.yaml`](../schemas/context-packet.schema.yaml) | [`templates/context-packet.md`](../templates/context-packet.md) | `<work dir>/context.md` | `work_item` |
 | `spec` | [`schemas/spec.schema.yaml`](../schemas/spec.schema.yaml) | [`templates/spec.md`](../templates/spec.md) | `<work dir>/spec.md` | `work_item` |
 | `compiled-prompt` | [`schemas/compiled-prompt.schema.yaml`](../schemas/compiled-prompt.schema.yaml) | [`templates/compiled-prompt.md`](../templates/compiled-prompt.md) | `<work dir>/prompt-<stage>-<n>.md`, or a phase prompt | `work_item` or `phase` (one, never both) |
-| `review` | [`schemas/review.schema.yaml`](../schemas/review.schema.yaml) | [`templates/review.md`](../templates/review.md) | `<work dir>/review.md` | `work_item` |
+| `review` | [`schemas/review.schema.yaml`](../schemas/review.schema.yaml) | [`templates/review.md`](../templates/review.md) | `<work dir>/review.md`, or `review-N.md` for each review attempt | `work_item` |
 | `verify-report` | [`schemas/verify-report.schema.yaml`](../schemas/verify-report.schema.yaml) | [`templates/verify-report.md`](../templates/verify-report.md) | `<work dir>/verify.md` | `work_item` |
 | `report` | [`schemas/report.schema.yaml`](../schemas/report.schema.yaml) | [`templates/report.md`](../templates/report.md) | a phase report | `phase` |
 | `escalation` | [`schemas/escalation.schema.yaml`](../schemas/escalation.schema.yaml) | none yet | `<work dir>/gate-decision*.md` | `work_item`. A placeholder: factory#23 defines its fields |
