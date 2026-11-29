@@ -60,7 +60,9 @@ for f in "$@"; do
   if [[ "${f}" == - ]]; then
     [[ -z "${stdin_copy}" ]] || { echo "public-artifact-check: FAILED CLOSED. stdin (-) given more than once; it can be read only once" >&2; exit 2; }
     # Read stdin once: grep would consume it on the first pattern (review F3).
-    stdin_copy="$(mktemp)"; cat >"${stdin_copy}"
+    # A copy that can't be made or read is "cannot run" (2), never "found" (review F2).
+    stdin_copy="$(mktemp)" || { echo "public-artifact-check: FAILED CLOSED. cannot create a temporary copy of stdin" >&2; exit 2; }
+    cat >"${stdin_copy}" || { echo "public-artifact-check: FAILED CLOSED. cannot read stdin" >&2; exit 2; }
   else
     [[ -f "${f}" && -r "${f}" ]] || { echo "public-artifact-check: FAILED CLOSED. input ${f} is not a readable file" >&2; exit 2; }
   fi
@@ -71,7 +73,9 @@ for f in "$@"; do
   src="${f}"; [[ "${f}" == - ]] && src="${stdin_copy}"
   for p in "${patterns[@]}"; do
     # grep: 0 match, 1 no match, anything else an error, never "no match" (review F4).
-    rc=0; hits="$(grep -n -E -i -- "${p}" "${src}" 2>/dev/null)" || rc=$?
+    # -a: input with a NUL byte is still text, so every hit is "N:..." and BSD grep
+    # never prints "Binary file <path> matches" with the temp path (factory#20 F1).
+    rc=0; hits="$(grep -a -n -E -i -- "${p}" "${src}" 2>/dev/null)" || rc=$?
     case "${rc}" in
       0) while IFS= read -r h; do echo "${f}:${h%%:*}: matches /${p}/" >&2; done <<<"${hits}"; found=1 ;;
       1) ;;
