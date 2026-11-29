@@ -28,7 +28,7 @@
 
 **The header.** Each copy carries one line naming its source: `# shared-from: ae-lexs/ai-software-factory@<40-hex commit> <path>`, on line 2 after a shebang, otherwise on line 1. With that line removed, the copy is byte-identical to the source at that commit. Sources are written to read correctly in any repo: absolute URLs, no repo-relative paths or targets.
 
-**The check.** `scripts/shared-drift-check.sh` compares every file that carries a header with its source at the pinned commit (fetched from `raw.githubusercontent.com`), and fails on any difference. It fails closed on a malformed header, a source it can't fetch, and a run that finds no header at all. Run it in the consuming repo's CI on every pull request and push to `main`. Tests: `scripts/tests/shared-drift-check.test.sh`.
+**The check.** `scripts/shared-drift-check.sh` compares every file that carries a header with its source at the pinned commit (fetched from `raw.githubusercontent.com`), and fails on any difference. It fails closed on a header that is malformed, misplaced (above a shebang, or on line 2 without one) or names any repo but this one; on a source it can't fetch; and on a run that finds no header at all. A header quoted further down a document is not a copy. Run it in the consuming repo's CI on every pull request and push to `main`. Tests: `scripts/tests/shared-drift-check.test.sh`.
 
 **To change a shared file,** change it here first, then copy it into the consuming repo with a new header pinning the new commit. Editing a copy in place is what the check catches.
 
