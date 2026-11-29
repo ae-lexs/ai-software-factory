@@ -6,10 +6,11 @@
 - A tracker issue labelled `stage:context`, or an idea written as one.
 
 ## Outputs
-- A **context packet** in `docs/work/<id>/context.md`. Template: to be written.
+- A **context packet** in `docs/work/<id>/context.md`, from [`templates/context-packet.md`](../templates/context-packet.md).
 - **Evidence records** for every data access: question, exact query, raw output (redacted), meaning.
 - The **manifest** `docs/work/<id>/manifest.md`, created from [`templates/manifest.md`](../templates/manifest.md).
 - A **findings** artifact when evidence contradicts the ticket.
+- **Documentation gaps as findings:** a feature document, ADR, runbook or plan entry that is missing, outdated or contradicted by the code. Each gap is listed in the packet with its evidence, so spec can name the fix in the definition of done (row D).
 
 ## Context loaded
 - The target repo on latest `main`: code genealogy, ADRs, execution plan, feature documents.
@@ -38,4 +39,4 @@
 spec
 
 ## Open questions
-- The context packet template, and when a feature warrants a dossier update.
+- When a feature warrants a dossier update.

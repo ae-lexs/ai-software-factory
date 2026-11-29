@@ -20,7 +20,7 @@ external_updated: <ISO 8601 UTC>  # the tracker's last-updated timestamp at that
 # Work item <id>: <title>
 
 <!--
-Manifest template v0.2. Lives in the target repo at docs/work/<id>/manifest.md.
+Manifest template v0.3. Lives in the target repo at docs/work/<id>/manifest.md.
 
 The work item, not the agent, remembers where it is. An entry skill reads this
 frontmatter and factory.yaml, then loads the contract for `stage`.
@@ -37,6 +37,14 @@ Leaving a stage:
 - A deferred gate item is not evidence. Link the deferral (Alexis's note and its
   follow-up issue) and say so in the log.
 
+The log is the record that survives an interrupted session:
+- Every stage close appends one log row, in the same commit that sets `left`
+  and `gate_evidence`. A stage is not closed until its row is written.
+- A failed gate is logged too (what failed, where the work went back to), as
+  are red runs, re-runs and anything a reviewer would want to know.
+- The phase or final report is assembled from this log and the frontmatter,
+  not from session memory. If a session stops, the next one resumes from here.
+
 The tracker is the source of truth. Sync before acting: if the tracker's
 updated time is newer than `external_updated`, pull it first. Writes go to the
 tracker first, then back into this file. Keep the tracker's `stage:<name>`
@@ -45,6 +53,13 @@ label in step with `stage`; closed work is `stage:done`.
 
 ## Log
 
+<!--
+One row per stage close or notable event, appended, never rewritten.
+Stage: the stage, or "a → b" for a transition. Change: what was done; the gate
+evidence (commit, check run, artifact); anything notable (a re-run, a renamed
+test, a caveat on the timing). Short: a reader rebuilds the report from these rows.
+-->
+
 | When (UTC) | Stage | Change |
 |---|---|---|
-| | | |
+| <ISO 8601 UTC> | context | <what was done>. Gate: <evidence>. <anything notable> |

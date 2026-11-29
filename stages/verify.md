@@ -8,7 +8,7 @@
 - The merged change, the ticket's measurement plan and definition of done, and the deploy event.
 
 ## Outputs
-- A **verify report** in `docs/work/<id>/verify.md`: each measurement item's result (pass, fail or inconclusive) with an evidence record. Template: to be written.
+- A **verify report** in `docs/work/<id>/verify.md`: each measurement item's result (pass, fail or inconclusive) with an evidence record, from [`templates/verify-report.md`](../templates/verify-report.md).
 - Results posted through the communication layer.
 
 ## Context loaded

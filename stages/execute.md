@@ -6,9 +6,9 @@
 - One ticket at the execute stage, plus its spec.
 
 ## Outputs
-- A **compiled execution prompt**: an artifact with its own id, built from a template plus the ticket and spec. Template: to be written.
+- A **compiled execution prompt**: an artifact with its own id, built from [`templates/compiled-prompt.md`](../templates/compiled-prompt.md) plus the ticket and spec.
 - **TDD proof:** the failing test output and its commit, recorded before the green commit.
-- A **pull request**, from a template (to be written), linking the ticket.
+- A **pull request**, from [`templates/pr.md`](../templates/pr.md), linking the ticket.
 - A **run report** linked to the prompt.
 
 ## Context loaded

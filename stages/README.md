@@ -22,3 +22,5 @@ context → spec → split → execute → review → merge → verify → done
 - Review completes, with `review.md` committed, before the merge. Alexis merges; agent merging is a planned change, not active.
 - Verify happens after the merge.
 - A stage is left only through its gate, with `gate_evidence` recorded in the manifest.
+- **A stage is not closed until its log entry is written** in the manifest's Log (what was done, the gate evidence, anything notable), in the same commit as `left` and `gate_evidence`. Reports are assembled from the log, so an interrupted session loses nothing that was closed.
+- **Documents are part of the change.** The ticket's definition of done names the documents a change creates or updates; review checks each one against the diff.

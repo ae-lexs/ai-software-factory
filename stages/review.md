@@ -11,9 +11,10 @@
 - **`docs/work/<id>/review.md`**, committed to the PR branch:
   - step zero: grade the spec source; a missing definition of done is a finding;
   - each ticket claim checked against the diff;
+  - **documents:** every document named in the definition of done (row D) is updated in the diff and matches the code; a named document missing from the diff, or one that contradicts the code, is an important finding;
   - findings ranked critical, important or nice-to-have;
   - "raise the bar" as a separate list.
-- Template: to be written. Phase 3's `docs/work/34/review.md` in RMP is the first instance.
+- Template: [`templates/review.md`](../templates/review.md). First instance: RMP `docs/work/34/review.md`, which ran after the merge; RMP #40's is the first before a merge.
 
 ## Context loaded
 - The spec and the diff.
@@ -29,6 +30,7 @@
 
 ## Gate
 - `review.md` is committed on the PR head.
+- Every document in the definition of done is updated and matches the code.
 - No open critical or important findings.
 - The head is still green after `review.md` is committed.
 - **Approver: Alexis, who merges.**

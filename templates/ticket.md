@@ -1,7 +1,7 @@
 # <Title: the outcome, in one line>
 
 <!--
-Ticket template v0.1. The spec stage fills it; review grades it in step zero.
+Ticket template v0.2. The spec stage fills it; review grades it in step zero.
 Every section is present for every change. A section that does not apply says
 "None" and gives the reason. Every claim cites a link or an evidence record.
 Public repos: redact project numbers, billing IDs, IPs, tokens and personal data.
@@ -75,6 +75,7 @@ Environment: test env or production (in a single-environment project, say which)
 <!--
 Each item is tagged pre-merge, test env or production, and names the artifact
 whose state changes when the item is met (a file, a check, a log, a dashboard).
+Row D (Documents) is always present. Review checks every document it names.
 -->
 
 | # | Item | When | Artifact whose state changes |
@@ -82,3 +83,4 @@ whose state changes when the item is met (a file, a check, a log, a dashboard).
 | 1 | | pre-merge | |
 | 2 | | test env | |
 | 3 | | production | |
+| D | **Documents:** <each document this change creates or updates (feature doc, ADR or amendment, runbook, execution plan), with path; or "none" and the reason> | pre-merge | <the document paths> |
