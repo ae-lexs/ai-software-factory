@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# The deletion guard's install (#46, standards/hooks-and-checks.md): adds one
+# PreToolUse entry (matcher Bash) for hooks/claude-delete-guard to the user's
+# Claude Code settings, so it covers every project and every subagent.
+#
+# Usage:
+#   scripts/claude-hook.sh install   add the entry (idempotent; keeps every other setting)
+#   scripts/claude-hook.sh status    print check.delete_guard=ok | WARN <why> (always exit 0)
+# CLAUDE_SETTINGS_FILE overrides the settings file (default: the user-level
+# settings.json in ~/.claude). install refuses (exit 1) a settings file that
+# isn't valid JSON, and writes atomically.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+GUARD="$(cd "${HERE}/../hooks" && pwd -P)/claude-delete-guard"
+SF="${CLAUDE_SETTINGS_FILE:-${HOME}/.claude/settings.json}"
+has='[(.hooks.PreToolUse // [])[] | select(.matcher == "Bash") | (.hooks // [])[] | select((.command // "") | endswith("/hooks/claude-delete-guard"))] | length'
+
+case "${1:-}" in
+  status)
+    if [[ -f "${SF}" ]] && [[ "$(jq "${has}" "${SF}" 2>/dev/null || echo 0)" -ge 1 ]]; then echo "check.delete_guard=ok"
+    else echo "check.delete_guard=WARN the deletion guard isn't in the Claude Code settings (make install-claude-hook)"; fi ;;
+  install)
+    if [[ -f "${SF}" ]]; then jq -e . "${SF}" >/dev/null 2>&1 || { echo "claude-hook: ${SF} isn't valid JSON; not touching it" >&2; exit 1; }
+    else mkdir -p "$(dirname "${SF}")"; echo '{}' >"${SF}"; fi
+    if [[ "$(jq "${has}" "${SF}")" -ge 1 ]]; then echo "claude-hook: already installed in ${SF}"; exit 0; fi
+    tmp="${SF}.tmp.$$"
+    jq --arg g "${GUARD}" '.hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{matcher: "Bash", hooks: [{type: "command", command: $g}]}])' "${SF}" >"${tmp}" && mv "${tmp}" "${SF}"
+    echo "installed: the deletion guard (${GUARD}) in ${SF}" ;;
+  *) sed -n '/^# Usage:/,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2 ;;
+esac

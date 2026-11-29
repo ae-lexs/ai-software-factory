@@ -14,6 +14,23 @@
 
 **Stale hooks.** The hook runs from the checked-out tree, so a branch cut from an old `main` runs that `main`'s hook. `scripts/hook-check.sh` warns when `main` changed `.githooks/` or `scripts/gitleaks-scan.sh` after the branch forked, or when the hooks are not enabled. The pre-commit hook calls it first and `make hooks` runs it; it warns and never blocks (`--strict` exits 1, for tests). Branches older than the check itself can't warn; CI is their backstop. Tests: `scripts/tests/hook-check.test.sh`.
 
+## Claude Code hooks: the deletion guard
+
+A Claude Code hook is a check too, and the same rule holds: never disabled, tested against fixtures.
+
+**The guard** (`hooks/claude-delete-guard`, #46). A PreToolUse hook on `Bash`, installed in the user's Claude Code settings with `make install-claude-hook` (`scripts/claude-hook.sh`), so it covers every project and every subagent. `resume.sh` warns (`check.delete_guard=WARN`) while it's missing.
+
+- **What it blocks.** A delete (`rm`, `rmdir`, `unlink`, `shred`, `truncate`, `find -delete`/`-exec rm`, `git clean`, `git worktree remove`, also inside `bash -c` and `eval`) is denied unless every target resolves strictly inside an allowed root.
+- **Unresolvable targets.** A target the guard can't resolve (a variable, `$(…)`, `~user`, a relative path after a `cd` to a variable) is denied, with "use a literal path". `xargs` feeding a delete is denied.
+- **Allowed roots, from the local config.**
+  - the work roots and clones, prompts and reports;
+  - `FACTORY_DELETE_ROOTS`;
+  - the session's own scratch under `FACTORY_SCRATCH_ROOT`;
+  - `FACTORY_PROJECTS_ROOT`. Inside the notes repo, only its work roots, prompts and reports count. A configured root itself is never a target. A projects root that is home, above home, or `/` is refused, so the rest of home and the system temp folder stay denied. With no config, every delete is denied.
+- **Not covered here.** Overwrites (redirection over a file, `mv`, the Write tool) are #47. Commands inside a script the agent runs are not seen: the guard reads the command Claude types.
+
+**Where it came from.** A correction (2026-11-29, #26's review): a review subagent ran `rm -f "$D"/tmp.*(N)` with `$D` set to the system temp folder and deleted files other processes may have been using. Claude Code's built-in delete check let it through. A memory note was not enough under the corrections rule; this is the check, and that command is its first failing case.
+
 ## Shared scripts
 
 **One source, this repo** (Alexis, 2026-11-29; factory#19). A repo that runs the factory's hooks and checks keeps **copies** of these files, never edited versions:
@@ -43,6 +60,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.4. Claude Code hooks: the deletion guard (#46). |
 | 2026-11-29 | v0.3. Shared scripts: one source here, a header on each copy pinning the source commit, and `shared-drift-check.sh` (factory#19). |
 | 2026-11-29 | v0.2. CI runs `gitleaks-scan.sh history`, so the backstop has the count guard, plus a shallow-clone guard; stale-hook check; a test may stub the tool a check calls, never the check. |
 | 2026-11-29 | v0.1. Created from the phase 9 correction: the rule, fixture testing, and CI as the server-side backstop. |

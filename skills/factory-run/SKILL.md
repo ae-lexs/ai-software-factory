@@ -47,6 +47,8 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 **Review of your own work** follows the contract: a fresh context given only the spec and the diff (a fresh session, or a subagent given only those two), never this session's memory.
 
+**Every subagent prompt names its scratch directory** (a folder under this session's scratch), and says to create and delete files only there. The deletion guard (`hooks/claude-delete-guard`, #46) enforces it: a delete outside the allowed roots is denied, in subagents too.
+
 ## Status view (print at every stop)
 
 ```
@@ -67,6 +69,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.7. Subagent prompts name their scratch directory; the deletion guard enforces it (#46). |
 | 2026-11-29 | v0.6. Tracker exit 4 is "deferred", logged and retried at the next stop; `close` after `done` (#26). |
 | 2026-11-29 | v0.5. Verify's gate runs `scripts/merge-checks.sh --wait` on the merge commit; a flaky check needs Alexis and a tracking issue (#34). |
 | 2026-11-29 | v0.4. Artifact files only through `/factory-new`; `advance` validates `work_dir`; resume's notes-hook warning (factory#21). |

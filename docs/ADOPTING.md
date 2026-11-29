@@ -161,9 +161,14 @@ FACTORY_PROMPTS="<where compiled prompts are stored>"         # optional
 FACTORY_REPORTS="<where phase reports are stored>"            # optional
 FACTORY_NOTES_REPO="<the git repo holding the work roots>"    # optional: make install-notes-hook
 FACTORY_TRACKER_BUDGET=1000   # optional: GraphQL points per session per hour for scripts/tracker-gh.sh
+FACTORY_SCRATCH_ROOT="<the folder holding agents' scratch dirs>"   # the deletion guard: <root>/<project>/<session id>/
+FACTORY_PROJECTS_ROOT="<the folder holding your projects>"       # the deletion guard: never home itself
+FACTORY_DELETE_ROOTS="<dir>:<dir>"                               # optional: more folders the guard allows
 ```
 
 The work root can be the repo's own `docs/work/` or a private notes folder; the scripts only need the path.
+
+**The deletion guard.** Set `FACTORY_SCRATCH_ROOT` and `FACTORY_PROJECTS_ROOT`, then run `make install-claude-hook` once per machine: it adds `hooks/claude-delete-guard` as a PreToolUse hook to the user's Claude Code settings, covering every project and subagent ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-code-hooks-the-deletion-guard)). `resume.sh` warns while it isn't installed.
 
 **The notes-repo hook.** When the work roots live in a notes repo, set `FACTORY_NOTES_REPO` and run `make install-notes-hook` once per machine. It links `hooks/notes-pre-commit` as that repo's `pre-commit` (a local link, not committed; it refuses to replace another hook), so every commit there runs `scripts/artifact-check.sh` on the staged artifacts. `resume.sh` warns while it isn't installed. Existing artifacts written before the schemas are migrated once with `scripts/artifact-migrate.sh`, committed on their own ([standards/artifacts.md](../standards/artifacts.md#migration-once)).
 
@@ -188,6 +193,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/factory-new.sh` | `/factory-new`: render a template into the work dir, validated, never overwriting | `scripts/tests/artifact-check.test.sh` |
 | `scripts/artifact-check.sh` | Validate artifacts against `schemas/` (gate, notes hook, by hand) | `scripts/tests/artifact-check.test.sh` |
 | `scripts/notes-hook.sh`, `hooks/notes-pre-commit` | Install and run the notes-repo artifact hook | `scripts/tests/artifact-check.test.sh` |
+| `hooks/claude-delete-guard`, `scripts/claude-hook.sh` | The deletion guard: a Claude Code hook that denies deletes outside the allowed roots; `make install-claude-hook` adds it to the user settings | `scripts/tests/claude-delete-guard.test.sh` |
 
 ## References
 
@@ -205,6 +211,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.6. §9: the deletion guard and its settings (`FACTORY_SCRATCH_ROOT`, `FACTORY_PROJECTS_ROOT`, `FACTORY_DELETE_ROOTS`), `make install-claude-hook` (factory#46). |
 | 2026-11-29 | v0.5. §9: `FACTORY_TRACKER_BUDGET`; `tracker-gh.sh` reads narrowly, budgets, backs off and closes explicitly (factory#26); `merge-checks.sh` (factory#34). |
 | 2026-11-29 | v0.4. §6, §9: artifacts through `/factory-new`; `FACTORY_REPORTS`, `FACTORY_NOTES_REPO` and the notes-repo hook; the artifact scripts (factory#21). |
 | 2026-11-29 | v0.3. §3 Secret scanning: copies carry a `# shared-from:` header, checked by `scripts/shared-drift-check.sh` (factory#19). |

@@ -1,0 +1,287 @@
+#!/usr/bin/env bash
+# Deletion guard (#46, standards/hooks-and-checks.md): a Claude Code PreToolUse
+# hook. It denies a Bash command that deletes anything outside the allowed
+# roots. It came from a correction: on 2026-11-29 a review subagent ran
+# `rm -f "$D"/tmp.*(N)` with $D set to the system temp folder.
+#
+# Input: the PreToolUse payload on stdin (tool_name, tool_input.command, cwd,
+# session_id). Output: exit 0 allows; exit 2 denies, with the reason on stderr,
+# which Claude sees. Tools other than Bash are allowed untouched (the Write
+# tool and overwrites are #47).
+#
+# Deletes: rm, rmdir, unlink, shred, truncate; find with -delete or -exec/-ok
+# rm…; git clean; git worktree remove; and any of these inside bash/sh/zsh -c
+# or eval. xargs feeding one of them is denied: its targets can't be seen.
+#
+# A delete is allowed only when every target resolves strictly inside an
+# allowed root: lexically, then through symlinks, against the payload's cwd
+# (and any literal `cd` before it). A target holding $, a backquote or $( is
+# denied: the guard can't prove where it points ("use a literal path"). A glob
+# is allowed when its directory part is literal and inside a root.
+#
+# Allowed roots, from the local config (scripts/factory-config.sh): the work
+# roots and clones in FACTORY_REPOS, FACTORY_PROMPTS, FACTORY_REPORTS,
+# FACTORY_DELETE_ROOTS (colon-separated), the session's own scratch dirs
+# (FACTORY_SCRATCH_ROOT/*/<session id>/, the payload's and this process's), and
+# FACTORY_PROJECTS_ROOT. Inside the notes repo (FACTORY_NOTES_REPO) only its
+# work roots, prompts and reports count, even under the projects root. A
+# projects root that is home, an ancestor of home, or / is refused. With no
+# readable config, every delete is denied.
+set -uo pipefail
+
+deny() { echo "delete-guard: denied: $*" >&2; exit 2; }
+
+payload="$(cat)"
+tool="$(jq -r '.tool_name // empty' <<<"${payload}" 2>/dev/null)" || deny "unreadable hook input"
+[[ -n "${tool}" ]] || deny "unreadable hook input"
+[[ "${tool}" == Bash ]] || exit 0
+cmd="$(jq -r '.tool_input.command // ""' <<<"${payload}")"
+cwd0="$(jq -r '.cwd // ""' <<<"${payload}")"
+sid="$(jq -r '.session_id // ""' <<<"${payload}")"
+
+# Fast path: no delete word anywhere means nothing to check.
+grep -qE '(^|[^[:alnum:]_.-])(rm|rmdir|unlink|shred|truncate|find|git|xargs|eval|bash|sh|zsh)([^[:alnum:]_.-]|$)' <<<"${cmd}" || exit 0
+
+self="${BASH_SOURCE[0]}"
+while [[ -L "${self}" ]]; do t="$(readlink "${self}")"; [[ "${t}" == /* ]] || t="$(dirname "${self}")/${t}"; self="${t}"; done
+FACTORY="$(cd "$(dirname "${self}")/.." && pwd -P)"
+
+# ---- paths -----------------------------------------------------------------
+normalize() { # absolute path -> lexically normalized (no . or ..)
+  local p="$1" out="" part IFS=/
+  for part in ${p}; do
+    case "${part}" in ''|.) ;; ..) out="${out%/*}" ;; *) out="${out}/${part}" ;; esac
+  done
+  printf '%s\n' "${out:-/}"
+}
+real() { # path -> the longest existing ancestor resolved through symlinks, plus the rest
+  local p; p="$(normalize "$1")"; local rest=""
+  while [[ ! -e "${p}" && "${p}" != / ]]; do rest="/${p##*/}${rest}"; p="${p%/*}"; [[ -n "${p}" ]] || p=/; done
+  if [[ -d "${p}" ]]; then p="$(cd "${p}" 2>/dev/null && pwd -P)"
+  else p="$(cd "$(dirname "${p}")" 2>/dev/null && pwd -P)/$(basename "${p}")"; fi
+  normalize "${p}${rest}"
+}
+inside() { [[ "$1" == "$2/"* ]]; }   # strictly inside
+
+# ---- roots (loaded on first need) -------------------------------------------
+ROOTS=(); NOTE_ROOTS=(); NOTES=""; LOADED=0
+load_roots() {
+  [[ ${LOADED} -eq 1 ]] && return 0
+  LOADED=1
+  local cfg r d
+  cfg="$("${FACTORY}/scripts/factory-config.sh" env 2>/dev/null)" || deny "no readable local factory config, so no delete can be allowed (scripts/factory-config.sh)"
+  local FACTORY_PROMPTS="" FACTORY_REPORTS="" FACTORY_NOTES_REPO="" FACTORY_SCRATCH_ROOT="" FACTORY_PROJECTS_ROOT="" FACTORY_DELETE_ROOTS=""
+  eval "${cfg}"
+  add() { [[ -n "$1" ]] && ROOTS+=("$(real "$1")"); return 0; }
+  while IFS= read -r r; do add "${r}"; NOTE_ROOTS+=("$(real "${r}")"); done < <("${FACTORY}/scripts/factory-config.sh" roots 2>/dev/null)
+  while IFS= read -r r; do add "${r}"; done < <("${FACTORY}/scripts/factory-config.sh" clones 2>/dev/null)
+  for r in "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}"; do [[ -n "${r}" ]] && { add "${r}"; NOTE_ROOTS+=("$(real "${r}")"); }; done
+  local IFS=:; for r in ${FACTORY_DELETE_ROOTS}; do add "${r}"; done; unset IFS
+  if [[ -n "${FACTORY_SCRATCH_ROOT}" ]]; then
+    for s in "${sid}" "${CLAUDE_CODE_SESSION_ID:-}"; do
+      [[ -n "${s}" && "${s}" =~ ^[A-Za-z0-9_.-]+$ ]] || continue
+      for d in "${FACTORY_SCRATCH_ROOT}"/*/"${s}"; do [[ -d "${d}" ]] && add "${d}"; done
+    done
+  fi
+  if [[ -n "${FACTORY_PROJECTS_ROOT}" ]]; then
+    local pr h; pr="$(real "${FACTORY_PROJECTS_ROOT}")"; h="$(real "${HOME}")"
+    if [[ "${pr}" == / || "${pr}" == "${h}" ]] || inside "${h}" "${pr}"; then
+      PROJECTS_BAD="FACTORY_PROJECTS_ROOT is home, an ancestor of home, or / (${pr}); refused, so home stays denied"
+    else ROOTS+=("${pr}"); fi
+  fi
+  [[ -n "${FACTORY_NOTES_REPO}" ]] && NOTES="$(real "${FACTORY_NOTES_REPO}")"
+  return 0
+}
+PROJECTS_BAD=""
+
+allowed() { # resolved path -> 0 when strictly inside a root (and not a protected notes path)
+  local p="$1" r
+  # A configured root itself (a clone, a work root, the notes repo, the projects root) is never a target.
+  for r in ${ROOTS[@]+"${ROOTS[@]}"} ${NOTE_ROOTS[@]+"${NOTE_ROOTS[@]}"} ${NOTES:+"${NOTES}"}; do [[ "${p}" == "${r}" ]] && return 1; done
+  if [[ -n "${NOTES}" ]] && { [[ "${p}" == "${NOTES}" ]] || inside "${p}" "${NOTES}"; }; then
+    for r in ${NOTE_ROOTS[@]+"${NOTE_ROOTS[@]}"}; do inside "${p}" "${r}" && return 0; done
+    return 1
+  fi
+  for r in ${ROOTS[@]+"${ROOTS[@]}"}; do inside "${p}" "${r}" && return 0; done
+  return 1
+}
+
+check_target() { # word flags cwd command-name
+  local w="$1" f="$2" cwd="$3" what="$4" p dir lit
+  load_roots
+  case "${f}" in *v*) deny "\`${what}\` target '${w}' holds a variable or command substitution; the guard can't prove it is inside an allowed root. Use a literal path." ;; esac
+  if [[ "${w}" == "~" || "${w}" == "~/"* ]]; then w="${HOME}${w#\~}"
+  elif [[ "${w}" == "~"* ]]; then deny "\`${what}\` target '${w}': ~user paths aren't resolved; use a literal path"; fi
+  if [[ "${w}" != /* ]]; then
+    [[ -n "${cwd}" ]] || deny "\`${what}\` target '${w}' is relative and the working directory is unknown (a cd to a variable?); use a literal path"
+    w="${cwd}/${w}"
+  fi
+  if [[ "${f}" == *g* ]]; then
+    lit="${w%%[\*\?\[\(]*}"; dir="${lit%/*}"; [[ -n "${dir}" ]] || dir=/
+    p="$(real "${dir}")"
+    # the glob's matches are entries of ${p}: allowed when an entry there would be
+    allowed "${p}/x" || deny "\`${what}\` glob '$1' lies outside the allowed roots (${p})$([[ -n "${PROJECTS_BAD}" ]] && echo "; ${PROJECTS_BAD}")"
+    return 0
+  fi
+  p="$(real "${w}")"
+  allowed "${p}" || deny "\`${what}\` target '$1' (${p}) is outside the allowed roots$([[ -n "${PROJECTS_BAD}" ]] && echo "; ${PROJECTS_BAD}")"
+}
+
+# ---- tokenizer -----------------------------------------------------------------
+# Splits a command string into words, with flags per word: v (holds $, ` or
+# $( outside single quotes), g (an unquoted glob or paren), s (a separator), r
+# (a redirection operator; the next word is its target, never a delete target).
+# Comments and heredoc bodies are skipped.
+TOK=(); TOKF=()
+tokenize() {
+  local s="$1" n=${#1} i=0 c w="" f="" inw=0 q="" hd=() nl
+  TOK=(); TOKF=()
+  flush() { if [[ ${inw} -eq 1 ]]; then TOK+=("${w}"); TOKF+=("${f:--}"); fi; w=""; f=""; inw=0; }
+  while (( i < n )); do
+    c="${s:i:1}"
+    if [[ -n "${q}" ]]; then
+      if [[ "${q}" == "'" ]]; then
+        if [[ "${c}" == "'" ]]; then q=""; else w+="${c}"; fi
+      else
+        if [[ "${c}" == '"' ]]; then q=""
+        elif [[ "${c}" == '\' ]]; then i=$((i+1)); w+="${s:i:1}"
+        elif [[ "${c}" == '$' || "${c}" == '`' ]]; then f+=v; w+="${c}"
+        else w+="${c}"; fi
+      fi
+      i=$((i+1)); continue
+    fi
+    case "${c}" in
+      "'"|'"') q="${c}"; inw=1 ;;
+      '\') i=$((i+1)); if [[ "${s:i:1}" != $'\n' ]]; then w+="${s:i:1}"; inw=1; fi ;;
+      ' '|$'\t') flush ;;
+      '#') if [[ ${inw} -eq 0 ]]; then while (( i < n )) && [[ "${s:i:1}" != $'\n' ]]; do i=$((i+1)); done; continue; else w+="${c}"; fi ;;
+      $'\n'|';'|'&'|'|')
+        flush; TOK+=("${c}"); TOKF+=(s)
+        if [[ "${c}" == $'\n' && ${#hd[@]} -gt 0 ]]; then
+          local d line; for d in "${hd[@]}"; do
+            while (( i < n )); do
+              i=$((i+1)); line="${s:i}"; line="${line%%$'\n'*}"
+              local t="${line#"${line%%[!$'\t']*}"}"
+              i=$((i+${#line}))
+              [[ "${line}" == "${d}" || "${t}" == "${d}" ]] && break
+            done
+          done
+          hd=()
+        fi ;;
+      '>'|'<')
+        if [[ "${c}" == '<' && "${s:i+1:1}" == '<' && "${s:i+2:1}" != '<' ]]; then
+          flush; i=$((i+2)); [[ "${s:i:1}" == '-' ]] && i=$((i+1))
+          while [[ "${s:i:1}" == ' ' ]]; do i=$((i+1)); done
+          local d=""; while (( i < n )); do nl="${s:i:1}"; case "${nl}" in ' '|$'\t'|$'\n'|';'|'&'|'|') break ;; "'"|'"') ;; *) d+="${nl}" ;; esac; i=$((i+1)); done
+          hd+=("${d}"); continue
+        fi
+        # a digit right before is a file descriptor (2>), part of the operator
+        if [[ ${inw} -eq 1 && "${w}" =~ ^[0-9]+$ ]]; then w=""; inw=0; f=""; fi
+        flush
+        while [[ "${s:i+1:1}" == '>' || "${s:i+1:1}" == '&' || "${s:i+1:1}" == '|' || "${s:i+1:1}" == '<' ]]; do i=$((i+1)); done
+        TOK+=("${c}"); TOKF+=(r) ;;
+      '(' | ')') if [[ ${inw} -eq 1 ]]; then f+=g; w+="${c}"; else flush; TOK+=(";"); TOKF+=(s); fi ;;
+      '$'|'`') f+=v; w+="${c}"; inw=1 ;;
+      '*'|'?'|'[') f+=g; w+="${c}"; inw=1 ;;
+      *) w+="${c}"; inw=1 ;;
+    esac
+    i=$((i+1))
+  done
+  flush
+}
+
+DELETES=" rm rmdir unlink shred truncate "
+analyze() { # command-string cwd
+  local cwd="$2" k=0 words=() flags=()
+  tokenize "$1"
+  local tok=("${TOK[@]+"${TOK[@]}"}") tokf=("${TOKF[@]+"${TOKF[@]}"}") total=${#TOK[@]}
+  while (( k <= total )); do
+    if (( k == total )) || [[ "${tokf[k]}" == s ]]; then
+      [[ ${#words[@]} -gt 0 ]] && simple "${cwd}"
+      words=(); flags=(); k=$((k+1)); continue
+    fi
+    if [[ "${tokf[k]}" == r ]]; then k=$((k+2)); continue; fi   # skip the operator and its target
+    words+=("${tok[k]}"); flags+=("${tokf[k]}"); k=$((k+1))
+  done
+  CWD_OUT="${cwd}"
+}
+simple() { # uses words[], flags[]; may update cwd (dynamic scope)
+  local j=0 n=${#words[@]} name a
+  while (( j < n )); do   # assignments and wrappers
+    a="${words[j]}"
+    if [[ "${a}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then j=$((j+1)); continue; fi
+    case "${a##*/}" in
+      sudo|command|builtin|exec|nice|nohup|time|env) j=$((j+1)); while (( j < n )) && [[ "${words[j]}" == -* || "${words[j]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do j=$((j+1)); done; continue ;;
+    esac
+    break
+  done
+  (( j < n )) || return 0
+  name="${words[j]##*/}"; [[ "${flags[j]}" == *v* ]] && name=""
+  case "${name}" in
+    cd)
+      if (( j+1 < n )); then
+        if [[ "${flags[j+1]}" == *v* || "${words[j+1]}" == - ]]; then cwd=""
+        else local t="${words[j+1]}"; [[ "${t}" == "~"* ]] && t="${HOME}${t#\~}"; [[ "${t}" == /* ]] || t="${cwd:+${cwd}/}${t}"; [[ -n "${cwd}" || "${t}" == /* ]] && cwd="$(normalize "${t}")" || cwd=""; fi
+      else cwd="${HOME}"; fi ;;
+    bash|sh|zsh|dash|ksh)
+      local x; for (( x=j+1; x<n; x++ )); do
+        if [[ "${words[x]}" == -*c* && $((x+1)) -lt n ]]; then
+          [[ "${flags[x+1]}" == *v* ]] && grep -qE '(^|[^[:alnum:]_.-])(rm|rmdir|unlink|shred|truncate|find|git|xargs)([^[:alnum:]_.-]|$)' <<<"${words[x+1]}" \
+            && deny "\`${name} -c\` holds a delete with a variable; the guard can't prove its target"
+          ( analyze "${words[x+1]}" "${cwd}" ) || exit $?; break
+        fi
+      done ;;
+    eval)
+      local rest="${words[*]:j+1}"; ( analyze "${rest}" "${cwd}" ) || exit $? ;;
+    xargs)
+      local x; for (( x=j+1; x<n; x++ )); do case "${DELETES} find " in *" ${words[x]##*/} "*) deny "\`xargs ${words[x]##*/}\`: the targets come from stdin, where the guard can't see them" ;; esac; done ;;
+    rm|rmdir|unlink|shred)
+      local x dd=0 any=0; for (( x=j+1; x<n; x++ )); do
+        if [[ ${dd} -eq 0 && "${words[x]}" == -- ]]; then dd=1; continue; fi
+        if [[ ${dd} -eq 0 && "${words[x]}" == -* && "${flags[x]}" != *v* ]]; then
+          [[ "${name}" == shred && ( "${words[x]}" == -n || "${words[x]}" == -s || "${words[x]}" == --iterations || "${words[x]}" == --size ) ]] && x=$((x+1))
+          continue; fi
+        check_target "${words[x]}" "${flags[x]}" "${cwd}" "${name}"; any=1
+      done ;;
+    truncate)
+      local x; for (( x=j+1; x<n; x++ )); do
+        case "${words[x]}" in -s|-r|--size|--reference) x=$((x+1)); continue ;; -*) continue ;; esac
+        check_target "${words[x]}" "${flags[x]}" "${cwd}" truncate
+      done ;;
+    find)
+      local x paths=() pf=() del=0 seen=0
+      for (( x=j+1; x<n; x++ )); do
+        a="${words[x]}"
+        if [[ ${seen} -eq 0 && "${a}" != -* && "${a}" != '!' && "${a}" != '(' ]]; then paths+=("${a}"); pf+=("${flags[x]}"); continue; fi
+        seen=1
+        case "${a}" in
+          -delete) del=1 ;;
+          -exec|-execdir|-ok|-okdir) case "${DELETES}" in *" ${words[x+1]##*/} "*) del=1 ;; esac ;;
+        esac
+      done
+      if [[ ${del} -eq 1 ]]; then
+        [[ ${#paths[@]} -gt 0 ]] || { paths=(.); pf=(-); }
+        for (( x=0; x<${#paths[@]}; x++ )); do check_target "${paths[x]}" "${pf[x]}" "${cwd}" find; done
+      fi ;;
+    git)
+      local x dir="${cwd}" sub="" sf="-"
+      for (( x=j+1; x<n; x++ )); do
+        case "${words[x]}" in
+          -C) [[ "${flags[x+1]}" == *v* ]] && sf=v; dir="${words[x+1]}"; [[ "${dir}" == /* ]] || dir="${cwd:+${cwd}/}${dir}"; x=$((x+1)) ;;
+          -c) x=$((x+1)) ;;
+          -*) ;;
+          *) sub="${words[x]}"; break ;;
+        esac
+      done
+      if [[ "${sub}" == clean ]]; then
+        [[ -n "${dir}" ]] || deny "\`git clean\` in an unknown directory"
+        # git clean removes entries inside the directory, not the directory: judge it like a glob
+        check_target "${dir}/*" "${sf}g" "${cwd}" "git clean"
+      elif [[ "${sub}" == worktree && "${words[x+1]:-}" == remove ]]; then
+        local y; for (( y=x+2; y<n; y++ )); do [[ "${words[y]}" == -* ]] && continue; check_target "${words[y]}" "${flags[y]}" "${dir}" "git worktree remove"; done
+      fi ;;
+  esac
+}
+
+analyze "${cmd}" "${cwd0}"
+exit 0
