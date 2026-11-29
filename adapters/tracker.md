@@ -1,0 +1,50 @@
+# Adapter contract: tracker
+
+A tool-agnostic contract for the ticket tracker. Every stage that touches the tracker goes through these five operations, and nothing else. An implementation maps each one onto a tool: [GitHub Issues](github-issues.md) (the first, used by the pilot) and [Jira](jira.md) (a mapping stub).
+
+## Ownership
+
+| Data | Owner | Rule |
+|---|---|---|
+| Title, body, comments, an answered decision, open or closed | **Tracker** | Read its changes before acting. A tracker edit wins over the manifest's copy |
+| **Stage** | **Manifest** (`docs/work/<id>/manifest.md`) | Advance it in the manifest first, then mirror it with `set stage`. A tracker mirror that disagrees is reset from the manifest, and the reset is logged |
+| Gate evidence, the stage log | Manifest | Never mirrored in full; a comment may link to it |
+
+This is the one exception to "external systems are the source of truth" ([DESIGN.md §2](../docs/design/DESIGN.md#2-principles)). The stage is the factory's own state, so the factory owns it.
+
+## Preconditions for every write
+
+- **Public boundary.** The text passes [`scripts/public-artifact-check.sh`](../scripts/public-artifact-check.sh) and redaction ([standard](../standards/public-artifacts.md)). A failed check blocks the write.
+- **Fresh read.** `read changes` ran in this session, and the tracker had nothing newer than the manifest's `external_updated`, or what it had was taken in first.
+- **Read back.** After the write, read the item's last-updated timestamp and store it as the manifest's `external_updated`. Otherwise the factory's own write looks like an outside change on the next read.
+
+## Operations
+
+| Operation | Input | Output | Notes |
+|---|---|---|---|
+| **create** | repo, title, body (the ticket's public issue shape), initial stage | the item's id and URL | Also mirrors the initial stage (`set stage`). The id becomes the work item's `<id>` |
+| **update** | id, title and/or body | the new last-updated timestamp | Replaces the body. A decision Alexis has answered is never deleted by an update; summarize it and link the comment |
+| **comment** | id, body | the comment's URL | Comments are append-only. The factory never edits or deletes a human's comment |
+| **read changes** | id, `since` (the manifest's `external_updated`) | `updated` (the tracker's last-updated time), the stage mirror's value, state, title, body, and every comment created after `since`, each with author and time | The only read stages need. If `updated` ≤ `since`, nothing changed |
+| **set stage** | id, stage (one of `factory.yaml` `stages`, or `done`) | the mirror's value after the write | Idempotent. `done` also closes the item |
+
+A failure is reported with the tool's error, and the stage stops: the factory does not retry a tracker write blindly, because a partial write (for example, an issue created but its stage not set) must be seen first.
+
+## Stage values
+
+The mirror's values are exactly the keys of `factory.yaml` `stages` plus `done`: `context`, `spec`, `split`, `execute`, `review`, `verify`, `done`. `needs-human-approval` is not a stage. It is a flag set and cleared next to the stage, and it blocks the gate until Alexis answers.
+
+## Permissions
+
+The operations write the tracker only, never code or infrastructure. Every stage may use all five on its own work item ([stages/README.md](../stages/README.md)). The credential comes from the environment (for GitHub, the `gh` login), never from this repository.
+
+## Open questions
+
+- An engine-run adapter (a script or an MCP) versus documented commands. Today agents run the commands in the implementation file.
+- How to treat a human moving the stage on the tracker. Today it is reset from the manifest and logged. It could instead be read as a request and reported.
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-11-29 | v0.1. Created: ownership, write preconditions, five operations, stage values. |

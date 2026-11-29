@@ -16,6 +16,16 @@ repos:
 # Triggers that start work without a person: events, schedules, deploys.
 automations:
 
+# Integrations with external systems. Each names its tool-agnostic contract and
+# the implementation in use. Stages reach the tool only through the contract's
+# operations.
+adapters:
+  tracker:
+    contract: adapters/tracker.md      # create, update, comment, read changes, set stage
+    implementation: github-issues      # adapters/github-issues.md; jira: adapters/jira.md (stub)
+    stage_source: manifest             # the manifest owns stage; the tracker mirrors it
+    public_check: scripts/public-artifact-check.sh   # runs on every write (standards/public-artifacts.md)
+
 # The pipeline. Each stage names its contract (inputs, outputs, gate, on_fail),
 # its next stage and its permission level. permission is toward code and
 # infrastructure; every stage may write its own artifacts (docs/work/<id>/,
