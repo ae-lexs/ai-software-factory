@@ -20,8 +20,10 @@
 #   app suites with no runs, are not read (they never finish).
 #   --accept-flaky NAME=OWNER/REPO#N turns NAME's FAILED-THEN-PASSED into
 #   ACCEPTED, citing the issue that tracks the flake. The reference must be an
-#   existing issue (not a pull request), and NAME must be FAILED-THEN-PASSED;
-#   anything else is exit 2. The ACCEPTED line prints the issue link: verify
+#   existing issue (not a pull request). On the final read NAME must be
+#   FAILED-THEN-PASSED in some suite, or still pending (exit 3); a NAME with no
+#   check yet is pending under --wait and exit 2 on a single read; anything
+#   else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
 #   records it in the verify report.
 #   --wait polls with the gate's backoff (30 s, then 30 s longer each time, at
 #   most 120 s between polls) for at most 10 minutes. It stops early on green
@@ -94,20 +96,22 @@ read_checks() {
 }
 
 evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
-  local lines rc=0 base name verdict latest done i verdicts n_pass=0 n_pend=0 n_fail=0 n_acc=0 out=""
+  local lines rc=0 base name verdict latest done i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 out=""
   lines="$(read_checks)" || { echo "merge-checks: reading ${repo}@${sha} failed" >&2; return 2; }
-  # Acceptances are judged on the final read only. A cited name must have a
-  # failure followed by a pass in at least one suite. Still pending, or not
-  # created yet when --wait stops, it is left pending (exit 3), not an error.
+  # A cited name that has no check yet is pending on every read under --wait
+  # (it may be created later) and an error on a single read. Whether a cited
+  # check is acceptable is judged on the final read only: it must have a
+  # failure followed by a pass in at least one suite, or still be pending.
+  missing=""
   for i in ${acc_names[@]+"${!acc_names[@]}"}; do
-    [[ ${final} -eq 1 ]] || break
     verdicts="$(awk -F'\t' -v n="${acc_names[$i]}" '$1==n {print $3}' <<<"${lines}")"
+    if [[ -z "${verdicts}" ]]; then
+      [[ ${wait} -eq 1 ]] || { echo "merge-checks: --accept-flaky ${acc_names[$i]}: no such check on ${sha}" >&2; return 2; }
+      missing="${missing}${acc_names[$i]}"$'\n'; continue
+    fi
+    [[ ${final} -eq 1 ]] || continue
     grep -qx FAILED-THEN-PASSED <<<"${verdicts}" && continue
     grep -qx pending <<<"${verdicts}" && continue
-    if [[ -z "${verdicts}" ]]; then
-      [[ ${wait} -eq 1 ]] && continue
-      echo "merge-checks: --accept-flaky ${acc_names[$i]}: no such check on ${sha}" >&2; return 2
-    fi
     echo "merge-checks: --accept-flaky ${acc_names[$i]}: it is $(sort -u <<<"${verdicts}" | paste -sd, -), not a failure followed by a pass; nothing to accept" >&2; return 2
   done
   while IFS=$'\t' read -r base name verdict latest done; do
@@ -124,6 +128,11 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
     esac
     printf '%s\t%s\t%s\t%s\n' "${name}" "${verdict}" "${done}" "${latest}"
   done <<<"${lines}"
+  while IFS= read -r name; do
+    [[ -n "${name}" ]] || continue
+    n_pend=$((n_pend+1)); out="${out:+${out}, }${name}"
+    printf '%s\t%s\t%s\t%s\n' "${name}" pending - "cited by --accept-flaky; no check yet"
+  done <<<"${missing}"
   if [[ ${n_fail} -gt 0 ]]; then rc=1; elif [[ ${n_pend} -gt 0 || ${n_pass} -eq 0 ]]; then rc=3; fi
   printf 'merge-checks: %s@%s: %s passed (%s accepted), %s pending, %s failed' "${repo}" "${sha}" "${n_pass}" "${n_acc}" "${n_pend}" "${n_fail}"
   [[ -z "${out}" ]] || printf '; pending: %s' "${out}"
