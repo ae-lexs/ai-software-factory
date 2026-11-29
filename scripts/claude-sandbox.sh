@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# The OS-level write scope (#51, standards/hooks-and-checks.md): turns on Claude
+# Code's sandbox in the user's settings, strict, with the factory's roots as its
+# write scope, so a sandboxed shell command can't write or delete outside them
+# however it's spelled, in every permission mode and in subagents.
+#
+# Writes, merging into what is there (arrays are unioned, other keys kept):
+#   sandbox.enabled, failIfUnavailable: true; allowUnsandboxedCommands: false
+#   sandbox.filesystem.allowWrite  the work roots and clones (FACTORY_REPOS),
+#                                  FACTORY_PROMPTS, FACTORY_REPORTS,
+#                                  FACTORY_SCRATCH_ROOT, FACTORY_DELETE_ROOTS
+#   sandbox.filesystem.denyWrite   the per-user temp folder (both spellings on macOS)
+#   sandbox.excludedCommands       "docker *" (Docker can't run sandboxed; #46's
+#                                  guard covers it, #52 F19)
+#   sandbox.network.allowedDomains GitHub and the Docker registries
+#   permissions.deny               Edit on the per-user temp folders (the file tools)
+#   hooks.SessionStart             hooks/claude-session-tmpdir (TMPDIR in scratch)
+# The session's working directory stays writable: the harness grants it.
+#
+# Usage:
+#   scripts/claude-sandbox.sh install   write the settings above (idempotent)
+#   scripts/claude-sandbox.sh status    print check.sandbox=ok | WARN <why> (always exit 0)
+# CLAUDE_SETTINGS_FILE overrides the settings file (default: the user-level
+# settings.json in ~/.claude). CLAUDE_SANDBOX_USER_TEMP overrides the per-user
+# temp folder (default: `getconf DARWIN_USER_TEMP_DIR` on macOS; elsewhere it
+# must be set). install refuses (exit 1) a settings file that isn't valid JSON,
+# a missing config or scratch root, and a temp folder that holds or sits in the
+# scratch root; it writes atomically.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+HOOK="$(cd "${HERE}/../hooks" && pwd -P)/claude-session-tmpdir"
+SF="${CLAUDE_SETTINGS_FILE:-${HOME}/.claude/settings.json}"
+die() { echo "claude-sandbox: $*" >&2; exit 1; }
+
+DOMAINS='["github.com","*.github.com","*.githubusercontent.com","ghcr.io","registry-1.docker.io","auth.docker.io","*.docker.io","production.cloudflare.docker.com"]'
+EDIT_DENY='["Edit(//var/folders/**)","Edit(//private/var/folders/**)"]'
+
+# The wanted fragment, as JSON, from the local config. Fails (non-zero) with a reason.
+wanted() {
+  local cfg r roots=() deny=() ut
+  cfg="$("${HERE}/factory-config.sh" env 2>/dev/null)" || { echo "no readable local factory config (scripts/factory-config.sh)"; return 1; }
+  local FACTORY_PROMPTS="" FACTORY_REPORTS="" FACTORY_SCRATCH_ROOT="" FACTORY_DELETE_ROOTS=""
+  eval "${cfg}"
+  [[ -n "${FACTORY_SCRATCH_ROOT}" ]] || { echo "FACTORY_SCRATCH_ROOT isn't set: TMPDIR has nowhere to go"; return 1; }
+  while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done < <("${HERE}/factory-config.sh" roots 2>/dev/null; "${HERE}/factory-config.sh" clones 2>/dev/null)
+  for r in "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}" "${FACTORY_SCRATCH_ROOT}"; do [[ -n "${r}" ]] && roots+=("${r}"); done
+  local IFS=:; for r in ${FACTORY_DELETE_ROOTS}; do [[ -n "${r}" ]] && roots+=("${r}"); done; unset IFS
+  ut="${CLAUDE_SANDBOX_USER_TEMP:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)}"
+  [[ -n "${ut}" ]] || { echo "can't tell the per-user temp folder (set CLAUDE_SANDBOX_USER_TEMP)"; return 1; }
+  ut="${ut%/}"; local sr="${FACTORY_SCRATCH_ROOT%/}"
+  case "${ut}/" in "${sr}/"*) echo "the temp folder to deny (${ut}) is inside the scratch root"; return 1 ;; esac
+  case "${sr}/" in "${ut}/"*) echo "the scratch root is inside the temp folder to deny (${ut})"; return 1 ;; esac
+  deny+=("${ut}")
+  [[ "${ut}" == /var/* ]] && deny+=("/private${ut}")
+  [[ "${ut}" == /private/var/* ]] && deny+=("${ut#/private}")
+  jq -n --argjson w "$(jq -n '$ARGS.positional' --args "${roots[@]}")" \
+        --argjson d "$(jq -n '$ARGS.positional' --args "${deny[@]}")" \
+        --argjson dom "${DOMAINS}" --argjson ed "${EDIT_DENY}" --arg h "${HOOK}" \
+    '{allow: $w, deny: $d, domains: $dom, edit: $ed, hook: $h}'
+}
+
+case "${1:-}" in
+  status)
+    [[ -f "${SF}" ]] || { echo "check.sandbox=WARN no Claude Code settings file (make install-claude-sandbox)"; exit 0; }
+    jq -e . "${SF}" >/dev/null 2>&1 || { echo "check.sandbox=WARN the settings file isn't valid JSON"; exit 0; }
+    w="$(wanted 2>/dev/null)" || { echo "check.sandbox=WARN $(wanted 2>&1 || true)"; exit 0; }
+    why="$(jq -r --argjson w "${w}" '
+      def missing(a; b): (a // []) as $a | [b[] | select(. as $x | $a | any(.[]; . == $x) | not)];
+      if .sandbox.enabled != true then "sandbox.enabled is not true"
+      elif .sandbox.failIfUnavailable != true then "sandbox.failIfUnavailable is not true"
+      elif .sandbox.allowUnsandboxedCommands != false then "sandbox.allowUnsandboxedCommands is not false (the unsandboxed retry is on)"
+      elif (missing(.sandbox.filesystem.allowWrite; $w.allow) | length) > 0 then "allowWrite lacks " + (missing(.sandbox.filesystem.allowWrite; $w.allow) | join(", "))
+      elif (missing(.sandbox.filesystem.denyWrite; $w.deny) | length) > 0 then "denyWrite lacks the per-user temp folder"
+      elif (missing(.permissions.deny; $w.edit) | length) > 0 then "the Edit deny rules for the temp folders are missing"
+      elif ([(.hooks.SessionStart // [])[] | (.hooks // [])[] | select((.command // "") | endswith("/hooks/claude-session-tmpdir"))] | length) == 0 then "the SessionStart TMPDIR hook is missing"
+      else "" end' "${SF}")"
+    if [[ -z "${why}" ]]; then echo "check.sandbox=ok"; else echo "check.sandbox=WARN ${why} (make install-claude-sandbox)"; fi ;;
+  install)
+    w="$(wanted)" || die "$(wanted 2>&1 || true); not touching ${SF}"
+    if [[ -f "${SF}" ]]; then jq -e 'type == "object"' "${SF}" >/dev/null 2>&1 || die "${SF} isn't valid JSON (an object); not touching it"
+    else mkdir -p "$(dirname "${SF}")"; echo '{}' >"${SF}"; fi
+    jq -e '((.sandbox // {}) | type == "object") and ((.hooks // {}) | type == "object") and ((.hooks.SessionStart // []) | type == "array") and ((.permissions // {}) | type == "object")' "${SF}" >/dev/null 2>&1 \
+      || die "${SF} isn't shaped like Claude Code settings (sandbox, hooks, permissions objects; hooks.SessionStart a list); not touching it"
+    tmp="${SF}.tmp.$$"; trap 'rm -f "${tmp}"' EXIT
+    jq --argjson w "${w}" '
+      def union(a; b): (a // []) as $a | $a + [b[] | select(. as $x | $a | any(.[]; . == $x) | not)];
+      .sandbox.enabled = true
+      | .sandbox.failIfUnavailable = true
+      | .sandbox.allowUnsandboxedCommands = false
+      | .sandbox.excludedCommands = union(.sandbox.excludedCommands; ["docker *"])
+      | .sandbox.filesystem.allowWrite = union(.sandbox.filesystem.allowWrite; $w.allow)
+      | .sandbox.filesystem.denyWrite = union(.sandbox.filesystem.denyWrite; $w.deny)
+      | .sandbox.network.allowedDomains = union(.sandbox.network.allowedDomains; $w.domains)
+      | .permissions.deny = union(.permissions.deny; $w.edit)
+      | if ([(.hooks.SessionStart // [])[] | (.hooks // [])[] | select((.command // "") | endswith("/hooks/claude-session-tmpdir"))] | length) > 0 then .
+        else .hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: $w.hook}]}]) end
+    ' "${SF}" >"${tmp}"
+    if cmp -s "${tmp}" "${SF}"; then echo "claude-sandbox: already installed in ${SF}"; exit 0; fi
+    mv "${tmp}" "${SF}"
+    echo "installed: the sandbox, its write scope and the TMPDIR hook (${HOOK}) in ${SF}" ;;
+  *) sed -n '/^# Usage:/,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2 ;;
+esac

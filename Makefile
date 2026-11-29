@@ -1,7 +1,7 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: help hooks hook-check scan test install-skill install-notes-hook install-claude-hook
+.PHONY: help hooks hook-check scan test install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
 	@echo "make hooks   Enable the gitleaks pre-commit hook in this clone"
@@ -11,6 +11,7 @@ help:
 	@echo "make install-skill  Link the /factory-run and /factory-new skills into ~/.claude/skills"
 	@echo "make install-notes-hook  Link the artifact hook into the notes repo (FACTORY_NOTES_REPO)"
 	@echo "make install-claude-hook  Add the deletion guard to the user's Claude Code settings"
+	@echo "make install-claude-sandbox  Turn on Claude Code's sandbox with the factory's write scope (user settings)"
 
 ## Point git at the versioned hooks in .githooks/ (once per clone)
 hooks:
@@ -44,3 +45,7 @@ install-notes-hook:
 ## Add the deletion guard (a PreToolUse hook) to the user's Claude Code settings (#46)
 install-claude-hook:
 	scripts/claude-hook.sh install
+
+## Turn on Claude Code's sandbox, strict, with the factory's roots as its write scope (#51)
+install-claude-sandbox:
+	scripts/claude-sandbox.sh install

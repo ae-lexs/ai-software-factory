@@ -18,7 +18,7 @@
 
 A Claude Code hook is a check too, and the same rule holds: never disabled, tested against fixtures.
 
-**What it promises** (Alexis, 2026-11-29). The guard **catches mistakes**: an agent deleting outside its folders by an honest error (a variable pointing at the wrong folder, a `cd` that failed, a subshell, a wrapper, a `case` arm). It reads the command as text, before the shell expands it, so it does **not** stop deliberate obfuscation. Known limits: a delete word built by expansion (`r$'\x6d'`, `r{m,}`, `$a$b`, a line continuation, `RM` on a case-insensitive file system); arithmetic that puts its parser out of step with the shell; a zsh glob qualifier that runs code. Enforcement against those belongs at the OS level (#51).
+**What it promises** (Alexis, 2026-11-29). The guard **catches mistakes**: an agent deleting outside its folders by an honest error (a variable pointing at the wrong folder, a `cd` that failed, a subshell, a wrapper, a `case` arm). It reads the command as text, before the shell expands it, so it does **not** stop deliberate obfuscation. Known limits: a delete word built by expansion (`r$'\x6d'`, `r{m,}`, `$a$b`, a line continuation, `RM` on a case-insensitive file system); arithmetic that puts its parser out of step with the shell; a zsh glob qualifier that runs code. Enforcement against those is the sandbox's job (next section, #51).
 
 **The guard** (`hooks/claude-delete-guard`, #46). A PreToolUse hook on `Bash`, installed in the user's Claude Code settings with `make install-claude-hook` (`scripts/claude-hook.sh`), so it covers every project and every subagent. `resume.sh` warns (`check.delete_guard=WARN`) while it's missing.
 
@@ -33,6 +33,20 @@ A Claude Code hook is a check too, and the same rule holds: never disabled, test
 - **Not covered here.** Overwrites (redirection over a file, `mv`, the Write tool) are #47. Commands inside a script the agent runs are not seen: the guard reads the command Claude types.
 
 **Where it came from.** A correction (2026-11-29, #26's review): a review subagent ran `rm -f "$D"/tmp.*(N)` with `$D` set to the system temp folder and deleted files other processes may have been using. Claude Code's built-in delete check let it through. A memory note was not enough under the corrections rule; this is the check, and that command is its first failing case.
+
+## Claude Code's sandbox: the OS-level write scope
+
+**What it promises** (Alexis, 2026-11-29, #51). **A guarantee, within a stated scope.** A shell command that runs inside Claude Code's sandbox can't write or delete outside the allowed roots, however it is spelled (a delete word built by expansion, a parser trick, a zsh glob qualifier: #46's known limits). The operating system enforces it on the command and its children (Seatbelt on macOS, bubblewrap on Linux), in every permission mode and in subagents. **Outside the scope**, and so still only caught by the text-level guard above: commands excluded from the sandbox (`docker *`, which can't run sandboxed; a `docker run -v` mount reaches the host), the built-in file tools (Write, Edit: they run outside the sandbox and get only the deny rules below), hooks and MCP servers.
+
+**The install** (`scripts/claude-sandbox.sh`, `make install-claude-sandbox`), in the user's Claude Code settings, merged into what is there:
+- `sandbox.enabled` and `failIfUnavailable`: `true`; `allowUnsandboxedCommands`: `false`, so Claude can't retry a failed command outside the sandbox. Without that, there is no guarantee.
+- `sandbox.filesystem.allowWrite`: the work roots and clones, prompts, reports, the scratch root and `FACTORY_DELETE_ROOTS`, from the local config. The session's working directory is writable too (the harness grants it).
+- `sandbox.filesystem.denyWrite`: the per-user temp folder (`getconf DARWIN_USER_TEMP_DIR` on macOS), the folder of #46's incident, which the sandbox would otherwise leave writable.
+- **`TMPDIR` in the session's scratch.** A `SessionStart` hook (`hooks/claude-session-tmpdir`) writes `export TMPDIR=<scratch>/scratchpad/tmp` to `CLAUDE_ENV_FILE`, so tools that write temp files keep working. With no config it writes nothing and the deny still holds.
+- `sandbox.excludedCommands`: `docker *`. `sandbox.network.allowedDomains`: GitHub and the Docker registries; add a host when a measured run needs one.
+- `permissions.deny`: `Edit(//var/folders/**)`, `Edit(//private/var/folders/**)`. A deny rule can't carry exceptions, so the file tools can't be confined to the roots this way.
+
+`resume.sh` warns (`check.sandbox=WARN`) while the sandbox is off, the retry is back on, a root or the temp deny is missing, or the `TMPDIR` hook is gone. Git over SSH can fail inside the macOS sandbox, so the factory's remotes use HTTPS.
 
 ## Shared scripts
 
@@ -63,6 +77,7 @@ A Claude Code hook is a check too, and the same rule holds: never disabled, test
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.5. Claude Code's sandbox: the OS-level write scope, its guarantee and what stays outside it; `TMPDIR` in the session's scratch (#51). |
 | 2026-11-29 | v0.4. Claude Code hooks: the deletion guard (#46): fail closed; the threat model (catch mistakes) and its known limits; quoted-heredoc data. |
 | 2026-11-29 | v0.3. Shared scripts: one source here, a header on each copy pinning the source commit, and `shared-drift-check.sh` (factory#19). |
 | 2026-11-29 | v0.2. CI runs `gitleaks-scan.sh history`, so the backstop has the count guard, plus a shallow-clone guard; stale-hook check; a test may stub the tool a check calls, never the check. |

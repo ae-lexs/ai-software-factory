@@ -9,6 +9,7 @@
 # (the work-item repo is ahead of its remote, has none, or is not a repo), and
 # check.notes_hook = ok|WARN (the notes repo's artifact hook is not installed), and
 # check.delete_guard = ok|WARN (the Claude Code deletion guard is not installed, #46).
+# check.sandbox = ok|WARN (Claude Code's sandbox is off, loosened, or lacks a root, #51).
 # MCP connections can't be checked from a shell; the entry command checks
 # those itself (skills/factory-run/SKILL.md, step 2).
 # Test seam: RESUME_SKIP_CHECKS=1 skips the connection checks.
@@ -50,6 +51,7 @@ fi
 # The notes repo's artifact hook (standards/artifacts.md): a warning, never a failure.
 "${HERE}/notes-hook.sh" status
 "${HERE}/claude-hook.sh" status
+"${HERE}/claude-sandbox.sh" status
 
 [[ "${RESUME_SKIP_CHECKS:-0}" == 1 ]] && exit 0
 bad=0

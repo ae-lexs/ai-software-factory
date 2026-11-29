@@ -170,6 +170,8 @@ The work root can be the repo's own `docs/work/` or a private notes folder; the 
 
 **The deletion guard.** Set `FACTORY_SCRATCH_ROOT` and `FACTORY_PROJECTS_ROOT`, then run `make install-claude-hook` once per machine: it adds `hooks/claude-delete-guard` as a PreToolUse hook to the user's Claude Code settings, covering every project and subagent ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-code-hooks-the-deletion-guard)). `resume.sh` warns while it isn't installed.
 
+**The sandbox.** After the guard, run `make install-claude-sandbox` once per machine: it turns on Claude Code's sandbox in the user's settings, strict (no unsandboxed retry), with the work roots, clones, prompts, reports, scratch root and `FACTORY_DELETE_ROOTS` as its write scope, the per-user temp folder denied, `docker *` excluded, and a `SessionStart` hook that moves `TMPDIR` into the session's scratch ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-codes-sandbox-the-os-level-write-scope)). Use HTTPS git remotes: SSH can fail inside the macOS sandbox. `resume.sh` warns while it's off or loosened.
+
 **The notes-repo hook.** When the work roots live in a notes repo, set `FACTORY_NOTES_REPO` and run `make install-notes-hook` once per machine. It links `hooks/notes-pre-commit` as that repo's `pre-commit` (a local link, not committed; it refuses to replace another hook), so every commit there runs `scripts/artifact-check.sh` on the staged artifacts. `resume.sh` warns while it isn't installed. Existing artifacts written before the schemas are migrated once with `scripts/artifact-migrate.sh`, committed on their own ([standards/artifacts.md](../standards/artifacts.md#migration-once)).
 
 **The entry command.** [`skills/factory-run/SKILL.md`](../skills/factory-run/SKILL.md) is a Claude Code skill. Install it once per machine with `make install-skill` (a symlink into `~/.claude/skills/`), then, in a fresh session:
@@ -211,6 +213,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.7. §9: the sandbox install, `make install-claude-sandbox`; HTTPS remotes (factory#51). |
 | 2026-11-29 | v0.6. §9: the deletion guard and its settings (`FACTORY_SCRATCH_ROOT`, `FACTORY_PROJECTS_ROOT`, `FACTORY_DELETE_ROOTS`), `make install-claude-hook` (factory#46). |
 | 2026-11-29 | v0.5. §9: `FACTORY_TRACKER_BUDGET`; `tracker-gh.sh` reads narrowly, budgets, backs off and closes explicitly (factory#26); `merge-checks.sh` (factory#34). |
 | 2026-11-29 | v0.4. §6, §9: artifacts through `/factory-new`; `FACTORY_REPORTS`, `FACTORY_NOTES_REPO` and the notes-repo hook; the artifact scripts (factory#21). |
