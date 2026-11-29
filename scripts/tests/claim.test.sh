@@ -78,5 +78,13 @@ wins=$(( ( $(cat "${T}/c.rc") == 0 ) + ( $(cat "${T}/d.rc") == 0 ) ))
 if [[ ${wins} -eq 1 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-58s wins=%s\n' "${s}" "concurrent claims: exactly one wins" "${wins}"
 
+# manifest.sh advance: left is never set without gate evidence.
+check "advance without evidence: refused"              2 "${HERE}/manifest.sh" advance "${m2}" "" review "x"
+has   "refused advance left the stage open"              "${m2}" '^stage: execute$'
+check "advance with evidence"                          0 "${HERE}/manifest.sh" advance "${m2}" "ci-run-1" review "Gate: green."
+has   "left and gate_evidence set together"            "${m2}" '^    gate_evidence: ci-run-1$'
+has   "next stage entry appended"                      "${m2}" '^  - name: review$'
+has   "transition logged"                              "${m2}" '\| execute → review \| Gate: green. \|'
+
 echo "claim: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

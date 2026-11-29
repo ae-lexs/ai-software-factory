@@ -76,9 +76,11 @@ advance() { # evidence next text
       for (i=start+1; i<=NR && line[i] ~ /^    /; i++) end=i
       if (!end) end=start
       for (i=1; i<=NR; i++) {
-        if (i>start && i<=end && line[i] ~ /^    left: /) { if (line[i] !~ /^    left: null/) bad=1; line[i]="    left: "ts }
-        if (i>start && i<=end && line[i] ~ /^    gate_evidence: /) line[i]="    gate_evidence: "ev
+        if (i>start && i<=end && line[i] ~ /^    left: /) { if (line[i] !~ /^    left: null/) bad=1; line[i]="    left: "ts; sawleft=1 }
+        if (i>start && i<=end && line[i] ~ /^    gate_evidence: /) { line[i]="    gate_evidence: "ev; sawev=1 }
         print line[i]
+        if (i==end && !sawleft) print "    left: "ts
+        if (i==end && !sawev) print "    gate_evidence: "ev
         if (i==end && next_!="done") { print "  - name: "next_; print "    entered: "ts; print "    left: null"; print "    gate_evidence: null" }
       }
       if (bad) exit 4
