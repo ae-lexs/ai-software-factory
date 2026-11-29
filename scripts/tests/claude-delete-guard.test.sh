@@ -84,12 +84,60 @@ case_ "a subagent's call (agent_id) follows the same rules"    2 -- "rm -rf ${SY
 case_ "the Write tool is out of scope here: allowed"           0 -- "x" "${SC}" "${SID}" '.tool_name = "Write" | .tool_input = {file_path:"/etc/x", content:"y"}'
 printf 'not json' | "${G}" >/dev/null 2>&1; is "unreadable payload: denied" "$?" 2
 
+
+# ---- Review attempt 1: every bypass the reviewer found (F1-F8) must be denied.
+ln -s "${SYS}" "${SC}/link"
+K="${SC}"; X="${SYS}/x"
+case_ "F1 quote-split name r''m"                      2 -- "r''m -rf ${X}" "${K}"
+case_ "F1 quote-split name \"r\"m"                    2 -- "\"r\"m -rf ${X}" "${K}"
+case_ "F1 backslash name r\\m"                        2 -- "r\\m -rf ${X}" "${K}"
+case_ "F2 if/then"                                    2 -- "if true; then rm -rf ${X}; fi" "${K}"
+case_ "F2 brace group"                                2 -- "{ rm -rf ${X}; }" "${K}"
+case_ "F2 ! rm"                                       2 -- "! rm -rf ${X}" "${K}"
+case_ "F2 for/do"                                     2 -- "for i in 1; do rm -rf ${X}; done" "${K}"
+case_ "F2 sudo -u root rm"                            2 -- "sudo -u root rm -rf ${X}" "${K}"
+case_ "F2 nice -n 5 rm"                               2 -- "nice -n 5 rm -rf ${X}" "${K}"
+case_ "F2 timeout 5 rm"                               2 -- "timeout 5 rm -rf ${X}" "${K}"
+case_ "F2 env -u FOO rm"                              2 -- "env -u FOO rm -rf ${X}" "${K}"
+case_ "F3 echo \$(rm …)"                              2 -- "echo \$(rm -rf ${X})" "${K}"
+case_ "F3 backquotes"                                 2 -- "echo \`rm -rf ${X}\`" "${K}"
+case_ "F3 x=\$(rm …)"                                 2 -- "x=\$(rm -rf ${X})" "${K}"
+case_ "F3 a variable command word"                    2 -- "X=rm; \$X -rf ${X}" "${K}"
+case_ "F3 ANSI-C quoted name \$'rm'"                  2 -- "\$'rm' -rf ${X}" "${K}"
+case_ "F4 piped into bash"                            2 -- "echo 'rm -rf ${X}' | bash" "${K}"
+case_ "F4 bash here-string"                           2 -- "bash <<< 'rm -rf ${X}'" "${K}"
+case_ "F4 bash -c --"                                 2 -- "bash -c -- 'rm -rf ${X}'" "${K}"
+case_ "F4 trap"                                       2 -- "trap 'rm -rf ${X}' EXIT" "${K}"
+case_ "F5 pushd then relative rm"                     2 -- "pushd ${SYS} && rm -rf x" "${K}"
+case_ "F5 cd -- then relative rm"                     2 -- "cd -- ${SYS} && rm -rf x" "${K}"
+case_ "F5 cd -P then relative rm"                     2 -- "cd -P ${SYS} && rm -rf x" "${K}"
+case_ "F6 .. after a glob"                            2 -- "rm -rf ${K}/*/../../../../../systmp/x" "${K}"
+case_ "F6 a symlink out of scratch, then .."          2 -- "rm -rf ${K}/link/../x" "${K}"
+case_ "F6 a symlink out of scratch"                   2 -- "rm -rf ${K}/link/x" "${K}"
+case_ "F6 brace expansion"                            2 -- "rm -rf {${SYS}/a,${K}/b}" "${K}"
+case_ "F7 find -exec /bin/rm with an outside argument" 2 -- "find ${K} -exec /bin/rm -rf ${SYS} \;" "${K}"
+case_ "F8 a glob over the projects root"              2 -- "rm -rf ${P}/*" "${P}"
+case_ "F8 a prefix glob reaching the notes repo"      2 -- "rm -rf ${P}/no*" "${P}"
+case_ "F8 an ancestor of the notes repo"              2 -- "rm -rf ${H}/projects" "${H}"
+# ... and normal factory work stays allowed under the stricter rule.
+case_ "plain: rm in scratch, then git status"         0 -- "rm -f ${K}/a.log && git status" "${C}"
+case_ "plain: git log with \$(…), no delete"           0 -- "git -C ${C} log --oneline \$(git rev-parse HEAD)" "${C}"
+case_ "plain: a commit message that mentions rm"      0 -- "$(printf 'git commit -q -F - <<%s\nfix: rm the old file\n%s' "'EOF'" "EOF")" "${C}"
+case_ "plain: find with -exec grep, no delete"        0 -- "find ${SYS} -name '*.md' -exec grep -l x {} +" "${K}"
+case_ "plain: find -exec rm {} in scratch"            0 -- "find ${K} -name '*.log' -exec rm -f {} +" "${K}"
+case_ "plain: a glob in another project"              0 -- "rm -f ${P}/other/src/*.o" "${P}"
+case_ "plain: cd -- into scratch, then rm"            0 -- "cd -- ${K} && rm -f a.log" "${H}"
+
 # Fails closed, and the projects root can't be home.
 FACTORY_CONFIG="${T}/none" case_ "no local config: any rm denied" 2 'config' -- "rm -f ${SC}/a" "${SC}"
 sed "s|^FACTORY_PROJECTS_ROOT=.*|FACTORY_PROJECTS_ROOT=\"${H}\"|" "${T}/config" >"${T}/config.home"
 FACTORY_CONFIG="${T}/config.home" case_ "projects root set to home: refused, home stays denied" 2 'home' -- "rm ${H}/docs/cv.pdf" "${H}"
 sed "s|^FACTORY_PROJECTS_ROOT=.*|FACTORY_PROJECTS_ROOT=\"/\"|" "${T}/config" >"${T}/config.root"
 FACTORY_CONFIG="${T}/config.root" case_ "projects root set to /: refused"   2 -- "rm ${SYS}/a" "${SC}"
+# N3: a projects root above the system temp folder is refused too.
+mkdir -p "${T}/sysparent/tmp"
+sed "s|^FACTORY_PROJECTS_ROOT=.*|FACTORY_PROJECTS_ROOT=\"${T}/sysparent\"|" "${T}/config" >"${T}/config.sys"
+TMPDIR="${T}/sysparent/tmp" FACTORY_CONFIG="${T}/config.sys" case_ "N3 projects root above the system temp folder: refused" 2 -- "rm ${T}/sysparent/tmp/a" "${SC}"
 
 # Install: a fixture settings file.
 I="${HERE}/claude-hook.sh"; SF="${T}/settings.json"
@@ -105,6 +153,16 @@ printf '{bad json' >"${T}/bad.json"; cp "${T}/bad.json" "${T}/bad.before"
 CLAUDE_SETTINGS_FILE="${T}/bad.json" "${I}" install >/dev/null 2>&1; is "install on invalid JSON: refused (1)" "$?" 1
 cmp -s "${T}/bad.json" "${T}/bad.before"; is "invalid settings left untouched" "$?" 0
 CLAUDE_SETTINGS_FILE="${T}/new/settings.json" "${I}" install >/dev/null 2>&1; is "install with no settings file yet: creates it" "$(jq '.hooks.PreToolUse|length' "${T}/new/settings.json" 2>/dev/null)" 1
+
+# N1: valid JSON of the wrong shape is refused, and no temp file is left.
+printf '{"hooks":[]}\n' >"${T}/shape.json"; cp "${T}/shape.json" "${T}/shape.before"
+CLAUDE_SETTINGS_FILE="${T}/shape.json" "${I}" install >/dev/null 2>&1; is "N1 install on {\"hooks\":[]}: refused (1)" "$?" 1
+cmp -s "${T}/shape.json" "${T}/shape.before"; is "N1 that file left untouched" "$?" 0
+is "N1 no temp file left" "$(ls "${T}" | grep -c 'shape.json.tmp' || true)" 0
+# N2: resume.sh reports the guard's state.
+mkdir -p "${T}/w/1"; printf -- '---\nid: 1\nstage: context\nrepo: acme/app\nowner: null\nclaimed_at: null\nstages:\n  - name: context\n    entered: 2000-01-01T00:00:00Z\n    left: null\nupdated: 2000-01-01T00:00:00Z\n---\n\n## Log\n\n| When (UTC) | Stage | Change |\n|---|---|---|\n| 2000-01-01T00:00:00Z | context | x |\n' >"${T}/w/1/manifest.md"
+o="$(RESUME_SKIP_CHECKS=1 CLAUDE_SETTINGS_FILE="${SF}" "${HERE}/resume.sh" "${T}/w/1/manifest.md" 2>/dev/null | grep '^check.delete_guard=')"
+is "N2 resume reports the installed guard" "${o}" "check.delete_guard=ok"
 
 echo "claude-delete-guard: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
