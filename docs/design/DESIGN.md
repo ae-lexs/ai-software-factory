@@ -1,6 +1,6 @@
 # Software Factory — Design Doc
 
-Status: Draft v0.5 (2026-11-29) · Owner: Alexis · Pilot: realtime-messaging-platform
+Status: Draft v0.6 (2026-11-29) · Owner: Alexis · Pilot: realtime-messaging-platform
 
 ## 1. Purpose
 
@@ -101,7 +101,8 @@ Triggered by the deploy event, not by memory. Runs the measurement plan for that
 - **Polite tenant in shared environments.** Dedicated role and connection limits for agents; heavy agent and analytics reads go to replicas or the warehouse. This does not change application read routing.
 - **MCPs as declared dependencies.** Each MCP is listed with name, version, scope and read/write; a stage gets only the MCPs its contract names.
 - **Redaction is a gate.** Evidence records, issues and PR text pass redaction (project numbers, billing IDs, IPs, tokens, personal data) before they are committed, because the repos are public. They also pass the public-boundary check (`scripts/public-artifact-check.sh`): no vault paths, wiki-links, local file paths or vault note names.
-- **Hooks and checks are never disabled, in any copy.** Not in a worktree or a throwaway test repo either; checks are tested against fixtures. CI's gitleaks scan is the server-side backstop. A rule, not a check, because an agent's local git config is out of a check's sight. Standard: `standards/hooks-and-checks.md`. (v0.5, from a correction.)
+- **Hooks and checks are never disabled, in any copy.** Not in a worktree or a throwaway test repo either; checks are tested against fixtures. CI's gitleaks scan is the server-side backstop: it runs the same `scripts/gitleaks-scan.sh history` as `make scan`, so it fails on fewer commits scanned than exist and on a shallow clone (v0.6). A rule, not a check, because an agent's local git config is out of a check's sight. Standard: `standards/hooks-and-checks.md`. (v0.5, from a correction.)
+- **A stale hook warns.** A branch cut from an old `main` runs that `main`'s hook; `scripts/hook-check.sh` warns at every commit when `main`'s hook files changed after the fork. (v0.6, from a correction.)
 - **Cost guard.** A budget alert at 1,000 MXN per month; cost is estimated before every deploy; no always-on infrastructure for learning projects.
 
 ## 8. Self-improvement (to define)
@@ -134,4 +135,3 @@ Also: Kleppmann and Riccomini, *Designing Data-Intensive Applications*, 2nd ed. 
 - The per-stage output formats and the terminal status line.
 - Refinement of the ownership rule after the pilot.
 - The manifest owner field (one owner per work item, claimed per stage), which replaces the prompt's `Ran in session` field as the session record.
-- The gitleaks count guard in CI, so the server-side backstop is as strict as `make scan`.
