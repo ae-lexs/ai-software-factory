@@ -3,7 +3,7 @@
 # A stub `docker` on PATH stands in for the gitleaks container and prints the
 # log line each case needs, so the guards are tested without a real scan.
 # Each case runs in a fixture repo of 3 commits; no repo's hooks are touched.
-# Usage: scripts/tests/gitleaks-scan.test.sh (make test)
+# Usage: scripts/tests/gitleaks-scan.test.sh (run by the repo's make target for script tests)
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"

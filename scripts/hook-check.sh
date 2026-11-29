@@ -4,7 +4,7 @@
 # branch cut from an old main runs that old main's hook and scan script, with
 # none of the fixes main has since gained.
 # Came from a correction: in the pilot, branches cut before the gitleaks fix
-# (RMP PR #42) kept running the hook that scanned 0 bytes from a worktree.
+# (https://github.com/ae-lexs/realtime-messaging-platform/pull/42) kept running the hook that scanned 0 bytes from a worktree.
 #
 # Usage: scripts/hook-check.sh [--strict] [MAIN_REF]
 #   MAIN_REF  the current hook's source, default origin/main (as last fetched)
@@ -18,7 +18,8 @@
 # The hook files are .githooks/ and scripts/gitleaks-scan.sh (the hook execs it).
 # The pre-commit hook calls this first, so from this version on a stale branch
 # warns at every commit. Branches older than this version can't; CI's gitleaks
-# job is the backstop for them (standards/hooks-and-checks.md).
+# job is the backstop for them. Standard:
+# https://github.com/ae-lexs/ai-software-factory/blob/main/standards/hooks-and-checks.md
 set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)" || exit 2

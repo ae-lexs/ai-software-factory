@@ -57,7 +57,7 @@ Changes to the project go through pull requests. Only the owner merges (see `sta
 ### Secret scanning
 
 1. Add a gitleaks workflow that runs on every pull request and push to `main`, and make it a required check. The factory's own `.github/workflows/gitleaks.yaml` is a working example.
-2. Add a local pre-commit hook that runs the same pinned gitleaks container on staged changes (the factory's `make hooks`, `.githooks/pre-commit` and `scripts/gitleaks-scan.sh`). Copy the script, not just the hook: it mounts the common git directory, so the hook works from a worktree, and it fails when the scan read nothing.
+2. Add a local pre-commit hook that runs the same pinned gitleaks container on staged changes (the factory's `make hooks`, `.githooks/pre-commit` and `scripts/gitleaks-scan.sh`). Copy the script, not just the hook: it mounts the common git directory, so the hook works from a worktree, and it fails when the scan read nothing. Copies carry a `# shared-from:` header and are checked in CI by `scripts/shared-drift-check.sh` ([shared scripts](../standards/hooks-and-checks.md#shared-scripts)).
 3. Enable GitHub secret scanning and push protection on the repo.
 4. Never add an allowlist entry to make a check pass. That counts as weakening a check and needs the owner's approval (`stages/execute.md`). In the pilot, test constants that tripped the hook were renamed instead.
 
