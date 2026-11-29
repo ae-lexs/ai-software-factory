@@ -24,6 +24,8 @@
 ## Gate
 - Every test-env and production item of the definition of done is pass, or explicitly deferred by Alexis with a reason and a follow-up issue.
 - **Waiting for the checks on the merge commit is part of this gate, not watching CI** (Alexis, 2026-11-29). Poll them with backoff (30 s, then 30 s longer each time, at most 120 s between polls) for at most **10 minutes**, about twice the typical CI time. Verify passes only once every check has finished green (#34). Still pending at 10 minutes: stop, checkpoint the names of the pending checks, and report. Never wait past the cap, and never retry in a loop.
+- **The check behind that rule:** `scripts/merge-checks.sh <owner/repo> <merge sha> --wait` (#34). It polls with exactly that backoff and cap. It reads every check run on the commit, every attempt included, and every commit status, whatever made them; the branch protection list doesn't apply, since some required checks run only on pull requests. `success`, `skipped` and `neutral` pass. Exit 0: green. Exit 1: a failure. Exit 3: still pending at the cap. Exit 2: an error.
+- **A failure followed by a passing re-run blocks** (`FAILED-THEN-PASSED`), because a re-run can hide a flaky test. It passes only when accepted with `--accept-flaky '<check name>=<owner/repo>#<issue>'`, citing an existing issue that tracks that flake (Alexis, 2026-11-29). **The verify report records each accepted check and its issue link.** Accepting is the owner's call: a session cites the issue Alexis names, or stops and asks.
 - Approver: the evidence, then Alexis for any deferral.
 
 ## On fail

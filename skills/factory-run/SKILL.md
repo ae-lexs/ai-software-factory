@@ -39,7 +39,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 | spec | the spec raises a decision nobody has made | every decision is cited: to an ADR, the plan, or an answer Alexis recorded on the issue (attributed and dated) |
 | execute | a fix would weaken a check, change scope, or the retry budget is spent | the checks are green on the head |
 | review | **always**: Alexis merges | never |
-| verify | a paid or live action is needed | the verify report needs no deploy |
+| verify | a paid or live action is needed, a check failed, or a flaky check needs accepting (`scripts/merge-checks.sh` exit 1 with `FAILED-THEN-PASSED`: Alexis names the issue that tracks it) | the verify report needs no deploy and `scripts/merge-checks.sh <repo> <merge sha> --wait` exits 0 |
 
 **Worktrees, always.** Execute never works in the clone's own checkout: it runs `git worktree add -b work/<N> <dir> origin/main` from the clone, so two sessions on the same repo never share a checkout or switch each other's branch. Hooks stay on in the worktree.
 
@@ -67,6 +67,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.5. Verify's gate runs `scripts/merge-checks.sh --wait` on the merge commit; a flaky check needs Alexis and a tracking issue (#34). |
 | 2026-11-29 | v0.4. Artifact files only through `/factory-new`; `advance` validates `work_dir`; resume's notes-hook warning (factory#21). |
 | 2026-11-29 | v0.3. One item held at a time, not one per session (Alexis, 2026-11-29); resume's vault warning. |
 | 2026-11-29 | v0.2. Worktrees in every repo, not only direct-push; rebase rule at the direct-push gate; `manifest.sh advance`. |

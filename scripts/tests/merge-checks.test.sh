@@ -79,6 +79,11 @@ check "accept citing a pull request: 2"                          2 'pull request
 check "accept citing a missing issue: 2"                         2 -- "${MC}" "${R}" "${SHA}" --accept-flaky "Unit Tests=acme/app#99" --accept-flaky "CI Passed=acme/app#50"
 check "accept with a malformed reference: 2"                     2 -- "${MC}" "${R}" "${SHA}" --accept-flaky "Unit Tests=#50"
 check "accept a check that never failed: 2"                      2 'Build' -- "${MC}" "${R}" "${SHA}" --accept-flaky "Build=acme/app#50"
+# With --wait, a cited check that doesn't exist yet is waited for, not refused.
+fixture accwait; runs "${FIX}/runs.json" "1|gitleaks|completed|success"
+runs "${FIX}/runs-2.json" "1|gitleaks|completed|success" "3|Unit Tests|completed|failure" "20|Unit Tests|completed|success"
+cp "${T}/e3/issue-50.json" "${FIX}/"
+check "--wait: a cited check not created yet is waited for: 0"  0 'ACCEPTED' -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" --wait --accept-flaky "Unit Tests=acme/app#50"
 fixture live; runs "${FIX}/runs.json" "1|Unit Tests|completed|success" "2|Unit Tests|completed|failure"
 cp "${T}/e3/issue-50.json" "${FIX}/"
 check "accept a check whose latest attempt failed: 2"            2 'Unit Tests' -- "${MC}" "${R}" "${SHA}" --accept-flaky "Unit Tests=acme/app#50"
