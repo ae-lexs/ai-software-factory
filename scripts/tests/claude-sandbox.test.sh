@@ -10,7 +10,10 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 I="${HERE}/claude-sandbox.sh"
 H="${HERE}/../hooks/claude-session-tmpdir"
-T="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/csb-test.XXXXXX")" && pwd -P)"; trap 'rm -rf "${T}"' EXIT
+# Not under /var/folders: install refuses a root there (the temp deny and the
+# Edit deny cover it; review attempt 1 F1), and the fixture's roots live here.
+base="${TMPDIR:-/tmp}"; case "$(cd "${base}" && pwd -P)" in /var/folders*|/private/var/folders*) base=/tmp ;; esac
+T="$(cd "$(mktemp -d "${base}/csb-test.XXXXXX")" && pwd -P)"; trap 'rm -rf "${T}"' EXIT
 
 # The fixture world: a notes repo with a work root, prompts and reports; a clone;
 # a scratch root; an extra delete root; a "per-user temp" folder to deny.
@@ -71,6 +74,42 @@ CLAUDE_SETTINGS_FILE="${T}/new/settings.json" "${I}" install >/dev/null 2>&1; is
 CLAUDE_SANDBOX_USER_TEMP="${SR}/x" CLAUDE_SETTINGS_FILE="${T}/s2.json" "${I}" install >/dev/null 2>&1; is "a temp deny inside the scratch root is refused (1)" "$?" 1
 FACTORY_CONFIG="${T}/missing" CLAUDE_SETTINGS_FILE="${T}/s3.json" "${I}" install >/dev/null 2>&1; is "no config: refused (1)" "$?" 1
 st "${T}/does-not-exist.json" | grep -q '^check.sandbox=WARN'; is "status with no settings file: WARN" "$?" 0
+
+# Review attempt 1, F1: an allowed root the deny would cover, in either spelling.
+mkr() { sed "s#^FACTORY_SCRATCH_ROOT=.*#FACTORY_SCRATCH_ROOT=\"$1\"#" "${T}/config" >"${T}/cfg-$2"; echo "${T}/cfg-$2"; }
+c="$(mkr /private/var/folders/zz/T/claude-501 priv)"
+FACTORY_CONFIG="${c}" CLAUDE_SANDBOX_USER_TEMP=/var/folders/zz/T CLAUDE_SETTINGS_FILE="${T}/f1a.json" "${I}" install >/dev/null 2>&1; is "F1: scratch root in the temp folder's /private spelling: refused (1)" "$?" 1
+c="$(mkr /var/folders/zz/T/claude-501 pub)"
+FACTORY_CONFIG="${c}" CLAUDE_SANDBOX_USER_TEMP=/private/var/folders/zz/T CLAUDE_SETTINGS_FILE="${T}/f1b.json" "${I}" install >/dev/null 2>&1; is "F1: temp folder in /private spelling over a /var scratch root: refused (1)" "$?" 1
+c="$(mkr /var/folders/yy/C/scratch edit)"
+FACTORY_CONFIG="${c}" CLAUDE_SETTINGS_FILE="${T}/f1c.json" "${I}" install >/dev/null 2>&1; is "F1: a root under /var/folders (the Edit deny covers it): refused (1)" "$?" 1
+sed "s#^FACTORY_DELETE_ROOTS=.*#FACTORY_DELETE_ROOTS=\"${UT}/sub\"#" "${T}/config" >"${T}/cfg-xr"
+FACTORY_CONFIG="${T}/cfg-xr" CLAUDE_SETTINGS_FILE="${T}/f1d.json" "${I}" install >/dev/null 2>&1; is "F1: an extra root inside the temp folder: refused (1)" "$?" 1
+c="$(mkr "${UT}/sr" rev)"
+FACTORY_CONFIG="${c}" CLAUDE_SETTINGS_FILE="${T}/f1e.json" "${I}" install >/dev/null 2>&1; is "F1: the scratch root inside the temp folder: refused (1)" "$?" 1
+CLAUDE_SANDBOX_USER_TEMP=/var/folders/qq/T CLAUDE_SETTINGS_FILE="${T}/f1f.json" "${I}" install >/dev/null 2>&1
+is "the deny carries both spellings" "$(jq -c '[.sandbox.filesystem.denyWrite[] | select(. == "/var/folders/qq/T" or . == "/private/var/folders/qq/T")] | length' "${T}/f1f.json")" 2
+# F2: loosenings status must see.
+jq '.sandbox.filesystem.disabled = true' "${SF}" >"${T}/f2a.json"
+st "${T}/f2a.json" | grep -q '^check.sandbox=WARN.*disabled'; is "F2: filesystem.disabled true: WARN" "$?" 0
+jq '.sandbox.excludedCommands += ["*"]' "${SF}" >"${T}/f2b.json"
+st "${T}/f2b.json" | grep -q '^check.sandbox=WARN.*excludedCommands'; is "F2: an exclusion other than docker: WARN" "$?" 0
+jq '.sandbox.enabled = false' "${SF}" >"${T}/f2c.json"
+st "${T}/f2c.json" | grep -q '^check.sandbox=WARN.*enabled'; is "status: enabled false: WARN" "$?" 0
+jq '.sandbox.failIfUnavailable = false' "${SF}" >"${T}/f2d.json"
+st "${T}/f2d.json" | grep -q '^check.sandbox=WARN.*failIfUnavailable'; is "status: failIfUnavailable false: WARN" "$?" 0
+jq --arg u "${UT}" '.sandbox.filesystem.denyWrite -= [$u]' "${SF}" >"${T}/f2e.json"
+st "${T}/f2e.json" | grep -q '^check.sandbox=WARN.*denyWrite'; is "status: the temp deny removed: WARN" "$?" 0
+jq '.permissions.deny -= ["Edit(//var/folders/**)"]' "${SF}" >"${T}/f2f.json"
+st "${T}/f2f.json" | grep -q '^check.sandbox=WARN.*Edit'; is "status: an Edit deny removed: WARN" "$?" 0
+# N2: a nested value of the wrong type is the script's refusal, not a jq error.
+echo '{"sandbox":{"filesystem":"x"}}' >"${T}/n2a.json"
+CLAUDE_SETTINGS_FILE="${T}/n2a.json" "${I}" install >/dev/null 2>&1; is "N2: sandbox.filesystem a string: refused (1)" "$?" 1
+echo '{"sandbox":{"excludedCommands":"docker *"}}' >"${T}/n2b.json"
+CLAUDE_SETTINGS_FILE="${T}/n2b.json" "${I}" install >/dev/null 2>&1; is "N2: excludedCommands a string: refused (1)" "$?" 1
+echo '{"permissions":{"deny":"x"}}' >"${T}/n2c.json"
+CLAUDE_SETTINGS_FILE="${T}/n2c.json" "${I}" install >/dev/null 2>&1; is "N2: permissions.deny a string: refused (1)" "$?" 1
+is "N2: a refused file is left as it was" "$(cat "${T}/n2c.json")" '{"permissions":{"deny":"x"}}'
 
 # ---- A9: hooks/claude-session-tmpdir -----------------------------------------------
 pl() { jq -nc --arg s "$1" --arg d "$2" --arg src "${3:-startup}" '{session_id:$s, cwd:$d, hook_event_name:"SessionStart", source:$src}'; }
