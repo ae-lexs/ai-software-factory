@@ -5,7 +5,8 @@
 # Usage: scripts/resume.sh MANIFEST
 # Prints KEY=VALUE lines: stage, owner, claimed_at, entered (the current stage's
 # entry time), last_checkpoint and last_log (rows), then one line per check:
-# check.gh, check.remote, check.docker = ok|FAILED.
+# check.gh, check.remote, check.docker = ok|FAILED. Always: check.vault = ok|WARN
+# (the work-item repo is ahead of its remote, has none, or is not a repo).
 # MCP connections can't be checked from a shell; the entry command checks
 # those itself (skills/factory-run/SKILL.md, step 2).
 # Test seam: RESUME_SKIP_CHECKS=1 skips the connection checks.
@@ -31,6 +32,18 @@ if [[ -n "${cp}" && -n "${entered}" ]]; then
 fi
 echo "last_checkpoint=${cp:-none}"
 echo "last_log=$("${M}" last-log "${f}")"
+
+# Backup warning (phase 12): the repo holding the work items must not be ahead
+# of its remote. Local refs only, no fetch; a warning never fails the resume.
+d="$(dirname "${f}")"
+if ! top="$(git -C "${d}" rev-parse --show-toplevel 2>/dev/null)"; then
+  echo "check.vault=WARN not a git repo; the notes have no backup"
+elif ! up="$(git -C "${top}" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)"; then
+  echo "check.vault=WARN no remote; the notes have no backup"
+else
+  ahead="$(git -C "${top}" rev-list --count "${up}..HEAD")"
+  if [[ "${ahead}" -eq 0 ]]; then echo "check.vault=ok"; else echo "check.vault=WARN ahead of ${up} by ${ahead} commits; push the notes"; fi
+fi
 
 [[ "${RESUME_SKIP_CHECKS:-0}" == 1 ]] && exit 0
 bad=0
