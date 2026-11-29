@@ -70,5 +70,32 @@ out="$(cd "${r}" && "${HERE}/shared-drift-check.sh" scripts/b.py 2>&1)"; rc=$?
 if [[ ${rc} -eq 0 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-56s want=0 got=%s\n' "${s}" "named file only: the other copy is not read" "${rc}"
 
+
+# Review attempt 1 (factory#19).
+# F1: the header must name the factory; any other repo could hold an edited copy.
+r="$(consumer otherrepo)"; /usr/bin/sed -i.bak "s|ae-lexs/ai-software-factory@|someone/else@|" "${r}/scripts/b.py"; rm -f "${r}/scripts/b.py.bak"; g -C "${r}" commit -qam other
+check "header naming another repo: refuses" 2 "${r}" "someone/else"
+# F2: placement. Line 1 above a shebang loses the shebang; line 2 needs a shebang on line 1.
+r="$(consumer above)"; { hdr "${c2}" scripts/a.sh; g -C "${src}" show "${c2}:scripts/a.sh"; } >"${r}/scripts/a.sh"; g -C "${r}" commit -qam above
+check "header above the shebang: refuses" 2 "${r}" "scripts/a.sh"
+r="$(consumer line2)"; { printf '# not a shebang\n'; hdr "${c2}" scripts/b.py; g -C "${src}" show "${c2}:scripts/b.py"; } >"${r}/scripts/b.py"; g -C "${r}" commit -qam line2
+check "header on line 2 without a shebang: refuses" 2 "${r}" "scripts/b.py"
+# F4: a pinned path that is a directory is not a source file.
+r="$(consumer dirpath)"; /usr/bin/sed -i.bak "s| scripts/b.py$| scripts|" "${r}/scripts/b.py"; rm -f "${r}/scripts/b.py.bak"; g -C "${r}" commit -qam dirpath
+check "pinned path is a directory: refuses" 2 "${r}"
+# F6: a document quoting the header is not a copy; discovery runs from the top level.
+r="$(consumer quoted)"; printf '# Notes\n\nCopies carry:\n\n# shared-from: ae-lexs/ai-software-factory@<commit> <path>\n' >"${r}/NOTES.md"; g -C "${r}" add -A; g -C "${r}" commit -qm notes
+check "a doc quoting the header is ignored" 0 "${r}"
+r="$(consumer subdir)"; /usr/bin/sed -i.bak 's/echo two/echo tw0/' "${r}/scripts/a.sh"; rm -f "${r}/scripts/a.sh.bak"; mkdir -p "${r}/docs"; printf 'x\n' >"${r}/docs/x"; g -C "${r}" add -A; g -C "${r}" commit -qam subdir
+check "run from a subdirectory: still checks the whole repo" 1 "${r}/docs" "scripts/a.sh"
+# F5: the production fetch (curl, stubbed as a tool on PATH) exiting 0 without
+# writing the file is "cannot fetch" (2), not drift (1).
+mkdir -p "${T}/bin"; printf '#!/usr/bin/env bash\nexit 0\n' >"${T}/bin/curl"; chmod +x "${T}/bin/curl"
+r="$(consumer nofile)"
+out="$(cd "${r}" && env -u SHARED_SOURCE_REPO PATH="${T}/bin:${PATH}" "${HERE}/shared-drift-check.sh" 2>&1)"; rc=$?
+if [[ ${rc} -eq 2 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-56s want=2 got=%s\n' "${s}" "fetch exits 0 but writes nothing: refuses" "${rc}"
+[[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
+
 echo "shared-drift-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
