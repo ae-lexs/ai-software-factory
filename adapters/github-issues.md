@@ -1,6 +1,6 @@
 # Tracker adapter: GitHub Issues
 
-The first implementation of the [tracker contract](tracker.md), using the `gh` CLI. The pilot, [RMP](https://github.com/ae-lexs/realtime-messaging-platform), runs on it. The stage is mirrored to a **GitHub Project** with a `Stage` single-select field, and, until the decision below is answered, to `stage:<name>` labels as well.
+The first implementation of the [tracker contract](tracker.md), using the `gh` CLI. The pilot, [RMP](https://github.com/ae-lexs/realtime-messaging-platform), runs on it. The stage is mirrored to a **GitHub Project** with a `Stage` single-select field, and only there: the `stage:*` labels are retired (decision below). `needs-human-approval` stays a label, because it is a flag, not a stage.
 
 ## Setup (once per repo)
 
@@ -14,7 +14,7 @@ gh project field-create "$N" --owner "$OWNER" --name Stage --data-type SINGLE_SE
   --single-select-options "context,spec,split,execute,review,verify,done"
 ```
 
-The options are exactly `factory.yaml` `stages` plus `done`. The stage labels are created as in [ADOPTING.md §3](../docs/ADOPTING.md#3-repo-setup). Look up IDs by name at run time; don't hard-code them:
+The options are exactly `factory.yaml` `stages` plus `done`. The `needs-human-approval` label is created as in [ADOPTING.md §3](../docs/ADOPTING.md#3-repo-setup). Make the Project public when the repo is public (`gh project edit "$N" --owner "$OWNER" --visibility PUBLIC`), so readers of the issues can see the board. Look up IDs by name at run time; don't hard-code them:
 
 ```sh
 PID=$(gh project view "$N" --owner "$OWNER" --format json | jq -r .id)
@@ -31,17 +31,17 @@ Run [`scripts/public-artifact-check.sh`](../scripts/public-artifact-check.sh) on
 
 | Operation | Commands | Returns |
 |---|---|---|
-| **create** | `gh issue create --repo "$REPO" --title "$T" --body-file body.md --label "stage:$S"`, then `gh project item-add "$N" --owner "$OWNER" --url "$URL"` and **set stage** | The issue URL (its number is the work item id) |
+| **create** | `gh issue create --repo "$REPO" --title "$T" --body-file body.md`, then `gh project item-add "$N" --owner "$OWNER" --url "$URL"` and **set stage** | The issue URL (its number is the work item id) |
 | **update** | `gh issue edit "$ID" --repo "$REPO" [--title "$T"] [--body-file body.md]` | Then read back `updatedAt` |
 | **comment** | `gh issue comment "$ID" --repo "$REPO" --body-file comment.md` | The comment URL |
 | **read changes** | `gh issue view "$ID" --repo "$REPO" --json updatedAt,state,title,body,labels,comments` and filter `comments` by `createdAt > since`. The stage mirror: `gh project item-list "$N" --owner "$OWNER" --format json` (`.stage` on the item) | `updatedAt` is the external last-updated timestamp |
-| **set stage** | `gh project item-edit --id "$(item "$ID")" --project-id "$PID" --field-id "$FID" --single-select-option-id "$(opt "$S")"`, plus `gh issue edit "$ID" --remove-label "stage:$OLD" --add-label "stage:$S"`. For `done`, also `gh issue close "$ID"` | Read the field back from `item-list` |
+| **set stage** | `gh project item-edit --id "$(item "$ID")" --project-id "$PID" --field-id "$FID" --single-select-option-id "$(opt "$S")"`. For `done`, also `gh issue close "$ID"` | Read the field back from `item-list` |
 
 **Measured (2026-11-29, RMP #36):** editing the Project field did **not** change the issue's `updatedAt` (`03:22:03Z` before and after). So `read changes` cannot see a stage moved on the board from `updatedAt` alone. It reads the field value and compares it with the manifest. A label change does update `updatedAt`, which is why the contract's read-back step stores `updatedAt` after every write.
 
 ## Labels or the Project field
 
-**Open, for Alexis** (since 2026-11-29). Until it is answered, `set stage` writes both, and the manifest stays the only source.
+**Decided: the field replaces the labels** (Alexis, 2026-11-29, [RMP #40, D7](https://github.com/ae-lexs/realtime-messaging-platform/issues/40#issuecomment-7251232389)). The Project is public. `set stage` writes the field only, and `read changes` reads the field directly, because a card moved on the board does not change the issue's `updatedAt`. The question as it was put:
 
 | Question | Options | Evidence for each | Recommendation | What changes if yes |
 |---|---|---|---|---|
@@ -58,4 +58,5 @@ Run [`scripts/public-artifact-check.sh`](../scripts/public-artifact-check.sh) on
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.2. Decided: the Project `Stage` field replaces the `stage:*` labels; `create` and `set stage` no longer touch labels; Project made public. |
 | 2026-11-29 | v0.1. Created: setup, five operations with `gh`, the `updatedAt` measurement, and the labels-or-field decision (both written meanwhile). |

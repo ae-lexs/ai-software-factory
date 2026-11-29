@@ -30,7 +30,7 @@
 - Inconclusive stays in verify, with a longer window or more data.
 
 ## Next stage
-done: close the issue and label it `stage:done`.
+done: set the Project's `Stage` to `done` and close the issue.
 
 ## Open questions
 - Single-environment projects such as RMP, with no CD: verify runs as the last step of a paid deploy session, so it may lag the merge by days.

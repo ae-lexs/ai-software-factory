@@ -3,7 +3,7 @@
 **Purpose.** Describe the world as it is ("grow the elephant") for a ticket or an idea, so that spec starts from evidence, not memory. Source: [DESIGN.md](../docs/design/DESIGN.md) §5.1.
 
 ## Inputs
-- A tracker issue labelled `stage:context`, or an idea written as one.
+- A tracker issue at `Stage` = `context` on the Project, or an idea written as one.
 
 ## Outputs
 - A **context packet** in `docs/work/<id>/context.md`, from [`templates/context-packet.md`](../templates/context-packet.md).

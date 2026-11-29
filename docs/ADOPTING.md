@@ -28,14 +28,11 @@ Copying is fine for an offline or private fork, but then the copy drifts. Say wh
 
 ## 3. Repo setup
 
-### Issues and stage labels
+### Issues, the stage Project and the approval label
 
-Enable Issues, then create one label per stage plus the approval label. The names must match `factory.yaml`.
+Enable Issues. The tracker mirrors each work item's stage in a GitHub Project's `Stage` field, whose options must match `factory.yaml` `stages` plus `done`: set it up as in [`adapters/github-issues.md`](../adapters/github-issues.md#setup-once-per-repo), and make the Project public if the repo is. Then create the approval label, the one label the factory uses (a flag, not a stage):
 
 ```sh
-for s in context spec split execute review verify done; do
-  gh label create "stage:$s" --description "Factory stage: $s"
-done
 gh label create needs-human-approval --color b60205 \
   --description "A design concern no ADR covers; blocks the gate until the owner answers"
 ```
@@ -115,15 +112,15 @@ Briefs also state the expected cost of any paid step before it runs. "No deploy,
 
 Pick something small that already has a governing ADR or plan item, so most decisions can be cited and not asked.
 
-1. **Issue.** Open an issue, label it `stage:context`, and create `docs/work/<n>/manifest.md` from `templates/manifest.md`, with the first stage entry and its `entered` time. Open a draft PR from a branch off `main` to hold the work files.
+1. **Issue.** Open an issue, add it to the Project with `Stage` = `context`, and create `docs/work/<n>/manifest.md` from `templates/manifest.md`, with the first stage entry and its `entered` time. Open a draft PR from a branch off `main` to hold the work files.
 2. **Context.** Fill `docs/work/<n>/context.md` from `templates/context-packet.md`: governing text, code genealogy, evidence records, current metrics, predictions, documentation gaps, unknowns. Close the stage: set `left` and `gate_evidence` (the committed packet), and append a log row in the same commit.
 3. **Spec.** Write the issue body from `templates/ticket.md`, including the Documents row in the definition of done. Concerns an ADR already settles are cited. New ones are marked `needs-human-approval`, and the gate waits for the owner's answers in the issue.
 4. **Execute.** Red first: commit failing tests for the predictions and record the failing output (`red-<n>.log`) in the manifest before any implementation commit. Then green, then refactor (structure and behaviour in separate commits), then documents. The PR description follows `templates/pr.md`. The gate is every required check green on the PR head.
 5. **Review.** A fresh session given only the spec and the diff fills `templates/review.md` and commits it to the PR head. Important findings send the work back to execute.
 6. **Merge.** The owner merges.
-7. **Verify.** After the deploy, fill `templates/verify-report.md` from the ticket's measurement plan. Then close the issue with `stage:done`.
+7. **Verify.** After the deploy, fill `templates/verify-report.md` from the ticket's measurement plan. Then set `Stage` to `done` and close the issue.
 
-Keep the tracker label in step with the manifest's `stage` at every transition.
+Mirror the manifest's `stage` to the Project's `Stage` field at every transition (`set stage` in [`adapters/tracker.md`](../adapters/tracker.md)).
 
 ## 7. Reports
 
@@ -143,12 +140,12 @@ Each phase or run ends with a report that someone who wasn't in the session can 
 ## 8. Checklist
 
 - [ ] Factory cloned and referenced from the project's agent instructions
-- [ ] Issues on; `stage:*` and `needs-human-approval` labels created
+- [ ] Issues on; a Project with a `Stage` field (public if the repo is); the `needs-human-approval` label created
 - [ ] `main` protected; all CI checks required, gitleaks among them
 - [ ] gitleaks in CI and as a local hook; secret scanning and push protection on
 - [ ] Read-only identity created, writes verified denied, no keys
 - [ ] Budget alert set
-- [ ] First work item opened with a manifest at `stage:context`
+- [ ] First work item opened with a manifest at `stage: context`
 
 ## References
 
