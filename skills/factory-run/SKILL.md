@@ -6,7 +6,7 @@ argument-hint: OWNER/REPO#N
 
 # /factory-run OWNER/REPO#N
 
-Take one work item through the factory's stages by following the stage contracts, and stop only at a gate that needs Alexis. The work item, not this session, remembers where it is: everything you need is in its manifest, `factory.yaml` and the contract for its current stage. **One work item per session.**
+Take one work item through the factory's stages by following the stage contracts, and stop only at a gate that needs Alexis. The work item, not this session, remembers where it is: everything you need is in its manifest, `factory.yaml` and the contract for its current stage. **One work item held at a time** (Alexis, 2026-11-29): a session may run several items one after another, releasing each claim before claiming the next (`scripts/claim.sh` enforces this).
 
 `FACTORY` below is the factory repo: the directory two levels above this file (this skill is installed as a symlink, so resolve it: `FACTORY="$(cd "$(dirname "$(readlink -f <this file>)")/../.." && pwd)"`), or `FACTORY_HOME` from the local config. Every script named here is `"$FACTORY/scripts/<name>"`. No operator path is written in this repo: locations come from the local config (`scripts/factory-config.sh`, [ADOPTING §9](../../docs/ADOPTING.md#9-running-work-items-local-config-and-factory-run)).
 
@@ -61,11 +61,12 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 - Merge, or push to a protected `main`. Disable a hook or a check, in any copy (`standards/hooks-and-checks.md`).
 - Set `left` without `gate_evidence`, or close a stage without its log row.
 - Cite the vault, a local path or a wiki-link in a public artifact.
-- Work on a second item in this session, or on an item another session holds.
+- Hold a second item while this session holds one, or work on an item another session holds.
 
 ## Changelog
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.3. One item held at a time, not one per session (Alexis, 2026-11-29); resume's vault warning. |
 | 2026-11-29 | v0.2. Worktrees in every repo, not only direct-push; rebase rule at the direct-push gate; `manifest.sh advance`. |
 | 2026-11-29 | v0.1. Created: locate, session check, resume, sync, claim, stage, checkpoints, gate, stop with the decision table; merge modes; status view. |
