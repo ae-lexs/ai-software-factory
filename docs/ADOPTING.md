@@ -1,0 +1,169 @@
+# Adopting the factory in a new project
+
+How to set up the AI Software Factory in a project, from zero. The worked example is the pilot, a realtime messaging platform on Google Cloud (Go services, Firestore, Terraform, GitHub). Every identifier below is a placeholder: substitute your own and never commit real project numbers, billing IDs or account emails to a public repo.
+
+The factory has no engine yet. Adopting it means giving the target repo the labels, checks and folders the contracts expect, giving agents a read-only identity, and starting work items from the templates. Agents (Claude Code in the pilot) read the contracts and follow them.
+
+## 1. Prerequisites
+
+| Need | Why | Pilot |
+|---|---|---|
+| Docker, git, make | Everything runs in containers; the host needs nothing else | Docker Desktop; a `toolbox` Compose service with the cloud CLI, Terraform and Go |
+| A GitHub repo for the project, with Issues | The tracker is the source of truth for stage and decisions | Public repo |
+| The GitHub CLI (`gh`) in the toolbox or on the host | Labels, issues, PRs and check status from the agent | `gh` authenticated as the owner |
+| A coding agent that can read files and run commands | It executes the stage contracts | Claude Code |
+| A cloud project (optional at first) | Context and verify read live data through a read-only identity | One dev project, deployed per session and torn down after |
+| A person who owns design decisions | Gates marked `needs-human-approval` wait for them | The project owner; agents never choose |
+
+## 2. Reference the factory
+
+Keep the factory in its own repo and **reference it; don't copy it.** The target repo keeps only its work items.
+
+1. Clone the factory next to the project: `git clone https://github.com/ae-lexs/ai-software-factory`.
+2. In the project's agent instructions (for Claude Code, `CLAUDE.md`), state that work items follow the factory: the stage contracts in `stages/`, the templates in `templates/`, and `factory.yaml` for the order and permissions.
+3. Link contracts by URL in artifacts (the pilot's context packet links `stages/context.md` on the factory's `main`), so a reader can follow them without a local clone.
+4. When the factory changes, the change is a commit in the factory repo. Projects pick it up on their next work item; artifacts record the template version they used (for example "Manifest template v0.3").
+
+Copying is fine for an offline or private fork, but then the copy drifts. Say which version you copied.
+
+## 3. Repo setup
+
+### Issues and stage labels
+
+Enable Issues, then create one label per stage plus the approval label. The names must match `factory.yaml`.
+
+```sh
+for s in context spec split execute review verify done; do
+  gh label create "stage:$s" --description "Factory stage: $s"
+done
+gh label create needs-human-approval --color b60205 \
+  --description "A design concern no ADR covers; blocks the gate until the owner answers"
+```
+
+### Work-item folder
+
+Work items live at `docs/work/<issue number>/` in the target repo: the manifest, the context packet, red-run logs, the review and the verify report. Nothing else is needed up front; the first work item creates the folder.
+
+### Required checks and branch protection
+
+Protect `main` and require every CI check that execute must make green, **including gitleaks**. Execute owns green checks and review starts only on a green head, so the required list is the factory's definition of "green".
+
+- Pilot: 11 required checks (substrate boundary, proto lint and breaking, Go lint, unit tests, build, four Docker builds, Terraform validate, gitleaks).
+- Set them in the repo's branch protection settings, then confirm what is required:
+
+```sh
+gh api repos/<owner>/<repo>/branches/main/protection/required_status_checks --jq '.contexts'
+```
+
+Changes to the project go through pull requests. Only the owner merges (see `stages/review.md`).
+
+### Secret scanning
+
+1. Add a gitleaks workflow that runs on every pull request and push to `main`, and make it a required check. The factory's own `.github/workflows/gitleaks.yaml` is a working example.
+2. Add a local pre-commit hook that runs the same pinned gitleaks container on staged changes (the factory's `make hooks` and `.githooks/pre-commit`).
+3. Enable GitHub secret scanning and push protection on the repo.
+4. Never add an allowlist entry to make a check pass. That counts as weakening a check and needs the owner's approval (`stages/execute.md`). In the pilot, test constants that tripped the hook were renamed instead.
+
+## 4. Read-only cloud identity
+
+Context and verify are read-only **by credential, not by promise**. Create a service account with viewer roles only, no keys, used by impersonation. Create it outside the project's per-session Terraform, so teardown doesn't destroy it.
+
+Pilot (Google Cloud), run inside the toolbox. IDs come from the CLI at run time and are never written down:
+
+```sh
+P=$(gcloud config get-value project)
+A=$(gcloud config get-value account)
+SA="factory-readonly@${P}.iam.gserviceaccount.com"
+
+gcloud iam service-accounts create factory-readonly --project "$P" \
+  --display-name "AI Software Factory read-only" \
+  --description "Read-only identity for factory context and verify stages. Impersonation only; no keys."
+
+for r in roles/datastore.viewer roles/monitoring.viewer roles/cloudtrace.user roles/logging.viewer; do
+  gcloud projects add-iam-policy-binding "$P" --member "serviceAccount:$SA" --role "$r" --condition=None
+done
+
+# The owner may mint tokens for this account only (granted on the account, not the project).
+gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$P" \
+  --member "user:$A" --role roles/iam.serviceAccountTokenCreator
+```
+
+Choose roles for your data stores; the pilot reads Firestore, logs, metrics and traces.
+
+**Verify it** before relying on it:
+
+- writes are denied (for example, a log write returns 403 `PERMISSION_DENIED`);
+- reads work;
+- `gcloud iam service-accounts keys list --iam-account "$SA" --managed-by=user` is empty.
+
+Traps from the pilot: project bindings can fail on concurrent policy edits, so re-run and check. The first impersonation can be denied for about 30 seconds while IAM propagates.
+
+## 5. Budget alert
+
+Agents can start paid work, so set a budget alert before the first deploy. A budget alerts; it does not cap spend.
+
+```sh
+BA=$(gcloud billing projects describe "$P" --format="value(billingAccountName)" | sed "s#billingAccounts/##")
+gcloud billing budgets create --billing-account="$BA" --billing-project="$P" \
+  --display-name="Monthly cost guard" --budget-amount=<amount><currency> --calendar-period=month \
+  --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0
+```
+
+Briefs also state the expected cost of any paid step before it runs. "No deploy, no cost" is the default.
+
+## 6. The first work item
+
+Pick something small that already has a governing ADR or plan item, so most decisions can be cited and not asked.
+
+1. **Issue.** Open an issue, label it `stage:context`, and create `docs/work/<n>/manifest.md` from `templates/manifest.md`, with the first stage entry and its `entered` time. Open a draft PR from a branch off `main` to hold the work files.
+2. **Context.** Fill `docs/work/<n>/context.md` from `templates/context-packet.md`: governing text, code genealogy, evidence records, current metrics, predictions, documentation gaps, unknowns. Close the stage: set `left` and `gate_evidence` (the committed packet), and append a log row in the same commit.
+3. **Spec.** Write the issue body from `templates/ticket.md`, including the Documents row in the definition of done. Concerns an ADR already settles are cited. New ones are marked `needs-human-approval`, and the gate waits for the owner's answers in the issue.
+4. **Execute.** Red first: commit failing tests for the predictions and record the failing output (`red-<n>.log`) in the manifest before any implementation commit. Then green, then refactor (structure and behaviour in separate commits), then documents. The PR description follows `templates/pr.md`. The gate is every required check green on the PR head.
+5. **Review.** A fresh session given only the spec and the diff fills `templates/review.md` and commits it to the PR head. Important findings send the work back to execute.
+6. **Merge.** The owner merges.
+7. **Verify.** After the deploy, fill `templates/verify-report.md` from the ticket's measurement plan. Then close the issue with `stage:done`.
+
+Keep the tracker label in step with the manifest's `stage` at every transition.
+
+## 7. Reports
+
+Each phase or run ends with a report that someone who wasn't in the session can act on.
+
+- **On screen:** a short status view, one aligned row per item (✓ done, ✗ failed or not done, ⚠ caveat, → next), under about 25 lines.
+- **In full:** a Markdown report saved where the team keeps them (the pilot uses a notes vault) and handed over (the pilot copies it to the clipboard). It contains:
+  - an item · link or path · state table;
+  - gate evidence per stage;
+  - checks and retry attempts;
+  - findings;
+  - decisions for the owner;
+  - anything failed or skipped.
+- **Decisions for the owner** use one table: Question · Options · Evidence for each · Recommendation · What changes if yes.
+- **Assemble the report from the manifest log**, not from memory. Every stage close writes its log row, so an interrupted session can still produce the report.
+
+## 8. Checklist
+
+- [ ] Factory cloned and referenced from the project's agent instructions
+- [ ] Issues on; `stage:*` and `needs-human-approval` labels created
+- [ ] `main` protected; all CI checks required, gitleaks among them
+- [ ] gitleaks in CI and as a local hook; secret scanning and push protection on
+- [ ] Read-only identity created, writes verified denied, no keys
+- [ ] Budget alert set
+- [ ] First work item opened with a manifest at `stage:context`
+
+## References
+
+- Factory stage contracts: [`stages/`](../stages/), order and permissions in [`factory.yaml`](../factory.yaml)
+- Templates: [`templates/`](../templates/)
+- GitHub. *About protected branches*. https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches
+- GitHub. *About secret scanning*. https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning
+- GitHub CLI. *gh label create*. https://cli.github.com/manual/gh_label_create
+- gitleaks. https://github.com/gitleaks/gitleaks
+- Google Cloud. *Service account impersonation*. https://cloud.google.com/iam/docs/service-account-impersonation
+- Google Cloud. *gcloud billing budgets create*. https://cloud.google.com/sdk/gcloud/reference/billing/budgets/create
+- Google Cloud. *IAM access change propagation*. https://cloud.google.com/iam/docs/access-change-propagation
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-11-29 | v0.1. Created from the pilot's phases 2 to 6. |
