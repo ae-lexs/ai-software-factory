@@ -20,8 +20,9 @@ automations:
 # its next stage and its permission level. permission is toward code and
 # infrastructure; every stage may write its own artifacts (docs/work/<id>/,
 # the tracker issue, the manifest).
-# Order rules: review completes, with review.md committed, before the merge;
-# verify happens after the merge.
+# Order rules: execute owns green checks, and review starts only on a green
+# head; review completes, with review.md committed, before the merge; Alexis
+# merges (agent merging is planned, not active); verify happens after the merge.
 stages:
   context:
     contract: stages/context.md
@@ -37,12 +38,15 @@ stages:
     permission: read-only
   execute:
     contract: stages/execute.md
-    next: review       # never merge from execute
+    next: review       # only on a green head; never merge from execute
     permission: write
+    retry_budget: 3    # red -> green attempts, then stop and report
+    infra_reruns: 1    # one re-run for an infrastructure failure, recorded in the manifest
   review:
     contract: stages/review.md
     next: verify       # via the merge, which needs review.md on the PR head
     permission: read-only
+    merge_by: alexis   # planned: agent, once all gates are set up (not active)
   verify:
     contract: stages/verify.md
     next: done

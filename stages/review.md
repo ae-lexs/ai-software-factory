@@ -5,7 +5,7 @@
 **Order rule.** Review completes, with `docs/work/<id>/review.md` committed to the PR branch, **before the merge**. A merge without a committed review artifact is a process failure; it happened once, in RMP #34.
 
 ## Inputs
-- The pull request (diff and checks), the ticket and the manifest.
+- The pull request, **on a green head**: review starts only after execute's gate (Alexis, 2026-11-29). The diff, the ticket and the manifest.
 
 ## Outputs
 - **`docs/work/<id>/review.md`**, committed to the PR branch:
@@ -30,16 +30,17 @@
 ## Gate
 - `review.md` is committed on the PR head.
 - No open critical or important findings.
-- Required checks are green on that head.
-- **Approver: Alexis, who merges** (or tells the agent to merge).
+- The head is still green after `review.md` is committed.
+- **Approver: Alexis, who merges.**
+
+**Planned change, not active** (Alexis, 2026-11-29): an agent may merge once the review gate passes, but only after all gates are set up. Until then, Alexis merges.
 
 ## On fail
 - Critical or important findings go back to execute.
 - Spec gaps go back to spec.
 
 ## Next stage
-Merge, then verify.
+Merge (by Alexis), then verify.
 
 ## Open questions
-- Whether Alexis always merges, or an agent may merge once the gate passes and he says so.
 - The written PR review standard (DESIGN.md §11).

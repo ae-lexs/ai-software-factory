@@ -24,16 +24,20 @@
 ## Gate
 - The pre-merge items of the definition of done are met.
 - The red-then-green commits exist.
-- Required checks are green.
+- **Required checks are green on the PR head.** This gate owns green checks; review starts only on a green head (Alexis, 2026-11-29).
 - The PR description matches the ticket.
 - Approver: the checks.
 
+**Red → green is the execute agent's job** (Alexis, 2026-11-29), within these limits:
+1. **Never weaken the check.** No skipping or deleting tests, loosening lint, editing CI config to pass, or adding gitleaks allowlist entries. Any of those needs `needs-human-approval`.
+2. **Stay within the spec.** A fix that changes scope or design sends the work back to spec, marked `needs-human-approval`.
+3. **Retry budget: three attempts.** After the third, stop and report each attempt: what failed, what was tried, what is suspected.
+4. **Flaky versus broken.** An infrastructure failure gets one re-run, recorded in the manifest. Never patch code to work around infrastructure.
+
 ## On fail
-- Back to spec when the ticket turns out to be wrong.
-- Stay in execute for test or check failures.
+- Back to spec, with `needs-human-approval`, when the ticket is wrong or a fix would change scope or design.
+- Stay in execute for test or check failures, within the retry budget.
+- Stop and report to Alexis after three failed attempts, or when a fix would weaken a check.
 
 ## Next stage
-review. **Never merge from execute.**
-
-## Open questions
-- Whether "required checks green" belongs to this gate or to review's.
+review, only on a green head. **Never merge from execute.**

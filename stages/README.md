@@ -18,6 +18,7 @@ context → spec → split → execute → review → merge → verify → done
 "Read-only" is toward code and infrastructure. Every stage may write its own artifacts (`docs/work/<id>/`, the tracker issue, the manifest).
 
 **Order rules:**
-- Review completes, with `review.md` committed, before the merge.
+- Execute owns green checks; review starts only on a green head.
+- Review completes, with `review.md` committed, before the merge. Alexis merges; agent merging is a planned change, not active.
 - Verify happens after the merge.
 - A stage is left only through its gate, with `gate_evidence` recorded in the manifest.
