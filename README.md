@@ -4,7 +4,7 @@ A portable, open-source software factory: a pipeline of agent stages, defined as
 
 ## Status
 
-**Design phase.** This repository holds the skeleton only: the folder layout, a stub of `factory.yaml`, and secret scanning. There is no pipeline logic yet. The design lives in [`docs/design/DESIGN.md`](docs/design/DESIGN.md). The first milestone is a walking skeleton: a factory file that defines only the context stage, run on one real ticket.
+**Design phase.** This repository holds the folder layout, the six stage contracts in [`stages/`](stages/) with `factory.yaml` pointing to them, the ticket and manifest templates, and secret scanning. There is no engine: agents read the contracts and follow them. The design lives in [`docs/design/DESIGN.md`](docs/design/DESIGN.md). The first milestone is a walking skeleton: a factory file that defines only the context stage, run on one real ticket.
 
 ## Principles
 
@@ -30,7 +30,7 @@ These principles are drafted from the project brief. Where they differ, the [des
 
 | Path | Holds |
 |---|---|
-| `factory.yaml` | The factory's structure (stub) |
+| `factory.yaml` | The factory's structure: stages, their contracts, next stage and permission (other keys still stubs) |
 | `stages/` | One contract per stage |
 | `skills/` | Markdown skills agents load |
 | `templates/` | Artifact templates: manifest, spec, ADR, evidence record |
@@ -69,5 +69,6 @@ These principles are drafted from the project brief. Where they differ, the [des
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.3. Stage contracts and `factory.yaml` stages; manifest records gate evidence per stage. |
 | 2026-11-28 | v0.2. Ownership principle added; principles marked as drafted from the brief. |
 | 2026-11-28 | v0.1. Skeleton: README, design placeholder, `factory.yaml` stub, folder READMEs, gitleaks. |
