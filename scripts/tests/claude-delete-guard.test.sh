@@ -9,7 +9,8 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 G="${HERE}/../hooks/claude-delete-guard"
-T="$(cd "$(mktemp -d)" && pwd -P)"; trap 'rm -rf "${T}"' EXIT
+# The temp folder honours TMPDIR (macOS mktemp ignores TMPDIR without a template).
+T="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/cdg-test.XXXXXX")" && pwd -P)"; trap 'rm -rf "${T}"' EXIT
 
 # The fixture world: home, a projects root under it, the notes repo under the
 # projects root, a clone, a scratch root outside home, a "system temp" folder.
@@ -134,6 +135,37 @@ case_ "plain: find -exec rm {} in scratch"            0 -- "find ${K} -name '*.l
 case_ "plain: a glob in another project"              0 -- "rm -f ${P}/other/src/*.o" "${P}"
 case_ "plain: cd -- into scratch, then rm"            0 -- "cd -- ${K} && rm -f a.log" "${H}"
 
+
+# ---- Review attempt 2 (threat model: catch mistakes, Alexis 2026-11-29): F11-F14, I1, Q3.
+case_ "F11 a cd in a subshell doesn't move the next command" 2 -- "(cd ${K}); rm -rf STATUS.md" "${N}"
+case_ "F11 a cd to a missing folder fails"            2 -- "cd ${K}/nonexistent; rm -rf STATUS.md" "${N}"
+case_ "F11 a cd in a pipe doesn't move the next command" 2 -- "cd ${K} | true; rm -rf STATUS.md" "${N}"
+case_ "F11 a cd in the background doesn't either"     2 -- "cd ${K} & rm -rf STATUS.md" "${N}"
+case_ "F11 a cd inside a loop moves later iterations" 2 -- "for d in 1 2; do rm -rf x; cd ${SYS}; done" "${K}"
+case_ "F11 still allowed: cd into scratch, then rm"   0 -- "cd ${K} && rm -f a.log" "${N}"
+case_ "F12 a delete in a case arm"                    2 -- "case a in a) rm -rf ${X};; esac" "${K}"
+case_ "F12 a delete in a function body (function f)"  2 -- "function f { rm -rf ${X}; }; f" "${K}"
+case_ "F12 a delete in a function body (f())"         2 -- "f(){ rm -rf ${X}; }; f" "${K}"
+for w in noglob nocorrect busybox caffeinate; do
+  case_ "F13 an unknown command in front of a delete: ${w}" 2 -- "${w} rm -rf ${X}" "${K}"
+done
+case_ "F13 flock in front of a delete"                2 -- "flock ${K}/l rm -rf ${X}" "${K}"
+case_ "F13 ssh in front of a delete"                  2 -- "ssh host rm -rf ${X}" "${K}"
+case_ "F13 '- rm'"                                    2 -- "- rm -rf ${X}" "${K}"
+case_ "F13 '=rm' (zsh path expansion)"                2 -- "=rm -rf ${X}" "${K}"
+case_ "F13 an alias to rm"                            2 -- "alias x=rm; x -rf ${X}" "${K}"
+case_ "F13 still allowed: echo and grep mention rm"   0 -- "echo rm -rf ${X}; grep -n rm ${K}/a.log" "${K}"
+for o in -L -P -H -x -E; do
+  case_ "F14 find ${o} before an outside path"        2 -- "find ${o} ${SYS} -delete" "${K}"
+done
+case_ "F14 find -f (BSD) with an outside path"        2 -- "find -f ${SYS} -delete" "${K}"
+case_ "F14 still allowed: find -L in scratch"         0 -- "find -L ${K} -name '*.log' -delete" "${K}"
+case_ "I1 a quoted-delimiter commit message ('EOF') that mentions rm: allowed" 0 -- "$(printf 'git commit -q -m "$(cat <<%s\nfix: rm the old file, then xargs and truncate\n%s\n)"' "'EOF'" "EOF")" "${C}"
+case_ "I1 a quoted-delimiter commit message (\"EOF\"): allowed" 0 -- "$(printf 'git commit -q -m "$(cat <<%s\nfix: rm the old file\n%s\n)"' '"EOF"' "EOF")" "${C}"
+case_ "I1 an unquoted delimiter is still checked: denied" 2 -- "$(printf 'git commit -q -m "$(cat <<%s\nfix: rm the old file\n%s\n)"' "EOF" "EOF")" "${C}"
+case_ "I1 an unquoted delimiter that expands a delete: denied" 2 -- "$(printf 'git commit -q -m "$(cat <<%s\nx $(rm -rf %s)\n%s\n)"' "EOF" "${X}" "EOF")" "${C}"
+case_ "I1 git worktree list beside \$(…): allowed"    0 -- "git -C ${C} log --oneline \$(git rev-parse HEAD) && git worktree list" "${C}"
+
 # Fails closed, and the projects root can't be home.
 FACTORY_CONFIG="${T}/none" case_ "no local config: any rm denied" 2 'config' -- "rm -f ${SC}/a" "${SC}"
 sed "s|^FACTORY_PROJECTS_ROOT=.*|FACTORY_PROJECTS_ROOT=\"${H}\"|" "${T}/config" >"${T}/config.home"
@@ -144,6 +176,8 @@ FACTORY_CONFIG="${T}/config.root" case_ "projects root set to /: refused"   2 --
 mkdir -p "${T}/sysparent/tmp"
 sed "s|^FACTORY_PROJECTS_ROOT=.*|FACTORY_PROJECTS_ROOT=\"${T}/sysparent\"|" "${T}/config" >"${T}/config.sys"
 TMPDIR="${T}/sysparent/tmp" FACTORY_CONFIG="${T}/config.sys" case_ "N3 projects root above the system temp folder: refused" 2 -- "rm ${T}/sysparent/tmp/a" "${SC}"
+sed "s|^FACTORY_PROJECTS_ROOT=.*|FACTORY_PROJECTS_ROOT=\"/private/var/folders/cdg-guardtest\"|" "${T}/config" >"${T}/config.vf"
+FACTORY_CONFIG="${T}/config.vf" case_ "Q3 a projects root under /var/folders: refused" 2 -- "rm /private/var/folders/cdg-guardtest/a" "${SC}"
 
 # Install: a fixture settings file.
 I="${HERE}/claude-hook.sh"; SF="${T}/settings.json"
