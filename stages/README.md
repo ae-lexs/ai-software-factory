@@ -1,3 +1,23 @@
 # stages/
 
-One contract per stage, in the order work moves through the factory: context, spec, split, execute, review, verify. A contract names the stage's inputs, outputs, permissions and the gate that ends it. Empty until the design doc lands; the first stage to be written is context.
+One contract per stage, in the order work moves through the factory. Each contract has the same sections: Purpose, Inputs, Outputs, Context loaded, Skills, Permissions, Gate, On fail, Next stage, Open questions. [`factory.yaml`](../factory.yaml) points to each one.
+
+```
+context → spec → split → execute → review → merge → verify → done
+```
+
+| Stage | Contract | Permission |
+|---|---|---|
+| context | [context.md](context.md) | read-only |
+| spec | [spec.md](spec.md) | read-only |
+| split | [split.md](split.md) | read-only |
+| execute | [execute.md](execute.md) | write |
+| review | [review.md](review.md) | read-only |
+| verify | [verify.md](verify.md) | read-only |
+
+"Read-only" is toward code and infrastructure. Every stage may write its own artifacts (`docs/work/<id>/`, the tracker issue, the manifest).
+
+**Order rules:**
+- Review completes, with `review.md` committed, before the merge.
+- Verify happens after the merge.
+- A stage is left only through its gate, with `gate_evidence` recorded in the manifest.

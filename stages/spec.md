@@ -1,0 +1,38 @@
+# Stage: spec
+
+**Purpose.** Describe the world as it should be: what changes, how we test it, how we measure it, and what "done" means. Source: [DESIGN.md](../docs/design/DESIGN.md) §5.2.
+
+## Inputs
+- The context packet and its evidence records.
+
+## Outputs
+- The **ticket**, from [`templates/ticket.md`](../templates/ticket.md), written into the tracker issue: problem, context, proposed solution, decision, test plan, measurement plan, definition of done.
+- An **ADR** (MADR format) when the change crosses the threshold: new components, schema changes, cross-team contracts.
+
+## Context loaded
+- The context packet, the governing ADRs and execution-plan items, and the standards in `standards/`.
+
+## Skills
+- None yet. The goldfish reviewer is planned here.
+
+## Permissions
+- **Read-only** toward code and infrastructure.
+- Writes the tracker issue, the manifest and the ADR draft.
+
+## Gate
+- Every section is present, or says "none" with a reason.
+- Every measurement item has a query, baseline, expected value, observation window and environment.
+- Every definition-of-done item is tagged (pre-merge, test env or production) and names an artifact.
+- **Decision rule:** a decision already in an ADR or the plan is cited. A new design concern is marked `needs-human-approval` and **blocks the gate until Alexis answers**. An agent never chooses.
+- Approver: Alexis.
+
+## On fail
+- Back to context when evidence is missing.
+- Stay in spec when sections are incomplete.
+
+## Next stage
+split, or execute when the ticket is already one to two days of work.
+
+## Open questions
+- The ADR threshold, written precisely (DESIGN.md §11).
+- Goldfish triage severities.

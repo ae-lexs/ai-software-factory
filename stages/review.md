@@ -1,0 +1,45 @@
+# Stage: review
+
+**Purpose.** Check the pull request against its ticket before it merges. Source: [DESIGN.md](../docs/design/DESIGN.md) §5.5.
+
+**Order rule.** Review completes, with `docs/work/<id>/review.md` committed to the PR branch, **before the merge**. A merge without a committed review artifact is a process failure; it happened once, in RMP #34.
+
+## Inputs
+- The pull request (diff and checks), the ticket and the manifest.
+
+## Outputs
+- **`docs/work/<id>/review.md`**, committed to the PR branch:
+  - step zero: grade the spec source; a missing definition of done is a finding;
+  - each ticket claim checked against the diff;
+  - findings ranked critical, important or nice-to-have;
+  - "raise the bar" as a separate list.
+- Template: to be written. Phase 3's `docs/work/34/review.md` in RMP is the first instance.
+
+## Context loaded
+- The spec and the diff.
+- For your own PRs, also a short fresh-session check with only the spec and the diff.
+- Review lenses from `standards/`.
+
+## Skills
+- None yet.
+
+## Permissions
+- **Read-only** toward code.
+- Writes only `review.md` and the manifest on the PR branch, plus tracker comments.
+
+## Gate
+- `review.md` is committed on the PR head.
+- No open critical or important findings.
+- Required checks are green on that head.
+- **Approver: Alexis, who merges** (or tells the agent to merge).
+
+## On fail
+- Critical or important findings go back to execute.
+- Spec gaps go back to spec.
+
+## Next stage
+Merge, then verify.
+
+## Open questions
+- Whether Alexis always merges, or an agent may merge once the gate passes and he says so.
+- The written PR review standard (DESIGN.md §11).
