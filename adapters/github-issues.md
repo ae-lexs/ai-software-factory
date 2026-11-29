@@ -1,6 +1,6 @@
 # Tracker adapter: GitHub Issues
 
-The first implementation of the [tracker contract](tracker.md), using the `gh` CLI. The pilot, [RMP](https://github.com/ae-lexs/realtime-messaging-platform), runs on it. The stage is mirrored to a **GitHub Project** with a `Stage` single-select field, and only there: the `stage:*` labels are retired (decision below). `needs-human-approval` stays a label, because it is a flag, not a stage.
+The first implementation of the [tracker contract](tracker.md), using the `gh` CLI. The pilot, [RMP](https://github.com/ae-lexs/realtime-messaging-platform), runs on it, and so does this repo. **Each repo has its own Project** (Alexis, 2026-11-29): RMP's is "Realtime Messaging Platform backlog", this repo's is "AI Software Factory backlog". Each has the fields `Stage`, `Order` and `Appetite`, plus the built-in `Repository`. The stage is mirrored to the Project's `Stage` single-select field, and only there: the `stage:*` labels are retired (decision below). `needs-human-approval` stays a label, because it is a flag, not a stage.
 
 ## Setup (once per repo)
 
@@ -12,18 +12,23 @@ N=$(gh project create --owner "$OWNER" --title "<repo title>" --format json | jq
 gh project link "$N" --owner "$OWNER" --repo "$REPO"
 gh project field-create "$N" --owner "$OWNER" --name Stage --data-type SINGLE_SELECT \
   --single-select-options "context,spec,split,execute,review,verify,done"
+gh project field-create "$N" --owner "$OWNER" --name Order --data-type NUMBER
+gh project field-create "$N" --owner "$OWNER" --name Appetite --data-type SINGLE_SELECT \
+  --single-select-options "half day,1 day,2 days"
 ```
 
-The options are exactly `factory.yaml` `stages` plus `done`. The `needs-human-approval` label is created as in [ADOPTING.md §3](../docs/ADOPTING.md#3-repo-setup). Make the Project public when the repo is public (`gh project edit "$N" --owner "$OWNER" --visibility PUBLIC`), so readers of the issues can see the board. Look up IDs by name at run time; don't hard-code them:
+Link exactly one open Project to each repo: the script finds a repo's Project from its links and fails when there are none or several.
+
+The options are exactly `factory.yaml` `stages` plus `done`. The `needs-human-approval` label is created as in [ADOPTING.md §3](../docs/ADOPTING.md#3-repo-setup). Make the Project public when the repo is public (`gh project edit "$N" --owner "$OWNER" --visibility PUBLIC`), so readers of the issues can see the board. IDs are looked up by name at run time, never hard-coded. [`scripts/tracker-gh.sh`](../scripts/tracker-gh.sh) does it:
 
 ```sh
-PID=$(gh project view "$N" --owner "$OWNER" --format json | jq -r .id)
-FIELD=$(gh project field-list "$N" --owner "$OWNER" --format json | jq -c '.fields[] | select(.name=="Stage")')
-FID=$(jq -r .id <<<"$FIELD")
-opt() { jq -r --arg s "$1" '.options[] | select(.name==$s) | .id' <<<"$FIELD"; }
-item() { gh project item-list "$N" --owner "$OWNER" --format json --limit 500 \
-  | jq -r --argjson n "$1" '.items[] | select(.content.number==$n) | .id'; }
+scripts/tracker-gh.sh project   "$REPO"              # the repo's one linked Project
+scripts/tracker-gh.sh item      "$REPO" "$ID"        # the Project item: repo AND number
+scripts/tracker-gh.sh get-stage "$REPO" "$ID"
+scripts/tracker-gh.sh set-stage "$REPO" "$ID" "$S"   # writes the field, reads it back
 ```
+
+**Lookup by repo and number, never number alone.** Issue numbers are unique per repo only. The v0.3 helper selected `.content.number==$n`, which on a board holding two repos returns the other repo's item, or two items (phase 10 friction 1). The failing case is in [`scripts/tests/tracker-gh.test.sh`](../scripts/tests/tracker-gh.test.sh).
 
 ## Operations
 
@@ -35,7 +40,7 @@ Run [`scripts/public-artifact-check.sh`](../scripts/public-artifact-check.sh) on
 | **update** | `gh issue edit "$ID" --repo "$REPO" [--title "$T"] [--body-file body.md]` | Then read back `updatedAt` |
 | **comment** | `gh issue comment "$ID" --repo "$REPO" --body-file comment.md` | The comment URL |
 | **read changes** | `gh issue view "$ID" --repo "$REPO" --json updatedAt,state,title,body,labels,comments` and filter `comments` by `createdAt > since`. The stage mirror: `gh project item-list "$N" --owner "$OWNER" --format json` (`.stage` on the item) | `updatedAt` is the external last-updated timestamp |
-| **set stage** | `gh project item-edit --id "$(item "$ID")" --project-id "$PID" --field-id "$FID" --single-select-option-id "$(opt "$S")"`. For `done`, also `gh issue close "$ID"` | Read the field back from `item-list` |
+| **set stage** | `scripts/tracker-gh.sh set-stage "$REPO" "$ID" "$S"` (`gh project item-edit` on the item found by repo and number). For `done`, it also runs `gh issue close` | The field, read back; exit 1 if it differs |
 
 **Measured (2026-11-29, RMP #36):** editing the Project field did **not** change the issue's `updatedAt` (`03:22:03Z` before and after). So `read changes` cannot see a stage moved on the board from `updatedAt` alone. It reads the field value and compares it with the manifest. A label change does update `updatedAt`, which is why the contract's read-back step stores `updatedAt` after every write.
 
@@ -62,6 +67,7 @@ The `stage:*` label definitions are **retired, not deleted** (Alexis, 2026-11-29
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.4. One Project per repo (Alexis); `Order` and `Appetite` in setup; `scripts/tracker-gh.sh` looks items up by repo and number, with the failing case as a test. |
 | 2026-11-29 | v0.3. The `stage:*` label definitions are retired, not deleted, and kept for closed history (Alexis's decision). |
 | 2026-11-29 | v0.2. Decided: the Project `Stage` field replaces the `stage:*` labels; `create` and `set stage` no longer touch labels; Project made public. |
 | 2026-11-29 | v0.1. Created: setup, five operations with `gh`, the `updatedAt` measurement, and the labels-or-field decision (both written meanwhile). |
