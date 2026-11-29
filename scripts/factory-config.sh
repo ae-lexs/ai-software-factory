@@ -11,7 +11,8 @@
 #   FACTORY_PROMPTS=<dir>               optional: where compiled prompts are stored
 #
 # Usage:
-#   scripts/factory-config.sh locate OWNER/REPO#N   -> manifest, work_dir, clone (KEY=VALUE lines)
+#   scripts/factory-config.sh locate OWNER/REPO#N   -> manifest, work_dir, clone (KEY=VALUE lines,
+#                                                      shell-quoted: eval "$(... locate ...)")
 #   scripts/factory-config.sh roots                 -> every work root, one per line
 #   scripts/factory-config.sh env                   -> PUBLIC_ARTIFACT_DENY_FILE and FACTORY_PROMPTS
 # Exit 0: ok. Exit 1: the repo is not configured. Exit 2: usage or no config.
@@ -30,12 +31,12 @@ case "${1:-}" in
     for e in "${FACTORY_REPOS[@]}"; do
       IFS='|' read -r r root clone <<<"${e}"
       if [[ "$(tr '[:upper:]' '[:lower:]' <<<"${r}")" == "$(tr '[:upper:]' '[:lower:]' <<<"${repo}")" ]]; then
-        printf 'repo=%s\nnumber=%s\nwork_dir=%s\nmanifest=%s\nclone=%s\n' "${r}" "${n}" "${root}/${n}" "${root}/${n}/manifest.md" "${clone}"
+        printf 'repo=%q\nnumber=%q\nwork_dir=%q\nmanifest=%q\nclone=%q\n' "${r}" "${n}" "${root}/${n}" "${root}/${n}/manifest.md" "${clone}"
         exit 0
       fi
     done
     echo "factory-config: ${repo} is not in FACTORY_REPOS (${cfg})" >&2; exit 1 ;;
   roots) for e in "${FACTORY_REPOS[@]}"; do IFS='|' read -r _ root _ <<<"${e}"; echo "${root}"; done ;;
-  env)   printf 'PUBLIC_ARTIFACT_DENY_FILE=%s\nFACTORY_PROMPTS=%s\n' "${PUBLIC_ARTIFACT_DENY_FILE}" "${FACTORY_PROMPTS}" ;;
+  env)   printf 'PUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_PROMPTS=%q\n' "${PUBLIC_ARTIFACT_DENY_FILE}" "${FACTORY_PROMPTS}" ;;
   *) echo "usage: factory-config.sh locate OWNER/REPO#N | roots | env" >&2; exit 2 ;;
 esac
