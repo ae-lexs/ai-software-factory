@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Tests for scripts/public-artifact-check.sh, on fixture texts and deny files.
+# The check fails closed: without its private-name deny file it can't tell a
+# clean text from one naming a private note, so it refuses to run (factory#18).
+# Usage: scripts/tests/public-artifact-check.test.sh
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+printf 'See the design doc and PR #12.\n'            >"${T}/clean.txt"
+printf 'Details are in the Secret Garden note.\n'   >"${T}/private.txt"
+printf 'See [[Some Note]] for details.\n'           >"${T}/wiki.txt"
+printf '# private names\nsecret garden\n'           >"${T}/deny.txt"
+printf '# no private names in this project\n'       >"${T}/empty-deny.txt"
+
+pass=0; fail=0
+check() { # name want-exit deny-mode file
+  local name="$1" want="$2" mode="$3" file="$4" rc
+  case "${mode}" in
+    unset) out="$(env -u PUBLIC_ARTIFACT_DENY_FILE "${HERE}/public-artifact-check.sh" "${file}" 2>&1)"; rc=$? ;;
+    *)     out="$(PUBLIC_ARTIFACT_DENY_FILE="${mode}" "${HERE}/public-artifact-check.sh" "${file}" 2>&1)"; rc=$? ;;
+  esac
+  if [[ ${rc} -eq ${want} ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+  printf '%-4s %-46s want=%s got=%s\n' "${s}" "${name}" "${want}" "${rc}"
+  [[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
+}
+
+# Fail closed: no deny file, no verdict.
+check "deny file unset: refuses (private text)"   2 unset           "${T}/private.txt"
+check "deny file unset: refuses (clean text)"     2 unset           "${T}/clean.txt"
+check "deny file empty string: refuses"           2 ""              "${T}/private.txt"
+check "deny file missing: refuses"                2 "${T}/nope.txt" "${T}/clean.txt"
+# With the file, the check works as before.
+check "private name found"                        1 "${T}/deny.txt" "${T}/private.txt"
+check "clean text passes"                         0 "${T}/deny.txt" "${T}/clean.txt"
+check "wiki-link found (built-in pattern)"        1 "${T}/deny.txt" "${T}/wiki.txt"
+check "empty deny file (explicit): clean passes"  0 "${T}/empty-deny.txt" "${T}/clean.txt"
+
+echo "public-artifact-check: ${pass} passed, ${fail} failed"
+[[ ${fail} -eq 0 ]]
