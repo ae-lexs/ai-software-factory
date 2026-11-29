@@ -1,6 +1,6 @@
 # factory.yaml: the factory's structure, as code.
 #
-# Stub only. The keys below are the top level of the schema; none has a value yet.
+# A stub, except `stages`. The keys below are the top level of the schema.
 # At first this file is a contract that agents read, not something an engine runs.
 # See docs/design/DESIGN.md.
 
@@ -16,5 +16,34 @@ repos:
 # Triggers that start work without a person: events, schedules, deploys.
 automations:
 
-# The pipeline: each stage's inputs, outputs, permissions, MCP scopes and gate.
+# The pipeline. Each stage names its contract (inputs, outputs, gate, on_fail),
+# its next stage and its permission level. permission is toward code and
+# infrastructure; every stage may write its own artifacts (docs/work/<id>/,
+# the tracker issue, the manifest).
+# Order rules: review completes, with review.md committed, before the merge;
+# verify happens after the merge.
 stages:
+  context:
+    contract: stages/context.md
+    next: spec
+    permission: read-only
+  spec:
+    contract: stages/spec.md
+    next: split        # or execute, when the ticket is already one to two days
+    permission: read-only
+  split:
+    contract: stages/split.md
+    next: execute
+    permission: read-only
+  execute:
+    contract: stages/execute.md
+    next: review       # never merge from execute
+    permission: write
+  review:
+    contract: stages/review.md
+    next: verify       # via the merge, which needs review.md on the PR head
+    permission: read-only
+  verify:
+    contract: stages/verify.md
+    next: done
+    permission: read-only
