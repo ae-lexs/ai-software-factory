@@ -33,11 +33,14 @@
 2. **Stay within the spec.** A fix that changes scope or design sends the work back to spec, marked `needs-human-approval`.
 3. **Retry budget: three attempts.** After the third, stop and report each attempt: what failed, what was tried, what is suspected.
 4. **Flaky versus broken.** An infrastructure failure gets one re-run, recorded in the manifest. Never patch code to work around infrastructure.
+5. **Never disable a hook or a check, in any copy.** Not in the working clone, a worktree, or a throwaway repo made for testing: no `core.hooksPath=/dev/null`, `--no-verify`, `SKIP=`, or a stubbed script. To test a hook or a check, run it against a fixture that it should pass or fail. Standard: [`standards/hooks-and-checks.md`](../standards/hooks-and-checks.md).
+6. **Fresh session.** The run starts only if `scripts/session-check.sh` passes against the previous prompt ([`templates/compiled-prompt.md`](../templates/compiled-prompt.md), `Ran in session`).
 
 ## On fail
 - Back to spec, with `needs-human-approval`, when the ticket is wrong or a fix would change scope or design.
 - Stay in execute for test or check failures, within the retry budget.
 - Stop and report to Alexis after three failed attempts, or when a fix would weaken a check.
+- Stop before step 1 when the session check fails.
 
 ## Next stage
 review, only on a green head. **Never merge from execute.**

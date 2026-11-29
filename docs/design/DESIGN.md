@@ -1,6 +1,6 @@
 # Software Factory — Design Doc
 
-Status: Draft v0.4 (2026-11-29) · Owner: Alexis · Pilot: realtime-messaging-platform
+Status: Draft v0.5 (2026-11-29) · Owner: Alexis · Pilot: realtime-messaging-platform
 
 ## 1. Purpose
 
@@ -19,6 +19,7 @@ Build a portable, open-source software factory: a pipeline of AI agent stages, d
 - **External systems are the source of truth.** The vault and the repo mirror them; they never win a conflict. Exception: a work item's stage is owned by its manifest, and the tracker mirrors it (§4, Stage awareness).
 - **The vault is private; what it produces is public.** Tickets, PRs, published docs and comments count as public artifacts, even in private repositories. They cite only resources their readers can open (PRs, commits, published ADRs, dashboards), never vault paths, wiki-links or internal notes. The vault links out to them; they never link back. Standard and check: `standards/public-artifacts.md`.
 - **Every correction becomes a check.** Agents will make mistakes. Each correction becomes a deterministic check where possible, proven by a failing case. Where it can't, it becomes a review rubric item with the reason recorded. Each phase report lists the corrections received and what each became. Standards that came from corrections say so (for example `standards/adr-amendments.md`).
+- **One session per run, and a fresh one.** A run starts only if its session is not the one that ran the previous prompt: `scripts/session-check.sh` compares the current session id with the previous prompt's `Ran in session` field, and fails closed when none is recorded. Until the manifest owner field lands, that field is the only record of a session id. (v0.5, from a correction: pilot phase 9 ran in phase 8's session.)
 - **Least privilege.** Read-only until execution; write access only on the execution runner.
 - **Portable.** No machine paths, vault links or credentials in the factory repo; each project keeps its own work items.
 
@@ -100,6 +101,7 @@ Triggered by the deploy event, not by memory. Runs the measurement plan for that
 - **Polite tenant in shared environments.** Dedicated role and connection limits for agents; heavy agent and analytics reads go to replicas or the warehouse. This does not change application read routing.
 - **MCPs as declared dependencies.** Each MCP is listed with name, version, scope and read/write; a stage gets only the MCPs its contract names.
 - **Redaction is a gate.** Evidence records, issues and PR text pass redaction (project numbers, billing IDs, IPs, tokens, personal data) before they are committed, because the repos are public. They also pass the public-boundary check (`scripts/public-artifact-check.sh`): no vault paths, wiki-links, local file paths or vault note names.
+- **Hooks and checks are never disabled, in any copy.** Not in a worktree or a throwaway test repo either; checks are tested against fixtures. CI's gitleaks scan is the server-side backstop. A rule, not a check, because an agent's local git config is out of a check's sight. Standard: `standards/hooks-and-checks.md`. (v0.5, from a correction.)
 - **Cost guard.** A budget alert at 1,000 MXN per month; cost is estimated before every deploy; no always-on infrastructure for learning projects.
 
 ## 8. Self-improvement (to define)
@@ -131,3 +133,5 @@ Also: Kleppmann and Riccomini, *Designing Data-Intensive Applications*, 2nd ed. 
 - The written PR review standard, committed to the factory repo.
 - The per-stage output formats and the terminal status line.
 - Refinement of the ownership rule after the pilot.
+- The manifest owner field (one owner per work item, claimed per stage), which replaces the prompt's `Ran in session` field as the session record.
+- The gitleaks count guard in CI, so the server-side backstop is as strict as `make scan`.

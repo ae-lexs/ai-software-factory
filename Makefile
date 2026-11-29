@@ -6,7 +6,7 @@
 help:
 	@echo "make hooks   Enable the gitleaks pre-commit hook in this clone"
 	@echo "make scan    Scan the full git history for secrets (gitleaks)"
-	@echo "make test    Run the factory's check tests (ADR amendment check)"
+	@echo "make test    Run the factory's check tests (ADR amendment, session)"
 
 ## Point git at the versioned hooks in .githooks/ (once per clone)
 hooks:
@@ -20,3 +20,4 @@ scan:
 ## Run the tests of the factory's deterministic checks
 test:
 	scripts/tests/adr-amendment-check.test.sh
+	scripts/tests/session-check.test.sh

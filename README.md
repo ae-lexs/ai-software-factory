@@ -40,7 +40,7 @@ These principles are drafted from the project brief. Where they differ, the [des
 | `templates/` | Artifact templates: manifest, context packet, ticket, compiled prompt, PR, review, verify report |
 | `standards/` | The standards gates check against |
 | `adapters/` | Integrations with external systems: the tracker contract and its GitHub Issues and Jira mappings |
-| `scripts/` | `gitleaks-scan.sh` (hook and `make scan`), `public-artifact-check.sh` (the public-boundary check), `adr-amendment-check.sh` (the ADR amendment check); tests in `scripts/tests/` (`make test`) |
+| `scripts/` | `gitleaks-scan.sh` (hook and `make scan`), `public-artifact-check.sh` (the public-boundary check), `adr-amendment-check.sh` (the ADR amendment check), `session-check.sh` (the fresh-session check); tests in `scripts/tests/` (`make test`) |
 | `docs/design/` | The design doc |
 | `docs/ADOPTING.md` | How to set the factory up in a new project |
 
@@ -75,6 +75,7 @@ These principles are drafted from the project brief. Where they differ, the [des
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.7. Fresh-session check (`scripts/session-check.sh`, 8 tests; `Ran in session` in the compiled-prompt template v0.3); hooks-and-checks standard and execute limits 5–6; retired `stage:*` labels noted; DESIGN v0.5. |
 | 2026-11-29 | v0.6. Corrections principle; ADR amendment standard and check, with tests; stage mirror is the Project `Stage` field (labels retired); report template lists corrections received. |
 | 2026-11-29 | v0.5. Public artifact boundary (principle, standard, check, review gate); tracker adapter contract with GitHub Issues and a Jira stub; gitleaks works from a worktree and fails closed. |
 | 2026-11-29 | v0.4. Manifest log written at every stage close; documents as a gate (ticket, context, review); five templates; adoption guide. |

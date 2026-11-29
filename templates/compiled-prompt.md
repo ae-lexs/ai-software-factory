@@ -1,7 +1,7 @@
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.2 (stages/execute.md, DESIGN.md §4 point 4).
+Compiled prompt template v0.3 (stages/execute.md, DESIGN.md §4 point 4).
 An execute prompt is an artifact with its own id, built from this template plus
 the ticket and spec. The executor works from it alone and writes back the run
 report it names. Store it at docs/work/<id>/prompt-<n>.md, or link it from the
@@ -13,10 +13,17 @@ Those briefs were pasted into the session, not stored with an id; this template
 is the step that makes them artifacts.
 
 Id: <work item id>-<stage>-<n>, e.g. 40-execute-1. A re-issued prompt gets a new n.
+
+Ran in session: filled when the prompt is stored, with the id of the session
+that runs it. It is the only place a session id is recorded until the manifest
+owner field lands. Before step 1, the run checks it is not the session that ran
+the previous prompt, and stops if it is:
+  scripts/session-check.sh <previous prompt>|none
 -->
 
 **Prompt id:** `<prompt-id>` · **Work item:** `docs/work/<id>/manifest.md` · **Stage:** <stage>
 **Issued by:** <who>, <YYYY-MM-DD> · **Run report:** `<path where the run report must be written>`
+**Previous:** `<previous prompt, or none>` · **Ran in session:** `<session id>`
 
 ## Goal
 
@@ -30,6 +37,7 @@ Id: <work item id>-<stage>-<n>, e.g. 40-execute-1. A re-issued prompt gets a new
 
 ## Standing rules
 
+- Fresh session: `scripts/session-check.sh <previous prompt>` passes before step 1; if it fails, stop and report.
 - The limits from the stage contract (execute: never weaken a check; stay within the spec; three attempts, then stop and report; one recorded re-run for infrastructure failures).
 - Where commits go (direct to `main`, or a PR branch from `main`).
 - Report format: <status view on screen; full report to the named path>.
