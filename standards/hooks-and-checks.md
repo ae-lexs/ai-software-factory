@@ -21,7 +21,8 @@ A Claude Code hook is a check too, and the same rule holds: never disabled, test
 **The guard** (`hooks/claude-delete-guard`, #46). A PreToolUse hook on `Bash`, installed in the user's Claude Code settings with `make install-claude-hook` (`scripts/claude-hook.sh`), so it covers every project and every subagent. `resume.sh` warns (`check.delete_guard=WARN`) while it's missing.
 
 - **What it blocks.** A delete (`rm`, `rmdir`, `unlink`, `shred`, `truncate`, `find -delete`/`-exec rm`, `git clean`, `git worktree remove`, also inside `bash -c` and `eval`) is denied unless every target resolves strictly inside an allowed root.
-- **Unresolvable targets.** A target the guard can't resolve (a variable, `$(…)`, `~user`, a relative path after a `cd` to a variable) is denied, with "use a literal path". `xargs` feeding a delete is denied.
+- **Fail closed: a command with a delete must be plain.** The guard looks for a delete word in the command with quotes and backslashes stripped (so `r''m` is `rm`). When it finds one, it allows the command only when it can read all of it: no command substitution, no variable or ANSI-C word as a command, no brace expansion in a target, no shell running code it can't see (`-c`, a pipe or a redirect into a shell), no `eval`, `source` or `trap`, no wrapper (`sudo`, `env`, `nice`, `timeout`, `xargs`, …) in front of a delete. Anything else is denied with "run the delete as a plain command with literal paths". Paths are resolved physically, one component at a time, so a symlink is followed before a later `..`. A target that is, or holds, a configured root is denied, and so is a glob that could match one.
+- **Unresolvable targets.** A target the guard can't resolve (a variable, `$(…)`, `~user`, a relative path after a `cd` to a variable) is denied, with "use a literal path".
 - **Allowed roots, from the local config.**
   - the work roots and clones, prompts and reports;
   - `FACTORY_DELETE_ROOTS`;

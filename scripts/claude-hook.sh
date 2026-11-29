@@ -22,9 +22,14 @@ case "${1:-}" in
   install)
     if [[ -f "${SF}" ]]; then jq -e . "${SF}" >/dev/null 2>&1 || { echo "claude-hook: ${SF} isn't valid JSON; not touching it" >&2; exit 1; }
     else mkdir -p "$(dirname "${SF}")"; echo '{}' >"${SF}"; fi
+    # The shape the entry goes into: an object, whose hooks is an object (or absent), whose PreToolUse is a list (or absent).
+    jq -e 'type == "object" and ((.hooks // {}) | type == "object") and ((.hooks.PreToolUse // []) | type == "array")' "${SF}" >/dev/null 2>&1 \
+      || { echo "claude-hook: ${SF} isn't shaped like Claude Code settings (hooks must be an object, hooks.PreToolUse a list); not touching it" >&2; exit 1; }
     if [[ "$(jq "${has}" "${SF}")" -ge 1 ]]; then echo "claude-hook: already installed in ${SF}"; exit 0; fi
-    tmp="${SF}.tmp.$$"
-    jq --arg g "${GUARD}" '.hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{matcher: "Bash", hooks: [{type: "command", command: $g}]}])' "${SF}" >"${tmp}" && mv "${tmp}" "${SF}"
+    tmp="${SF}.tmp.$$"; trap 'rm -f "${tmp}"' EXIT
+    jq --arg g "${GUARD}" '.hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{matcher: "Bash", hooks: [{type: "command", command: $g}]}])' "${SF}" >"${tmp}"
+    [[ "$(jq "${has}" "${tmp}")" -ge 1 ]] || { echo "claude-hook: the merged settings don't hold the entry; not written" >&2; exit 1; }
+    mv "${tmp}" "${SF}"
     echo "installed: the deletion guard (${GUARD}) in ${SF}" ;;
   *) sed -n '/^# Usage:/,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2 ;;
 esac

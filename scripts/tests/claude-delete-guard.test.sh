@@ -119,6 +119,12 @@ case_ "F7 find -exec /bin/rm with an outside argument" 2 -- "find ${K} -exec /bi
 case_ "F8 a glob over the projects root"              2 -- "rm -rf ${P}/*" "${P}"
 case_ "F8 a prefix glob reaching the notes repo"      2 -- "rm -rf ${P}/no*" "${P}"
 case_ "F8 an ancestor of the notes repo"              2 -- "rm -rf ${H}/projects" "${H}"
+# Speed: the guard runs on every Bash call. A 9 KB heredoc whose body says rm
+# is decided in well under 5 s (bash 3.2's ${x//…} took 31 s on it).
+big="$(printf 'cd %s && python3 - <<%s\n' "${K}" "'PY'"; for i in $(seq 1 120); do printf 'x = "rm -rf / is only text, line %s, padding padding padding"\n' "${i}"; done; printf 'PY\ngit status\n')"
+t0=$(date +%s); payload "${big}" "${K}" | "${G}" >/dev/null 2>&1; rc=$?; t1=$(date +%s)
+is "a 9 KB heredoc mentioning rm: allowed" "${rc}" 0
+[[ $((t1 - t0)) -lt 5 ]]; is "... and decided in under 5 s ($((t1 - t0)) s)" "$?" 0
 # ... and normal factory work stays allowed under the stricter rule.
 case_ "plain: rm in scratch, then git status"         0 -- "rm -f ${K}/a.log && git status" "${C}"
 case_ "plain: git log with \$(…), no delete"           0 -- "git -C ${C} log --oneline \$(git rev-parse HEAD)" "${C}"
