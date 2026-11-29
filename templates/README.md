@@ -6,7 +6,7 @@ Templates for the artifacts a stage produces. The artifact is the handoff betwee
 |---|---|---|
 | [manifest.md](manifest.md) | all | `docs/work/<id>/manifest.md` |
 | [context-packet.md](context-packet.md) | context | `docs/work/<id>/context.md` |
-| [ticket.md](ticket.md) | spec | the tracker issue body |
+| [ticket.md](ticket.md) | spec | the tracker issue body (short, public) and `docs/work/<id>/spec.md` (the full spec) |
 | [compiled-prompt.md](compiled-prompt.md) | execute | `docs/work/<id>/prompt-<n>.md` |
 | [pr.md](pr.md) | execute | the pull request title and description |
 | [review.md](review.md) | review | `docs/work/<id>/review.md`, on the PR head |

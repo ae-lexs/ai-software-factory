@@ -1,6 +1,6 @@
 # Software Factory — Design Doc
 
-Status: Draft v0.2 (2026-11-28) · Owner: Alexis · Pilot: realtime-messaging-platform
+Status: Draft v0.3 (2026-11-29) · Owner: Alexis · Pilot: realtime-messaging-platform
 
 ## 1. Purpose
 
@@ -16,17 +16,18 @@ Build a portable, open-source software factory: a pipeline of AI agent stages, d
 - **Everything is human-reviewable.** Every artifact is a templated markdown note with citations.
 - **Evidence over assertion.** Every claim cites a runnable query, code reference or trace.
 - **Observed vs intended are separate artifacts.** Context describes the world as it is; the spec describes it as it should be.
-- **External systems are the source of truth.** The vault and the repo mirror them; they never win a conflict.
+- **External systems are the source of truth.** The vault and the repo mirror them; they never win a conflict. Exception: a work item's stage is owned by its manifest, and the tracker mirrors it (§4, Stage awareness).
+- **The vault is private; what it produces is public.** Tickets, PRs, published docs and comments count as public artifacts, even in private repositories. They cite only resources their readers can open (PRs, commits, published ADRs, dashboards), never vault paths, wiki-links or internal notes. The vault links out to them; they never link back. Standard and check: `standards/public-artifacts.md`.
 - **Least privilege.** Read-only until execution; write access only on the execution runner.
 - **Portable.** No machine paths, vault links or credentials in the factory repo; each project keeps its own work items.
 
 ## 3. Architecture
 
 - **Factory repo (open source):** factory definition, stage contracts, skills, templates, standards, adapters. No secrets.
-- **Vault (private):** the knowledge graph — dossiers, evidence, specs, ADRs, ticket and PR mirrors.
+- **Vault (private):** the knowledge graph — dossiers, evidence, specs, ADRs, ticket and PR mirrors. It links out to public artifacts; nothing public links into it.
 - **Local runner:** read-only stages (context, spec, splitting, review).
 - **Remote runner:** isolated environment with write access (execution).
-- **Adapters:** a thin interface per tool type — tracker (GitHub Issues, Jira), code host, observability (Datadog, Cloud Monitoring), data (Postgres, Firestore, BigQuery), flags.
+- **Adapters:** a thin interface per tool type — tracker (GitHub Issues, Jira), code host, observability (Datadog, Cloud Monitoring), data (Postgres, Firestore, BigQuery), flags. The tracker contract is the first written: `adapters/tracker.md`, implemented by `adapters/github-issues.md`, with `adapters/jira.md` as a mapping stub.
 
 ## 4. Factory as code
 
@@ -49,7 +50,7 @@ The work item, not the agent, remembers where it is. Each work item has a **mani
 2. A stage ends only through its gate; the agent writes the output, runs the gate, then advances the manifest.
 3. The handoff is the artifact, never the conversation. A fresh session can resume from the manifest alone.
 4. A compiled execution prompt is an artifact with its own id; the executor writes back a run report linked to it.
-5. The tracker carries the stage too (labels such as `stage:spec`, `needs-human-approval`), so status is visible outside the repo.
+5. The tracker carries the stage too, so status is visible outside the repo. The manifest owns the stage and the tracker mirrors it, through the adapter's `set stage` operation (`adapters/tracker.md`). Everything else on the tracker (body, comments, an answered decision) is the tracker's own data: sync it before acting.
 
 Later: a per-terminal-tab status line (project, stage, current artifact) generated from the manifest, and a fixed, low-noise output format per stage (tables, diagrams).
 
@@ -97,7 +98,7 @@ Triggered by the deploy event, not by memory. Runs the measurement plan for that
 - **Query budgets.** Statement timeout on every agent connection (5 minutes, then stop and optimise or hand to a human); `EXPLAIN` before large scans; row limits on exploratory queries.
 - **Polite tenant in shared environments.** Dedicated role and connection limits for agents; heavy agent and analytics reads go to replicas or the warehouse. This does not change application read routing.
 - **MCPs as declared dependencies.** Each MCP is listed with name, version, scope and read/write; a stage gets only the MCPs its contract names.
-- **Redaction is a gate.** Evidence records, issues and PR text pass redaction (project numbers, billing IDs, IPs, tokens, personal data) before they are committed, because the repos are public.
+- **Redaction is a gate.** Evidence records, issues and PR text pass redaction (project numbers, billing IDs, IPs, tokens, personal data) before they are committed, because the repos are public. They also pass the public-boundary check (`scripts/public-artifact-check.sh`): no vault paths, wiki-links, local file paths or vault note names.
 - **Cost guard.** A budget alert at 1,000 MXN per month; cost is estimated before every deploy; no always-on infrastructure for learning projects.
 
 ## 8. Self-improvement (to define)
@@ -124,7 +125,7 @@ Also: Kleppmann and Riccomini, *Designing Data-Intensive Applications*, 2nd ed. 
 
 - Severity definitions for goldfish triage, with real examples.
 - The ADR threshold, written precisely.
-- The adapter interface for each tool type.
+- The adapter interface for each tool type. Tracker: written (`adapters/tracker.md`); the code host, observability, data and flags are still open.
 - How the retrospective is scheduled and scored.
 - The written PR review standard, committed to the factory repo.
 - The per-stage output formats and the terminal status line.

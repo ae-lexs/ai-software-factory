@@ -22,7 +22,9 @@ These principles are drafted from the project brief. Where they differ, the [des
 
 **Least privilege, per stage.** Each stage gets only the permissions it needs. Everything before execution is read-only. Queries have time and row limits, heavy reads stay off primary databases, and no credentials ever live in this repository.
 
-**External systems stay the source of truth.** The code host, the ticket tracker and the cloud provider own their data. The factory syncs with them and does not keep a competing copy.
+**External systems stay the source of truth.** The code host, the ticket tracker and the cloud provider own their data. The factory syncs with them and does not keep a competing copy. One exception: a work item's **stage** belongs to its manifest, and the tracker mirrors it ([`adapters/tracker.md`](adapters/tracker.md)).
+
+**The vault is private; what it produces is public.** Tickets, PRs, published docs and comments are public artifacts, even in private repositories. They cite only resources their readers can open (PRs, commits, published ADRs, dashboards), never vault paths, wiki-links or internal notes. The vault links out to them; they never link back. A check enforces it at review ([`standards/public-artifacts.md`](standards/public-artifacts.md)).
 
 **Reproducible anywhere.** Everything runs in Docker. The host needs Docker, git and make, nothing else.
 
@@ -35,7 +37,8 @@ These principles are drafted from the project brief. Where they differ, the [des
 | `skills/` | Markdown skills agents load |
 | `templates/` | Artifact templates: manifest, context packet, ticket, compiled prompt, PR, review, verify report |
 | `standards/` | The standards gates check against |
-| `adapters/` | Integrations with external systems |
+| `adapters/` | Integrations with external systems: the tracker contract and its GitHub Issues and Jira mappings |
+| `scripts/` | `gitleaks-scan.sh` (hook and `make scan`), `public-artifact-check.sh` (the public-boundary check) |
 | `docs/design/` | The design doc |
 | `docs/ADOPTING.md` | How to set the factory up in a new project |
 
@@ -70,6 +73,7 @@ These principles are drafted from the project brief. Where they differ, the [des
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.5. Public artifact boundary (principle, standard, check, review gate); tracker adapter contract with GitHub Issues and a Jira stub; gitleaks works from a worktree and fails closed. |
 | 2026-11-29 | v0.4. Manifest log written at every stage close; documents as a gate (ticket, context, review); five templates; adoption guide. |
 | 2026-11-29 | v0.3. Stage contracts and `factory.yaml` stages; manifest records gate evidence per stage. |
 | 2026-11-28 | v0.2. Ownership principle added; principles marked as drafted from the brief. |

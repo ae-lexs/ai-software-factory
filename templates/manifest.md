@@ -20,7 +20,7 @@ external_updated: <ISO 8601 UTC>  # the tracker's last-updated timestamp at that
 # Work item <id>: <title>
 
 <!--
-Manifest template v0.3. Lives in the target repo at docs/work/<id>/manifest.md.
+Manifest template v0.4. Lives in the target repo at docs/work/<id>/manifest.md.
 
 The work item, not the agent, remembers where it is. An entry skill reads this
 frontmatter and factory.yaml, then loads the contract for `stage`.
@@ -45,10 +45,12 @@ The log is the record that survives an interrupted session:
 - The phase or final report is assembled from this log and the frontmatter,
   not from session memory. If a session stops, the next one resumes from here.
 
-The tracker is the source of truth. Sync before acting: if the tracker's
-updated time is newer than `external_updated`, pull it first. Writes go to the
-tracker first, then back into this file. Keep the tracker's `stage:<name>`
-label in step with `stage`; closed work is `stage:done`.
+Who owns what (adapters/tracker.md). The tracker owns its own data: the
+body, comments, an answered decision. Sync before acting: if the tracker's
+updated time is newer than `external_updated`, read its changes first. This
+manifest owns `stage`: advance it here, then mirror it to the tracker with the
+adapter's `set stage`. A mirror that disagrees is reset from here and logged.
+Closed work is `done`.
 -->
 
 ## Log

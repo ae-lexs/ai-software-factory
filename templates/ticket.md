@@ -1,13 +1,59 @@
-# <Title: the outcome, in one line>
-
 <!--
-Ticket template v0.2. The spec stage fills it; review grades it in step zero.
-Every section is present for every change. A section that does not apply says
-"None" and gives the reason. Every claim cites a link or an evidence record.
+Ticket template v0.3. The spec stage fills it; review grades it in step zero.
+
+Two parts:
+1. The ISSUE BODY: the short public shape below. It is written to the tracker
+   through the adapter (adapters/tracker.md). It is a public artifact
+   (standards/public-artifacts.md): it cites only resources its readers can
+   open (issues, PRs, commits, repo files at a commit, published ADRs,
+   dashboards), never vault paths, [[wiki-links]], local paths or internal
+   notes. Run scripts/public-artifact-check.sh on it before posting.
+2. The SPEC: every section below the line, kept with the work item
+   (today docs/work/<id>/spec.md). The issue links to it when its readers can
+   open it.
+
 Public repos: redact project numbers, billing IDs, IPs, tokens and personal data.
 -->
 
-**Work item:** `docs/work/<id>/manifest.md` · **PR:** <link or "none yet"> · **Stage:** spec
+# <Title: the outcome, in one line>
+
+## Problem
+
+<!-- Two or three sentences: what is wrong or missing, for whom, how we know. -->
+
+## Decision
+
+<!--
+One row per design concern. Cite where it is decided; never choose for Alexis.
+Open concerns carry the needs-human-approval label.
+-->
+
+| Concern | Decided in | Status |
+|---|---|---|
+| | <link: ADR §, issue comment, plan item> | cited / needs-human-approval |
+
+## Status
+
+**Stage:** <stage, mirrored from the manifest> · **PR:** <link or "none yet"> · **Next:** <one line>
+
+## Links
+
+<!-- Public resources only: issues, PRs, commits, repo files, published ADRs, dashboards. -->
+
+- 
+
+---
+
+<!-- SPEC: everything below lives with the work item (docs/work/<id>/spec.md), not in the issue body. -->
+
+# Spec: <title>
+
+**Work item:** `docs/work/<id>/manifest.md` · **Issue:** <link> · **PR:** <link or "none yet">
+
+<!--
+Every section is present for every change. A section that does not apply says
+"None" and gives the reason. Every claim cites a link or an evidence record.
+-->
 
 ## Problem
 

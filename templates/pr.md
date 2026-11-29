@@ -1,5 +1,11 @@
 <!--
-PR template v0.1 (stages/execute.md). Shape taken from RMP PRs #32 and #41.
+PR template v0.2 (stages/execute.md). Shape taken from RMP PRs #32 and #41.
+
+The PR body is a public artifact (standards/public-artifacts.md): it cites only
+resources its readers can open (issues, commits, repo files, published ADRs,
+dashboards), never vault paths, [[wiki-links]], local paths or internal notes.
+Run scripts/public-artifact-check.sh on it before posting; review runs it too.
+Keep it short. Detail lives in the issue and the work-item files.
 
 Title: Conventional Commits, the outcome in one line, with the governing
 document in parentheses when there is one.
@@ -9,7 +15,7 @@ The PR description must match the ticket (execute gate). Claims link to the
 ticket's decisions by number rather than restating them.
 -->
 
-> **Tracked in #<id>** (AI Software Factory work item; manifest `docs/work/<id>/manifest.md`). The spec, decisions and the definition of done are in the issue.
+> **Tracked in #<id>.** Problem, decisions and status are in the issue; the spec is `docs/work/<id>/spec.md`.
 
 ## Summary
 
