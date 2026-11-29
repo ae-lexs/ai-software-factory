@@ -16,7 +16,13 @@ cat >"${T}/bin/gh" <<'SH'
 #!/usr/bin/env bash
 [[ "${GH_FAIL:-0}" == 1 ]] && { echo "gh: HTTP 502" >&2; exit 1; }
 [[ "$1" == api ]] || { echo "stub: unexpected gh $*" >&2; exit 9; }
-shift; path=""; for a in "$@"; do [[ "$a" == -* ]] || path="$a"; done
+shift; path=""; pag=0; for a in "$@"; do case "$a" in --paginate) pag=1 ;; -*) ;; *) path="$a" ;; esac; done
+# Strict, so a test can fail when the script drops a parameter (review F2):
+# check runs need filter=all and --paginate; statuses need --paginate.
+case "${path}" in
+  */check-runs*) [[ "${path}" == *filter=all* && ${pag} -eq 1 ]] || { echo "stub: check-runs without filter=all or --paginate: $*" >&2; exit 9; } ;;
+  */statuses*) [[ ${pag} -eq 1 ]] || { echo "stub: statuses without --paginate: $*" >&2; exit 9; } ;;
+esac
 case "${path}" in
   */check-runs*)
     n=$(( $(cat "${FIX}/.calls" 2>/dev/null || echo 0) + 1 )); echo "${n}" >"${FIX}/.calls"
@@ -30,12 +36,12 @@ SH
 chmod +x "${T}/bin/gh"
 export PATH="${T}/bin:${PATH}" MERGE_CHECKS_POLL="0 0 0 0"
 
-runs() { # out-file "id|name|status|conclusion" ...  -> one check-runs page
-  local out="$1" sep="" r id name st co; shift
+runs() { # out-file "id|name|status|conclusion[|suite]" ...  -> one check-runs page (suite defaults to 1)
+  local out="$1" sep="" r id name st co su; shift
   { printf '{"total_count":%s,"check_runs":[' "$#"
-    for r in "$@"; do IFS='|' read -r id name st co <<<"${r}"
+    for r in "$@"; do IFS='|' read -r id name st co su <<<"${r}"
       [[ -n "${co}" ]] && co="\"${co}\"" || co=null
-      printf '%s{"id":%s,"name":"%s","status":"%s","conclusion":%s,"completed_at":null}' "${sep}" "${id}" "${name}" "${st}" "${co}"; sep=","
+      printf '%s{"id":%s,"name":"%s","status":"%s","conclusion":%s,"completed_at":"2026-11-29T17:%02d:00Z","check_suite":{"id":%s}}' "${sep}" "${id}" "${name}" "${st}" "${co}" "$((id % 60))" "${su:-1}"; sep=","
     done; printf ']}\n'; } >>"${out}"
 }
 fixture() { FIX="${T}/$1"; mkdir -p "${FIX}"; export FIX; }
@@ -111,6 +117,34 @@ check "a status error, then success: 1, FAILED-THEN-PASSED"      1 'ci/legacy.*F
 # Pagination: a failing run on the second page is read.
 fixture pages; runs "${FIX}/runs.json" "1|a|completed|success"; runs "${FIX}/runs.json" "2|b|completed|failure"
 check "a failure on page two: 1"                                 1 '^b' -- "${MC}" "${R}" "${SHA}"
+
+# Review F1: a check is its suite plus its name. Two workflows can each have a
+# job with the same name; one must not mask the other.
+fixture f1pend; runs "${FIX}/runs.json" "2|test|completed|success|1" "1|test|in_progress||2"
+check "same name, other suite still running: pending, 3"         3 -- "${MC}" "${R}" "${SHA}"
+fixture f1fail; runs "${FIX}/runs.json" "1|test|completed|failure|1" "5|test|completed|success|1" "3|test|completed|failure|2"
+cp "${T}/e3/issue-50.json" "${FIX}/"
+check "same name: a re-run pass in one suite, a failure in another: 1" 1 'FAILED[[:space:]]' -- "${MC}" "${R}" "${SHA}"
+check "accepting that name accepts only the re-run, not the failure: 1" 1 'FAILED[[:space:]]' -- "${MC}" "${R}" "${SHA}" --accept-flaky "test=acme/app#50"
+# The every-attempt rule spans attempts in one suite (a re-run shares the suite).
+fixture f1rerun; runs "${FIX}/runs.json" "1|test|completed|failure|7" "9|test|completed|success|7"
+check "failure and re-run in one suite: FAILED-THEN-PASSED, 1"   1 'FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+
+# Review N4: the output shows each check's completed_at.
+fixture n4; runs "${FIX}/runs.json" "1|a|completed|success"
+check "the output carries completed_at"                          0 '2026-11-29T17:01:00Z' -- "${MC}" "${R}" "${SHA}"
+
+# Review N1: an accepted check still pending when --wait stops is pending (3), not an error.
+fixture n1; runs "${FIX}/runs.json" "1|gitleaks|completed|success" "2|Unit Tests|in_progress|"
+cp "${T}/e3/issue-50.json" "${FIX}/"
+check "--wait, an accepted check still pending at the cap: 3"    3 -- env MERGE_CHECKS_POLL="1 0 1 2" "${MC}" "${R}" "${SHA}" --wait --accept-flaky "Unit Tests=acme/app#50"
+
+# Review F2: the tests can fail. A copy of the script without filter=all, or
+# without --paginate, is refused by the stub.
+fixture f2; cp "${T}/e3/runs.json" "${FIX}/runs.json"
+sed 's/filter=all&//' "${MC}" >"${T}/mc-nofilter.sh"; sed 's/--paginate //g' "${MC}" >"${T}/mc-nopage.sh"; chmod +x "${T}/mc-nofilter.sh" "${T}/mc-nopage.sh"
+check "mutant without filter=all: fails (2)"                     2 -- "${T}/mc-nofilter.sh" "${R}" "${SHA}"
+check "mutant without --paginate: fails (2)"                     2 -- "${T}/mc-nopage.sh" "${R}" "${SHA}"
 
 # Fails closed.
 fixture err; runs "${FIX}/runs.json" "1|a|completed|success"
