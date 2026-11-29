@@ -139,6 +139,19 @@ fixture n1; runs "${FIX}/runs.json" "1|gitleaks|completed|success" "2|Unit Tests
 cp "${T}/e3/issue-50.json" "${FIX}/"
 check "--wait, an accepted check still pending at the cap: 3"    3 -- env MERGE_CHECKS_POLL="1 0 1 2" "${MC}" "${R}" "${SHA}" --wait --accept-flaky "Unit Tests=acme/app#50"
 
+# Review attempt 2, I1: a cited check that never appears is never a pass.
+fixture i1; runs "${FIX}/runs.json" "1|gitleaks|completed|success"
+cp "${T}/e3/issue-50.json" "${FIX}/"
+check "--wait, a cited check that never appears: pending, 3"     3 'pending: Unit Testz' -- env MERGE_CHECKS_POLL="1 0 1 2" "${MC}" "${R}" "${SHA}" --wait --accept-flaky "Unit Testz=acme/app#50"
+# ... and --wait keeps waiting for it while everything else is green.
+fixture i1late; runs "${FIX}/runs.json" "1|gitleaks|completed|success"
+runs "${FIX}/runs-3.json" "1|gitleaks|completed|success" "3|Unit Testz|completed|failure" "20|Unit Testz|completed|success"
+cp "${T}/e3/issue-50.json" "${FIX}/"
+check "--wait, a cited check created on a later poll: 0, ACCEPTED" 0 'ACCEPTED' -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" --wait --accept-flaky "Unit Testz=acme/app#50"
+fixture i1; runs "${FIX}/runs.json" "1|gitleaks|completed|success"
+cp "${T}/e3/issue-50.json" "${FIX}/"
+check "one read, a cited check that never appears: 2"            2 'Unit Testz' -- "${MC}" "${R}" "${SHA}" --accept-flaky "Unit Testz=acme/app#50"
+
 # Review F2: the tests can fail. A copy of the script without filter=all, or
 # without --paginate, is refused by the stub.
 fixture f2; cp "${T}/e3/runs.json" "${FIX}/runs.json"
