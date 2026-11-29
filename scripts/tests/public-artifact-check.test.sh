@@ -12,10 +12,12 @@ printf 'Details are in the Secret Garden note.\n'   >"${T}/private.txt"
 printf 'See [[Some Note]] for details.\n'           >"${T}/wiki.txt"
 printf '# private names\nsecret garden\n'           >"${T}/deny.txt"
 printf '# no private names in this project\n'       >"${T}/empty-deny.txt"
+printf 'secret garden'                              >"${T}/deny-no-newline.txt"   # last line, no newline
+mkdir "${T}/deny-dir"
 
 pass=0; fail=0
 check() { # name want-exit deny-mode file
-  local name="$1" want="$2" mode="$3" file="$4" rc
+  local name="$1" want="$2" mode="$3" file="$4" rc out s
   case "${mode}" in
     unset) out="$(env -u PUBLIC_ARTIFACT_DENY_FILE "${HERE}/public-artifact-check.sh" "${file}" 2>&1)"; rc=$? ;;
     *)     out="$(PUBLIC_ARTIFACT_DENY_FILE="${mode}" "${HERE}/public-artifact-check.sh" "${file}" 2>&1)"; rc=$? ;;
@@ -30,6 +32,9 @@ check "deny file unset: refuses (private text)"   2 unset           "${T}/privat
 check "deny file unset: refuses (clean text)"     2 unset           "${T}/clean.txt"
 check "deny file empty string: refuses"           2 ""              "${T}/private.txt"
 check "deny file missing: refuses"                2 "${T}/nope.txt" "${T}/clean.txt"
+check "deny file is a directory: refuses"         2 "${T}/deny-dir" "${T}/private.txt"
+check "deny path whitespace only: refuses"        2 "   "           "${T}/private.txt"
+check "deny file without final newline: name loads" 1 "${T}/deny-no-newline.txt" "${T}/private.txt"
 # With the file, the check works as before.
 check "private name found"                        1 "${T}/deny.txt" "${T}/private.txt"
 check "clean text passes"                         0 "${T}/deny.txt" "${T}/clean.txt"
