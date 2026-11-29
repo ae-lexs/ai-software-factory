@@ -9,10 +9,14 @@
 # Names that are private to the operator (the vault's folder name, its note
 # names) cannot be listed in a public repo without leaking them, so they come
 # from a file outside it: PUBLIC_ARTIFACT_DENY_FILE, one extended regex per
-# line, '#' comments allowed. Without that file the check still runs, and says
-# that the private-name patterns were skipped.
+# line, '#' comments allowed. The check fails closed without that file: unset,
+# empty or unreadable, it exits 2 and reports nothing clean, because without
+# the private names it can't tell a clean text from one naming a private note
+# (Alexis, 2026-11-29; factory#18). A project with no private names points it at
+# a file with no patterns, which is an explicit choice.
 #
-# Exit 0: clean. Exit 1: a reference was found (each is printed). Exit 2: usage.
+# Exit 0: clean. Exit 1: a reference was found (each is printed). Exit 2: usage,
+# or the deny file is unset, empty or unreadable.
 set -euo pipefail
 
 [[ $# -ge 1 ]] || { echo "usage: public-artifact-check.sh FILE... (or -)" >&2; exit 2; }
@@ -30,15 +34,15 @@ builtin_patterns=(
 
 patterns=("${builtin_patterns[@]}")
 deny="${PUBLIC_ARTIFACT_DENY_FILE:-}"
-if [[ -n "${deny}" ]]; then
-  [[ -r "${deny}" ]] || { echo "public-artifact-check: cannot read PUBLIC_ARTIFACT_DENY_FILE=${deny}" >&2; exit 2; }
-  while IFS= read -r line; do
-    line="${line%%#*}"; line="${line%"${line##*[![:space:]]}"}"
-    [[ -n "${line}" ]] && patterns+=("${line}")
-  done <"${deny}"
-else
-  echo "public-artifact-check: PUBLIC_ARTIFACT_DENY_FILE unset; private-name patterns skipped" >&2
+if [[ -z "${deny}" ]]; then
+  echo "public-artifact-check: FAILED CLOSED. PUBLIC_ARTIFACT_DENY_FILE is unset, so private names can't be checked. Set it to your deny file (a file with no patterns if the project has no private names)." >&2
+  exit 2
 fi
+[[ -r "${deny}" ]] || { echo "public-artifact-check: FAILED CLOSED. cannot read PUBLIC_ARTIFACT_DENY_FILE=${deny}" >&2; exit 2; }
+while IFS= read -r line; do
+  line="${line%%#*}"; line="${line%"${line##*[![:space:]]}"}"
+  [[ -n "${line}" ]] && patterns+=("${line}")
+done <"${deny}"
 
 found=0
 for f in "$@"; do
