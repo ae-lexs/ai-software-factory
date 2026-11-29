@@ -15,7 +15,8 @@
 #
 # Exit 0: every copy matches its source. Exit 1: a copy differs (each is named,
 # with a diff). Exit 2: usage; a header that is malformed, misplaced, names a
-# repo other than the source, or pins less than a full commit; a source that
+# repo other than the source, pins less than a full commit, or has a path with
+# '.', '..' or '%' (it must stay inside the source repo); a source that
 # can't be fetched; or no file to check at all: an empty run is not a pass.
 set -euo pipefail
 
@@ -32,9 +33,12 @@ else
   # From the top level, so a run in a subdirectory still checks the whole repo
   # (review F6). Only a header on line 1 or 2 marks a copy.
   top="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not in a git repo; name the files to check"
-  while IFS= read -r f; do
+  # -z: git quotes non-ASCII paths otherwise, and a quoted path can't be read
+  # (review R2-2). A discovered file that can't be read fails closed.
+  while IFS= read -r -d '' f; do
+    [[ -f "${top}/${f}" && -r "${top}/${f}" ]] || die "${f} is tracked with a header but can't be read"
     if sed -n '1,2p' "${top}/${f}" | grep -q '^# shared-from: '; then files+=("${top}/${f}"); fi
-  done < <(git -C "${top}" grep -l -E '^# shared-from: ' 2>/dev/null || true)
+  done < <(git -C "${top}" grep -z -l -E '^# shared-from: ' 2>/dev/null || true)
 fi
 [[ ${#files[@]} -gt 0 ]] || die "no file carries a '# shared-from:' header, so nothing was checked"
 
@@ -59,6 +63,10 @@ for f in "${files[@]}"; do
   # One source (review F1): a header naming another repo could pin an edited copy.
   [[ "${repo}" == "${SOURCE_REPO}" ]] || die "${name}: the header names ${repo}; the only source is ${SOURCE_REPO}"
   [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || die "${name}: the header must pin a full 40-hex commit, got '${commit}'"
+  # The path stays inside the source repo (review R2-1): plain segments only, no
+  # '.' or '..' (curl would resolve them out of the repo) and no '%' escapes.
+  [[ "${path}" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "/${path}/" != *"/./"* && "/${path}/" != *"/../"* ]] \
+    || die "${name}: the header path '${path}' must be a plain repo-relative path (no '.', '..' or '%')"
 
   rm -f "${src}"  # never compare against the previous file's source (review F5)
   if [[ -n "${SHARED_SOURCE_REPO:-}" ]]; then
@@ -66,7 +74,7 @@ for f in "${files[@]}"; do
     git -C "${SHARED_SOURCE_REPO}" cat-file blob "${commit}:${path}" >"${src}" 2>/dev/null \
       || die "${name}: ${commit}:${path} is not a file in ${SHARED_SOURCE_REPO}"
   else
-    curl -fsSL --max-time 30 --retry 2 "https://raw.githubusercontent.com/${repo}/${commit}/${path}" -o "${src}" \
+    curl -fsSL --path-as-is --max-time 30 --retry 2 "https://raw.githubusercontent.com/${repo}/${commit}/${path}" -o "${src}" \
       || die "${name}: cannot fetch ${repo}@${commit} ${path}"
   fi
   [[ -f "${src}" ]] || die "${name}: the fetch of ${repo}@${commit} ${path} wrote nothing"

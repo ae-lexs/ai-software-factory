@@ -196,5 +196,6 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.3. §3 Secret scanning: copies carry a `# shared-from:` header, checked by `scripts/shared-drift-check.sh` (factory#19). |
 | 2026-11-29 | v0.2. §9: local config, the `/factory-run` entry command, and the scripts it uses. |
 | 2026-11-29 | v0.1. Created from the pilot's phases 2 to 6. |
