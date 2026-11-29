@@ -27,7 +27,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
    - review: diff read; `review.md` written.
    Every text bound for the tracker or a PR passes `scripts/public-artifact-check.sh` first.
 8. **Run the gate** exactly as the contract writes it. Gate evidence is a link or a commit, never "looks fine".
-   - **Passes, and the next step needs no person:** in the manifest set the stage's `left` and `gate_evidence` together, append the next stage's entry, set `stage`, and append one log row (`scripts/manifest.sh log`). Then mirror it: `scripts/tracker-gh.sh set-stage R N <next>`, read the issue's `updatedAt` back into `external_updated`. Release the claim (`scripts/claim.sh release`), claim again, and go to step 6 for the next stage.
+   - **Passes, and the next step needs no person:** close the stage with `scripts/manifest.sh advance "$manifest" <evidence> <next> "<log text>"` (it sets `left` and `gate_evidence` together, appends the next entry, sets `stage`, and writes the log row). Then mirror it: `scripts/tracker-gh.sh set-stage R N <next>`, read the issue's `updatedAt` back into `external_updated`. Release the claim (`scripts/claim.sh release`), claim again, and go to step 6 for the next stage.
    - **Fails:** log the failure and go where the contract's *On fail* says, within its retry budget.
    - **Needs Alexis** (an open `needs-human-approval`, a new design concern, the merge after review, a paid action): stop at the gate. Post the decision table on the issue (public check first) and write it in the manifest log: **Question · Options · Evidence (links) · Recommendation · What changes if yes**, each question opening with two sentences of context. Then release the claim and print the status view.
 

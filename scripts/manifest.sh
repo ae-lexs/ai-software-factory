@@ -6,6 +6,9 @@
 #   scripts/manifest.sh set MANIFEST KEY VALUE        set a top-level frontmatter scalar
 #   scripts/manifest.sh log MANIFEST STAGE TEXT       append a row to the ## Log table
 #   scripts/manifest.sh last-log MANIFEST [PATTERN]   the last log row (matching PATTERN)
+#   scripts/manifest.sh advance MANIFEST EVIDENCE NEXT TEXT
+#       close the current stage through its gate: set its `left` and
+#       `gate_evidence` together, append NEXT's entry, set `stage`, log TEXT
 #
 # Frontmatter is the block between the first two '---' lines. `get` drops a
 # trailing '# comment' and surrounding quotes. `set` replaces the key's line,
@@ -61,10 +64,36 @@ append_log() { # stage text
   echo "${row}"
 }
 
+advance() { # evidence next text
+  local ev="$1" next="$2" text="$3" cur ts tmp
+  [[ -n "${ev}" ]] || { echo "manifest: advance needs gate evidence (left is never set without it)" >&2; exit 2; }
+  cur="$(get stage)"; ts="$(now)"; tmp="$(mktemp "${f}.XXXX")"
+  awk -v cur="${cur}" -v next_="${next}" -v ts="${ts}" -v ev="${ev}" '
+    { line[NR]=$0 }
+    $0 == "  - name: "cur { start=NR }
+    END {
+      if (!start) exit 3
+      for (i=start+1; i<=NR && line[i] ~ /^    /; i++) end=i
+      if (!end) end=start
+      for (i=1; i<=NR; i++) {
+        if (i>start && i<=end && line[i] ~ /^    left: /) { if (line[i] !~ /^    left: null/) bad=1; line[i]="    left: "ts }
+        if (i>start && i<=end && line[i] ~ /^    gate_evidence: /) line[i]="    gate_evidence: "ev
+        print line[i]
+        if (i==end && next_!="done") { print "  - name: "next_; print "    entered: "ts; print "    left: null"; print "    gate_evidence: null" }
+      }
+      if (bad) exit 4
+    }
+  ' "${f}" >"${tmp}" || { rc=$?; rm -f "${tmp}"; [[ ${rc} -eq 4 ]] && echo "manifest: stage ${cur} is already closed" >&2 || echo "manifest: no entry for stage ${cur}" >&2; exit 2; }
+  mv "${tmp}" "${f}"
+  set_key stage "${next}"
+  append_log "${cur} → ${next}" "${text}"
+}
+
 case "${op}" in
   get)      [[ $# -eq 1 ]] || usage; get "$1" ;;
   set)      [[ $# -eq 2 ]] || usage; set_key "$1" "$2" ;;
   log)      [[ $# -eq 2 ]] || usage; append_log "$1" "$2" ;;
+  advance)  [[ $# -eq 3 ]] || usage; advance "$1" "$2" "$3" ;;
   last-log) awk '/^## Log[[:space:]]*$/ {l=1; next} l && /^## / {l=0} l && /^\| [0-9][0-9][0-9][0-9]-/ {print}' "${f}" \
               | { if [[ $# -ge 1 && -n "$1" ]]; then grep -E -- "$1" || true; else cat; fi; } | tail -n 1 ;;
   *) usage ;;
