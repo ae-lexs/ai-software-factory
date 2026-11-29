@@ -1,0 +1,20 @@
+# factory.yaml: the factory's structure, as code.
+#
+# Stub only. The keys below are the top level of the schema; none has a value yet.
+# At first this file is a contract that agents read, not something an engine runs.
+# See docs/design/DESIGN.md.
+
+# The agents the factory uses, and what each one is allowed to do.
+agents:
+
+# Where agents run: local containers, CI runners, cloud sandboxes.
+runners:
+
+# The repositories the factory works on.
+repos:
+
+# Triggers that start work without a person: events, schedules, deploys.
+automations:
+
+# The pipeline: each stage's inputs, outputs, permissions, MCP scopes and gate.
+stages:
