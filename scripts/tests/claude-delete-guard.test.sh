@@ -267,11 +267,12 @@ case_ "52 N6 a commit message with a blank after \$("           0 -- "$(hd "git 
 fix: drop the rm -rf in the trap
 EOF
 )\"")" "${C}"
-case_ "52 FD1 cat > file <<'EOF' naming rm, then \$(gh …)"      0 -- "$(hd "cat > ${K}/ver.md <<@Q@EOF@Q@
+# D1 is out of #52 (Alexis's stop rule, 2026-11-30): these keep main's verdict until #61.
+case_ "52 FD1 cat > file <<'EOF' naming rm, then \$(gh …): main's verdict until #61" 2 -- "$(hd "cat > ${K}/ver.md <<@Q@EOF@Q@
 a live rm -f of a path in the home folder was denied
 EOF
 C=\$(gh issue view 46 --json updatedAt --jq .updatedAt)")" "${K}"
-case_ "52 FD3 a quoted log text naming rm (a factory script), then \$(git …)" 0 -- "scripts/manifest.sh log \"\$M\" review \"the guard denied a heredoc that mentions rm next to a \\\$(...)\"; G=\$(git rev-parse --short HEAD)" "${HERE}/.."
+case_ "52 FD3 a quoted log text naming rm, then \$(git …): main's verdict until #61" 2 -- "scripts/manifest.sh log \"\$M\" review \"the guard denied a heredoc that mentions rm next to a \\\$(...)\"; G=\$(git rev-parse --short HEAD)" "${HERE}/.."
 case_ "52 FD4 git ls-files | xargs file, beside \$(basename …)" 0 -- "for t in a b; do s=\$(basename \$t); echo \"\$s\"; done; git ls-files | xargs file" "${K}"
 case_ "52 FD5 git and the word clean in another command, beside \$(…)" 0 -- "git log --oneline -1; echo \"the tree is clean\"; C=\$(date)" "${C}"
 case_ "52 FD5 a checkpoint text saying clean, git commit, \$(gh …)" 0 -- "scripts/checkpoint.sh \"\$M\" \"public check clean on body and comments\" >/dev/null; C=\$(gh issue view 1); git add f; git commit -q -m x" "${HERE}/.."
@@ -285,7 +286,7 @@ case_ "52 D7 pytest -k rm"                                    0 -- "pytest -k rm
 # A2, added in green: a factory script from another factory checkout (a worktree), and an
 # unknown tool given a message that names a delete, beside a real delete in scratch.
 FW="${T}/otherfactory"; mkdir -p "${FW}/scripts"; : >"${FW}/factory.yaml"; printf '#!/bin/sh\n' >"${FW}/scripts/manifest.sh"
-case_ "52 FD3 manifest.sh from another factory checkout, beside \$(git …)" 0 -- "scripts/manifest.sh log \"\$M\" review \"a heredoc that mentions rm\"; G=\$(git rev-parse --short HEAD)" "${FW}"
+case_ "52 FD3 manifest.sh from another checkout, beside \$(git …): main's verdict until #61" 2 -- "scripts/manifest.sh log \"\$M\" review \"a heredoc that mentions rm\"; G=\$(git rev-parse --short HEAD)" "${FW}"
 case_ "52 an unknown tool's message naming rm, then rm in scratch" 0 -- "mytool --msg \"please rm the old file\"; rm -f ${K}/a" "${K}"
 case_ "52 a script named manifest.sh outside a factory checkout: still counts" 2 -- "${K}/manifest.sh log x \"rm\"; G=\$(date)" "${K}"
 # A2b: Python runs its heredoc, so its text still counts (D1 as narrowed).
@@ -379,7 +380,7 @@ case_ "52r2 F5 a loop in a command substitution, then sh -c [main 2]" 2 -- "x=\$
 case_ "52r2 F5 the same, then eval [main 2]"                    2 -- "x=\$(for d in a; do echo \"rm -rf ${SYS}/\$d\"; done); eval \"\$x\"" "${K}"
 case_ "52r2 F5 the same in backquotes, piped to sh [main 2]"    2 -- "x=\`for d in a; do echo \"rm -rf ${SYS}/\$d\"; done\`; echo \"\$x\" | sh" "${K}"
 case_ "52r2 F5 a multi-command substitution without a loop"     2 -- "x=\$(echo a; echo 'rm -rf ${X}'); sh -c \"\$x\"" "${K}"
-case_ "52r2 keep: a one-command substitution beside quoted data" 0 -- "echo 'rm in a note'; C=\$(git rev-parse --short HEAD)" "${K}"
+case_ "52r2 quoted data beside a one-command substitution: main's verdict until #61" 2 -- "echo 'rm in a note'; C=\$(git rev-parse --short HEAD)" "${K}"
 case_ "52r2 N8 a heredoc body for gh, then \$(git …) in --head"  0 -- "$(hd "body=\"\$(cat <<@Q@EOF@Q@
 fix: drop the rm -rf in the trap
 EOF
@@ -392,6 +393,15 @@ case_ "52r2 N8 keep: a heredoc as bash -c's script still strict" 2 -- "$(hd "bas
 rm -rf ${X}
 EOF
 )\"")" "${K}"
+
+# ---- #52 review attempt 3: D1 is out, podman is back to an unknown command (main's verdicts) ----
+case_ "52r3 F7 echo \$(sh -c 'rm …') [main 2]"                 2 -- "echo \$(sh -c 'rm -rf ${X}')" "${K}"
+case_ "52r3 F7 ls \$(ssh h 'rm …') [main 2]"                    2 -- "ls \$(ssh h 'rm -rf /srv/cache && echo cleared')" "${K}"
+case_ "52r3 F8 printf -v then eval [main 2]"                   2 -- "printf -v cmd 'rm -rf %s' ${X}; eval \"\$cmd\"" "${K}"
+case_ "52r3 F9 podman unshare rm [main 2]"                     2 -- "podman unshare rm -rf ${X}" "${K}"
+case_ "52r3 F9 podman machine ssh rm [main 2]"                 2 -- "podman machine ssh rm -rf /x" "${K}"
+case_ "52r3 F10 podman --root before run, an outside mount [main 2]" 2 -- "podman --root ${SYS}/st run -v ${SYS}:/t img rm -rf /t/x" "${K}"
+case_ "52r3 N13 echo rm text into a script, then source it [main 2]" 2 -- "echo 'rm -rf ${X}' > ${K}/x.sh; . ${K}/x.sh" "${K}"
 
 echo "claude-delete-guard: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

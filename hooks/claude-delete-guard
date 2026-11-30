@@ -12,16 +12,10 @@
 # Fail closed. The trigger: each simple command's text, with quotes and
 # backslashes stripped, is searched for a delete: rm, rmdir, unlink, shred,
 # truncate; xargs followed by a delete or a shell; find with -delete, -exec or
-# -ok; git with clean or worktree remove (#52). Quoted arguments, and the
-# quoted-delimiter heredocs, of a command known never to run its arguments
-# (echo, printf, cat, tee, read-only text tools, git commit|tag|notes|log|show|
-# status|add|diff, gh issue|pr|release|label|project|api, the factory's own
-# manifest/checkpoint/claim/tracker/public-artifact scripts) are data and don't
-# count (Alexis, 2026-11-30, #52 D1), but only when the command stands alone
-# (not piped on, not in a subshell) and the whole call holds no compound (if,
-# case, a loop, { }, ( ), a process substitution) and no command substitution
-# with more than one command (#52 Q1 a). A heredoc placeholder given to a
-# command that runs strings (a shell, eval, ssh, a wrapper, docker) makes the
+# -ok; git with clean or worktree remove (#52). Quoted text counts too: taking
+# the quoted data of commands that never run their arguments out of it is #61
+# (it needs a real parser; #52's three reviews). A heredoc placeholder given to
+# a command that runs strings (a shell, eval, ssh, a wrapper, docker) makes the
 # call strict. A <<\EOF delimiter counts as quoted. With no delete, the command
 # is allowed.
 # With one, the command must be PLAIN for the guard to allow it:
@@ -33,9 +27,10 @@
 #     and no unknown command (noglob, busybox, a function name, …) in front
 #     of a delete, a shell, find, or git clean; ssh, su, runuser, chroot and
 #     watch given a quoted string holding a delete;
-#   - docker/podman run|exec, docker compose run|exec: a delete, or a shell
-#     whose script can't be read, only when every mount source is inside the
-#     allowed roots (exec: never, its mounts aren't on the command line);
+#   - docker run|exec, docker compose run|exec: a delete, or a shell whose
+#     script can't be read, only when every mount source is inside the allowed
+#     roots (exec: never, its mounts aren't on the command line); podman is an
+#     unknown command, as before #52;
 #   - every delete target resolves strictly inside an allowed root.
 # Anything else is denied with a reason: "run the delete as a plain command
 # with literal paths". Keywords (if, then, do, {, !, …) are skipped; `cd`,
@@ -241,12 +236,12 @@ check_target() { # word flags cwd command-name
 # unquoted brace), q (a quoted part), h (the heredoc placeholder), s (a
 # separator token, its text the separator), r (a redirection operator; the
 # next word is its target). Comments are skipped; a heredoc body is kept out of
-# the words, in HDB[<index of its << token>], with HDQ[…]=1 when its delimiter
-# was quoted. TOKERR=1 when the text ends inside a quote.
-TOK=(); TOKF=(); HDB=(); HDQ=(); TOKERR=0
+# the words, in HDB[<index of its << token>]. TOKERR=1 when the text ends
+# inside a quote.
+TOK=(); TOKF=(); HDB=(); TOKERR=0
 tokenize() {
   local s="$1" n=${#1} i=0 c w="" f="" inw=0 q="" hd=() hdi=() nl
-  TOK=(); TOKF=(); HDB=(); HDQ=(); TOKERR=0
+  TOK=(); TOKF=(); HDB=(); TOKERR=0
   flush() { if [[ ${inw} -eq 1 ]]; then TOK+=("${w}"); TOKF+=("${f:--}"); fi; w=""; f=""; inw=0; }
   while (( i < n )); do
     c="${s:i:1}"
@@ -289,8 +284,8 @@ tokenize() {
         if [[ "${c}" == '<' && "${s:i+1:1}" == '<' && "${s:i+2:1}" != '<' ]]; then
           flush; i=$((i+2)); [[ "${s:i:1}" == '-' ]] && i=$((i+1))
           while [[ "${s:i:1}" == ' ' ]]; do i=$((i+1)); done
-          local d="" dq=0; while (( i < n )); do nl="${s:i:1}"; case "${nl}" in ' '|$'\t'|$'\n'|';'|'&'|'|') break ;; "'"|'"'|"\\") dq=1 ;; *) d+="${nl}" ;; esac; i=$((i+1)); done
-          hd+=("${d}"); hdi+=(${#TOK[@]}); HDQ[${#TOK[@]}]=${dq}; TOK+=("<<"); TOKF+=(r); TOK+=("${d}"); TOKF+=(-); continue
+          local d=""; while (( i < n )); do nl="${s:i:1}"; case "${nl}" in ' '|$'\t'|$'\n'|';'|'&'|'|') break ;; "'"|'"'|"\\") ;; *) d+="${nl}" ;; esac; i=$((i+1)); done
+          hd+=("${d}"); hdi+=(${#TOK[@]}); TOK+=("<<"); TOKF+=(r); TOK+=("${d}"); TOKF+=(-); continue
         fi
         if [[ ${inw} -eq 1 && "${w}" =~ ^[0-9]+$ ]]; then w=""; inw=0; f=""; fi
         flush
@@ -318,17 +313,10 @@ NEVER=" eval source . trap alias "
 WRAPPERS=" sudo doas su runuser env nice ionice timeout nohup stdbuf chroot unbuffer watch exec command builtin xargs parallel setsid time "
 KEYWORDS=" if then elif else fi do done while until for in case esac { } ! function select coproc [[ ]] "
 # Commands the guard handles, or that only print or read their arguments (a delete word after them is data).
-KNOWN=" rm rmdir unlink shred truncate find git cd pushd popd echo printf grep egrep fgrep rg ag cat ls head tail wc man which whereis type file stat diff cmp jq sort uniq cut column true false : test [ mkdir touch gh make docker podman docker-compose tr sed awk basename dirname realpath readlink date sleep tee "
-# Commands known never to run their arguments: their quoted arguments and quoted
-# heredocs are data to the trigger (Alexis, 2026-11-30, #52 D1). sed, awk, make,
-# interpreters and shells can run code: not here.
-NEVERRUNS=" echo printf cat tee head tail wc sort uniq cut tr grep egrep fgrep rg jq diff cmp column ls stat file basename dirname date mkdir touch true false : test [ "
-GIT_DATA=" commit tag notes log show status add diff "
+KNOWN=" rm rmdir unlink shred truncate find git cd pushd popd echo printf grep egrep fgrep rg ag cat ls head tail wc man which whereis type file stat diff cmp jq sort uniq cut column true false : test [ mkdir touch gh make docker docker-compose tr sed awk basename dirname realpath readlink date sleep tee "
 # Commands that run a string they are given (beyond the shells and wrappers): a
 # quoted argument holding a delete is denied (#52 A4: ssh h 'rm …').
 STRING_RUNNERS=" ssh su runuser chroot watch "
-GH_DATA=" issue pr release label project api "
-FACTORY_DATA=" manifest.sh checkpoint.sh claim.sh tracker-gh.sh public-artifact-check.sh "
 DEL_RE="${B}(rm|rmdir|unlink|shred|truncate)${E}"
 
 cmdword() { # words[] -> index of the command word, after keywords, case patterns and assignments
@@ -342,69 +330,19 @@ cmdword() { # words[] -> index of the command word, after keywords, case pattern
   done
   echo "${j}"
 }
-never_runs() { # j (command word index), cwd -> 0 when the command never runs its arguments
-  local j="$1" cw="$2" w name x sub p
-  (( j < ${#words[@]} )) || return 1
-  w="${words[j]}"; [[ "${flags[j]}" == *[vcbgh]* ]] && return 1
-  name="${w##*/}"
-  if [[ "${w}" == */* ]]; then
-    [[ "${FACTORY_DATA}" == *" ${name} "* ]] || return 1
-    p="${w}"; [[ "${p}" == /* ]] || { [[ -n "${cw}" ]] || return 1; p="${cw}/${p}"; }
-    # the factory's own script, in any factory checkout (a worktree too): <dir>/scripts/<name> with <dir>/factory.yaml
-    [[ -f "${p}" ]] || return 1
-    p="$(real "${p}")"
-    [[ "${p}" == */scripts/"${name}" && -f "${p%/scripts/*}/factory.yaml" ]] && return 0
-    return 1
-  fi
-  [[ "${NEVERRUNS}" == *" ${name} "* ]] && return 0
-  if [[ "${name}" == git ]]; then
-    for (( x=j+1; x<${#words[@]}; x++ )); do
-      case "${words[x]}" in -C|-c) x=$((x+1)) ;; -*) ;; *) sub="${words[x]}"; break ;; esac
-    done
-    [[ "${GIT_DATA}" == *" ${sub:-none} "* ]] && return 0
-  fi
-  [[ "${name}" == gh && "${GH_DATA}" == *" ${words[j+1]:-none} "* ]] && return 0
-  return 1
-}
 # trigger: per simple command, without the quoted data of commands that never
 # run their arguments; sets strict=0 when no simple command holds a delete.
 trigger() {
   tokenize "$1"
   [[ ${TOKERR} -eq 1 ]] && return 0
-  local tok=(${TOK[@]+"${TOK[@]}"}) tokf=(${TOKF[@]+"${TOKF[@]}"}) total=${#TOK[@]} k=0 hds=() any=0 sprev="" snext="" rw=() rf=()
-  # The conservative rule (Alexis, 2026-11-30, #52 Q1 a): quoted data is dropped only when the call
-  # holds no compound (if, case, a loop, { }, ( ), a process substitution) and no command substitution
-  # with more than one command. The guard then never has to model nesting (reviews 1-2: F1, F4, F5).
-  # A keyword used as an argument (echo done) also counts: that only makes the rule stricter.
-  local complex=0 subd=0 bt=0 x w r o c
-  for (( x=0; x<total; x++ )); do
-    w="${tok[x]}"
-    if [[ "${tokf[x]}" == s ]]; then
-      case "${w}" in '('|')'|'<('|'>(') complex=1 ;; *) (( subd > 0 || bt == 1 )) && complex=1 ;; esac
-      continue
-    fi
-    if [[ "${tokf[x]}" != *q* ]]; then
-      case " ${w} " in " if "|" case "|" for "|" while "|" until "|" select "|" function "|" { "|" } "|" fi "|" done "|" esac ") complex=1 ;; esac
-    fi
-    if [[ "${tokf[x]}" == *c* && "${tokf[x]}" != *q* ]]; then
-      r="${w##*\$(}"; r="${r##*\`}"; r="${r%%[ )\`]*}"
-      case " ${r} " in " if "|" case "|" for "|" while "|" until "|" select "|" { "|" function ") complex=1 ;; esac
-      o="${w//[!\(]/}"; c="${w//[!\)]/}"; subd=$(( subd + ${#o} - ${#c} )); (( subd < 0 )) && subd=0
-      r="${w//[!\`]/}"; (( ${#r} % 2 == 1 )) && bt=$(( 1 - bt ))
-    elif [[ "${tokf[x]}" != *q* && "${w}" == *')'* ]] && (( subd > 0 )); then
-      c="${w//[!\)]/}"; subd=$(( subd - ${#c} )); (( subd < 0 )) && subd=0
-    elif [[ "${tokf[x]}" != *q* && "${w}" == *'`'* ]]; then
-      r="${w//[!\`]/}"; (( ${#r} % 2 == 1 )) && bt=$(( 1 - bt ))
-    fi
-  done
+  local tok=(${TOK[@]+"${TOK[@]}"}) tokf=(${TOKF[@]+"${TOKF[@]}"}) total=${#TOK[@]} k=0 hds=() any=0 rw=() rf=()
   words=(); flags=()
   while (( k <= total )); do
     if (( k == total )) || [[ "${tokf[k]}" == s ]]; then
-      snext="${tok[k]:-}"
       if [[ ${#words[@]} -gt 0 || ${#hds[@]} -gt 0 || ${#rw[@]} -gt 0 ]]; then
         sc_holds_delete && { any=1; break; }
       fi
-      sprev="${snext}"; words=(); flags=(); hds=(); rw=(); rf=(); k=$((k+1)); continue
+      words=(); flags=(); hds=(); rw=(); rf=(); k=$((k+1)); continue
     fi
     if [[ "${tokf[k]}" == r ]]; then
       # a heredoc's body is judged with its command; another redirection's target
@@ -417,42 +355,18 @@ trigger() {
   [[ ${any} -eq 1 ]] || strict=0
   return 0
 }
-header_clean() { # index of a << token -> 0 when nothing but redirections follows its delimiter on its line
-  local x=$(( $1 + 2 ))
-  while (( x < total )); do
-    [[ "${tok[x]}" == $'\n' ]] && return 0
-    [[ "${tokf[x]}" == r ]] || return 1
-    x=$((x+2))
-  done
-  return 0
-}
-sc_holds_delete() { # words[], flags[], hds[], rw[], sprev, snext -> 0 when this simple command holds a delete
-  local j nr=1 x t="" h w
+sc_holds_delete() { # words[], flags[], hds[], rw[] -> 0 when this simple command holds a delete
+  local j x t="" h w
   j="$(cmdword)"
-  # data only when the command stands alone: its output isn't piped on, and it
-  # isn't inside a subshell or a process substitution whose output may be run
-  case "${sprev}" in ''|';'|$'\n'|'&&'|'||'|'&') ;; *) sprev=X ;; esac
-  case "${snext}" in ''|';'|$'\n'|'&&'|'||'|'&') ;; *) sprev=X ;; esac
-  [[ ${complex} -eq 1 ]] && sprev=X
-  [[ "${sprev}" != X ]] && never_runs "${j}" "${c0}" && nr=0
   # N5: a heredoc placeholder given to a command that runs strings (a shell, eval, ssh, a wrapper,
   # docker) makes the call strict; to anything else it is data (#52 review 2 N8)
   w="${words[j]:-}"; w="${w##*/}"
-  if [[ -n "${w}" && "${SHELLS}${NEVER}${STRING_RUNNERS}${WRAPPERS} docker podman docker-compose " == *" ${w} "* ]]; then
+  if [[ -n "${w}" && "${SHELLS}${NEVER}${STRING_RUNNERS}${WRAPPERS} docker docker-compose " == *" ${w} "* ]]; then
     for (( x=0; x<${#words[@]}; x++ )); do [[ "${flags[x]}" == *h* ]] && return 0; done
   fi
-  for (( x=0; x<${#words[@]}; x++ )); do
-    if [[ ${nr} -eq 0 && "${flags[x]}" == *q* && "${flags[x]}" != *c* ]]; then continue; fi
-    t+=" ${words[x]}"
-  done
-  for (( x=0; x<${#rw[@]}; x++ )); do
-    if [[ ${nr} -eq 0 && "${rf[x]}" == *q* && "${rf[x]}" != *c* ]]; then continue; fi
-    t+=" ${rw[x]}"
-  done
-  for h in ${hds[@]+"${hds[@]}"}; do
-    if [[ ${nr} -eq 0 && "${HDQ[h]:-0}" == 1 ]] && header_clean "${h}"; then continue; fi
-    t+=" ${HDB[h]:-}"
-  done
+  for (( x=0; x<${#words[@]}; x++ )); do t+=" ${words[x]}"; done
+  for (( x=0; x<${#rw[@]}; x++ )); do t+=" ${rw[x]}"; done
+  for h in ${hds[@]+"${hds[@]}"}; do t+=" ${HDB[h]:-}"; done
   text_holds_delete "${t}"
 }
 text_holds_delete() { # text -> 0 when it holds a delete (quotes and backslashes stripped)
@@ -538,8 +452,6 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
     yarn|uv|poetry) [[ "${words[j+1]:-}" == remove ]] && return 0 ;;
     pytest) return 0 ;;
   esac
-  # The factory's own data-only scripts don't run their arguments (#52 D1).
-  never_runs "${j}" "${cwd}" && return 0
   # An unknown command in front of a delete word (noglob, busybox, ssh, flock, a function name, …):
   # it may run the delete, so it is denied (Alexis, 2026-11-29: catch mistakes). Also in front of
   # git clean / git worktree remove, or of a quoted command string holding a delete (#52 N7, ssh h 'rm …').
@@ -574,7 +486,7 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
       (( DEPTH > 0 )) && CDIN[DEPTH]=1
       [[ -n "${cwd}" ]] && LASTCD=1 ;;
     popd) cwd="" ;;
-    docker|podman|docker-compose) docker_check ;;
+    docker|docker-compose) docker_check ;;
     rm|rmdir|unlink|shred)
       local dd=0; for (( x=j+1; x<n; x++ )); do
         if [[ ${dd} -eq 0 && "${words[x]}" == -- ]]; then dd=1; continue; fi
@@ -649,7 +561,7 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
   esac
 }
 
-# ---- docker / podman: a delete in a container, judged by its mounts (#52 D4) ----
+# ---- docker: a delete in a container, judged by its mounts (#52 D4; podman stays an unknown command) ----
 MSRC=(); MUNRES=0
 mount_src() { # source flags -> adds a resolved host path to MSRC, or sets MUNRES
   local v="$1" f="$2"
