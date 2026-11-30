@@ -56,6 +56,26 @@ helper_refuses existing dir  "echo \"${T}/existing\""
 helper_refuses full     file "echo \"${P}/full\""
 if [[ -s "${P}/full" ]]; then ok; else bad "helper removed a non-empty file it did not create"; fi
 
+# "Not the current folder" compares resolved paths on both sides: the current
+# folder is <real>/x, the parent is given through a symlink, and the stub prints
+# the current folder (resolved, then through the symlink). WANT: the message the
+# refusal must carry.
+refuses_cwd() { # name mode cwd parent printed want
+  local b; b="$(stub "$1" "echo \"$5\"")"
+  out="$(cd "$3" && PATH="${b}:${PATH}" bash -c '. "$1" || exit 9; tmp_'"$2"' V "$2"; echo "reached V=[${V}]"' _ "${HERE}/lib/tmp.sh" "$4" 2>&1)"; rc=$?
+  if [[ ${rc} -eq 2 && "${out}" == *"$6"* && "${out}" != *reached* ]]; then ok; else bad "helper $2 accepts the current folder: $1 (rc=${rc}): ${out}"; fi
+}
+mkdir -p "${T}/real/x"; ln -s "${T}/real" "${T}/via"; RX="$(cd "${T}/real/x" && pwd -P)"
+refuses_cwd cwd-resolved   dir "${T}/real/x" "${T}/via" "${RX}"     "the current folder"
+refuses_cwd cwd-via-link   dir "${T}/real/x" "${T}/via" "${T}/via/x" "is not directly in"
+# The case that bit: macOS /tmp is a symlink to /private/tmp.
+if [[ -d /private/tmp && "$(cd /tmp && pwd -P)" == /private/tmp ]]; then
+  tmp_dir X /tmp; trap 'rm -rf "${T}" "${X}"' EXIT
+  refuses_cwd cwd-private-tmp      dir "${X}" /tmp "${X}"             "the current folder"
+  refuses_cwd cwd-private-tmp-file file "${X}" /tmp "${X}"            "the current folder"
+  refuses_cwd cwd-tmp-spelling     dir "${X}" /tmp "/tmp/${X##*/}"    "is not directly in"
+fi
+
 # Good paths: a new empty folder under the temp root; a new empty file in PARENT.
 if out="$(bash -c '. "$1" || exit 9; "$2" D; [[ -d "${D}" && -z "$(find "${D}" -mindepth 1 -print -quit)" ]] && printf %s "${D}"; rmdir "${D}"' _ "${HERE}/lib/tmp.sh" "${TD}")" && [[ -n "${out}" ]]; then ok; else bad "tmp_dir did not create a new empty folder"; fi
 if out="$(bash -c '. "$1" || exit 9; "$3" F "$2"; [[ -f "${F}" && ! -s "${F}" && "${F%/*}" == "$2" ]] && printf %s "${F}"; rm -f "${F}"' _ "${HERE}/lib/tmp.sh" "${P}" "${TF}")" && [[ -n "${out}" ]]; then ok; else bad "tmp_file did not create a new empty file in PARENT"; fi
