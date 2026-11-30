@@ -403,5 +403,21 @@ case_ "52r3 F9 podman machine ssh rm [main 2]"                 2 -- "podman mach
 case_ "52r3 F10 podman --root before run, an outside mount [main 2]" 2 -- "podman --root ${SYS}/st run -v ${SYS}:/t img rm -rf /t/x" "${K}"
 case_ "52r3 N13 echo rm text into a script, then source it [main 2]" 2 -- "echo 'rm -rf ${X}' > ${K}/x.sh; . ${K}/x.sh" "${K}"
 
+# ---- #52 verification review: F12, F13 (main's verdicts restored) ----
+case_ "52v F12 git in a variable, then clean [main 2]"         2 -- "GIT=\"git -C ${SYS}\"; \$GIT clean -fdx" "${K}"
+case_ "52v F12 g=git; \$g -C outside clean [main 2]"            2 -- "g=git; \$g -C ${SYS} clean -fdx" "${K}"
+case_ "52v F12 find in a variable, then -delete [main 2]"       2 -- "F=\"find ${SYS}\"; \$F -name x -delete" "${K}"
+case_ "52v F12 f=find; \$f outside -delete [main 2]"            2 -- "f=find; \$f ${SYS} -delete" "${K}"
+case_ "52v F12 X=git; \$X worktree remove [main 2]"             2 -- "X=git; \$X -C ${C} worktree remove ${SYS}/wt" "${K}"
+case_ "52v F12 an array holding git, then clean [main 2]"       2 -- "\"\${git_o[@]}\" clean -fdx" "${K}"
+case_ "52v F12 \$(which git) clean [main 2]"                     2 -- "\$(which git) -C ${SYS} clean -fdx" "${K}"
+case_ "52v F12 \$(command -v find) -delete [main 2]"             2 -- "\$(command -v find) ${SYS} -delete" "${K}"
+case_ "52v F12 keep: git beside the word clean elsewhere (D3)"  0 -- "git log --oneline -1; echo \"the tree is clean\"; C=\$(date)" "${C}"
+case_ "52v F13 docker-compose --log-level before run [main 2]"  2 -- "docker-compose --log-level INFO run --rm out rm -rf /t/x" "${C}"
+case_ "52v F13 docker-compose -H before run [main 2]"           2 -- "docker-compose -H unix:///var/run/docker.sock run --rm out rm -rf /t/x" "${C}"
+case_ "52v F13 docker-compose --context before run [main 2]"    2 -- "docker-compose --context default run --rm out rm -rf /t/x" "${C}"
+case_ "52v F13 docker-compose, a named volume service [main 2]" 2 -- "docker-compose run --rm lvol rm -rf /data/x" "${C}"
+case_ "52v F13 docker-compose run, mounts inside a root: as main (unknown command)" 2 -- "docker-compose run --rm inside rm -rf /app/bin" "${C}"
+
 echo "claude-delete-guard: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
