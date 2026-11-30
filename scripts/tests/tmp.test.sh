@@ -20,7 +20,8 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
-tmp_dir T; trap 'rm -rf "${T}"' EXIT
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
 MK="mk""temp" TD="tmp_""dir" TF="tmp_""file"
 pass=0; fail=0
 ok()  { pass=$((pass+1)); }
@@ -35,51 +36,73 @@ stub() { # name body
 }
 
 # ---- 1. the helper
-mkdir -p "${T}/parent" "${T}/elsewhere" "${T}/existing"; : >"${T}/parent/full"; echo x >"${T}/parent/full"
-ln -s "${T}/existing" "${T}/parent/link"
+# Each refusal is checked for its reason (WANT), so a case can't pass because
+# another check fired first (review attempt 1, F2). The temp command only
+# proposes a name; the stubs propose bad ones.
+mkdir -p "${T}/parent/existing" "${T}/elsewhere" "${T}/target"; echo x >"${T}/parent/full"; : >"${T}/parent/empty"
+ln -s "${T}/target" "${T}/parent/link"
 P="$(cd "${T}/parent" && pwd -P)"
-helper_refuses() { # name mode stub-body
+before="$(entries "${P}")"
+helper_refuses() { # name mode stub-body want
   local b; b="$(stub "$1" "$3")"
   out="$(cd "${T}" && PATH="${b}:${PATH}" bash -c '. "$1" || exit 9; tmp_'"$2"' V "$2"; echo "reached V=[${V}]"' _ "${HERE}/lib/tmp.sh" "${P}" 2>&1)"; rc=$?
-  if [[ ${rc} -eq 2 && "${out}" == *"tmp: FAILED CLOSED"* && "${out}" != *reached* ]]; then ok; else bad "helper $2 accepts '$1' (rc=${rc}): ${out}"; fi
+  if [[ ${rc} -eq 2 && "${out}" == *"tmp: FAILED CLOSED"*"$4"* && "${out}" != *reached* ]]; then ok; else bad "helper $2, $1: want exit 2 with '$4' (rc=${rc}): ${out}"; fi
 }
 for mode in dir file; do
-  helper_refuses fails   "${mode}" 'exit 1'
-  helper_refuses empty   "${mode}" 'echo ""'
-  helper_refuses dot     "${mode}" 'echo .'
-  helper_refuses root    "${mode}" 'echo /'
-  helper_refuses home    "${mode}" "echo \"${HOME}\""
-  helper_refuses outside "${mode}" "echo \"${T}/elsewhere\""
-  helper_refuses link    "${mode}" "echo \"${P}/link\""
+  helper_refuses fails    "${mode}" 'exit 1'                     "failed in"
+  helper_refuses empty    "${mode}" 'echo ""'                    "not an absolute path"
+  helper_refuses dot      "${mode}" 'echo .'                     "not an absolute path"
+  helper_refuses root     "${mode}" 'echo /'                     "is not directly in"
+  helper_refuses home     "${mode}" "echo \"${HOME}\""           "is not directly in"
+  helper_refuses outside  "${mode}" "echo \"${T}/elsewhere/n\""  "is not directly in"
+  helper_refuses dotdot   "${mode}" "echo \"${P}/..\""           "not a plain name"
+  # Newness by construction: an existing path in PARENT is refused because it exists.
+  helper_refuses link     "${mode}" "echo \"${P}/link\""         "already exists"
+  helper_refuses folder   "${mode}" "echo \"${P}/existing\""     "already exists"
+  helper_refuses emptyf   "${mode}" "echo \"${P}/empty\""        "already exists"
+  helper_refuses full     "${mode}" "echo \"${P}/full\""         "already exists"
 done
-helper_refuses existing dir  "echo \"${T}/existing\""
-helper_refuses full     file "echo \"${P}/full\""
-if [[ -s "${P}/full" ]]; then ok; else bad "helper removed a non-empty file it did not create"; fi
+if [[ "$(entries "${P}")" == "${before}" && -s "${P}/full" && -z "$(entries "${T}/target")" ]]; then ok; else bad "a refusal changed PARENT: [$(entries "${P}")] vs [${before}]"; fi
 
-# "Not the current folder" compares resolved paths on both sides: the current
-# folder is <real>/x, the parent is given through a symlink, and the stub prints
-# the current folder (resolved, then through the symlink). WANT: the message the
-# refusal must carry.
+# F1: the variable is read back. A readonly one fails, and the path the helper
+# created is removed first (D3, F3). A name with the helper's prefix is refused;
+# a name that was a local before the prefix (out, here) now works.
+for mode in dir file; do
+  mkdir -p "${T}/ro-${mode}"
+  out="$(bash -c '. "$1" || exit 9; readonly R=x; tmp_'"${mode}"' R "$2"; echo reached' _ "${HERE}/lib/tmp.sh" "${T}/ro-${mode}" 2>&1)"; rc=$?
+  if [[ ${rc} -eq 2 && "${out}" == *"could not set R"* && "${out}" != *reached* && -z "$(entries "${T}/ro-${mode}")" ]]; then ok
+  else bad "readonly variable, ${mode}: rc=${rc}, left [$(entries "${T}/ro-${mode}")]: ${out}"; fi
+done
+out="$(bash -c '. "$1" || exit 9; "$2" __tmp_path; echo reached' _ "${HERE}/lib/tmp.sh" "${TD}" 2>&1)"; rc=$?
+if [[ ${rc} -eq 2 && "${out}" == *"own prefix"* ]]; then ok; else bad "a __tmp_ variable name is accepted (rc=${rc}): ${out}"; fi
+for v in out here mode var parent; do
+  if got="$(bash -c '. "$1" || exit 9; "$2" "$3"; [[ -d "${!3}" ]] && printf %s "${!3}"; rmdir "${!3}"' _ "${HERE}/lib/tmp.sh" "${TD}" "${v}")" && [[ "${got}" == /* ]]; then ok; else bad "variable named ${v} not set"; fi
+done
+
+# The current folder through a symlinked parent (Alexis, point 2): <real>/x as
+# the current folder, the parent given through a symlink. It exists, so it is
+# refused whatever spelling the temp command proposes.
 refuses_cwd() { # name mode cwd parent printed want
   local b; b="$(stub "$1" "echo \"$5\"")"
   out="$(cd "$3" && PATH="${b}:${PATH}" bash -c '. "$1" || exit 9; tmp_'"$2"' V "$2"; echo "reached V=[${V}]"' _ "${HERE}/lib/tmp.sh" "$4" 2>&1)"; rc=$?
   if [[ ${rc} -eq 2 && "${out}" == *"$6"* && "${out}" != *reached* ]]; then ok; else bad "helper $2 accepts the current folder: $1 (rc=${rc}): ${out}"; fi
 }
 mkdir -p "${T}/real/x"; ln -s "${T}/real" "${T}/via"; RX="$(cd "${T}/real/x" && pwd -P)"
-refuses_cwd cwd-resolved   dir "${T}/real/x" "${T}/via" "${RX}"     "the current folder"
+refuses_cwd cwd-resolved   dir "${T}/real/x" "${T}/via" "${RX}"     "already exists"
 refuses_cwd cwd-via-link   dir "${T}/real/x" "${T}/via" "${T}/via/x" "is not directly in"
 # The case that bit: macOS /tmp is a symlink to /private/tmp.
 if [[ -d /private/tmp && "$(cd /tmp && pwd -P)" == /private/tmp ]]; then
-  tmp_dir X /tmp; trap 'rm -rf "${T}" "${X}"' EXIT
-  refuses_cwd cwd-private-tmp      dir "${X}" /tmp "${X}"             "the current folder"
-  refuses_cwd cwd-private-tmp-file file "${X}" /tmp "${X}"            "the current folder"
+  tmp_dir X /tmp
+  trap 'rm -rf "${T}" "${X}"' EXIT
+  refuses_cwd cwd-private-tmp      dir "${X}" /tmp "${X}"             "already exists"
+  refuses_cwd cwd-private-tmp-file file "${X}" /tmp "${X}"            "already exists"
   refuses_cwd cwd-tmp-spelling     dir "${X}" /tmp "/tmp/${X##*/}"    "is not directly in"
 fi
 
 # Good paths: a new empty folder under the temp root; a new empty file in PARENT.
-if out="$(bash -c '. "$1" || exit 9; "$2" D; [[ -d "${D}" && -z "$(find "${D}" -mindepth 1 -print -quit)" ]] && printf %s "${D}"; rmdir "${D}"' _ "${HERE}/lib/tmp.sh" "${TD}")" && [[ -n "${out}" ]]; then ok; else bad "tmp_dir did not create a new empty folder"; fi
-if out="$(bash -c '. "$1" || exit 9; "$3" F "$2"; [[ -f "${F}" && ! -s "${F}" && "${F%/*}" == "$2" ]] && printf %s "${F}"; rm -f "${F}"' _ "${HERE}/lib/tmp.sh" "${P}" "${TF}")" && [[ -n "${out}" ]]; then ok; else bad "tmp_file did not create a new empty file in PARENT"; fi
-if bash -c '. "$1" || exit 9; tmp_dir "bad name"' _ "${HERE}/lib/tmp.sh" >/dev/null 2>&1; [[ $? -eq 2 ]]; then ok; else bad "helper accepts a bad variable name"; fi
+if out="$(bash -c '. "$1" || exit 9; "$2" D; [[ -d "${D}" && -z "$(find "${D}" -mindepth 1 -print -quit)" ]] && printf %s "${D}"; rmdir "${D}"' _ "${HERE}/lib/tmp.sh" "${TD}")" && [[ -n "${out}" ]]; then ok; else bad "the dir mode did not create a new empty folder"; fi
+if out="$(bash -c '. "$1" || exit 9; "$3" F "$2"; [[ -f "${F}" && ! -s "${F}" && "${F%/*}" == "$2" ]] && printf %s "${F}"; rm -f "${F}"' _ "${HERE}/lib/tmp.sh" "${P}" "${TF}")" && [[ -n "${out}" ]]; then ok; else bad "the file mode did not create a new empty file in PARENT"; fi
+if bash -c '. "$1" || exit 9; "$2" "bad name"' _ "${HERE}/lib/tmp.sh" "${TD}" >/dev/null 2>&1; [[ $? -eq 2 ]]; then ok; else bad "helper accepts a bad variable name"; fi
 
 # D3: a failed manifest write leaves no temp file beside the manifest.
 mkdir -p "${T}/m"; printf 'no frontmatter\n' >"${T}/m/manifest.md"
@@ -118,9 +141,15 @@ target "${S}/public-artifact-check.sh" -- bash -c 'echo x | "$1" -' _ "${S}/publ
 target "${S}/shared-drift-check.sh"    -- "${S}/shared-drift-check.sh"
 for t in "${S}"/tests/*.test.sh; do
   case "${t##*/}" in tmp.test.sh|mktemp-check.test.sh) continue ;; esac
-  grep -q "${MK}\|lib/tmp.sh" "${t}" || continue
+  grep -q -e "${MK}" -e 'lib/tmp.sh' "${t}" || continue
   target "${t}" -- bash "${t}"
 done
+
+# F5: exactly one target per migrated file: every tracked shell file that
+# sources the helper, except this suite and mktemp-check's.
+want="$(git -C "${HERE}/.." ls-files -- scripts | grep -v -e '^scripts/tests/tmp.test.sh$' -e '^scripts/tests/mktemp-check.test.sh$' \
+  | while IFS= read -r f; do grep -qE '^\. "\$\{BASH_SOURCE%/\*\}/(\.\./)?lib/tmp\.sh" \|\| exit 2$' "${HERE}/../${f}" && echo "${f}"; done | wc -l | tr -d ' ')"
+if [[ ${n} -eq ${want} ]]; then ok; else bad "ran ${n} targets; the migrated files are ${want} (27 at #68)"; fi
 
 echo "tmp: ${pass} passed, ${fail} failed (${n} targets)"
 [[ ${fail} -eq 0 ]]

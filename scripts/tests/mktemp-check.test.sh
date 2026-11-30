@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Tests for scripts/mktemp-check.sh (#68): the temp command only inside the
-# helper scripts/lib/tmp.sh, and the helper never inside $( ), backticks or a
-# pipeline (Alexis, 2026-11-29, D2). Fixture repos only: each must-fail case
+# Tests for scripts/mktemp-check.sh (#68), the coarse lint check (Alexis,
+# 2026-11-29, D2 and F4): the temp command's name nowhere outside the helper
+# scripts/lib/tmp.sh (code, strings, comments, defaults), and every helper call
+# alone on its line as a plain command. Fixture repos only: each must-fail case
 # alone in a repo with a valid helper, then all must-pass cases together, then
-# this repo. The temp command's name is built, never written whole, so this
-# file passes the check it tests. Usage: scripts/tests/mktemp-check.test.sh
+# this repo. The names are built, never written whole, so this file passes the
+# check it tests. Usage: scripts/tests/mktemp-check.test.sh
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 ROOT="$(cd "${HERE}/.." && pwd -P)"
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
-tmp_dir T; trap 'rm -rf "${T}"' EXIT
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 MK="mk""temp" TD="tmp_""dir" TF="tmp_""file"
 pass=0; fail=0
@@ -31,31 +33,48 @@ add() { # repo file content
 }
 check() { "${HERE}/mktemp-check.sh" --root "$1" >"${T}/out" 2>&1; }
 
-# Must fail: one case per repo.
-must_fail() { # name content
+# Must fail: one case per repo. LINE is the line the check must name.
+must_fail() { # name content [line]
   local r; r="$(repo "$1")"; add "${r}" scripts/x.sh "$(printf '#!/usr/bin/env bash\n%s' "$2")"
   check "${r}"; rc=$?
-  if [[ ${rc} -eq 1 ]] && grep -q 'scripts/x.sh:2' "${T}/out"; then ok; else bad "must fail: $1 (rc=${rc}): $(cat "${T}/out")"; fi
+  if [[ ${rc} -eq 1 ]] && grep -q "scripts/x.sh:${3:-2}:" "${T}/out"; then ok; else bad "must fail: $1 (rc=${rc}): $(cat "${T}/out")"; fi
 }
-must_fail nested    "T=\"\$(cd \"\$(${MK} -d)\" && pwd -P)\""
-must_fail bare      "T=\"\$(${MK} -d)\""
-must_fail file      "f=\"\$(${MK})\" || exit 2"
-must_fail helper-cs "T=\"\$(${TD} T)\""
-must_fail helper-bt "T=\`${TF} T\`"
-must_fail helper-pipe-in  "echo x | ${TD} T"
-must_fail helper-pipe-out "${TF} F | cat"
+# The temp command's name, anywhere.
+must_fail nested         "T=\"\$(cd \"\$(${MK} -d)\" && pwd -P)\""
+must_fail bare           "T=\"\$(${MK} -d)\""
+must_fail file           "f=\"\$(${MK})\" || exit 2"
+must_fail hash-in-string "echo \"see #68\"; T=\"\$(${MK} -d)\""
+must_fail default        "T=\"\$(\${MKT:-${MK}} -d)\""
+must_fail comment        "# a ${MK} call is not allowed here"
+must_fail trailing-cmt   "echo hi   # was ${MK}"
+must_fail word-in-string "echo \"use ${MK}\""
+# Helper calls: one plain call alone on its line.
+must_fail helper-cs        "T=\"\$(${TD} T)\""
+must_fail helper-nested-cs "x=\"\$(cd \"\$(pwd)\" && ${TD} T)\""
+must_fail helper-bt        "T=\`${TF} T\`"
+must_fail helper-pipe-in   "echo x | ${TD} T"
+must_fail helper-pipe-out  "${TF} F | cat"
+must_fail helper-semicolon "${TD} T; trap 'rm -rf \"\${T}\"' EXIT"
+must_fail helper-and       "${TD} T && echo ok"
+must_fail helper-or        "${TD} T || exit 1"
+must_fail helper-bg        "${TD} T &"
+must_fail helper-subshell  "( ${TD} T )"
+# shellcheck disable=SC2016  # shell text written literally into the fixture
+must_fail helper-continued "$(printf '%s T \\\n  "${P}"' "${TD}")"
+must_fail helper-continues "$(printf 'echo \\\n%s T' "${TD}")" 3
 
 # A sh script is a shell file too.
 r="$(repo sh)"; add "${r}" bin/y "$(printf '#!/bin/sh\n%s -d' "${MK}")"
 if check "${r}"; [[ $? -eq 1 ]]; then ok; else bad "must fail: a #!/bin/sh file: $(cat "${T}/out")"; fi
 
-# Must pass, all in one repo: comments, the helper itself, plain helper calls,
-# a non-shell file, and the word inside another word.
+# Must pass, all in one repo: the helper itself, plain calls alone on a line
+# (with a parent, indented, a trailing comment), the check's own name, a word
+# that only contains the helper's name, comment lines naming the helper, and a
+# non-shell file.
 r="$(repo pass)"
 # shellcheck disable=SC2016  # shell text written literally into the fixture
-add "${r}" scripts/a.sh "$(printf '#!/usr/bin/env bash\n# %s is only in the helper\n. "${BASH_SOURCE%%/*}/lib/tmp.sh" || exit 2\ntmp_dir T; trap '"'"'rm -rf "${T}"'"'"' EXIT\ntmp_file F "${T}"   # a %s file\necho done || true' "${MK}" "${MK}")"
+add "${r}" scripts/a.sh "$(printf '#!/usr/bin/env bash\n# %s and %s are the helper\n. "${BASH_SOURCE%%/*}/lib/tmp.sh" || exit 2\n%s T\ntrap '"'"'rm -rf "${T}"'"'"' EXIT\n  %s F "${T}"   # a file\n%s F2 "$(dirname "${T}")"\necho %s-check ran; echo my%sx' "${TD}" "${TF}" "${TD}" "${TF}" "${TF}" "${MK}" "${TD}")"
 add "${r}" docs/notes.md "Call ${MK} -d."
-add "${r}" scripts/b.sh "$(printf '#!/usr/bin/env bash\necho "my%sfile"' "${MK}")"
 if check "${r}"; rc=$?; [[ ${rc} -eq 0 ]]; then ok; else bad "must pass (rc=${rc}): $(cat "${T}/out")"; fi
 
 # Usage, and a root that isn't a repo.
