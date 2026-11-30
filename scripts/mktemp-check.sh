@@ -31,11 +31,11 @@ while IFS= read -r -d '' f; do
   [[ "${f}" == "${HELPER}" ]] && continue
   [[ -f "${root}/${f}" ]] || continue
   head -n 1 "${root}/${f}" | grep -qE '^#!.*(/|env )(ba)?sh([[:space:]]|$)' || continue
-  out="$(awk -v F="${f}" '
+  out="$(awk -v F="${f}" -v W="mk""temp" '   # the word is built, so this file passes its own check
     { line = $0 }
     line ~ /^[[:space:]]*#/ { next }
     { sub(/[[:space:]]#.*$/, "", line) }
-    line ~ /(^|[^A-Za-z0-9_-])mktemp([^A-Za-z0-9_-]|$)/ {
+    line ~ ("(^|[^A-Za-z0-9_-])" W "([^A-Za-z0-9_-]|$)") {
       print F ":" NR ": the temp command outside scripts/lib/tmp.sh (use tmp_dir or tmp_file)"; next }
     line ~ /\$\(([^)]*[^A-Za-z0-9_])?tmp_(dir|file)([^A-Za-z0-9_]|$)/ || line ~ /`[^`]*tmp_(dir|file)[^`]*`/ {
       print F ":" NR ": tmp_dir/tmp_file inside $( ) or backticks; call it as a plain command"; next }
