@@ -17,15 +17,22 @@
 # (echo, printf, cat, tee, read-only text tools, git commit|tag|notes|log|show|
 # status|add|diff, gh issue|pr|release|label|project|api, the factory's own
 # manifest/checkpoint/claim/tracker/public-artifact scripts) are data and don't
-# count (Alexis, 2026-11-30, #52 D1). With no delete, the command is allowed.
+# count (Alexis, 2026-11-30, #52 D1), but only when the command stands alone
+# (not piped on, not in a subshell) and the whole call holds no compound (if,
+# case, a loop, { }, ( ), a process substitution) and no command substitution
+# with more than one command (#52 Q1 a). A heredoc placeholder given to a
+# command that runs strings (a shell, eval, ssh, a wrapper, docker) makes the
+# call strict. A <<\EOF delimiter counts as quoted. With no delete, the command
+# is allowed.
 # With one, the command must be PLAIN for the guard to allow it:
 #   - no command substitution ($( ) or backquotes), no variable or ANSI-C word
 #     in command position, no brace expansion in a target;
 #   - no shell running code the guard can't read (bash/sh/zsh/… with -c, fed
 #     from a pipe or a redirect, or with no script), no eval, source, trap;
 #   - no wrapper (sudo, env, nice, timeout, nohup, exec, command, xargs, …)
-#     and no unknown command (noglob, busybox, ssh, a function name, …) in
-#     front of a delete, a shell, find, or git clean;
+#     and no unknown command (noglob, busybox, a function name, …) in front
+#     of a delete, a shell, find, or git clean; ssh, su, runuser, chroot and
+#     watch given a quoted string holding a delete;
 #   - docker/podman run|exec, docker compose run|exec: a delete, or a shell
 #     whose script can't be read, only when every mount source is inside the
 #     allowed roots (exec: never, its mounts aren't on the command line);
@@ -33,11 +40,11 @@
 # Anything else is denied with a reason: "run the delete as a plain command
 # with literal paths". Keywords (if, then, do, {, !, …) are skipped; `cd`,
 # `pushd` with a literal folder move the working directory, anything else
-# makes it unknown. A cd that may not run (after ||, or after && from another
-# command) holds only along its && chain; a cd inside if/case/a loop leaves
-# the working directory unknown after the compound ends. Paths: ~ and relative paths resolved, then each component
-# resolved physically (symlinks first, then ..). A glob is judged by its
-# literal folder; `..` after a glob is denied.
+# makes it unknown. A cd after || makes it unknown at once; a cd after &&
+# from a command that isn't a cd holds only along its && chain; after an
+# if/case/loop holding a cd it is unknown. Paths: ~ and relative paths
+# resolved, then each component resolved physically (symlinks first, then ..).
+# A glob is judged by its literal folder; `..` after a glob is denied.
 #
 # Threat model (Alexis, 2026-11-29): the guard CATCHES MISTAKES. It doesn't stop
 # deliberate obfuscation, because it reads the command before the shell expands
@@ -365,10 +372,31 @@ trigger() {
   tokenize "$1"
   [[ ${TOKERR} -eq 1 ]] && return 0
   local tok=(${TOK[@]+"${TOK[@]}"}) tokf=(${TOKF[@]+"${TOKF[@]}"}) total=${#TOK[@]} k=0 hds=() any=0 sprev="" snext="" rw=() rf=()
-  local depth=0 sdepth=0 haspipe=0 opened=0 x
-  # A compound's output may be piped into a shell ({ echo 'rm …'; } | sh, a loop … done | bash):
-  # when the command holds a pipe or a process substitution, data inside a compound counts (#52 review F1).
-  for (( x=0; x<total; x++ )); do [[ "${tokf[x]}" == s && ( "${tok[x]}" == '|' || "${tok[x]}" == '|&' || "${tok[x]}" == '<(' || "${tok[x]}" == '>(' ) ]] && haspipe=1; done
+  # The conservative rule (Alexis, 2026-11-30, #52 Q1 a): quoted data is dropped only when the call
+  # holds no compound (if, case, a loop, { }, ( ), a process substitution) and no command substitution
+  # with more than one command. The guard then never has to model nesting (reviews 1-2: F1, F4, F5).
+  # A keyword used as an argument (echo done) also counts: that only makes the rule stricter.
+  local complex=0 subd=0 bt=0 x w r o c
+  for (( x=0; x<total; x++ )); do
+    w="${tok[x]}"
+    if [[ "${tokf[x]}" == s ]]; then
+      case "${w}" in '('|')'|'<('|'>(') complex=1 ;; *) (( subd > 0 || bt == 1 )) && complex=1 ;; esac
+      continue
+    fi
+    if [[ "${tokf[x]}" != *q* ]]; then
+      case " ${w} " in " if "|" case "|" for "|" while "|" until "|" select "|" function "|" { "|" } "|" fi "|" done "|" esac ") complex=1 ;; esac
+    fi
+    if [[ "${tokf[x]}" == *c* && "${tokf[x]}" != *q* ]]; then
+      r="${w##*\$(}"; r="${r##*\`}"; r="${r%%[ )\`]*}"
+      case " ${r} " in " if "|" case "|" for "|" while "|" until "|" select "|" { "|" function ") complex=1 ;; esac
+      o="${w//[!\(]/}"; c="${w//[!\)]/}"; subd=$(( subd + ${#o} - ${#c} )); (( subd < 0 )) && subd=0
+      r="${w//[!\`]/}"; (( ${#r} % 2 == 1 )) && bt=$(( 1 - bt ))
+    elif [[ "${tokf[x]}" != *q* && "${w}" == *')'* ]] && (( subd > 0 )); then
+      c="${w//[!\)]/}"; subd=$(( subd - ${#c} )); (( subd < 0 )) && subd=0
+    elif [[ "${tokf[x]}" != *q* && "${w}" == *'`'* ]]; then
+      r="${w//[!\`]/}"; (( ${#r} % 2 == 1 )) && bt=$(( 1 - bt ))
+    fi
+  done
   words=(); flags=()
   while (( k <= total )); do
     if (( k == total )) || [[ "${tokf[k]}" == s ]]; then
@@ -376,20 +404,13 @@ trigger() {
       if [[ ${#words[@]} -gt 0 || ${#hds[@]} -gt 0 || ${#rw[@]} -gt 0 ]]; then
         sc_holds_delete && { any=1; break; }
       fi
-      case "${snext}" in '('|'<('|'>(') depth=$((depth+1)) ;; ')') (( depth > 0 )) && depth=$((depth-1)) ;; esac
-      sprev="${snext}"; words=(); flags=(); hds=(); rw=(); rf=(); opened=0; sdepth=${depth}; k=$((k+1)); continue
+      sprev="${snext}"; words=(); flags=(); hds=(); rw=(); rf=(); k=$((k+1)); continue
     fi
     if [[ "${tokf[k]}" == r ]]; then
       # a heredoc's body is judged with its command; another redirection's target
       # (a here-string's text, a file name) is part of the command's text
       if [[ "${tok[k]}" == "<<" ]]; then hds+=("${k}"); else rw+=("${tok[k+1]:-}"); rf+=("${tokf[k+1]:--}"); fi
       k=$((k+2)); continue
-    fi
-    if [[ "${tokf[k]}" != *[qv]* ]]; then
-      case " ${tok[k]} " in
-        " if "|" case "|" for "|" while "|" until "|" select "|" { ") depth=$((depth+1)); opened=1 ;;
-        " fi "|" esac "|" done "|" } ") (( depth > 0 )) && depth=$((depth-1)) ;;
-      esac
     fi
     words+=("${tok[k]}"); flags+=("${tokf[k]}"); k=$((k+1))
   done
@@ -412,10 +433,14 @@ sc_holds_delete() { # words[], flags[], hds[], rw[], sprev, snext -> 0 when this
   # isn't inside a subshell or a process substitution whose output may be run
   case "${sprev}" in ''|';'|$'\n'|'&&'|'||'|'&') ;; *) sprev=X ;; esac
   case "${snext}" in ''|';'|$'\n'|'&&'|'||'|'&') ;; *) sprev=X ;; esac
-  [[ ${haspipe} -eq 1 && ( ${sdepth} -gt 0 || ${opened} -eq 1 ) ]] && sprev=X
+  [[ ${complex} -eq 1 ]] && sprev=X
   [[ "${sprev}" != X ]] && never_runs "${j}" "${c0}" && nr=0
-  # N5: a heredoc placeholder in a command that may run it (bash -c, eval, …) makes it strict
-  if [[ ${nr} -eq 1 ]]; then for (( x=0; x<${#words[@]}; x++ )); do [[ "${flags[x]}" == *h* ]] && return 0; done; fi
+  # N5: a heredoc placeholder given to a command that runs strings (a shell, eval, ssh, a wrapper,
+  # docker) makes the call strict; to anything else it is data (#52 review 2 N8)
+  w="${words[j]:-}"; w="${w##*/}"
+  if [[ -n "${w}" && "${SHELLS}${NEVER}${STRING_RUNNERS}${WRAPPERS} docker podman docker-compose " == *" ${w} "* ]]; then
+    for (( x=0; x<${#words[@]}; x++ )); do [[ "${flags[x]}" == *h* ]] && return 0; done
+  fi
   for (( x=0; x<${#words[@]}; x++ )); do
     if [[ ${nr} -eq 0 && "${flags[x]}" == *q* && "${flags[x]}" != *c* ]]; then continue; fi
     t+=" ${words[x]}"
