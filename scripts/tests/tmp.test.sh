@@ -18,12 +18,15 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 tmp_dir T; trap 'rm -rf "${T}"' EXIT
-MK="mk""temp"
+MK="mk""temp" TD="tmp_""dir" TF="tmp_""file"
 pass=0; fail=0
 ok()  { pass=$((pass+1)); }
 bad() { fail=$((fail+1)); echo "FAIL $*"; }
+# The names in folder $1, space-separated (dotfiles too), without ls.
+entries() { local e out=""; for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do [[ -e "${e}" || -L "${e}" ]] && out+="${e##*/} "; done; printf '%s' "${out% }"; }
 
 # A bin folder whose temp command runs BODY (sh).
 stub() { # name body
@@ -51,17 +54,17 @@ for mode in dir file; do
 done
 helper_refuses existing dir  "echo \"${T}/existing\""
 helper_refuses full     file "echo \"${P}/full\""
-[[ -s "${P}/full" ]] && ok || bad "helper removed a non-empty file it did not create"
+if [[ -s "${P}/full" ]]; then ok; else bad "helper removed a non-empty file it did not create"; fi
 
 # Good paths: a new empty folder under the temp root; a new empty file in PARENT.
-out="$(bash -c '. "$1" || exit 9; tmp_dir D; [[ -d "${D}" && -z "$(ls -A "${D}")" ]] && printf %s "${D}"; rmdir "${D}"' _ "${HERE}/lib/tmp.sh")" && [[ -n "${out}" ]] && ok || bad "tmp_dir did not create a new empty folder"
-out="$(bash -c '. "$1" || exit 9; tmp_file F "$2"; [[ -f "${F}" && ! -s "${F}" && "${F%/*}" == "$2" ]] && printf %s "${F}"; rm -f "${F}"' _ "${HERE}/lib/tmp.sh" "${P}")" && [[ -n "${out}" ]] && ok || bad "tmp_file did not create a new empty file in PARENT"
-bash -c '. "$1" || exit 9; tmp_dir "bad name"' _ "${HERE}/lib/tmp.sh" >/dev/null 2>&1; [[ $? -eq 2 ]] && ok || bad "helper accepts a bad variable name"
+if out="$(bash -c '. "$1" || exit 9; "$2" D; [[ -d "${D}" && -z "$(find "${D}" -mindepth 1 -print -quit)" ]] && printf %s "${D}"; rmdir "${D}"' _ "${HERE}/lib/tmp.sh" "${TD}")" && [[ -n "${out}" ]]; then ok; else bad "tmp_dir did not create a new empty folder"; fi
+if out="$(bash -c '. "$1" || exit 9; "$3" F "$2"; [[ -f "${F}" && ! -s "${F}" && "${F%/*}" == "$2" ]] && printf %s "${F}"; rm -f "${F}"' _ "${HERE}/lib/tmp.sh" "${P}" "${TF}")" && [[ -n "${out}" ]]; then ok; else bad "tmp_file did not create a new empty file in PARENT"; fi
+if bash -c '. "$1" || exit 9; tmp_dir "bad name"' _ "${HERE}/lib/tmp.sh" >/dev/null 2>&1; [[ $? -eq 2 ]]; then ok; else bad "helper accepts a bad variable name"; fi
 
 # D3: a failed manifest write leaves no temp file beside the manifest.
 mkdir -p "${T}/m"; printf 'no frontmatter\n' >"${T}/m/manifest.md"
 "${HERE}/manifest.sh" set "${T}/m/manifest.md" updated x >/dev/null 2>&1
-[[ "$(ls -A "${T}/m")" == manifest.md ]] && ok || bad "manifest.sh left a temp file: $(ls -A "${T}/m" | tr '\n' ' ')"
+if [[ "$(entries "${T}/m")" == manifest.md ]]; then ok; else bad "manifest.sh left a temp file: $(entries "${T}/m")"; fi
 
 # ---- 2. every target, with a temp command that always fails
 FAILB="$(stub fail 'echo "denied" >&2; exit 1')"
@@ -71,23 +74,26 @@ printf -- '---\ntype: manifest\n---\n' >"${T}/m/ok.md"
 n=0
 target() { # file -- command...
   local file="$1"; shift 2; n=$((n+1))
-  if ! grep -qE '^\. "\$\{BASH_SOURCE%/\*\}/(\.\./)?lib/tmp\.sh" \|\| exit 2$' "${file}"; then
+  if ! grep -qE '^\. "\$\{BASH_SOURCE%/\*\}/(\.\./)?lib/tmp\.sh" \|\| exit 2([[:space:]]+#.*)?$' "${file}"; then
     bad "${file#"${HERE}/"}: does not source lib/tmp.sh (not run)"; return
   fi
   local s="${T}/sentinel-${n}"; mkdir -p "${s}"; : >"${s}/marker"
-  ( cd "${s}" && PATH="${FAILB}:${PATH}" FACTORY_CONFIG="${T}/cfg/config" "$@" ) >"${T}/log-${n}" 2>&1 </dev/null; rc=$?
-  if [[ ${rc} -ne 0 ]] && grep -q 'tmp: FAILED CLOSED' "${T}/log-${n}" && [[ "$(ls -A "${s}" 2>/dev/null)" == marker ]]; then ok
-  else bad "${file#"${HERE}/"} (rc=${rc}, sentinel: $(ls -A "${s}" 2>/dev/null | tr '\n' ' ')): $(tail -n 2 "${T}/log-${n}" | tr '\n' ' ')"; fi
+  ( cd "${s}" && PATH="${FAILB}:${PATH}" FACTORY_CONFIG="${T}/cfg/config" PUBLIC_ARTIFACT_DENY_FILE="${T}/cfg/deny" "$@" ) >"${T}/log-${n}" 2>&1 </dev/null; rc=$?
+  if [[ ${rc} -ne 0 ]] && grep -q 'tmp: FAILED CLOSED' "${T}/log-${n}" && [[ "$(entries "${s}")" == marker ]]; then ok
+  else bad "${file#"${HERE}/"} (rc=${rc}, sentinel: $(entries "${s}")): $(tail -n 2 "${T}/log-${n}" | tr '\n' ' ')"; fi
 }
 S="${HERE}"
 target "${S}/artifact-check.sh"        -- "${S}/artifact-check.sh" "${T}/m/ok.md"
-target "${S}/adr-amendment-check.sh"   -- "${S}/adr-amendment-check.sh"
+# adr-amendment-check reaches its temp folder only when a .md changed under ADR_DIR in the range.
+GD="$(git -C "${HERE}" rev-parse --absolute-git-dir)"; C="$(git -C "${HERE}" log -1 --format=%H -- ":(top)standards")"
+target "${S}/adr-amendment-check.sh"   -- env GIT_DIR="${GD}" ADR_DIR=standards "${S}/adr-amendment-check.sh" "${C}^" "${C}"
 target "${S}/artifact-migrate.sh"      -- "${S}/artifact-migrate.sh"
 target "${S}/factory-new.sh"           -- "${S}/factory-new.sh" context-packet o/r#1
 git init -q "${T}/g"
 target "${S}/gitleaks-scan.sh"         -- env GIT_DIR="${T}/g/.git" GIT_WORK_TREE=. "${S}/gitleaks-scan.sh" staged
 target "${S}/manifest.sh"              -- "${S}/manifest.sh" set "${T}/m/ok.md" updated x
 target "${S}/tracker-gh.sh"            -- "${S}/tracker-gh.sh" issue-state o/r 1
+# shellcheck disable=SC2016  # the fixture script expands $1 itself
 target "${S}/public-artifact-check.sh" -- bash -c 'echo x | "$1" -' _ "${S}/public-artifact-check.sh"
 target "${S}/shared-drift-check.sh"    -- "${S}/shared-drift-check.sh"
 for t in "${S}"/tests/*.test.sh; do

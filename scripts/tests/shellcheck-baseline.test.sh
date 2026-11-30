@@ -9,7 +9,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 L="${HERE}/shellcheck-baseline.sh"
-T="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/scb-test.XXXXXX")" && pwd -P)"; trap 'rm -rf "${T}"' EXIT
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+tmp_dir T; trap 'rm -rf "${T}"' EXIT
 
 # A fixture repo: two shell files (by shebang), a Python file, a text file.
 G="${T}/repo"; mkdir -p "${G}/bin"

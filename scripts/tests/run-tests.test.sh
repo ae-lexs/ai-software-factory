@@ -9,7 +9,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 RT="${HERE}/run-tests.sh"
-T="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/rt-test.XXXXXX")" && pwd -P)"; trap 'rm -rf "${T}"' EXIT
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+tmp_dir T; trap 'rm -rf "${T}"' EXIT
 
 S="${T}/suites"; mkdir -p "${S}" "${T}/up" "${T}/down"
 printf '#!/usr/bin/env bash\necho one; exit 0\n' >"${S}/one.test.sh"

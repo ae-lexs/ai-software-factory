@@ -81,6 +81,14 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 
 **To change a shared file,** change it here first, then copy it into the consuming repo with a new header pinning the new commit. Editing a copy in place is what the check catches.
 
+## Temp paths: clean up only what the helper created
+
+A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked (#68). On 2026-11-30, a failed `mktemp` nested in `cd`'s arguments was thrown away. `cd ""` succeeded, the path became the current folder, and the trap deleted the factory clone and a worktree. No shell option catches a failure inside an argument: not `set -e`, not `pipefail`, not `inherit_errexit`.
+
+- **Every temp path comes from the helper.** `tmp_dir VAR [PARENT]` gives a new empty folder under the temp root. `tmp_file VAR [PARENT]` gives a new empty file, in the temp root or in an existing folder the caller names (`manifest.sh` writes beside the manifest, so its `mv` is a rename). Before it sets `VAR`, the helper checks the result: absolute, directly in the parent, new and empty, not a symlink, and not `/`, `$HOME` or the current folder. On any failure it prints `tmp: FAILED CLOSED.` and runs `exit 2`.
+- **Source it from the file's own location and stop if sourcing fails:** `. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2`, or `../lib/tmp.sh` from `scripts/tests/`. Call it as a plain command, never inside `$( )`, backticks or a pipeline, where its failure would be discarded. Set the trap only after it returns.
+- **`scripts/mktemp-check.sh` enforces it in `make lint`, and so in CI.** It allows no `mktemp` call outside the helper and no helper call inside `$( )` or a pipeline, with no baseline. `scripts/tests/tmp.test.sh` runs every script and suite that creates a temp path with a `mktemp` that always fails, from a sentinel folder. Each must exit non-zero, and the sentinel must be left as it was.
+
 ## References
 
 - Git. *githooks*, `core.hooksPath`. https://git-scm.com/docs/githooks
@@ -92,6 +100,7 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | v0.8. Temp paths: only through `scripts/lib/tmp.sh`, enforced by `mktemp-check.sh` in `make lint`, and a failing-`mktemp` test for every caller (#68). |
 | 2026-11-30 | v0.7. The deletion guard (#52): the trigger per simple command, quoted data of commands that never run their arguments, the conditional `cd`, heredoc header lines and targets, Docker by mounts. |
 | 2026-11-29 | v0.6. CI, lint and the pre-push hook: `make test` on Linux and macOS, ShellCheck with a baseline, `make ci-local` before a push (#57). |
 | 2026-11-29 | v0.5. Claude Code's sandbox: the OS-level write scope, its guarantee and what stays outside it; `TMPDIR` in the session's scratch (#51). |

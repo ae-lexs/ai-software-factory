@@ -24,6 +24,8 @@
 # the deny file is unset, empty or unreadable, an input is missing or not a
 # file, or grep failed on a pattern.
 set -euo pipefail
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 [[ $# -ge 1 ]] || { echo "usage: public-artifact-check.sh FILE... (or -)" >&2; exit 2; }
 
@@ -61,7 +63,7 @@ for f in "$@"; do
     [[ -z "${stdin_copy}" ]] || { echo "public-artifact-check: FAILED CLOSED. stdin (-) given more than once; it can be read only once" >&2; exit 2; }
     # Read stdin once: grep would consume it on the first pattern (review F3).
     # A copy that can't be made or read is "cannot run" (2), never "found" (review F2).
-    stdin_copy="$(mktemp)" || { echo "public-artifact-check: FAILED CLOSED. cannot create a temporary copy of stdin" >&2; exit 2; }
+    tmp_file stdin_copy
     cat >"${stdin_copy}" || { echo "public-artifact-check: FAILED CLOSED. cannot read stdin" >&2; exit 2; }
   else
     [[ -f "${f}" && -r "${f}" ]] || { echo "public-artifact-check: FAILED CLOSED. input ${f} is not a readable file" >&2; exit 2; }

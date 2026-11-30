@@ -18,6 +18,8 @@
 # Exit 0: done (or nothing to do). Exit 1: a file can't be mapped; nothing
 # written. Exit 2: no config, or the container failed.
 set -euo pipefail
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 UV_IMAGE="ghcr.io/astral-sh/uv:0.9.5-python3.12-alpine"
 UV_CACHE_VOLUME="ai-software-factory-uv-cache"
@@ -27,7 +29,7 @@ FACTORY_PROMPTS=""; FACTORY_REPORTS=""
 cfg="$("${HERE}/factory-config.sh" env)" || exit 2
 eval "${cfg}"
 
-work="$(cd "$(mktemp -d)" && pwd -P)"
+work=""; tmp_dir work
 trap 'rm -rf "${work}"' EXIT
 mkdir -p "${work}/snap" "${work}/out"; : >"${work}/index"
 n=0

@@ -4,7 +4,9 @@
 # Usage: scripts/tests/factory-config.test.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+tmp_dir T; trap 'rm -rf "${T}"' EXIT
 cat >"${T}/config" <<'CFG'
 FACTORY_REPOS=( "acme/app|/notes/My Vault/App work|/src/app" )
 PUBLIC_ARTIFACT_DENY_FILE="/notes/My Vault/deny list.txt"

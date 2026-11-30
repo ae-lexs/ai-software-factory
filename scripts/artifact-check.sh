@@ -20,6 +20,8 @@
 # pinned uv container (scripts/artifact_check.py, PEP 723), with a named volume
 # as uv's cache so a commit hook doesn't download on every run.
 set -euo pipefail
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 UV_IMAGE="ghcr.io/astral-sh/uv:0.9.5-python3.12-alpine"
 UV_CACHE_VOLUME="ai-software-factory-uv-cache"
@@ -53,7 +55,7 @@ under_root() { # absolute path
   return 1
 }
 
-work="$(cd "$(mktemp -d)" && pwd -P)"   # resolved, so Docker can mount it (macOS /var -> /private/var)
+work=""; tmp_dir work   # resolved, so Docker can mount it (macOS /var -> /private/var)
 trap 'rm -rf "${work}"' EXIT
 mkdir -p "${work}/snap"; : >"${work}/index"
 n=0

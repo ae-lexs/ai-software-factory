@@ -13,7 +13,9 @@ H="${HERE}/../hooks/claude-session-tmpdir"
 # Not under /var/folders: install refuses a root there (the temp deny and the
 # Edit deny cover it; review attempt 1 F1), and the fixture's roots live here.
 base="${TMPDIR:-/tmp}"; case "$(cd "${base}" && pwd -P)" in /var/folders*|/private/var/folders*) base=/tmp ;; esac
-T="$(cd "$(mktemp -d "${base}/csb-test.XXXXXX")" && pwd -P)"; trap 'rm -rf "${T}"' EXIT
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+tmp_dir T "${base}"; trap 'rm -rf "${T}"' EXIT
 
 # The fixture world: a notes repo with a work root, prompts and reports; a clone;
 # a scratch root; an extra delete root; a "per-user temp" folder to deny.

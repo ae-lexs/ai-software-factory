@@ -24,6 +24,8 @@
 # Exit 2: usage, an unknown type, the repo is not configured, or the check
 # could not run.
 set -euo pipefail
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 TPL="${HERE}/../templates"
@@ -69,7 +71,7 @@ fi
 target="${work_dir}/${out}"
 [[ ! -e "${target}" ]] || { echo "factory-new: ${target} exists; refusing to overwrite" >&2; exit 1; }
 
-tmpd="$(mktemp -d)"; trap 'rm -rf "${tmpd}"' EXIT
+tmpd=""; tmp_dir tmpd; trap 'rm -rf "${tmpd}"' EXIT
 tmp="${tmpd}/${out}"
 
 # Placeholders: literal replacement, values passed through the environment.

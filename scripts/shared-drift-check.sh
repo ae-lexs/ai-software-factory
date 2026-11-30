@@ -19,11 +19,13 @@
 # '.', '..' or '%' (it must stay inside the source repo); a source that
 # can't be fetched; or no file to check at all: an empty run is not a pass.
 set -euo pipefail
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 SOURCE_REPO="ae-lexs/ai-software-factory"
 hdr_re='^# shared-from: ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([^ ]+) ([^ ]+)$'
 die() { echo "shared-drift-check: FAILED CLOSED. $*" >&2; exit 2; }
-tmp="$(mktemp -d)" || die "cannot create a temporary directory"
+tmp=""; tmp_dir tmp
 trap 'rm -rf "${tmp}"' EXIT
 
 files=()

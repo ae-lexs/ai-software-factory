@@ -11,6 +11,8 @@
 # git runs on the host; the rules run in a pinned uv container
 # (scripts/adr_amendment_check.py, standard library only).
 set -euo pipefail
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 UV_IMAGE="ghcr.io/astral-sh/uv:0.9.5-python3.12-alpine"
 BASE="${1:-origin/main}"
@@ -29,7 +31,7 @@ if [[ ${#files[@]} -eq 0 ]]; then
   exit 0
 fi
 
-work="$(cd "$(mktemp -d)" && pwd -P)"   # resolved, so Docker can mount it (macOS /var -> /private/var)
+work=""; tmp_dir work   # resolved, so Docker can mount it (macOS /var -> /private/var)
 trap 'rm -rf "${work}"' EXIT
 for f in "${files[@]}"; do
   mkdir -p "${work}/base/$(dirname "$f")" "${work}/head/$(dirname "$f")"

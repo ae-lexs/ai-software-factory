@@ -4,7 +4,9 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+tmp_dir T; trap 'rm -rf "${T}"' EXIT
 
 # factory#3, factory#5 and rmp#5 on one board, in item-list's JSON shape.
 cat >"${T}/items.json" <<'JSON'
