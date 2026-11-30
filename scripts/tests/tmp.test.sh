@@ -64,6 +64,30 @@ for mode in dir file; do
 done
 if [[ "$(entries "${P}")" == "${before}" && -s "${P}/full" && -z "$(entries "${T}/target")" ]]; then ok; else bad "a refusal changed PARENT: [$(entries "${P}")] vs [${before}]"; fi
 
+# I1 (review attempt 2): the file mode accepts only a new, regular, non-symlink,
+# empty file. set -C refuses only an existing regular file, so a proposed name
+# that is already a symlink to /dev/null or a FIFO used to come back as success.
+# Each is refused, and left as it was: the helper didn't create it.
+mkdir -p "${T}/i1"; I1="$(cd "${T}/i1" && pwd -P)"
+ln -s /dev/null "${I1}/devnull"; mkfifo "${I1}/fifo"
+i1_refuses() { # name path want-type
+  local b; b="$(stub "i1-$1" "echo \"$2\"")"
+  out="$(cd "${T}" && PATH="${b}:${PATH}" bash -c '. "$1" || exit 9; "$3" V "$2"; echo "reached V=[${V}]"' _ "${HERE}/lib/tmp.sh" "${I1}" "${TF}" 2>&1)"; rc=$?
+  if [[ ${rc} -eq 2 && "${out}" == *"tmp: FAILED CLOSED"*"not a new regular empty file"* && "${out}" != *reached* ]]; then ok; else bad "file mode accepts an existing $1 (rc=${rc}): ${out}"; fi
+  if [[ "$3" == link ]]; then
+    if [[ -L "$2" && "$(readlink "$2")" == /dev/null ]]; then ok; else bad "the existing $1 was changed or removed"; fi
+  else
+    if [[ -p "$2" ]]; then ok; else bad "the existing $1 was changed or removed"; fi
+  fi
+}
+i1_refuses symlink-to-dev-null "${I1}/devnull" link
+# A reader keeps the old code's blocking open from hanging this suite: it then
+# succeeds, which is the bug. The reader is stopped either way.
+cat "${I1}/fifo" >/dev/null 2>&1 & reader=$!
+i1_refuses fifo                "${I1}/fifo"    fifo
+kill "${reader}" 2>/dev/null; wait "${reader}" 2>/dev/null
+if [[ "$(entries "${I1}")" == "devnull fifo" ]]; then ok; else bad "I1: PARENT changed: [$(entries "${I1}")]"; fi
+
 # F1: the variable is read back. A readonly one fails, and the path the helper
 # created is removed first (D3, F3). A name with the helper's prefix is refused;
 # a name that was a local before the prefix (out, here) now works.
