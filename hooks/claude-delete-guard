@@ -113,6 +113,8 @@ strict=0
 grep -qE "${B}(rm|rmdir|unlink|shred|truncate|xargs)${E}" <<<"${bare}" && strict=1
 grep -qE "${B}find${E}" <<<"${bare}" && grep -qE -- '-(delete|exec|execdir|ok|okdir)' <<<"${bare}" && strict=1
 grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" <<<"${bare}" && strict=1
+# a heredoc placeholder hides its text: the trigger decides (#52 review N5: bash -c "$(cat <<'EOF' …)")
+[[ "${cmd}" == *$'\002'* ]] && strict=1
 [[ ${strict} -eq 1 ]] || exit 0
 
 self="${BASH_SOURCE[0]}"
@@ -280,7 +282,7 @@ tokenize() {
         if [[ "${c}" == '<' && "${s:i+1:1}" == '<' && "${s:i+2:1}" != '<' ]]; then
           flush; i=$((i+2)); [[ "${s:i:1}" == '-' ]] && i=$((i+1))
           while [[ "${s:i:1}" == ' ' ]]; do i=$((i+1)); done
-          local d="" dq=0; while (( i < n )); do nl="${s:i:1}"; case "${nl}" in ' '|$'\t'|$'\n'|';'|'&'|'|') break ;; "'"|'"') dq=1 ;; *) d+="${nl}" ;; esac; i=$((i+1)); done
+          local d="" dq=0; while (( i < n )); do nl="${s:i:1}"; case "${nl}" in ' '|$'\t'|$'\n'|';'|'&'|'|') break ;; "'"|'"'|"\\") dq=1 ;; *) d+="${nl}" ;; esac; i=$((i+1)); done
           hd+=("${d}"); hdi+=(${#TOK[@]}); HDQ[${#TOK[@]}]=${dq}; TOK+=("<<"); TOKF+=(r); TOK+=("${d}"); TOKF+=(-); continue
         fi
         if [[ ${inw} -eq 1 && "${w}" =~ ^[0-9]+$ ]]; then w=""; inw=0; f=""; fi
@@ -317,7 +319,7 @@ NEVERRUNS=" echo printf cat tee head tail wc sort uniq cut tr grep egrep fgrep r
 GIT_DATA=" commit tag notes log show status add diff "
 # Commands that run a string they are given (beyond the shells and wrappers): a
 # quoted argument holding a delete is denied (#52 A4: ssh h 'rm …').
-STRING_RUNNERS=" ssh su runuser chroot "
+STRING_RUNNERS=" ssh su runuser chroot watch "
 GH_DATA=" issue pr release label project api "
 FACTORY_DATA=" manifest.sh checkpoint.sh claim.sh tracker-gh.sh public-artifact-check.sh "
 DEL_RE="${B}(rm|rmdir|unlink|shred|truncate)${E}"
@@ -363,6 +365,10 @@ trigger() {
   tokenize "$1"
   [[ ${TOKERR} -eq 1 ]] && return 0
   local tok=(${TOK[@]+"${TOK[@]}"}) tokf=(${TOKF[@]+"${TOKF[@]}"}) total=${#TOK[@]} k=0 hds=() any=0 sprev="" snext="" rw=() rf=()
+  local depth=0 sdepth=0 haspipe=0 opened=0 x
+  # A compound's output may be piped into a shell ({ echo 'rm …'; } | sh, a loop … done | bash):
+  # when the command holds a pipe or a process substitution, data inside a compound counts (#52 review F1).
+  for (( x=0; x<total; x++ )); do [[ "${tokf[x]}" == s && ( "${tok[x]}" == '|' || "${tok[x]}" == '|&' || "${tok[x]}" == '<(' || "${tok[x]}" == '>(' ) ]] && haspipe=1; done
   words=(); flags=()
   while (( k <= total )); do
     if (( k == total )) || [[ "${tokf[k]}" == s ]]; then
@@ -370,13 +376,20 @@ trigger() {
       if [[ ${#words[@]} -gt 0 || ${#hds[@]} -gt 0 || ${#rw[@]} -gt 0 ]]; then
         sc_holds_delete && { any=1; break; }
       fi
-      sprev="${snext}"; words=(); flags=(); hds=(); rw=(); rf=(); k=$((k+1)); continue
+      case "${snext}" in '('|'<('|'>(') depth=$((depth+1)) ;; ')') (( depth > 0 )) && depth=$((depth-1)) ;; esac
+      sprev="${snext}"; words=(); flags=(); hds=(); rw=(); rf=(); opened=0; sdepth=${depth}; k=$((k+1)); continue
     fi
     if [[ "${tokf[k]}" == r ]]; then
       # a heredoc's body is judged with its command; another redirection's target
       # (a here-string's text, a file name) is part of the command's text
       if [[ "${tok[k]}" == "<<" ]]; then hds+=("${k}"); else rw+=("${tok[k+1]:-}"); rf+=("${tokf[k+1]:--}"); fi
       k=$((k+2)); continue
+    fi
+    if [[ "${tokf[k]}" != *[qv]* ]]; then
+      case " ${tok[k]} " in
+        " if "|" case "|" for "|" while "|" until "|" select "|" { ") depth=$((depth+1)); opened=1 ;;
+        " fi "|" esac "|" done "|" } ") (( depth > 0 )) && depth=$((depth-1)) ;;
+      esac
     fi
     words+=("${tok[k]}"); flags+=("${tokf[k]}"); k=$((k+1))
   done
@@ -399,7 +412,10 @@ sc_holds_delete() { # words[], flags[], hds[], rw[], sprev, snext -> 0 when this
   # isn't inside a subshell or a process substitution whose output may be run
   case "${sprev}" in ''|';'|$'\n'|'&&'|'||'|'&') ;; *) sprev=X ;; esac
   case "${snext}" in ''|';'|$'\n'|'&&'|'||'|'&') ;; *) sprev=X ;; esac
+  [[ ${haspipe} -eq 1 && ( ${sdepth} -gt 0 || ${opened} -eq 1 ) ]] && sprev=X
   [[ "${sprev}" != X ]] && never_runs "${j}" "${c0}" && nr=0
+  # N5: a heredoc placeholder in a command that may run it (bash -c, eval, …) makes it strict
+  if [[ ${nr} -eq 1 ]]; then for (( x=0; x<${#words[@]}; x++ )); do [[ "${flags[x]}" == *h* ]] && return 0; done; fi
   for (( x=0; x<${#words[@]}; x++ )); do
     if [[ ${nr} -eq 0 && "${flags[x]}" == *q* && "${flags[x]}" != *c* ]]; then continue; fi
     t+=" ${words[x]}"
@@ -412,7 +428,10 @@ sc_holds_delete() { # words[], flags[], hds[], rw[], sprev, snext -> 0 when this
     if [[ ${nr} -eq 0 && "${HDQ[h]:-0}" == 1 ]] && header_clean "${h}"; then continue; fi
     t+=" ${HDB[h]:-}"
   done
-  t="$(printf '%s' "${t}" | tr -d "'\"\\\\")"
+  text_holds_delete "${t}"
+}
+text_holds_delete() { # text -> 0 when it holds a delete (quotes and backslashes stripped)
+  local t; t="$(printf '%s' "$1" | tr -d "'\"\\\\")"
   grep -qE "${DEL_RE}" <<<"${t}" && return 0
   grep -qE "${B}xargs${E}.*${B}(rm|rmdir|unlink|shred|truncate|bash|sh|zsh|dash|ksh|mksh|fish|csh|tcsh)${E}" <<<"${t}" && return 0
   grep -qE "${B}find${E}" <<<"${t}" && grep -qE -- '-(delete|exec|execdir|ok|okdir)' <<<"${t}" && return 0
@@ -484,7 +503,7 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
   if [[ "${WRAPPERS}" == *" ${name} "* ]]; then
     for (( x=j+1; x<n; x++ )); do
       [[ "${DELETES}${SHELLS}${NEVER} find git " == *" ${words[x]##*/} "* ]] && deny "\`${name}\` wraps a delete or a shell (${words[x]}); ${PLAIN}."
-      [[ "${flags[x]}" == *q* ]] && grep -qE "${DEL_RE}" <<<"${words[x]}" && deny "\`${name}\` wraps a command string holding a delete ('${words[x]}'); ${PLAIN}."
+      [[ "${STRING_RUNNERS}" == *" ${name} "* && "${flags[x]}" == *q* ]] && grep -qE "${DEL_RE}" <<<"${words[x]}" && deny "\`${name}\` runs a command string holding a delete ('${words[x]}'); ${PLAIN}."
     done
     return 0
   fi
@@ -525,7 +544,8 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
       [[ -n "${cwd}" && ! -d "${cwd}" ]] && cwd=""
       [[ "${prev}" == '|' || "${next}" == '|' || "${next}" == '&' ]] && cwd=""
       # a cd that may not run: after ||, or after && from a command that didn't move the cwd (#52 F18)
-      if [[ "${prev}" == '||' || ( "${prev}" == '&&' && ${wascd} -ne 1 ) ]]; then CONDCD=1; fi
+      if [[ "${prev}" == '||' ]]; then cwd=""
+      elif [[ "${prev}" == '&&' && ${wascd} -ne 1 ]]; then CONDCD=1; fi
       (( DEPTH > 0 )) && CDIN[DEPTH]=1
       [[ -n "${cwd}" ]] && LASTCD=1 ;;
     popd) cwd="" ;;
@@ -652,31 +672,39 @@ docker_check() { # words[], flags[], j, name, n, cwd
     sub="${words[x]:-}"; x=$((x+1))
   fi
   case "${sub}" in run|exec) ;; *) return 0 ;; esac   # rm, ps, build, …: no command runs in a container
+  local from=${x}
+  # Mounts, from anywhere among the arguments: an option the guard doesn't know can't hide one (#52 review F2).
   while (( x < n )); do
     w="${words[x]}"
     case "${w}" in
       -v|--volume) mount_v "${words[x+1]:-}" "${flags[x+1]:-}"; x=$((x+2)); continue ;;
       --volume=*) mount_v "${w#--volume=}" "${flags[x]}"; x=$((x+1)); continue ;;
-      -v?*) mount_v "${w#-v}" "${flags[x]}"; x=$((x+1)); continue ;;
       --mount) mount_m "${words[x+1]:-}" "${flags[x+1]:-}"; x=$((x+2)); continue ;;
       --mount=*) mount_m "${w#--mount=}" "${flags[x]}"; x=$((x+1)); continue ;;
-      --volumes-from|--volumes-from=*) MUNRES=1; [[ "${w}" == *=* ]] && x=$((x+1)) || x=$((x+2)); continue ;;
-      -e|--env|-w|--workdir|--entrypoint|--name|-u|--user|-p|--publish|-l|--label|--network|--net|--env-file|--platform|--hostname|-h|--add-host|--cpus|-m|--memory|--device|--pull|--restart|--cidfile|--ipc|--pid|--shm-size|--ulimit|--tmpfs|--security-opt|--cap-add|--cap-drop|--log-driver|--log-opt|--stop-signal|--expose|--dns|--label-file|--gpus|--runtime|--group-add|--index) x=$((x+2)); continue ;;
-      -*) x=$((x+1)); continue ;;
+      --volumes-from|--volumes-from=*) MUNRES=1 ;;
+      -[A-Za-z]*v) mount_v "${words[x+1]:-}" "${flags[x+1]:-}"; x=$((x+2)); continue ;;   # a cluster ending in v (-itv)
+      -v?*) mount_v "${w#-v}" "${flags[x]}" ;;
     esac
-    svc="${w}"; x=$((x+1)); break
+    x=$((x+1))
   done
-  # Does the container command delete, or run a shell whose script the guard can't read?
-  for (( y=x; y<n; y++ )); do
+  # The compose service: the first word after run's options (a misread fails closed: no such service).
+  if (( compose == 1 )); then
+    for (( x=from; x<n; x++ )); do
+      case "${words[x]}" in
+        -e|--env|-v|--volume|-w|--workdir|--entrypoint|--name|-u|--user|-p|--publish|-l|--label|--env-from-file|--pull|--cap-add|--cap-drop|--index) x=$((x+1)) ;;
+        -*) ;;
+        *) svc="${words[x]}"; break ;;
+      esac
+    done
+  fi
+  # Does the container command delete, or run a shell whose script the guard can't read? (#52 review F3)
+  text_holds_delete "${words[*]:from}" && hit=1
+  for (( y=from; y<n; y++ )); do
     w="${words[y]##*/}"
-    [[ "${DELETES} xargs " == *" ${w} "* ]] && hit=1
-    [[ "${w}" == find ]] && for (( z=y+1; z<n; z++ )); do [[ "${words[z]}" == -delete || "${words[z]}" == -exec* || "${words[z]}" == -ok* ]] && hit=1; done
-    [[ "${w}" == git && " ${words[*]:y+1} " == *" clean "* ]] && hit=1
     if [[ "${SHELLS}" == *" ${w} "* ]]; then
       local sc="" z; for (( z=y+1; z<n; z++ )); do case "${words[z]}" in -*c*) sc="${words[z+1]:-}"; break ;; -*) ;; *) break ;; esac; done
-      if [[ -z "${sc}" ]]; then hit=1; else grep -qE "${DEL_RE}" <<<"${sc}" && hit=1; fi
+      if [[ -z "${sc}" ]]; then hit=1; else text_holds_delete "${sc}" && hit=1; fi
     fi
-    grep -qE "${DEL_RE}" <<<"${words[y]}" && hit=1
   done
   (( hit )) || return 0
   [[ "${sub}" == exec ]] && deny "\`${name} exec\` runs a delete or a shell in a running container, whose mounts aren't on the command line; ${PLAIN}."
