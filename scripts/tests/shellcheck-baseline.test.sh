@@ -10,8 +10,9 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 L="${HERE}/shellcheck-baseline.sh"
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
-tmp_dir T; trap 'rm -rf "${T}"' EXIT
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
 
 # A fixture repo: two shell files (by shebang), a Python file, a text file.
 G="${T}/repo"; mkdir -p "${G}/bin"

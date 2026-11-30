@@ -10,8 +10,9 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 RT="${HERE}/run-tests.sh"
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
-tmp_dir T; trap 'rm -rf "${T}"' EXIT
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
 
 S="${T}/suites"; mkdir -p "${S}" "${T}/up" "${T}/down"
 printf '#!/usr/bin/env bash\necho one; exit 0\n' >"${S}/one.test.sh"

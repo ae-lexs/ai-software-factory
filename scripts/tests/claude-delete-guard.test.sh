@@ -9,13 +9,14 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 G="${HERE}/../hooks/claude-delete-guard"
-# The temp folder honours TMPDIR (macOS mktemp ignores TMPDIR without a template),
+# The temp folder honours TMPDIR (macOS ignores TMPDIR when no template is given),
 # unless TMPDIR is under /var/folders: a projects root there is refused (#46, Q3),
 # and the fixture's projects root lives under this folder, so use /tmp instead.
 base="${TMPDIR:-/tmp}"; case "$(cd "${base}" && pwd -P)" in /var/folders*|/private/var/folders*) base=/tmp ;; esac
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
-tmp_dir T "${base}"; trap 'rm -rf "${T}"' EXIT
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T "${base}"
+trap 'rm -rf "${T}"' EXIT
 
 # The fixture world: home, a projects root under it, the notes repo under the
 # projects root, a clone, a scratch root outside home, a "system temp" folder.

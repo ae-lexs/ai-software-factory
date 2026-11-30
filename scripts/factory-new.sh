@@ -25,7 +25,7 @@
 # could not run.
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 TPL="${HERE}/../templates"
@@ -71,7 +71,9 @@ fi
 target="${work_dir}/${out}"
 [[ ! -e "${target}" ]] || { echo "factory-new: ${target} exists; refusing to overwrite" >&2; exit 1; }
 
-tmpd=""; tmp_dir tmpd; trap 'rm -rf "${tmpd}"' EXIT
+tmpd=""
+tmp_dir tmpd
+trap 'rm -rf "${tmpd}"' EXIT
 tmp="${tmpd}/${out}"
 
 # Placeholders: literal replacement, values passed through the environment.

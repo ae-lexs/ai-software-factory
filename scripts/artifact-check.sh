@@ -21,7 +21,7 @@
 # as uv's cache so a commit hook doesn't download on every run.
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 
 UV_IMAGE="ghcr.io/astral-sh/uv:0.9.5-python3.12-alpine"
 UV_CACHE_VOLUME="ai-software-factory-uv-cache"
@@ -55,7 +55,8 @@ under_root() { # absolute path
   return 1
 }
 
-work=""; tmp_dir work   # resolved, so Docker can mount it (macOS /var -> /private/var)
+work=""
+tmp_dir work   # resolved, so Docker can mount it (macOS /var -> /private/var)
 trap 'rm -rf "${work}"' EXIT
 mkdir -p "${work}/snap"; : >"${work}/index"
 n=0

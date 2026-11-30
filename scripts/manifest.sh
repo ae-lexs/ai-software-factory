@@ -25,7 +25,7 @@
 # Shared by sync-check, claim, checkpoint and resume.
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 
 usage() { sed -n '/^# Usage:/,/^# Frontmatter/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 [[ $# -ge 2 ]] || usage
@@ -72,7 +72,8 @@ get() {
 }
 
 set_key() { # key value
-  local tmp; tmp_file tmp "$(dirname "${f}")"
+  local tmp
+  tmp_file tmp "$(dirname "${f}")"
   awk -v k="$1" -v v="$2" '
     NR==1 { print; if ($0!="---") bad=1; next }
     !done && !bad && index($0, k":")==1 { print k": "v; done=1; next }
@@ -84,7 +85,9 @@ set_key() { # key value
 }
 
 append_log() { # stage text
-  local ts tmp; ts="$(now)"; tmp_file tmp "$(dirname "${f}")"
+  local ts tmp
+  ts="$(now)"
+  tmp_file tmp "$(dirname "${f}")"
   local row="| ${ts} | $1 | $2 |"
   awk -v row="${row}" '
     { line[NR]=$0 }
@@ -112,9 +115,14 @@ advance() { # evidence next text
   [[ ${rc} -eq 0 ]] || { echo "manifest: the work directory is not valid (scripts/artifact-check.sh); stage not advanced" >&2; exit "${rc}"; }
   ev="$(yaml_scalar "${ev}")"
   # From here on, any exit before the end puts the previous content back.
-  bak=""; tmp_file bak; cp "${f}" "${bak}"; restore=1
+  bak=""
+  tmp_file bak
+  cp "${f}" "${bak}"
+  restore=1
   trap 'if [[ ${restore} -eq 1 ]]; then cp "${bak}" "${f}"; fi; rm -f "${bak}"' EXIT
-  cur="$(get stage)"; ts="$(now)"; tmp_file tmp "$(dirname "${f}")"
+  cur="$(get stage)"
+  ts="$(now)"
+  tmp_file tmp "$(dirname "${f}")"
   EV="${ev}" awk -v cur="${cur}" -v next_="${next}" -v ts="${ts}" '
     BEGIN { ev=ENVIRON["EV"] }   # not -v: awk would read backslashes in it as escapes
     { line[NR]=$0 }

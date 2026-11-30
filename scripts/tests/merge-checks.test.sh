@@ -8,8 +8,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
-tmp_dir T; trap 'rm -rf "${T}"' EXIT
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
 mkdir -p "${T}/bin"
 # The stub: `gh api [--paginate] PATH`. check-runs -> $FIX/runs[-<call>].json
 # (a later call reads runs-2.json, runs-3.json ... when present), statuses ->

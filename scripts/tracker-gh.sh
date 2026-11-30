@@ -49,7 +49,7 @@
 # was rate-limited and deferred (try again at the next stop).
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 
 usage() { sed -n '/^# Usage:/,/^# The GraphQL budget/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 [[ $# -ge 2 ]] || usage
@@ -107,7 +107,8 @@ call() {
       printf '%s\n' "${body}"; return 0
     fi
     if ! grep -qi 'rate limit' "${err}"; then cat "${err}" >&2; rm -f "${err}"; return 1; fi
-    rm -f "${err}"; tmp_file err
+    rm -f "${err}"
+    tmp_file err
     record 1 "${label} (refused)"
     if [[ ${attempt} -eq 2 ]]; then
       rm -f "${err}"; echo "tracker-gh: rate-limited again on the retry; deferred (exit 4)" >&2; exit 4; fi
@@ -218,7 +219,9 @@ case "${op}" in
     # The write runs in a subshell so an exit 4 (deferred, budget) keeps its
     # message and its status (#26 review F3). Only a failed write (exit 1)
     # means a stale cached id: drop the cache and re-read once.
-    werr=""; tmp_file werr; rc=0
+    werr=""
+    tmp_file werr
+    rc=0
     ( write_stage "${repo}" "${IID}" "${s}" ) 2>"${werr}" || rc=$?
     cat "${werr}" >&2; rm -f "${werr}"
     if [[ ${rc} -eq 4 ]]; then exit 4; fi

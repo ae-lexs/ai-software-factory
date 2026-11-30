@@ -1,66 +1,65 @@
 # shellcheck shell=bash
 # Temp paths for every factory script and suite (#68, standards/hooks-and-checks.md).
-# The only file that may call mktemp (scripts/mktemp-check.sh).
+# The only file that may name the system temp command (scripts/mktemp-check.sh).
 #
 #   . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2      (../lib/tmp.sh from scripts/tests/)
-#   tmp_dir  VAR [PARENT]   a new empty folder, resolved (pwd -P, so Docker can
-#                           mount it); PARENT defaults to ${TMPDIR:-/tmp} and must
-#                           be under it or under /tmp
+#   tmp_dir  VAR [PARENT]   a new empty folder; PARENT defaults to ${TMPDIR:-/tmp}
+#                           and must be under it or under /tmp
 #   tmp_file VAR [PARENT]   a new empty regular file; PARENT defaults to the temp
 #                           root, and may be any existing folder (D3: manifest.sh
 #                           writes beside the manifest, so its mv is a rename)
 #
-# Each sets VAR with printf -v and never prints the path: call it as a plain
-# command, never inside $( ), backticks or a pipeline (Alexis, 2026-11-29, D1),
-# and set the cleanup trap only after it returns. On any failure it prints
-# "tmp: FAILED CLOSED. <why>" and runs exit 2, which ends a subshell too, so a
-# caller under || or if never goes on with an empty or wrong path.
+# Each call stands alone on its own line, as a plain command: never inside
+# $( ), backticks or a pipeline (Alexis, 2026-11-29, D1). Set the cleanup trap
+# on the next line, after it returns.
 #
-# Why: a failed mktemp nested in cd's arguments is discarded, cd "" succeeds,
-# and no shell option catches it; the path became the current folder and the
-# trap deleted the factory clone (2026-11-30).
+# New by construction (F2): mktemp -u only proposes a name; the helper creates
+# the path itself, with mkdir (fails if it exists) or under set -C (noclobber),
+# so it never accepts a path that was already there. The returned path is the
+# resolved parent plus that name, so Docker can mount it (macOS /var).
+#
+# On any failure it prints "tmp: FAILED CLOSED. <why>" and runs exit 2, which
+# ends a subshell too, so a caller under || or if never goes on with an empty
+# or wrong path. A path it created before failing is removed first (D3, F3).
+# It sets VAR with printf -v and reads it back (F1); its own names start with
+# __tmp_, and a VAR with that prefix is refused.
 
-_tmp_fail() { echo "tmp: FAILED CLOSED. $*" >&2; exit 2; }
+__tmp_fail() { echo "tmp: FAILED CLOSED. $*" >&2; exit 2; }
 
-_tmp_make() { # dir|file VAR [PARENT]
-  local _t_mode="$1" _t_var="$2" _t_parent="${3:-}" _t_root _t_rparent _t_out _t_here
-  [[ "${_t_var}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || _tmp_fail "bad variable name '${_t_var}'"
-  _t_root="${TMPDIR:-/tmp}"
-  [[ -n "${_t_parent}" ]] || _t_parent="${_t_root}"
-  [[ -d "${_t_parent}" ]] || _tmp_fail "parent '${_t_parent}' is not a folder"   # a symlinked parent (macOS /tmp) is resolved below
-  _t_rparent="$(cd "${_t_parent}" && pwd -P)" || _tmp_fail "cannot resolve parent '${_t_parent}'"
-  [[ "${_t_rparent}" == /* ]] || _tmp_fail "cannot resolve parent '${_t_parent}'"
-  if [[ "${_t_mode}" == dir ]]; then
-    local _t_r1 _t_r2; _t_r1="$(cd "${_t_root}" 2>/dev/null && pwd -P)" || _t_r1=""; _t_r2="$(cd /tmp && pwd -P)" || _t_r2=""
-    [[ ( -n "${_t_r1}" && ( "${_t_rparent}" == "${_t_r1}" || "${_t_rparent}" == "${_t_r1}"/* ) ) \
-       || ( -n "${_t_r2}" && ( "${_t_rparent}" == "${_t_r2}" || "${_t_rparent}" == "${_t_r2}"/* ) ) ]] \
-      || _tmp_fail "parent '${_t_rparent}' is not under the temp root"
-    _t_out="$(mktemp -d "${_t_rparent}/factory.XXXXXXXX")" || _tmp_fail "mktemp -d failed in '${_t_rparent}'"
-  else
-    _t_out="$(mktemp "${_t_rparent}/factory.XXXXXXXX")" || _tmp_fail "mktemp failed in '${_t_rparent}'"
+__tmp_make() { # dir|file VAR [PARENT]
+  local __tmp_mode="$1" __tmp_var="$2" __tmp_parent="${3:-}" __tmp_root __tmp_rparent __tmp_name __tmp_path __tmp_r1 __tmp_r2
+  [[ "${__tmp_var}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || __tmp_fail "bad variable name '${__tmp_var}'"
+  [[ "${__tmp_var}" != __tmp_* ]] || __tmp_fail "variable name '${__tmp_var}' uses the helper's own prefix __tmp_"
+  __tmp_root="${TMPDIR:-/tmp}"
+  [[ -n "${__tmp_parent}" ]] || __tmp_parent="${__tmp_root}"
+  [[ -d "${__tmp_parent}" ]] || __tmp_fail "parent '${__tmp_parent}' is not a folder"
+  __tmp_rparent="$(cd "${__tmp_parent}" && pwd -P)" || __tmp_fail "cannot resolve parent '${__tmp_parent}'"
+  [[ "${__tmp_rparent}" == /* ]] || __tmp_fail "cannot resolve parent '${__tmp_parent}'"
+  if [[ "${__tmp_mode}" == dir ]]; then
+    __tmp_r1="$(cd "${__tmp_root}" 2>/dev/null && pwd -P)" || __tmp_r1=""
+    __tmp_r2="$(cd /tmp 2>/dev/null && pwd -P)" || __tmp_r2=""
+    [[ ( -n "${__tmp_r1}" && ( "${__tmp_rparent}" == "${__tmp_r1}" || "${__tmp_rparent}" == "${__tmp_r1}"/* ) ) \
+       || ( -n "${__tmp_r2}" && ( "${__tmp_rparent}" == "${__tmp_r2}" || "${__tmp_rparent}" == "${__tmp_r2}"/* ) ) ]] \
+      || __tmp_fail "parent '${__tmp_rparent}' is not under the temp root"
   fi
-  [[ -n "${_t_out}" && "${_t_out}" == /* ]]       || _tmp_fail "mktemp gave '${_t_out}', not an absolute path"
-  [[ ! -L "${_t_out}" ]]                        || _tmp_fail "'${_t_out}' is a symlink"
-  # Compare resolved paths on both sides (a symlinked parent: macOS /tmp is
-  # /private/tmp). The parent is already resolved; resolve the result's own
-  # folder, the current folder and $HOME the same way.
-  local _t_rdir _t_rout _t_here _t_home
-  _t_rdir="$(cd "${_t_out%/*}" 2>/dev/null && pwd -P)" || _tmp_fail "cannot resolve the folder of '${_t_out}'"
-  [[ -n "${_t_rdir}" ]] || _tmp_fail "cannot resolve the folder of '${_t_out}'"
-  _t_rout="${_t_rdir%/}/${_t_out##*/}"
-  _t_here="$(pwd -P)" || _tmp_fail "cannot resolve the current folder"
-  _t_home="$(cd "${HOME:-/}" 2>/dev/null && pwd -P)" || _t_home="${HOME:-/}"
-  [[ "${_t_rdir}" == "${_t_rparent}" && "${_t_out%/*}" == "${_t_rparent}" ]] || _tmp_fail "'${_t_out}' is not directly in '${_t_rparent}'"
-  [[ "${_t_rout}" != / && "${_t_rout}" != "${_t_home}" && "${_t_rout}" != "${_t_here}" ]] || _tmp_fail "mktemp gave '${_t_out}' (resolved '${_t_rout}'): the root, \$HOME or the current folder"
-  if [[ "${_t_mode}" == dir ]]; then
-    [[ -d "${_t_out}" ]] || _tmp_fail "'${_t_out}' is not a folder"
-    [[ -z "$(ls -A "${_t_out}")" ]] || _tmp_fail "'${_t_out}' is not a new empty folder"
+  # A proposed name only (-u creates nothing); the path is created below.
+  __tmp_name="$(mktemp -u "${__tmp_rparent}/factory.XXXXXXXX")" || __tmp_fail "mktemp -u failed in '${__tmp_rparent}'"
+  [[ -n "${__tmp_name}" && "${__tmp_name}" == /* ]] || __tmp_fail "mktemp gave '${__tmp_name}', not an absolute path"
+  [[ "${__tmp_name%/*}" == "${__tmp_rparent}" ]] || __tmp_fail "'${__tmp_name}' is not directly in '${__tmp_rparent}'"
+  __tmp_path="${__tmp_rparent}/${__tmp_name##*/}"
+  [[ "${__tmp_name##*/}" =~ ^[A-Za-z0-9._-]+$ && "${__tmp_name##*/}" != . && "${__tmp_name##*/}" != .. ]] \
+    || __tmp_fail "mktemp gave '${__tmp_name}', not a plain name"
+  if [[ "${__tmp_mode}" == dir ]]; then
+    mkdir -m 700 "${__tmp_path}" 2>/dev/null || __tmp_fail "'${__tmp_path}' already exists or can't be created"
   else
-    [[ -f "${_t_out}" ]] || _tmp_fail "'${_t_out}' is not a regular file"
-    [[ ! -s "${_t_out}" ]] || _tmp_fail "'${_t_out}' is not a new empty file"
+    ( umask 077; set -C; : >"${__tmp_path}" ) 2>/dev/null || __tmp_fail "'${__tmp_path}' already exists or can't be created"
   fi
-  printf -v "${_t_var}" '%s' "${_t_out}"
+  # From here on the path is ours: remove it before failing (D3).
+  if ! printf -v "${__tmp_var}" '%s' "${__tmp_path}" 2>/dev/null || [[ "${!__tmp_var}" != "${__tmp_path}" ]]; then
+    if [[ "${__tmp_mode}" == dir ]]; then rmdir "${__tmp_path}"; else rm -f "${__tmp_path}"; fi
+    __tmp_fail "could not set ${__tmp_var} (readonly?); '${__tmp_path}' removed"
+  fi
 }
 
-tmp_dir()  { [[ $# -ge 1 && $# -le 2 ]] || _tmp_fail "usage: tmp_dir VAR [PARENT]";  _tmp_make dir "$@"; }
-tmp_file() { [[ $# -ge 1 && $# -le 2 ]] || _tmp_fail "usage: tmp_file VAR [PARENT]"; _tmp_make file "$@"; }
+tmp_dir()  { [[ $# -ge 1 && $# -le 2 ]] || __tmp_fail "usage: tmp_dir VAR [PARENT]";  __tmp_make dir "$@"; }
+tmp_file() { [[ $# -ge 1 && $# -le 2 ]] || __tmp_fail "usage: tmp_file VAR [PARENT]"; __tmp_make file "$@"; }

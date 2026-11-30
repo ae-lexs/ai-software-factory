@@ -20,12 +20,13 @@
 # can't be fetched; or no file to check at all: an empty run is not a pass.
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 
 SOURCE_REPO="ae-lexs/ai-software-factory"
 hdr_re='^# shared-from: ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([^ ]+) ([^ ]+)$'
 die() { echo "shared-drift-check: FAILED CLOSED. $*" >&2; exit 2; }
-tmp=""; tmp_dir tmp
+tmp=""
+tmp_dir tmp
 trap 'rm -rf "${tmp}"' EXIT
 
 files=()

@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# The temp command only inside the helper (#68, standards/hooks-and-checks.md;
-# Alexis, 2026-11-29, D2). Fails on any call of it in a tracked shell file other
-# than scripts/lib/tmp.sh, and on tmp_dir / tmp_file inside $( ), backticks or a
-# pipeline, where a failure would be discarded. Comment lines and trailing
-# comments don't count. Shell files are the tracked files whose first line is a
-# sh or bash shebang, as in scripts/shellcheck-baseline.sh. No baseline: zero
-# findings allowed. Run by `make lint` after ShellCheck.
+# A coarse lint check for temp paths (#68, standards/hooks-and-checks.md;
+# Alexis, 2026-11-29, D2 and F4). It is a heuristic: the guarantee is
+# scripts/tests/tmp.test.sh, which runs every caller with a failing temp command.
+# In every tracked shell file other than scripts/lib/tmp.sh:
+#   - the system temp command's name fails anywhere on a line: code, strings,
+#     comments and defaults alike (reword a comment instead). The one exception
+#     is this check's own name, the token "<name>-check";
+#   - a line that names tmp_dir or tmp_file outside a comment line must be one
+#     plain call alone on that line: `tmp_dir VAR [PARENT]`, with no ; & | or
+#     backtick, not continued with a trailing backslash, and not continuing one.
+#     So $(tmp_, `tmp_, | tmp_ and continued lines all fail.
+# Shell files are the tracked files whose first line is a sh or bash shebang,
+# as in scripts/shellcheck-baseline.sh. No baseline: zero findings allowed.
+# Run by `make lint` after ShellCheck.
 # Exit 0: clean. Exit 1: findings, one `file:line: why` each. Exit 2: usage, or
 # the root is not a git work tree.
 #
@@ -31,22 +38,22 @@ while IFS= read -r -d '' f; do
   [[ "${f}" == "${HELPER}" ]] && continue
   [[ -f "${root}/${f}" ]] || continue
   head -n 1 "${root}/${f}" | grep -qE '^#!.*(/|env )(ba)?sh([[:space:]]|$)' || continue
-  out="$(awk -v F="${f}" -v W="mk""temp" '   # the word is built, so this file passes its own check
-    { line = $0 }
-    line ~ /^[[:space:]]*#/ { next }
-    { sub(/[[:space:]]#.*$/, "", line) }
-    line ~ ("(^|[^A-Za-z0-9_-])" W "([^A-Za-z0-9_-]|$)") {
-      print F ":" NR ": the temp command outside scripts/lib/tmp.sh (use tmp_dir or tmp_file)"; next }
-    line ~ /\$\(([^)]*[^A-Za-z0-9_])?tmp_(dir|file)([^A-Za-z0-9_]|$)/ || line ~ /`[^`]*tmp_(dir|file)[^`]*`/ {
-      print F ":" NR ": tmp_dir/tmp_file inside $( ) or backticks; call it as a plain command"; next }
-    line ~ /(^|[^|])\|[^|]*(^|[^A-Za-z0-9_])tmp_(dir|file)([^A-Za-z0-9_]|$)/ || line ~ /(^|[^A-Za-z0-9_])tmp_(dir|file)([^A-Za-z0-9_]|$)[^|;&]*\|([^|]|$)/ {
-      print F ":" NR ": tmp_dir/tmp_file in a pipeline; call it as a plain command"; next }
+  # The word is built, so this file passes its own check.
+  out="$(awk -v F="${f}" -v W="mk""temp" '
+    { line = $0; gsub(W "-check", "", line) }
+    index(line, W) { print F ":" NR ": names the temp command outside scripts/lib/tmp.sh (code, string or comment)"; prev = $0; next }
+    $0 ~ /^[[:space:]]*#/ { prev = $0; next }
+    $0 ~ /(^|[^A-Za-z0-9_])tmp_(dir|file)([^A-Za-z0-9_]|$)/ {
+      ok = ($0 ~ /^[[:space:]]*tmp_(dir|file)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*([[:space:]]+[^;&|`\\[:space:]][^;&|`\\]*)?[[:space:]]*$/) && (prev !~ /\\$/)
+      if (!ok) print F ":" NR ": a helper call must be one plain call alone on its line (no $( ), backticks, pipeline, ; or line continuation)"
+    }
+    { prev = $0 }
   ' "${root}/${f}")"
   if [[ -n "${out}" ]]; then printf '%s\n' "${out}"; found=1; fi
 done < <(git -C "${root}" ls-files -z)
 
 if [[ ${found} -ne 0 ]]; then
-  echo "mktemp-check: FAILED. Create temp paths only with tmp_dir/tmp_file from ${HELPER} (#68)" >&2
+  echo "mktemp-check: FAILED. Create temp paths only through the helper ${HELPER}, one plain call per line (#68)" >&2
   exit 1
 fi
 echo "mktemp-check: clean"

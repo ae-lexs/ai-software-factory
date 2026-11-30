@@ -20,7 +20,7 @@
 # guards as `make scan`. Tests: scripts/tests/gitleaks-scan.test.sh.
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 
 GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks:v8.28.0"
 MODE="${1:?usage: gitleaks-scan.sh staged|history}"
@@ -59,7 +59,8 @@ if [[ "${MODE}" == history && "$(git rev-parse --is-shallow-repository)" == true
   exit 1
 fi
 
-log=""; tmp_file log
+log=""
+tmp_file log
 trap 'rm -f "${log}"' EXIT
 
 set +e

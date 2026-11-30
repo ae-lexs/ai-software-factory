@@ -19,7 +19,7 @@
 # written. Exit 2: no config, or the container failed.
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 
 UV_IMAGE="ghcr.io/astral-sh/uv:0.9.5-python3.12-alpine"
 UV_CACHE_VOLUME="ai-software-factory-uv-cache"
@@ -29,7 +29,8 @@ FACTORY_PROMPTS=""; FACTORY_REPORTS=""
 cfg="$("${HERE}/factory-config.sh" env)" || exit 2
 eval "${cfg}"
 
-work=""; tmp_dir work
+work=""
+tmp_dir work
 trap 'rm -rf "${work}"' EXIT
 mkdir -p "${work}/snap" "${work}/out"; : >"${work}/index"
 n=0

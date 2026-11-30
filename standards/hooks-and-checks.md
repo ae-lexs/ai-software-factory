@@ -85,9 +85,19 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 
 A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked (#68). On 2026-11-30, a failed `mktemp` nested in `cd`'s arguments was thrown away. `cd ""` succeeded, the path became the current folder, and the trap deleted the factory clone and a worktree. No shell option catches a failure inside an argument: not `set -e`, not `pipefail`, not `inherit_errexit`.
 
-- **Every temp path comes from the helper.** `tmp_dir VAR [PARENT]` gives a new empty folder under the temp root. `tmp_file VAR [PARENT]` gives a new empty file, in the temp root or in an existing folder the caller names (`manifest.sh` writes beside the manifest, so its `mv` is a rename). Before it sets `VAR`, the helper checks the result: absolute, directly in the parent, new and empty, not a symlink, and not `/`, `$HOME` or the current folder. On any failure it prints `tmp: FAILED CLOSED.` and runs `exit 2`.
-- **Source it from the file's own location and stop if sourcing fails:** `. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2`, or `../lib/tmp.sh` from `scripts/tests/`. Call it as a plain command, never inside `$( )`, backticks or a pipeline, where its failure would be discarded. Set the trap only after it returns.
-- **`scripts/mktemp-check.sh` enforces it in `make lint`, and so in CI.** It allows no `mktemp` call outside the helper and no helper call inside `$( )` or a pipeline, with no baseline. `scripts/tests/tmp.test.sh` runs every script and suite that creates a temp path with a `mktemp` that always fails, from a sentinel folder. Each must exit non-zero, and the sentinel must be left as it was.
+- **Every temp path comes from the helper.**
+  - `tmp_dir VAR [PARENT]` gives a new empty folder under the temp root (`${TMPDIR:-/tmp}` or `/tmp`).
+  - `tmp_file VAR [PARENT]` gives a new empty file, in the temp root or in an existing folder the caller names. `manifest.sh` writes beside the manifest, so its `mv` is a rename.
+  - **New by construction.** The system temp command only proposes a name. The helper creates the path itself, with `mkdir` or under `set -C`, so a path that already exists is refused.
+  - It sets `VAR` and reads it back, and its own names start with `__tmp_`.
+  - On any failure it removes what it created, prints `tmp: FAILED CLOSED.` and runs `exit 2`.
+- **Source it from the file's own location and stop if sourcing fails:** `. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2`, or `../lib/tmp.sh` from `scripts/tests/`. Each call stands alone on its own line as a plain command, and the trap goes on the next line.
+- **The guarantee is `scripts/tests/tmp.test.sh`.** It runs every file that sources the helper with a temp command that always fails, from a sentinel folder. Each must exit non-zero and leave the sentinel as it was, and the suite checks that it ran exactly one target per such file.
+- **`scripts/mktemp-check.sh` is a heuristic, kept coarse on purpose** (Alexis, 2026-11-29). In `make lint`, so in CI, it fails on:
+  - the temp command's name anywhere outside the helper: code, strings, comments, defaults (reword a comment instead);
+  - any line naming the helper that isn't one plain call alone on that line.
+
+  It doesn't parse shell, so a construct it misses is caught by the test, not by it.
 
 ## References
 
@@ -100,6 +110,7 @@ A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | v0.8.1. Temp paths after review attempt 1: new by construction, read-back, removal on failure; the test is the guarantee, the lint check a coarse heuristic (#68). |
 | 2026-11-30 | v0.8. Temp paths: only through `scripts/lib/tmp.sh`, enforced by `mktemp-check.sh` in `make lint`, and a failing-`mktemp` test for every caller (#68). |
 | 2026-11-30 | v0.7. The deletion guard (#52): the trigger per simple command, quoted data of commands that never run their arguments, the conditional `cd`, heredoc header lines and targets, Docker by mounts. |
 | 2026-11-29 | v0.6. CI, lint and the pre-push hook: `make test` on Linux and macOS, ShellCheck with a baseline, `make ci-local` before a push (#57). |

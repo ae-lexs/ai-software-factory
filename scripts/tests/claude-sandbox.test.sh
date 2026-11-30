@@ -14,8 +14,9 @@ H="${HERE}/../hooks/claude-session-tmpdir"
 # Edit deny cover it; review attempt 1 F1), and the fixture's roots live here.
 base="${TMPDIR:-/tmp}"; case "$(cd "${base}" && pwd -P)" in /var/folders*|/private/var/folders*) base=/tmp ;; esac
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
-tmp_dir T "${base}"; trap 'rm -rf "${T}"' EXIT
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T "${base}"
+trap 'rm -rf "${T}"' EXIT
 
 # The fixture world: a notes repo with a work root, prompts and reports; a clone;
 # a scratch root; an extra delete root; a "per-user temp" folder to deny.
