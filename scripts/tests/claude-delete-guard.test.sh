@@ -240,7 +240,8 @@ case_ "52 F18 a cd inside an empty for"                       2 -- "for d in; do
 case_ "52 F18 a cd after || "                                 2 -- "true || cd ${K}; rm -rf STATUS.md" "${N}"
 case_ "52 F18 still allowed: cd; rm"                          0 -- "cd ${K}; rm -rf x" "${N}"
 case_ "52 F18 still allowed: cd && rm"                        0 -- "cd ${K} && rm -rf x" "${N}"
-case_ "52 F18 still allowed: mkdir -p && cd && rm (an && chain)" 0 -- "mkdir -p ${K}/d && cd ${K}/d && rm -rf x" "${N}"
+case_ "52 F18 still allowed: test -d && cd && rm (an && chain)" 0 -- "test -d ${K} && cd ${K} && rm -rf x" "${N}"
+case_ "52 F18 the same chain, then ; rm: denied (the cd may not have run)" 2 -- "test -d ${K} && cd ${K} && rm -rf x; rm -rf y" "${N}"
 case_ "52 F18 still allowed: inside the if, after its cd"     0 -- "if [ -d ${K} ]; then cd ${K}; rm -rf x; fi" "${N}"
 case_ "52 F19 docker run, an outside mount, rm"               2 -- "docker run --rm -v ${SYS}:/t alpine rm -rf /t/x" "${K}"
 case_ "52 F19 docker run, an outside mount, sh -c rm"         2 -- "docker run --rm -v ${SYS}:/t alpine sh -c 'rm -rf /t/x'" "${K}"
@@ -280,6 +281,12 @@ PY
 python3 ${K}/fix.py && for t in a b; do scripts/tests/\$t.test.sh; done")" "${K}"
 case_ "52 D7 npm rm, npm uninstall, pnpm rm, yarn remove, uv remove" 0 -- "npm rm lodash && npm uninstall x && pnpm rm y && yarn remove z && uv remove w" "${C}"
 case_ "52 D7 pytest -k rm"                                    0 -- "pytest -k rm tests/" "${C}"
+# A2, added in green: a factory script from another factory checkout (a worktree), and an
+# unknown tool given a message that names a delete, beside a real delete in scratch.
+FW="${T}/otherfactory"; mkdir -p "${FW}/scripts"; : >"${FW}/factory.yaml"; printf '#!/bin/sh\n' >"${FW}/scripts/manifest.sh"
+case_ "52 FD3 manifest.sh from another factory checkout, beside \$(git …)" 0 -- "scripts/manifest.sh log \"\$M\" review \"a heredoc that mentions rm\"; G=\$(git rev-parse --short HEAD)" "${FW}"
+case_ "52 an unknown tool's message naming rm, then rm in scratch" 0 -- "mytool --msg \"please rm the old file\"; rm -f ${K}/a" "${K}"
+case_ "52 a script named manifest.sh outside a factory checkout: still counts" 2 -- "${K}/manifest.sh log x \"rm\"; G=\$(date)" "${K}"
 # A2b: Python runs its heredoc, so its text still counts (D1 as narrowed).
 case_ "52 FD2 python3 - <<'PY' holding a delete, beside \$(git …): still denied" 2 -- "$(hd "python3 - ${K}/t.sh <<@Q@PY@Q@
 s = @Q@rm -rf x@Q@
@@ -296,6 +303,9 @@ case_ "52 A4 xargs rm"                                        2 -- "ls | xargs r
 case_ "52 A4 git clean in an outside cwd"                     2 -- "git clean -fdx" "${SYS}"
 case_ "52 A4 sed with rm text, beside \$(…)"                    2 -- "sed -e 's/rm -rf//' f; C=\$(date)" "${K}"
 case_ "52 A4 awk with rm text, beside \$(…)"                    2 -- "awk '/rm -rf/' f; C=\$(date)" "${K}"
+case_ "52 A4 echo of rm text piped into bash"                  2 -- "echo 'rm -rf ${X}' | bash" "${K}"
+case_ "52 A4 bash <(echo rm text)"                            2 -- "bash <(echo 'rm -rf ${X}')" "${K}"
+case_ "52 A4 (echo rm text) | sh"                              2 -- "(echo 'rm -rf ${X}') | sh" "${K}"
 case_ "52 A4 echo of a command substitution that deletes"     2 -- "echo \"\$(rm -rf ${X})\"" "${K}"
 # A8: RMP's toolbox commands, must pass (cwd the clone).
 case_ "52 A8 toolbox golangci-lint"                           0 -- "docker compose run --rm toolbox golangci-lint run ./..." "${C}"
