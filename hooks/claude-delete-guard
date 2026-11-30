@@ -349,7 +349,7 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
         if [[ "${flags[x]}" == *[vcb]* || "${words[x]}" == - || "${words[x]}" == +* || ( "${words[x]}" == "~"* && "${words[x]}" != "~" && "${words[x]}" != "~/"* ) ]]; then cwd=""
         else local t="${words[x]}"; [[ "${t}" == "~"* ]] && t="${HOME}${t#\~}"
           if [[ "${t}" == /* ]]; then cwd="$(real "${t}")"; elif [[ -n "${cwd}" ]]; then cwd="$(real "${cwd}/${t}")"; else cwd=""; fi; fi
-      else if [[ "${name}" == cd ]]; then cwd="${HOME}"; else cwd=""; fi; fi
+      elif [[ "${name}" == cd ]]; then cwd="${HOME}"; else cwd=""; fi
       # a cd to a missing folder fails; a cd in a pipe or a background job doesn't move this shell
       [[ -n "${cwd}" && ! -d "${cwd}" ]] && cwd=""
       [[ "${prev}" == '|' || "${next}" == '|' || "${next}" == '&' ]] && cwd="" ;;

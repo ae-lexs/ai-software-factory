@@ -14,6 +14,17 @@
 
 **Stale hooks.** The hook runs from the checked-out tree, so a branch cut from an old `main` runs that `main`'s hook. `scripts/hook-check.sh` warns when `main` changed `.githooks/` or `scripts/gitleaks-scan.sh` after the branch forked, or when the hooks are not enabled. The pre-commit hook calls it first and `make hooks` runs it; it warns and never blocks (`--strict` exits 1, for tests). Branches older than the check itself can't warn; CI is their backstop. Tests: `scripts/tests/hook-check.test.sh`.
 
+## CI, lint and the pre-push hook
+
+**CI** ([`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml), #57) runs on every PR and every push to `main`, next to the gitleaks job. Its jobs are required checks on `main`:
+- `test-linux` (`ubuntu-24.04`): `make test`, every suite.
+- `test-macos` (`macos-15`, bash 3.2 and the BSD tools): `make test`. GitHub's macOS runners have no Docker, so a suite marked `# needs: docker` is skipped there with a `SKIP` line. The job fails unless the skipped set is exactly `FACTORY_EXPECT_SKIPS` in the workflow, and a test keeps the markers and that list in step. Without `FACTORY_EXPECT_SKIPS`, a skip fails `make test`, so a machine without Docker never passes on less (`scripts/run-tests.sh`).
+- `lint` (`ubuntu-24.04`): `make lint`.
+
+**Lint.** `make lint` runs ShellCheck from the pinned image `koalaman/shellcheck:v0.11.0` over every tracked file with a sh or bash shebang, and compares its findings, counted per (file, code), with the committed `.shellcheck-baseline` (`scripts/shellcheck-baseline.sh`). A count above the baseline, or a new (file, code), fails and names each finding with its line; a lower count passes and says the baseline can shrink. ShellCheck has no baseline of its own. `make lint-baseline` rewrites the file. Its diff is reviewed like code, and it should only shrink: a new finding is fixed, or disabled inline with the reason, never added to the baseline. ShellCheck that can't check (its exit 2-4, or a report that isn't JSON) fails the lint. Tests: `scripts/tests/shellcheck-baseline.test.sh`.
+
+**Pre-push.** `.githooks/pre-push` runs `make ci-local` (`make test` and `make lint`, the CI jobs' targets) in the checkout being pushed, a worktree included, and stops the push on a failure. It takes about 80 s. Secret scanning stays in pre-commit. `make hooks` enables both. Tests: `scripts/tests/pre-push.test.sh`, `scripts/tests/run-tests.test.sh`.
+
 ## Claude Code hooks: the deletion guard
 
 A Claude Code hook is a check too, and the same rule holds: never disabled, tested against fixtures.
@@ -77,6 +88,7 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.6. CI, lint and the pre-push hook: `make test` on Linux and macOS, ShellCheck with a baseline, `make ci-local` before a push (#57). |
 | 2026-11-29 | v0.5. Claude Code's sandbox: the OS-level write scope, its guarantee and what stays outside it; `TMPDIR` in the session's scratch (#51). |
 | 2026-11-29 | v0.4. Claude Code hooks: the deletion guard (#46): fail closed; the threat model (catch mistakes) and its known limits; quoted-heredoc data. |
 | 2026-11-29 | v0.3. Shared scripts: one source here, a header on each copy pinning the source commit, and `shared-drift-check.sh` (factory#19). |

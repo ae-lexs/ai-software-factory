@@ -1,0 +1,36 @@
+# ShellCheck findings that existed when the baseline was taken: <count> <code> <file>.
+# Rewritten by: make lint-baseline (scripts/shellcheck-baseline.sh update). Only shrink it.
+2 SC1003 hooks/claude-delete-guard
+2 SC2088 hooks/claude-delete-guard
+1 SC2206 hooks/claude-delete-guard
+1 SC2001 hooks/notes-pre-commit
+2 SC1010 scripts/merge-checks.sh
+1 SC1003 scripts/public-artifact-check.sh
+2 SC2016 scripts/session-check.sh
+2 SC1010 scripts/sync-check.sh
+1 SC2001 scripts/tests/adr-amendment-check.test.sh
+1 SC1010 scripts/tests/artifact-check.test.sh
+1 SC2001 scripts/tests/artifact-check.test.sh
+3 SC2319 scripts/tests/artifact-check.test.sh
+1 SC2001 scripts/tests/claim.test.sh
+1 SC2016 scripts/tests/claim.test.sh
+1 SC2001 scripts/tests/claude-delete-guard.test.sh
+1 SC2010 scripts/tests/claude-delete-guard.test.sh
+6 SC2016 scripts/tests/claude-delete-guard.test.sh
+1 SC2319 scripts/tests/claude-delete-guard.test.sh
+2 SC2319 scripts/tests/claude-sandbox.test.sh
+4 SC2016 scripts/tests/factory-config.test.sh
+1 SC2034 scripts/tests/factory-config.test.sh
+1 SC2001 scripts/tests/gitleaks-scan.test.sh
+1 SC2001 scripts/tests/hook-check.test.sh
+1 SC2001 scripts/tests/merge-checks.test.sh
+4 SC2001 scripts/tests/public-artifact-check.test.sh
+1 SC2001 scripts/tests/session-check.test.sh
+4 SC2016 scripts/tests/session-check.test.sh
+3 SC2001 scripts/tests/shared-drift-check.test.sh
+1 SC1010 scripts/tests/sync-check.test.sh
+1 SC2001 scripts/tests/sync-check.test.sh
+2 SC1010 scripts/tests/tracker-gh.test.sh
+1 SC2010 scripts/tests/tracker-gh.test.sh
+1 SC2012 scripts/tests/tracker-gh.test.sh
+5 SC2016 scripts/tracker-gh.sh

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# needs: docker
 # Tests for the owner field, checkpoints and resume (claim.sh, checkpoint.sh,
 # resume.sh, manifest.sh), on fixture manifests. Usage: scripts/tests/claim.test.sh
 set -uo pipefail

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Run the factory's CI locally before every push (#57): `make ci-local`, which
+# is `make test` and `make lint`, the same targets as the CI jobs. A failure
+# stops the push. Secret scanning stays in pre-commit. Enable once per clone
+# with: make hooks. Runs in the checkout being pushed from, a worktree included.
+set -euo pipefail
+
+top="$(git rev-parse --show-toplevel)"
+[[ -x "${top}/scripts/hook-check.sh" ]] && { "${top}/scripts/hook-check.sh" >/dev/null || true; }
+if ! make -C "${top}" ci-local; then
+  echo "pre-push: make ci-local failed; the push is stopped. Fix it, or run make ci-local to see why." >&2
+  exit 1
+fi

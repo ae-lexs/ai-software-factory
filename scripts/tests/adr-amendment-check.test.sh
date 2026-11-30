@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# needs: docker
 # Tests for scripts/adr-amendment-check.sh: each case commits an edit to a
 # fixture ADR in a throwaway git repo and asserts pass or fail, and which rule.
 # Usage: scripts/tests/adr-amendment-check.test.sh     (run by: make test)

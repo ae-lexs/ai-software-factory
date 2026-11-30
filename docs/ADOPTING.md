@@ -195,6 +195,9 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/factory-new.sh` | `/factory-new`: render a template into the work dir, validated, never overwriting | `scripts/tests/artifact-check.test.sh` |
 | `scripts/artifact-check.sh` | Validate artifacts against `schemas/` (gate, notes hook, by hand) | `scripts/tests/artifact-check.test.sh` |
 | `scripts/notes-hook.sh`, `hooks/notes-pre-commit` | Install and run the notes-repo artifact hook | `scripts/tests/artifact-check.test.sh` |
+| `scripts/run-tests.sh` | `make test`: every suite; a `# needs: docker` suite is skipped without Docker only where `FACTORY_EXPECT_SKIPS` names it | `scripts/tests/run-tests.test.sh` |
+| `scripts/shellcheck-baseline.sh`, `.shellcheck-baseline` | `make lint`: ShellCheck v0.11.0 against the committed baseline; `make lint-baseline` rewrites it | `scripts/tests/shellcheck-baseline.test.sh` |
+| `.githooks/pre-push`, `.github/workflows/ci.yaml` | `make ci-local` before every push; CI runs the same targets on Linux and macOS | `scripts/tests/pre-push.test.sh` |
 | `hooks/claude-delete-guard`, `scripts/claude-hook.sh` | The deletion guard: a Claude Code hook that denies deletes outside the allowed roots; `make install-claude-hook` adds it to the user settings | `scripts/tests/claude-delete-guard.test.sh` |
 
 ## References
@@ -213,6 +216,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | v0.8. §9: `make test`'s runner, `make lint` and its baseline, the pre-push hook and CI (factory#57). |
 | 2026-11-29 | v0.7. §9: the sandbox install, `make install-claude-sandbox`; HTTPS remotes (factory#51). |
 | 2026-11-29 | v0.6. §9: the deletion guard and its settings (`FACTORY_SCRATCH_ROOT`, `FACTORY_PROJECTS_ROOT`, `FACTORY_DELETE_ROOTS`), `make install-claude-hook` (factory#46). |
 | 2026-11-29 | v0.5. §9: `FACTORY_TRACKER_BUDGET`; `tracker-gh.sh` reads narrowly, budgets, backs off and closes explicitly (factory#26); `merge-checks.sh` (factory#34). |

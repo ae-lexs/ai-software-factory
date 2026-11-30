@@ -1,13 +1,16 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: help hooks hook-check scan test install-skill install-notes-hook install-claude-hook install-claude-sandbox
+.PHONY: help hooks hook-check scan test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
 	@echo "make hooks   Enable the gitleaks pre-commit hook in this clone"
 	@echo "make hook-check  Warn if this branch runs an older hook than main"
 	@echo "make scan    Scan the full git history for secrets (gitleaks)"
-	@echo "make test    Run every test in scripts/tests/"
+	@echo "make test    Run every test in scripts/tests/ (Docker suites need Docker)"
+	@echo "make lint    ShellCheck v0.11.0 against .shellcheck-baseline"
+	@echo "make lint-baseline  Rewrite .shellcheck-baseline from today's findings"
+	@echo "make ci-local  make test and make lint, as CI does (the pre-push hook runs it)"
 	@echo "make install-skill  Link the /factory-run and /factory-new skills into ~/.claude/skills"
 	@echo "make install-notes-hook  Link the artifact hook into the notes repo (FACTORY_NOTES_REPO)"
 	@echo "make install-claude-hook  Add the deletion guard to the user's Claude Code settings"
@@ -16,7 +19,7 @@ help:
 ## Point git at the versioned hooks in .githooks/ (once per clone)
 hooks:
 	git config core.hooksPath .githooks
-	@echo "pre-commit hook enabled: gitleaks runs on staged changes"
+	@echo "hooks enabled: pre-commit runs gitleaks on staged changes; pre-push runs make ci-local"
 	@scripts/hook-check.sh
 
 ## Warn if the hook this branch runs is older than main's
@@ -27,9 +30,22 @@ hook-check:
 scan:
 	scripts/gitleaks-scan.sh history
 
-## Run every test of the factory's deterministic checks (each file in scripts/tests/)
+## Run every test of the factory's deterministic checks (each file in scripts/tests/).
+## A suite marked `# needs: docker` is skipped without Docker, only where
+## FACTORY_EXPECT_SKIPS names it (the macOS CI job); see scripts/run-tests.sh
 test:
-	@rc=0; for t in scripts/tests/*.test.sh; do echo "== $$t"; "$$t" || rc=1; done; exit $$rc
+	scripts/run-tests.sh
+
+## ShellCheck (pinned image) against the committed baseline; fails on a new finding
+lint:
+	scripts/shellcheck-baseline.sh check
+
+## Rewrite the baseline from today's findings (review the diff: it should only shrink)
+lint-baseline:
+	scripts/shellcheck-baseline.sh update
+
+## What CI runs, locally; the pre-push hook runs this
+ci-local: test lint
 
 ## Install the entry command for Claude Code on this machine (a symlink, once)
 install-skill:

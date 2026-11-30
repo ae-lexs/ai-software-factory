@@ -20,6 +20,7 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"${T}/up/docker"; printf '#!/usr/bin/env
 chmod +x "${T}/up/docker" "${T}/down/docker"
 
 pass=0; fail=0
+rc() { "$@"; local r=$?; echo "${r}"; }   # the exit code of a command, for is()
 is() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (got '$2', want '$3')"; fi; }
 run() { # docker-dir [expect-skips|-unset-]
   rm -f "${T}/dock-ran"
@@ -29,9 +30,9 @@ run() { # docker-dir [expect-skips|-unset-]
 }
 
 is "Docker up: every suite runs, exit 0" "$(run up)" 0
-[[ -f "${T}/dock-ran" ]]; is "Docker up: the Docker suite ran" "$?" 0
+is "Docker up: the Docker suite ran" "$(rc test -f "${T}/dock-ran")" 0
 is "Docker down, the skip expected: exit 0" "$(run down dock)" 0
-[[ ! -f "${T}/dock-ran" ]]; is "Docker down: the Docker suite didn't run" "$?" 0
+is "Docker down: the Docker suite didn't run" "$(rc test -f "${T}/dock-ran")" 1
 grep -q '^SKIP dock: needs Docker' "${T}/out"; is "Docker down: a SKIP line names the suite" "$?" 0
 grep -q '^two$' "${T}/out"; is "Docker down: the other suites still run" "$?" 0
 is "Docker down, no skip expected (unset): exit 1" "$(run down -unset-)" 1

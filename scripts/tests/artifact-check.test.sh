@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# needs: docker
 # Tests for the artifact schemas (standards/artifacts.md): the validator
 # (artifact-check.sh), /factory-new (factory-new.sh), the writer and gate guards
 # in manifest.sh, the notes-repo hook (hooks/notes-pre-commit, notes-hook.sh),

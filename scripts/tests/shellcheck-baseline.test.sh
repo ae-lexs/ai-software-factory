@@ -39,7 +39,7 @@ run() { STUB_JSON="${T}/r.json" STUB_RC="${1}" "${L}" "${2}" --root "${G}" >"${T
 report "$(c a.sh 2 info 2016)" "$(c a.sh 5 info 2016)" "$(c bin/b 1 warning 2034)"
 is "update: exit 0" "$(run 1 update)" 0
 is "update: one line per (file, code), counted" "$(grep -v '^#' "${G}/.shellcheck-baseline")" "$(printf '2 SC2016 a.sh\n1 SC2034 bin/b')"
-is "only the shell files are passed to ShellCheck" "$(grep -v '^-' "${T}/args" | sort | tr '\n' ' ')" "a.sh bin/b "
+is "only the shell files are passed to ShellCheck" "$(grep -v -e '^-' -e '^json1$' "${T}/args" | sort | tr '\n' ' ')" "a.sh bin/b "
 is "check on the same findings: exit 0" "$(run 1 check)" 0
 report "$(c a.sh 2 info 2016)" "$(c a.sh 5 info 2016)" "$(c a.sh 9 info 2016)" "$(c bin/b 1 warning 2034)"
 is "one more finding of a baselined (file, code): exit 1" "$(run 1 check)" 1

@@ -13,15 +13,17 @@ g() { git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false
 git init -q --bare "${T}/remote.git"
 git init -q "${T}/w"; W="${T}/w"
 mkdir -p "${W}/.githooks"; cp "${HOOK}" "${W}/.githooks/pre-push" 2>/dev/null; chmod +x "${W}/.githooks/pre-push" 2>/dev/null
+# shellcheck disable=SC2016  # make syntax, written literally into the fixture Makefile
 printf 'ci-local:\n\t@echo ci-local ran; test "$${CI_RC:-0}" = 0\n' >"${W}/Makefile"
 g -C "${W}" add -A; g -C "${W}" commit -q -m one
 git -C "${W}" config core.hooksPath .githooks
 git -C "${W}" remote add origin "${T}/remote.git"
 
 pass=0; fail=0
+rc() { "$@"; local r=$?; echo "${r}"; }   # the exit code of a command, for is()
 is() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (got '$2', want '$3')"; fi; }
 
-[[ -x "${W}/.githooks/pre-push" ]]; is "the hook exists and is executable" "$?" 0
+is "the hook exists and is executable" "$(rc test -x "${W}/.githooks/pre-push")" 0
 CI_RC=1 g -C "${W}" push -q origin HEAD:refs/heads/main >"${T}/out" 2>&1; is "ci-local fails: the push is refused" "$?" 1
 git -C "${T}/remote.git" rev-parse -q --verify refs/heads/main >/dev/null; is "ci-local fails: the remote didn't get the branch" "$?" 1
 grep -q 'ci-local ran' "${T}/out"; is "the hook ran ci-local" "$?" 0
