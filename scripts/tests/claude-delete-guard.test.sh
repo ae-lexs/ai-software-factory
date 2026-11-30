@@ -275,7 +275,8 @@ case_ "52 FD3 a quoted log text naming rm (a factory script), then \$(git …)" 
 case_ "52 FD4 git ls-files | xargs file, beside \$(basename …)" 0 -- "for t in a b; do s=\$(basename \$t); echo \"\$s\"; done; git ls-files | xargs file" "${K}"
 case_ "52 FD5 git and the word clean in another command, beside \$(…)" 0 -- "git log --oneline -1; echo \"the tree is clean\"; C=\$(date)" "${C}"
 case_ "52 FD5 a checkpoint text saying clean, git commit, \$(gh …)" 0 -- "scripts/checkpoint.sh \"\$M\" \"public check clean on body and comments\" >/dev/null; C=\$(gh issue view 1); git add f; git commit -q -m x" "${HERE}/.."
-case_ "52 FD7 cat > file heredoc, then a loop with a variable command" 0 -- "$(hd "cat > ${K}/fix.py <<@Q@PY@Q@
+# Given back (Alexis, 2026-11-30, #52 Q1 a): with a loop in the call, quoted data counts.
+case_ "52 FD7 cat > file heredoc, then a loop with a variable command: denied (given back)" 2 -- "$(hd "cat > ${K}/fix.py <<@Q@PY@Q@
 print(@Q@rm -rf x@Q@)
 PY
 python3 ${K}/fix.py && for t in a b; do scripts/tests/\$t.test.sh; done")" "${K}"
@@ -341,7 +342,7 @@ case_ "52r F1 a cat heredoc in a { } group fed to bash [main 2]" 2 -- "$(hd "{ c
 rm -rf ${X}
 EOF
 } | bash")" "${K}"
-case_ "52r F1 still allowed: echo in a loop, not piped"         0 -- "for d in a b; do echo \"rm \$d\"; done; C=\$(date)" "${K}"
+case_ "52r F1 echo in a loop, not piped: denied (given back, Q1 a)" 2 -- "for d in a b; do echo \"rm \$d\"; done; C=\$(date)" "${K}"
 case_ "52r F2 podman --userns keep-id, an outside mount [main 2]" 2 -- "podman run --rm --userns keep-id -v ${SYS}:/t img rm -rf /t/x" "${K}"
 case_ "52r F2 podman --pod p, an outside mount [main 2]"        2 -- "podman run --rm --pod p -v ${SYS}:/t img rm -rf /t/x" "${K}"
 case_ "52r F2 podman --sysctl, an outside mount [main 2]"       2 -- "podman run --rm --sysctl net.ipv4.ip_forward=1 -v ${SYS}:/t img rm -rf /t/x" "${K}"
@@ -369,6 +370,28 @@ fix: drop the rm -rf in the trap
 EOF
 )\"; git commit -q -m \"\$msg\"")" "${C}"
 case_ "52r N7 a <<\\EOF heredoc, then a delete after its terminator" 2 -- "$(printf 'cat > %s/n.md <<\\EOF\nhi\nEOF\nrm -rf %s' "${K}" "${X}")" "${K}"
+
+# ---- #52 review attempt 2 (main's verdict in brackets) and the conservative rule (Q1 a) ----
+case_ "52r2 F4 a closing-keyword word in a { } group piped to sh [main 2]" 2 -- "{ echo done; echo 'rm -rf ${X}'; } | sh" "${K}"
+case_ "52r2 F4 echo done inside a for loop piped to sh [main 2]" 2 -- "for d in a; do echo done; echo \"rm -rf ${SYS}/\$d\"; done | sh" "${K}"
+case_ "52r2 F4 grep -q done in a while condition, piped to sh [main 2]" 2 -- "while grep -q done ${K}/log; do echo 'rm -rf ${X}'; break; done | sh" "${K}"
+case_ "52r2 F5 a loop in a command substitution, then sh -c [main 2]" 2 -- "x=\$(for d in a; do echo \"rm -rf ${SYS}/\$d\"; done); sh -c \"\$x\"" "${K}"
+case_ "52r2 F5 the same, then eval [main 2]"                    2 -- "x=\$(for d in a; do echo \"rm -rf ${SYS}/\$d\"; done); eval \"\$x\"" "${K}"
+case_ "52r2 F5 the same in backquotes, piped to sh [main 2]"    2 -- "x=\`for d in a; do echo \"rm -rf ${SYS}/\$d\"; done\`; echo \"\$x\" | sh" "${K}"
+case_ "52r2 F5 a multi-command substitution without a loop"     2 -- "x=\$(echo a; echo 'rm -rf ${X}'); sh -c \"\$x\"" "${K}"
+case_ "52r2 keep: a one-command substitution beside quoted data" 0 -- "echo 'rm in a note'; C=\$(git rev-parse --short HEAD)" "${K}"
+case_ "52r2 N8 a heredoc body for gh, then \$(git …) in --head"  0 -- "$(hd "body=\"\$(cat <<@Q@EOF@Q@
+fix: drop the rm -rf in the trap
+EOF
+)\"; gh pr create --body \"\$body\" --head \"\$(git branch --show-current)\"")" "${C}"
+case_ "52r2 N8 a heredoc to python3, beside \$(…)"              0 -- "$(hd "python3 -c \"\$(cat <<@Q@EOF@Q@
+print(1)
+EOF
+)\"; d=\$(date)")" "${K}"
+case_ "52r2 N8 keep: a heredoc as bash -c's script still strict" 2 -- "$(hd "bash -c \"\$(cat <<@Q@EOF@Q@
+rm -rf ${X}
+EOF
+)\"")" "${K}"
 
 echo "claude-delete-guard: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
