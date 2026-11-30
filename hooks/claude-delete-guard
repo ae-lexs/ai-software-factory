@@ -16,8 +16,9 @@
 # the quoted data of commands that never run their arguments out of it is #61
 # (it needs a real parser; #52's three reviews). A heredoc placeholder given to
 # a command that runs strings (a shell, eval, ssh, a wrapper, docker) makes the
-# call strict. A <<\EOF delimiter counts as quoted. With no delete, the command
-# is allowed.
+# call strict. A <<\EOF heredoc's body is skipped like any other, but only a
+# ' or " delimiter makes the $(cat <<…) placeholder. With no delete, the
+# command is allowed.
 # With one, the command must be PLAIN for the guard to allow it:
 #   - no command substitution ($( ) or backquotes), no variable or ANSI-C word
 #     in command position, no brace expansion in a target;
@@ -29,8 +30,8 @@
 #     watch given a quoted string holding a delete;
 #   - docker run|exec, docker compose run|exec: a delete, or a shell whose
 #     script can't be read, only when every mount source is inside the allowed
-#     roots (exec: never, its mounts aren't on the command line); podman is an
-#     unknown command, as before #52;
+#     roots (exec: never, its mounts aren't on the command line); podman and
+#     docker-compose (with a hyphen) are unknown commands, as before #52;
 #   - every delete target resolves strictly inside an allowed root.
 # Anything else is denied with a reason: "run the delete as a plain command
 # with literal paths". Keywords (if, then, do, {, !, …) are skipped; `cd`,
@@ -313,7 +314,7 @@ NEVER=" eval source . trap alias "
 WRAPPERS=" sudo doas su runuser env nice ionice timeout nohup stdbuf chroot unbuffer watch exec command builtin xargs parallel setsid time "
 KEYWORDS=" if then elif else fi do done while until for in case esac { } ! function select coproc [[ ]] "
 # Commands the guard handles, or that only print or read their arguments (a delete word after them is data).
-KNOWN=" rm rmdir unlink shred truncate find git cd pushd popd echo printf grep egrep fgrep rg ag cat ls head tail wc man which whereis type file stat diff cmp jq sort uniq cut column true false : test [ mkdir touch gh make docker docker-compose tr sed awk basename dirname realpath readlink date sleep tee "
+KNOWN=" rm rmdir unlink shred truncate find git cd pushd popd echo printf grep egrep fgrep rg ag cat ls head tail wc man which whereis type file stat diff cmp jq sort uniq cut column true false : test [ mkdir touch gh make docker tr sed awk basename dirname realpath readlink date sleep tee "
 # Commands that run a string they are given (beyond the shells and wrappers): a
 # quoted argument holding a delete is denied (#52 A4: ssh h 'rm …').
 STRING_RUNNERS=" ssh su runuser chroot watch "
@@ -358,10 +359,16 @@ trigger() {
 sc_holds_delete() { # words[], flags[], hds[], rw[] -> 0 when this simple command holds a delete
   local j x t="" h w
   j="$(cmdword)"
+  # F12 (#52 verification): a command word that is a variable or a substitution may be git or find
+  # ($GIT clean, $(which git) clean): for such a call, main's whole-text git/find rule applies.
+  if [[ "${flags[j]:-}" == *[vc]* ]]; then
+    grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" <<<"${bare}" && return 0
+    grep -qE "${B}find${E}" <<<"${bare}" && grep -qE -- '-(delete|exec|execdir|ok|okdir)' <<<"${bare}" && return 0
+  fi
   # N5: a heredoc placeholder given to a command that runs strings (a shell, eval, ssh, a wrapper,
   # docker) makes the call strict; to anything else it is data (#52 review 2 N8)
   w="${words[j]:-}"; w="${w##*/}"
-  if [[ -n "${w}" && "${SHELLS}${NEVER}${STRING_RUNNERS}${WRAPPERS} docker docker-compose " == *" ${w} "* ]]; then
+  if [[ -n "${w}" && "${SHELLS}${NEVER}${STRING_RUNNERS}${WRAPPERS} docker " == *" ${w} "* ]]; then
     for (( x=0; x<${#words[@]}; x++ )); do [[ "${flags[x]}" == *h* ]] && return 0; done
   fi
   for (( x=0; x<${#words[@]}; x++ )); do t+=" ${words[x]}"; done
@@ -486,7 +493,7 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
       (( DEPTH > 0 )) && CDIN[DEPTH]=1
       [[ -n "${cwd}" ]] && LASTCD=1 ;;
     popd) cwd="" ;;
-    docker|docker-compose) docker_check ;;
+    docker) docker_check ;;
     rm|rmdir|unlink|shred)
       local dd=0; for (( x=j+1; x<n; x++ )); do
         if [[ ${dd} -eq 0 && "${words[x]}" == -- ]]; then dd=1; continue; fi
@@ -591,7 +598,6 @@ mount_ok() { # resolved path -> 0 when it is an allowed root, or inside one
 docker_check() { # words[], flags[], j, name, n, cwd
   local x=$((j+1)) sub="" compose=0 svc="" y w hit=0 cargs=() pdir=""
   MSRC=(); MUNRES=0
-  [[ "${name}" == docker-compose ]] && compose=1
   if (( compose == 0 )); then
     while (( x < n )); do case "${words[x]}" in --context|-c|--host|-H|--config|--log-level|-l|--tlscacert|--tlscert|--tlskey) x=$((x+2)) ;; -*) x=$((x+1)) ;; *) break ;; esac; done
     sub="${words[x]:-}"; x=$((x+1))

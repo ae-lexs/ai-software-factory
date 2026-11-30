@@ -409,7 +409,7 @@ case_ "52v F12 g=git; \$g -C outside clean [main 2]"            2 -- "g=git; \$g
 case_ "52v F12 find in a variable, then -delete [main 2]"       2 -- "F=\"find ${SYS}\"; \$F -name x -delete" "${K}"
 case_ "52v F12 f=find; \$f outside -delete [main 2]"            2 -- "f=find; \$f ${SYS} -delete" "${K}"
 case_ "52v F12 X=git; \$X worktree remove [main 2]"             2 -- "X=git; \$X -C ${C} worktree remove ${SYS}/wt" "${K}"
-case_ "52v F12 an array holding git, then clean [main 2]"       2 -- "\"\${git_o[@]}\" clean -fdx" "${K}"
+case_ "52v F12 an array holding git, then clean [main 2]"       2 -- "git_o=(git -C ${SYS}); \"\${git_o[@]}\" clean -fdx" "${K}"
 case_ "52v F12 \$(which git) clean [main 2]"                     2 -- "\$(which git) -C ${SYS} clean -fdx" "${K}"
 case_ "52v F12 \$(command -v find) -delete [main 2]"             2 -- "\$(command -v find) ${SYS} -delete" "${K}"
 case_ "52v F12 keep: git beside the word clean elsewhere (D3)"  0 -- "git log --oneline -1; echo \"the tree is clean\"; C=\$(date)" "${C}"
