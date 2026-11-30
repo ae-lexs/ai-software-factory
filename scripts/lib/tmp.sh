@@ -39,11 +39,19 @@ _tmp_make() { # dir|file VAR [PARENT]
   else
     _t_out="$(mktemp "${_t_rparent}/factory.XXXXXXXX")" || _tmp_fail "mktemp failed in '${_t_rparent}'"
   fi
-  _t_here="$(pwd -P)" || _t_here=""
   [[ -n "${_t_out}" && "${_t_out}" == /* ]]       || _tmp_fail "mktemp gave '${_t_out}', not an absolute path"
-  [[ "${_t_out%/*}" == "${_t_rparent}" ]]          || _tmp_fail "'${_t_out}' is not directly in '${_t_rparent}'"
-  [[ "${_t_out}" != / && "${_t_out}" != "${HOME:-/}" && "${_t_out}" != "${_t_here}" ]] || _tmp_fail "mktemp gave '${_t_out}'"
   [[ ! -L "${_t_out}" ]]                        || _tmp_fail "'${_t_out}' is a symlink"
+  # Compare resolved paths on both sides (a symlinked parent: macOS /tmp is
+  # /private/tmp). The parent is already resolved; resolve the result's own
+  # folder, the current folder and $HOME the same way.
+  local _t_rdir _t_rout _t_here _t_home
+  _t_rdir="$(cd "${_t_out%/*}" 2>/dev/null && pwd -P)" || _tmp_fail "cannot resolve the folder of '${_t_out}'"
+  [[ -n "${_t_rdir}" ]] || _tmp_fail "cannot resolve the folder of '${_t_out}'"
+  _t_rout="${_t_rdir%/}/${_t_out##*/}"
+  _t_here="$(pwd -P)" || _tmp_fail "cannot resolve the current folder"
+  _t_home="$(cd "${HOME:-/}" 2>/dev/null && pwd -P)" || _t_home="${HOME:-/}"
+  [[ "${_t_rdir}" == "${_t_rparent}" && "${_t_out%/*}" == "${_t_rparent}" ]] || _tmp_fail "'${_t_out}' is not directly in '${_t_rparent}'"
+  [[ "${_t_rout}" != / && "${_t_rout}" != "${_t_home}" && "${_t_rout}" != "${_t_here}" ]] || _tmp_fail "mktemp gave '${_t_out}' (resolved '${_t_rout}'): the root, \$HOME or the current folder"
   if [[ "${_t_mode}" == dir ]]; then
     [[ -d "${_t_out}" ]] || _tmp_fail "'${_t_out}' is not a folder"
     [[ -z "$(ls -A "${_t_out}")" ]] || _tmp_fail "'${_t_out}' is not a new empty folder"
