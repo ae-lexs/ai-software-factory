@@ -52,7 +52,20 @@ __tmp_make() { # dir|file VAR [PARENT]
   if [[ "${__tmp_mode}" == dir ]]; then
     mkdir -m 700 "${__tmp_path}" 2>/dev/null || __tmp_fail "'${__tmp_path}' already exists or can't be created"
   else
+    # I1: set -C refuses only an existing regular file, and opening an existing
+    # FIFO for writing blocks. So refuse any existing name first (symlink, FIFO,
+    # device), then create, then accept only a regular, non-symlink, empty file.
+    # The threat model is our own bugs, not an attacker (standards/hooks-and-checks.md).
+    if [[ -e "${__tmp_path}" || -L "${__tmp_path}" ]]; then
+      __tmp_fail "'${__tmp_path}' already exists: not a new regular empty file"
+    fi
     ( umask 077; set -C; : >"${__tmp_path}" ) 2>/dev/null || __tmp_fail "'${__tmp_path}' already exists or can't be created"
+    if [[ -L "${__tmp_path}" || ! -f "${__tmp_path}" || -s "${__tmp_path}" ]]; then
+      # Remove it only if it is a regular file, which set -C just created; a
+      # symlink, FIFO or device was not created here and is left as it is.
+      if [[ -f "${__tmp_path}" && ! -L "${__tmp_path}" ]]; then rm -f "${__tmp_path}"; fi
+      __tmp_fail "'${__tmp_path}' is not a new regular empty file"
+    fi
   fi
   # From here on the path is ours: remove it before failing (D3).
   if ! printf -v "${__tmp_var}" '%s' "${__tmp_path}" 2>/dev/null || [[ "${!__tmp_var}" != "${__tmp_path}" ]]; then
