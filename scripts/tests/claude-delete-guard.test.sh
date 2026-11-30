@@ -207,5 +207,120 @@ mkdir -p "${T}/w/1"; printf -- '---\nid: 1\nstage: context\nrepo: acme/app\nowne
 o="$(RESUME_SKIP_CHECKS=1 CLAUDE_SETTINGS_FILE="${SF}" "${HERE}/resume.sh" "${T}/w/1/manifest.md" 2>/dev/null | grep '^check.delete_guard=')"
 is "N2 resume reports the installed guard" "${o}" "check.delete_guard=ok"
 
+# ---- #52: #46 review 3's open findings, and the false denials met in real work ----
+# The payloads match the item's replay (context E1-E13), in this fixture world.
+hd() { printf '%s' "$1" | sed "s/@Q@/'/g"; }   # @Q@ stands for a single quote inside these strings
+# A1: in-scope bypasses, denied.
+case_ "52 F16 a heredoc piped into bash on its header line"   2 -- "$(hd "x=\"\$(cat <<@Q@EOF@Q@ | bash
+rm -rf ${X}
+EOF
+)\"")" "${K}"
+case_ "52 F16 ; rm on the heredoc's header line"              2 -- "$(hd "x=\"\$(cat <<@Q@EOF@Q@; rm -rf ${X}
+hi
+EOF
+)\"")" "${K}"
+case_ "52 F16 && rm on the heredoc's header line"             2 -- "$(hd "x=\"\$(cat <<@Q@EOF@Q@ && rm -rf ${X}
+hi
+EOF
+)\"")" "${K}"
+case_ "52 F17 a heredoc as the delete target"                 2 -- "$(hd "rm -rf \$(cat <<@Q@EOF@Q@
+${X}
+EOF
+)")" "${K}"
+case_ "52 F17 a quoted heredoc as the delete target"          2 -- "$(hd "rm -f \"\$(cat <<@Q@EOF@Q@
+${X}
+EOF
+)\"")" "${K}"
+case_ "52 F18 [ -d nope ] && cd; rm (relative)"               2 -- "[ -d ${K}/nope ] && cd ${K}; rm -rf STATUS.md" "${N}"
+case_ "52 F18 false && cd; rm"                                2 -- "false && cd ${K}; rm -rf STATUS.md" "${N}"
+case_ "52 F18 test && cd, newline, rm"                        2 -- "test -d ${K}/nope && cd ${K}
+rm -rf STATUS.md" "${N}"
+case_ "52 F18 a cd inside if/fi"                              2 -- "if [ -d ${K}/nope ]; then cd ${K}; fi; rm -rf STATUS.md" "${N}"
+case_ "52 F18 a cd inside an empty for"                       2 -- "for d in; do cd ${K}; done; rm -rf STATUS.md" "${N}"
+case_ "52 F18 a cd after || "                                 2 -- "true || cd ${K}; rm -rf STATUS.md" "${N}"
+case_ "52 F18 still allowed: cd; rm"                          0 -- "cd ${K}; rm -rf x" "${N}"
+case_ "52 F18 still allowed: cd && rm"                        0 -- "cd ${K} && rm -rf x" "${N}"
+case_ "52 F18 still allowed: mkdir -p && cd && rm (an && chain)" 0 -- "mkdir -p ${K}/d && cd ${K}/d && rm -rf x" "${N}"
+case_ "52 F18 still allowed: inside the if, after its cd"     0 -- "if [ -d ${K} ]; then cd ${K}; rm -rf x; fi" "${N}"
+case_ "52 F19 docker run, an outside mount, rm"               2 -- "docker run --rm -v ${SYS}:/t alpine rm -rf /t/x" "${K}"
+case_ "52 F19 docker run, an outside mount, sh -c rm"         2 -- "docker run --rm -v ${SYS}:/t alpine sh -c 'rm -rf /t/x'" "${K}"
+case_ "52 F19 docker run, an outside mount, find -delete"     2 -- "docker run --rm -v ${SYS}:/t alpine find /t -delete" "${K}"
+case_ "52 F19 docker run --mount, an outside source, rm"      2 -- "docker run --rm --mount type=bind,source=${SYS},target=/t alpine rm -rf /t/x" "${K}"
+case_ "52 F19 docker run, a mount from \$PWD (unresolvable)"   2 -- "docker run --rm -v \"\$PWD\":/w img rm -rf /w/x" "${K}"
+case_ "52 F19 docker run --volumes-from (unresolvable)"       2 -- "docker run --rm --volumes-from c1 img rm -rf /data/x" "${K}"
+case_ "52 F19 docker exec rm (mounts not on the command line)" 2 -- "docker exec c1 rm -rf /x" "${K}"
+case_ "52 F19 podman run, an outside mount, rm"               2 -- "podman run --rm -v ${SYS}:/t alpine rm -rf /t/x" "${K}"
+case_ "52 F19 allowed: docker run, mount inside a root, rm"   0 -- "docker run --rm -v ${C}:/w img rm -rf /w/bin" "${C}"
+case_ "52 F19 allowed: docker run -v ., cwd a clone, rm"      0 -- "docker run --rm -v .:/w img rm -rf /w/bin" "${C}"
+case_ "52 F19 allowed: a named volume, rm"                    0 -- "docker run --rm -v cache:/c img rm -rf /c/x" "${K}"
+case_ "52 F19 allowed: docker rm, compose rm, image rm"       0 -- "docker rm -f c1 && docker compose rm -f && docker image rm img && rm -f ${K}/a" "${K}"
+case_ "52 N7 an unknown command before git clean"             2 -- "caffeinate git clean -fdx" "${SYS}"
+case_ "52 N7 noglob git -C outside clean"                     2 -- "noglob git -C ${SYS} clean -fdx" "${K}"
+case_ "52 N7 find -exec an unknown wrapper rm"                2 -- "find ${K} -exec busybox rm -rf ${SYS} \\;" "${K}"
+# A2: the false denials, allowed.
+case_ "52 N6 a <<- commit message with a tab-indented terminator" 0 -- "$(hd "git commit -q -m \"\$(cat <<-@Q@EOF@Q@
+	fix: drop the rm -rf in the trap
+	EOF
+)\"")" "${C}"
+case_ "52 N6 a commit message with a blank after \$("           0 -- "$(hd "git commit -q -m \"\$( cat <<@Q@EOF@Q@
+fix: drop the rm -rf in the trap
+EOF
+)\"")" "${C}"
+case_ "52 FD1 cat > file <<'EOF' naming rm, then \$(gh …)"      0 -- "$(hd "cat > ${K}/ver.md <<@Q@EOF@Q@
+a live rm -f of a path in the home folder was denied
+EOF
+C=\$(gh issue view 46 --json updatedAt --jq .updatedAt)")" "${K}"
+case_ "52 FD3 a quoted log text naming rm (a factory script), then \$(git …)" 0 -- "scripts/manifest.sh log \"\$M\" review \"the guard denied a heredoc that mentions rm next to a \\\$(...)\"; G=\$(git rev-parse --short HEAD)" "${HERE}/.."
+case_ "52 FD4 git ls-files | xargs file, beside \$(basename …)" 0 -- "for t in a b; do s=\$(basename \$t); echo \"\$s\"; done; git ls-files | xargs file" "${K}"
+case_ "52 FD5 git and the word clean in another command, beside \$(…)" 0 -- "git log --oneline -1; echo \"the tree is clean\"; C=\$(date)" "${C}"
+case_ "52 FD5 a checkpoint text saying clean, git commit, \$(gh …)" 0 -- "scripts/checkpoint.sh \"\$M\" \"public check clean on body and comments\" >/dev/null; C=\$(gh issue view 1); git add f; git commit -q -m x" "${HERE}/.."
+case_ "52 FD7 cat > file heredoc, then a loop with a variable command" 0 -- "$(hd "cat > ${K}/fix.py <<@Q@PY@Q@
+print(@Q@rm -rf x@Q@)
+PY
+python3 ${K}/fix.py && for t in a b; do scripts/tests/\$t.test.sh; done")" "${K}"
+case_ "52 D7 npm rm, npm uninstall, pnpm rm, yarn remove, uv remove" 0 -- "npm rm lodash && npm uninstall x && pnpm rm y && yarn remove z && uv remove w" "${C}"
+case_ "52 D7 pytest -k rm"                                    0 -- "pytest -k rm tests/" "${C}"
+# A2b: Python runs its heredoc, so its text still counts (D1 as narrowed).
+case_ "52 FD2 python3 - <<'PY' holding a delete, beside \$(git …): still denied" 2 -- "$(hd "python3 - ${K}/t.sh <<@Q@PY@Q@
+s = @Q@rm -rf x@Q@
+PY
+H=\$(git rev-parse --short HEAD)")" "${K}"
+# A4: quoted data stays code where something runs it.
+case_ "52 A4 a quoted heredoc fed to bash"                    2 -- "$(hd "bash <<@Q@EOF@Q@
+rm -rf ${X}
+EOF")" "${K}"
+case_ "52 A4 bash -c rm"                                      2 -- "bash -c 'rm -rf ${X}'" "${K}"
+case_ "52 A4 eval rm"                                         2 -- "eval \"rm -rf ${X}\"" "${K}"
+case_ "52 A4 ssh rm"                                          2 -- "ssh h 'rm -rf ${X}'" "${K}"
+case_ "52 A4 xargs rm"                                        2 -- "ls | xargs rm" "${K}"
+case_ "52 A4 git clean in an outside cwd"                     2 -- "git clean -fdx" "${SYS}"
+case_ "52 A4 sed with rm text, beside \$(…)"                    2 -- "sed -e 's/rm -rf//' f; C=\$(date)" "${K}"
+case_ "52 A4 awk with rm text, beside \$(…)"                    2 -- "awk '/rm -rf/' f; C=\$(date)" "${K}"
+case_ "52 A4 echo of a command substitution that deletes"     2 -- "echo \"\$(rm -rf ${X})\"" "${K}"
+# A8: RMP's toolbox commands, must pass (cwd the clone).
+case_ "52 A8 toolbox golangci-lint"                           0 -- "docker compose run --rm toolbox golangci-lint run ./..." "${C}"
+case_ "52 A8 toolbox arch-go"                                 0 -- "docker compose run --rm toolbox arch-go" "${C}"
+case_ "52 A8 toolbox terraform fmt"                           0 -- "docker compose run --rm toolbox terraform -chdir=terraform fmt -check -recursive" "${C}"
+case_ "52 A8 toolbox sh -c terraform validate"                0 -- "docker compose run --rm toolbox sh -c \"terraform -chdir=terraform/envs/dev init -backend=false -input=false >/dev/null && terraform -chdir=terraform/envs/dev validate\"" "${C}"
+case_ "52 A8 toolbox sh -c gcloud auth"                       0 -- "docker compose run --rm toolbox sh -c \"gcloud auth login && gcloud auth application-default login\"" "${C}"
+case_ "52 A8 toolbox bash -c go test"                         0 -- "docker compose run --rm toolbox bash -c \"go test ./...\"" "${C}"
+case_ "52 A8 toolbox bash -c go vet && go build"              0 -- "docker compose run --rm toolbox bash -c \"go vet ./... && go build ./...\"" "${C}"
+case_ "52 A8 tflint in docker run, mount inside the clone"    0 -- "docker run --rm -v ${C}/terraform:/terraform -w /terraform --entrypoint sh img -c \"tflint --init && tflint\"" "${C}"
+# A9: compose run reads the service's binds from `docker compose config` (docker stubbed on PATH).
+DS="${T}/dockerstub"; mkdir -p "${DS}"
+cat >"${DS}/docker" <<EOF
+#!/usr/bin/env bash
+# stub: \`docker compose … config --format json\` prints the fixture project
+for a in "\$@"; do [[ "\$a" == config ]] && { cat "${T}/compose.json"; exit 0; }; done
+exit 1
+EOF
+chmod +x "${DS}/docker"
+printf '{"services":{"toolbox":{"volumes":[{"type":"bind","source":"%s","target":"/app"},{"type":"volume","source":"cache","target":"/c"},{"type":"bind","source":"%s/.kube","target":"/root/.kube"}]},"inside":{"volumes":[{"type":"bind","source":"%s","target":"/app"}]}}}\n' "${C}" "${H}" "${C}" >"${T}/compose.json"
+PATH="${DS}:${PATH}" case_ "52 A9 toolbox bash -c rm (its mounts include a home folder): denied" 2 -- "docker compose run --rm toolbox bash -c \"rm -f cover.out\"" "${C}"
+PATH="${DS}:${PATH}" case_ "52 A9 a service whose binds are inside a root: rm allowed" 0 -- "docker compose run --rm inside rm -rf /app/bin" "${C}"
+PATH="${DS}:${PATH}" case_ "52 A9 an unknown service: denied (can't resolve)" 2 -- "docker compose run --rm nope rm -rf /app/bin" "${C}"
+PATH="/usr/bin:/bin" case_ "52 A9 no docker to read the config: denied" 2 -- "docker compose run --rm inside rm -rf /app/bin" "${C}"
+PATH="${DS}:${PATH}" case_ "52 A9 docker compose exec rm: denied (a running container)" 2 -- "docker compose exec toolbox rm -rf /app/bin" "${C}"
+
 echo "claude-delete-guard: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
