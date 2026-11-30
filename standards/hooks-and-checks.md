@@ -88,7 +88,8 @@ A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked
 - **Every temp path comes from the helper.**
   - `tmp_dir VAR [PARENT]` gives a new empty folder under the temp root (`${TMPDIR:-/tmp}` or `/tmp`).
   - `tmp_file VAR [PARENT]` gives a new empty file, in the temp root or in an existing folder the caller names. `manifest.sh` writes beside the manifest, so its `mv` is a rename.
-  - **New by construction.** The system temp command only proposes a name. The helper creates the path itself, with `mkdir` or under `set -C`, so a path that already exists is refused.
+  - **New by construction.** The system temp command only proposes a name. The helper creates the path itself, with `mkdir` or under `set -C`, so a path that already exists is refused. `set -C` refuses only an existing regular file, so the file mode first refuses any existing name (a symlink, FIFO or device). After creating the file, it accepts it only if it is a regular, non-symlink, empty file (#68 I1). A regular file it just created is removed on failure; anything else was not created by it and is left alone.
+  - **Threat model: our own bugs, not an attacker** (Alexis, 2026-11-29). The checks catch a wrong path from a failed or misused call, as on 2026-11-30. They are not hardened against a local attacker racing the temp folder: the existence check and the creation are separate steps.
   - It sets `VAR` and reads it back, and its own names start with `__tmp_`.
   - On any failure it removes what it created, prints `tmp: FAILED CLOSED.` and runs `exit 2`.
 - **Source it from the file's own location and stop if sourcing fails:** `. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2`, or `../lib/tmp.sh` from `scripts/tests/`. Each call stands alone on its own line as a plain command, and the trap goes on the next line.
@@ -97,7 +98,7 @@ A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked
   - the temp command's name anywhere outside the helper: code, strings, comments, defaults (reword a comment instead);
   - any line naming the helper that isn't one plain call alone on that line.
 
-  It doesn't parse shell, so a construct it misses is caught by the test, not by it.
+  It doesn't parse shell, so a construct it misses is caught by the test, not by it. Known limits (#68 I2, Alexis, 2026-11-29): it doesn't follow a multi-line `$( … )` or `( … )`, or a call after a line ending in `|`, `&&` or `||`. A call alone on its line in either place passes the check. `tmp.test.sh` is the guarantee.
 
 ## References
 
@@ -110,6 +111,7 @@ A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | v0.8.2. The file mode refuses an existing non-regular name and checks the file after creating it (I1); the threat model; the lint check's known limits (I2) (#68). |
 | 2026-11-30 | v0.8.1. Temp paths after review attempt 1: new by construction, read-back, removal on failure; the test is the guarantee, the lint check a coarse heuristic (#68). |
 | 2026-11-30 | v0.8. Temp paths: only through `scripts/lib/tmp.sh`, enforced by `mktemp-check.sh` in `make lint`, and a failing-`mktemp` test for every caller (#68). |
 | 2026-11-30 | v0.7. The deletion guard (#52): the trigger per simple command, quoted data of commands that never run their arguments, the conditional `cd`, heredoc header lines and targets, Docker by mounts. |
