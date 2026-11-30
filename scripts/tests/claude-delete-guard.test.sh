@@ -332,5 +332,43 @@ PATH="${DS}:${PATH}" case_ "52 A9 an unknown service: denied (can't resolve)" 2 
 PATH="/usr/bin:/bin" case_ "52 A9 no docker to read the config: denied" 2 -- "docker compose run --rm inside rm -rf /app/bin" "${C}"
 PATH="${DS}:${PATH}" case_ "52 A9 docker compose exec rm: denied (a running container)" 2 -- "docker compose exec toolbox rm -rf /app/bin" "${C}"
 
+# ---- #52 review attempt 1: regressions and nice-to-haves (main's verdict in brackets) ----
+case_ "52r F1 echo in a for loop piped into sh [main 2]"        2 -- "for d in a b; do echo \"rm -rf ${SYS}/\$d\"; done | sh" "${K}"
+case_ "52r F1 echo in a { } group piped into sh [main 2]"       2 -- "{ echo 'rm -rf ${X}'; } | sh" "${K}"
+case_ "52r F1 echo in a while loop piped into bash [main 2]"    2 -- "while true; do echo 'rm -rf ${X}'; break; done | bash" "${K}"
+case_ "52r F1 echo in if/fi piped into sh [main 2]"             2 -- "if true; then echo 'rm -rf ${X}'; fi | sh" "${K}"
+case_ "52r F1 a cat heredoc in a { } group fed to bash [main 2]" 2 -- "$(hd "{ cat <<@Q@EOF@Q@
+rm -rf ${X}
+EOF
+} | bash")" "${K}"
+case_ "52r F1 still allowed: echo in a loop, not piped"         0 -- "for d in a b; do echo \"rm \$d\"; done; C=\$(date)" "${K}"
+case_ "52r F2 podman --userns keep-id, an outside mount [main 2]" 2 -- "podman run --rm --userns keep-id -v ${SYS}:/t img rm -rf /t/x" "${K}"
+case_ "52r F2 podman --pod p, an outside mount [main 2]"        2 -- "podman run --rm --pod p -v ${SYS}:/t img rm -rf /t/x" "${K}"
+case_ "52r F2 podman --sysctl, an outside mount [main 2]"       2 -- "podman run --rm --sysctl net.ipv4.ip_forward=1 -v ${SYS}:/t img rm -rf /t/x" "${K}"
+case_ "52r N1 docker --userns host, an outside mount"           2 -- "docker run --rm --userns host -v ${SYS}:/t img rm -rf /t/x" "${K}"
+case_ "52r N1 docker -c 512, an outside mount"                  2 -- "docker run --rm -c 512 -v ${SYS}:/t img rm -rf /t/x" "${K}"
+case_ "52r N1 docker -itv (a short-option cluster), an outside mount" 2 -- "docker run --rm -itv ${SYS}:/t img rm -rf /t/x" "${K}"
+case_ "52r F3 podman sh -c find -delete, an outside mount [main 2]" 2 -- "podman run --rm -v ${SYS}:/t img sh -c 'find /t -name x -delete'" "${K}"
+case_ "52r F3 podman sh -c git clean, an outside mount [main 2]" 2 -- "podman run --rm -v ${SYS}:/t img sh -c 'git clean -fdx'" "${K}"
+case_ "52r N2 docker sh -c find -delete, an outside mount"      2 -- "docker run --rm -v ${SYS}:/t img sh -c 'find /t -delete'" "${K}"
+case_ "52r N2 docker sh -c git clean, an outside mount"         2 -- "docker run --rm -v ${SYS}:/t img sh -c 'git clean -fdx'" "${K}"
+case_ "52r N3 a cd after ||, then && rm: unknown at once"       2 -- "true || cd ${K} && rm -rf sub" "${SYS}"
+case_ "52r N4 time in front of gh with a body naming rm"        0 -- "time gh pr create --body \"drop the rm -rf in the trap\"; rm -f ${K}/a" "${K}"
+case_ "52r N4 timeout in front of a script given a message"     0 -- "timeout 60 ./x.sh \"rm stale lock\"; rm -f ${K}/a" "${K}"
+case_ "52r N4 watch keeps the rule: a command string with a delete" 2 -- "watch 'rm -rf ${X}'" "${K}"
+case_ "52r N5 bash -c with a heredoc placeholder as its script" 2 -- "$(hd "bash -c \"\$(cat <<@Q@EOF@Q@
+rm -rf ${X}
+EOF
+)\"")" "${K}"
+case_ "52r N5 eval of a heredoc placeholder"                    2 -- "$(hd "eval \"\$(cat <<@Q@EOF@Q@
+rm -rf ${X}
+EOF
+)\"")" "${K}"
+case_ "52r N5 still allowed: a commit message heredoc in a variable" 0 -- "$(hd "msg=\"\$(cat <<@Q@EOF@Q@
+fix: drop the rm -rf in the trap
+EOF
+)\"; git commit -q -m \"\$msg\"")" "${C}"
+case_ "52r N7 a <<\\EOF heredoc, then a delete after its terminator" 2 -- "$(printf 'cat > %s/n.md <<\\EOF\nhi\nEOF\nrm -rf %s' "${K}" "${X}")" "${K}"
+
 echo "claude-delete-guard: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
