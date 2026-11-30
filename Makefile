@@ -4,7 +4,7 @@
 .PHONY: help hooks hook-check scan test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
-	@echo "make hooks   Enable the gitleaks pre-commit hook in this clone"
+	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit, make ci-local on push"
 	@echo "make hook-check  Warn if this branch runs an older hook than main"
 	@echo "make scan    Scan the full git history for secrets (gitleaks)"
 	@echo "make test    Run every test in scripts/tests/ (Docker suites need Docker)"

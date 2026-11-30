@@ -6,6 +6,12 @@
 set -euo pipefail
 
 top="$(git rev-parse --show-toplevel)"
+# git exports these to a hook (GIT_DIR always from a worktree). ci-local's
+# suites run git on their own fixture repos; with GIT_DIR inherited, those
+# commands would act on the repo being pushed instead (#57 review F1: it made
+# the repo bare and pushed fixture commits). The hook already knows `top`.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_PREFIX \
+      GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
 [[ -x "${top}/scripts/hook-check.sh" ]] && { "${top}/scripts/hook-check.sh" >/dev/null || true; }
 if ! make -C "${top}" ci-local; then
   echo "pre-push: make ci-local failed; the push is stopped. Fix it, or run make ci-local to see why." >&2

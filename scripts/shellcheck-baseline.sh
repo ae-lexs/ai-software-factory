@@ -9,9 +9,12 @@
 #   update  rewrite the baseline from today's findings; review its diff like code.
 # The shell files are the tracked files whose first line is a sh or bash
 # shebang. ShellCheck is the pinned image koalaman/shellcheck:v0.11.0 in Docker
-# (D2), or the command in SHELLCHECK (tests stub it there), run with -f json1.
-# Exit 0: clean against the baseline. Exit 1: new findings. Exit 2: usage, or
-# ShellCheck couldn't check (its exit 2-4, or a report that isn't JSON).
+# (D2), or the command in FACTORY_SHELLCHECK (tests stub it there; a generic
+# SHELLCHECK in the operator's shell is ignored), run with -f json1.
+# Exit 0: clean against the baseline. Exit 1: new findings. Exit 2: usage;
+# ShellCheck couldn't check (its exit 2-4, or a report that isn't JSON); no shell
+# files found while the baseline lists some; or a baseline with a (file, code)
+# listed twice.
 #
 # Usage: scripts/shellcheck-baseline.sh check|update [--root DIR]
 set -uo pipefail
@@ -31,9 +34,10 @@ while IFS= read -r f; do
   [[ -f "${f}" ]] || continue
   head -n 1 "${f}" 2>/dev/null | grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)' && files+=("${f}")
 done < <(git ls-files)
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "shellcheck-baseline: ${ROOT} isn't a git work tree" >&2; exit 2; }
 
 if [[ ${#files[@]} -eq 0 ]]; then report='{"comments":[]}'; src=0
-elif [[ -n "${SHELLCHECK:-}" ]]; then report="$("${SHELLCHECK}" -f json1 "${files[@]}")"; src=$?
+elif [[ -n "${FACTORY_SHELLCHECK:-}" ]]; then report="$("${FACTORY_SHELLCHECK}" -f json1 "${files[@]}")"; src=$?
 else report="$(docker run --rm -v "${ROOT}":/mnt:ro -w /mnt "${IMAGE}" -f json1 "${files[@]}")"; src=$?
 fi
 [[ ${src} -le 1 ]] || { echo "shellcheck-baseline: ShellCheck couldn't check (exit ${src})" >&2; exit 2; }
@@ -50,11 +54,18 @@ if [[ "${mode}" == update ]]; then
 fi
 
 baseline="$( [[ -f "${BASE}" ]] && grep -v '^#' "${BASE}" | sed '/^$/d' )"
+# count_of CODE FILE LINES: the count on the line for (code, file); the file is
+# the rest of the line, so a path may hold spaces (review attempt 1, N3).
+count_of() { local n c f; while read -r n c f; do [[ "${c}" == "$1" && "${f}" == "$2" ]] && { echo "${n}"; return; }; done <<<"$3"; echo 0; }
+dups="$(cut -d' ' -f2- <<<"${baseline}" | sed '/^$/d' | sort | uniq -d)"
+[[ -z "${dups}" ]] || { echo "shellcheck-baseline: the baseline lists a (file, code) more than once: ${dups}" >&2; exit 2; }
+if [[ ${#files[@]} -eq 0 && -n "${baseline}" ]]; then
+  echo "shellcheck-baseline: no shell files found, but the baseline lists findings; can't check" >&2; exit 2
+fi
 rc=0; shrink=0
 while read -r n code file; do
   [[ -n "${n}" ]] || continue
-  b="$(awk -v c="${code}" -v f="${file}" '$2 == c && $3 == f { print $1 }' <<<"${baseline}")"
-  b="${b:-0}"
+  b="$(count_of "${code}" "${file}" "${baseline}")"
   if (( n > b )); then
     rc=1
     echo "shellcheck-baseline: ${file}: ${code} found ${n}, baseline ${b}:"
@@ -63,8 +74,8 @@ while read -r n code file; do
 done <<<"${counts}"
 while read -r b code file; do
   [[ -n "${b}" ]] || continue
-  n="$(awk -v c="${code}" -v f="${file}" '$2 == c && $3 == f { print $1 }' <<<"${counts}")"
-  (( ${n:-0} < b )) && shrink=1
+  n="$(count_of "${code}" "${file}" "${counts}")"
+  (( n < b )) && shrink=1
 done <<<"${baseline}"
 [[ ${shrink} -eq 1 ]] && echo "shellcheck-baseline: fewer findings than the baseline; it can shrink (make lint-baseline)"
 [[ ${rc} -eq 0 ]] && echo "shellcheck-baseline: no findings beyond the baseline ($(jq '.comments | length' <<<"${report}") baselined)"
