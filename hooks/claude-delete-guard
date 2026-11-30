@@ -11,8 +11,9 @@
 #
 # Fail closed. The trigger: each simple command's text, with quotes and
 # backslashes stripped, is searched for a delete: rm, rmdir, unlink, shred,
-# truncate; xargs followed by a delete or a shell; find with -delete, -exec or
-# -ok; git with clean or worktree remove (#52). Quoted text counts too: taking
+# truncate; xargs followed by a delete or a shell (#52). find anywhere with
+# -delete, -exec or -ok anywhere, and git anywhere with clean or worktree remove
+# anywhere, as before #52. Quoted text counts too: taking
 # the quoted data of commands that never run their arguments out of it is #61
 # (it needs a real parser; #52's three reviews). A heredoc placeholder given to
 # a command that runs strings (a shell, eval, ssh, a wrapper, docker) makes the
@@ -331,9 +332,14 @@ cmdword() { # words[] -> index of the command word, after keywords, case pattern
   done
   echo "${j}"
 }
-# trigger: per simple command, without the quoted data of commands that never
-# run their arguments; sets strict=0 when no simple command holds a delete.
+# trigger: git and find by main's whole-text rule; otherwise the delete words and
+# xargs per simple command (#52 D2); sets strict=0 when nothing holds a delete.
 trigger() {
+  # git and find keep main's whole-text rule: git anywhere with clean or worktree remove anywhere,
+  # find anywhere with -delete/-exec/-ok anywhere (#52 landed without its D3: reviews found a variable
+  # or a $( ) between the words splitting the command, F12, F15)
+  grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" <<<"${bare}" && return 0
+  grep -qE "${B}find${E}" <<<"${bare}" && grep -qE -- '-(delete|exec|execdir|ok|okdir)' <<<"${bare}" && return 0
   tokenize "$1"
   [[ ${TOKERR} -eq 1 ]] && return 0
   local tok=(${TOK[@]+"${TOK[@]}"}) tokf=(${TOKF[@]+"${TOKF[@]}"}) total=${#TOK[@]} k=0 hds=() any=0 rw=() rf=()
@@ -359,12 +365,6 @@ trigger() {
 sc_holds_delete() { # words[], flags[], hds[], rw[] -> 0 when this simple command holds a delete
   local j x t="" h w
   j="$(cmdword)"
-  # F12 (#52 verification): a command word that is a variable or a substitution may be git or find
-  # ($GIT clean, $(which git) clean): for such a call, main's whole-text git/find rule applies.
-  if [[ "${flags[j]:-}" == *[vc]* ]]; then
-    grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" <<<"${bare}" && return 0
-    grep -qE "${B}find${E}" <<<"${bare}" && grep -qE -- '-(delete|exec|execdir|ok|okdir)' <<<"${bare}" && return 0
-  fi
   # N5: a heredoc placeholder given to a command that runs strings (a shell, eval, ssh, a wrapper,
   # docker) makes the call strict; to anything else it is data (#52 review 2 N8)
   w="${words[j]:-}"; w="${w##*/}"
@@ -668,7 +668,7 @@ docker_check() { # words[], flags[], j, name, n, cwd
 }
 
 cwd=""; c0=""; [[ -n "${cwd0}" ]] && c0="$(real "${cwd0}")"
-# The trigger again, per simple command (D1-D3, #52): it can only narrow the fast path.
+# The trigger again (#52): it can only narrow the fast path.
 trigger "${cmd}"
 [[ ${strict} -eq 1 ]] || exit 0
 analyze "${cmd}" "${c0}"

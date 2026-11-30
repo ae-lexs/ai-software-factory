@@ -274,8 +274,9 @@ EOF
 C=\$(gh issue view 46 --json updatedAt --jq .updatedAt)")" "${K}"
 case_ "52 FD3 a quoted log text naming rm, then \$(git …): main's verdict until #61" 2 -- "scripts/manifest.sh log \"\$M\" review \"the guard denied a heredoc that mentions rm next to a \\\$(...)\"; G=\$(git rev-parse --short HEAD)" "${HERE}/.."
 case_ "52 FD4 git ls-files | xargs file, beside \$(basename …)" 0 -- "for t in a b; do s=\$(basename \$t); echo \"\$s\"; done; git ls-files | xargs file" "${K}"
-case_ "52 FD5 git and the word clean in another command, beside \$(…)" 0 -- "git log --oneline -1; echo \"the tree is clean\"; C=\$(date)" "${C}"
-case_ "52 FD5 a checkpoint text saying clean, git commit, \$(gh …)" 0 -- "scripts/checkpoint.sh \"\$M\" \"public check clean on body and comments\" >/dev/null; C=\$(gh issue view 1); git add f; git commit -q -m x" "${HERE}/.."
+# D3 is out (#52 landed as (b)): git with the word clean anywhere is strict again, as on main.
+case_ "52 FD5 git and the word clean in another command, beside \$(…): main's verdict" 2 -- "git log --oneline -1; echo \"the tree is clean\"; C=\$(date)" "${C}"
+case_ "52 FD5 a checkpoint text saying clean, git commit, \$(gh …): main's verdict" 2 -- "scripts/checkpoint.sh \"\$M\" \"public check clean on body and comments\" >/dev/null; C=\$(gh issue view 1); git add f; git commit -q -m x" "${HERE}/.."
 # Given back (Alexis, 2026-11-30, #52 Q1 a): with a loop in the call, quoted data counts.
 case_ "52 FD7 cat > file heredoc, then a loop with a variable command: denied (given back)" 2 -- "$(hd "cat > ${K}/fix.py <<@Q@PY@Q@
 print(@Q@rm -rf x@Q@)
@@ -412,12 +413,21 @@ case_ "52v F12 X=git; \$X worktree remove [main 2]"             2 -- "X=git; \$X
 case_ "52v F12 an array holding git, then clean [main 2]"       2 -- "git_o=(git -C ${SYS}); \"\${git_o[@]}\" clean -fdx" "${K}"
 case_ "52v F12 \$(which git) clean [main 2]"                     2 -- "\$(which git) -C ${SYS} clean -fdx" "${K}"
 case_ "52v F12 \$(command -v find) -delete [main 2]"             2 -- "\$(command -v find) ${SYS} -delete" "${K}"
-case_ "52v F12 keep: git beside the word clean elsewhere (D3)"  0 -- "git log --oneline -1; echo \"the tree is clean\"; C=\$(date)" "${C}"
+case_ "52v F12 git beside the word clean elsewhere: main's verdict (D3 out)" 2 -- "git log --oneline -1; echo \"the tree is clean\"; C=\$(date)" "${C}"
 case_ "52v F13 docker-compose --log-level before run [main 2]"  2 -- "docker-compose --log-level INFO run --rm out rm -rf /t/x" "${C}"
 case_ "52v F13 docker-compose -H before run [main 2]"           2 -- "docker-compose -H unix:///var/run/docker.sock run --rm out rm -rf /t/x" "${C}"
 case_ "52v F13 docker-compose --context before run [main 2]"    2 -- "docker-compose --context default run --rm out rm -rf /t/x" "${C}"
 case_ "52v F13 docker-compose, a named volume service [main 2]" 2 -- "docker-compose run --rm lvol rm -rf /data/x" "${C}"
 case_ "52v F13 docker-compose run, mounts inside a root: as main (unknown command)" 2 -- "docker-compose run --rm inside rm -rf /app/bin" "${C}"
+
+# ---- #52 final verification: F15, N21 (main's verdicts; D3 out) ----
+case_ "52f F15 git -C \$(…) clean, cwd outside [main 2]"         2 -- "git -C \$(git rev-parse --show-toplevel) clean -fdx" "${SYS}"
+case_ "52f F15 find \$(…) -name x -delete [main 2]"              2 -- "find \$(git rev-parse --show-toplevel) -name '*.pyc' -delete" "${K}"
+case_ "52f F15 find outside/\$(date) -delete [main 2]"           2 -- "find ${SYS}/\$(date +%F) -delete" "${K}"
+case_ "52f F15 git -C \$(dirname …) clean [main 2]"              2 -- "git -C \$(dirname ${SYS}/x) clean -fdx" "${K}"
+case_ "52f F15 find -maxdepth \$(( … )) -delete [main 2]"         2 -- "find ${SYS} -maxdepth \$(( 1 + 1 )) -delete" "${K}"
+case_ "52f N21 echo clean | xargs git -C outside [main 2]"      2 -- "echo clean -fdx | xargs git -C ${SYS}" "${K}"
+case_ "52f N21 echo -delete | xargs find outside [main 2]"      2 -- "echo -delete | xargs find ${SYS}" "${K}"
 
 echo "claude-delete-guard: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
