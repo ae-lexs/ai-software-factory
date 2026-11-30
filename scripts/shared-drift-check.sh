@@ -19,7 +19,7 @@
 # '.', '..' or '%' (it must stay inside the source repo); a source that
 # can't be fetched; or no file to check at all: an empty run is not a pass.
 set -euo pipefail
-# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 SOURCE_REPO="ae-lexs/ai-software-factory"

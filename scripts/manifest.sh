@@ -24,7 +24,7 @@
 # last row of the table under "## Log", and sets `updated` to the same time.
 # Shared by sync-check, claim, checkpoint and resume.
 set -euo pipefail
-# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 usage() { sed -n '/^# Usage:/,/^# Frontmatter/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }

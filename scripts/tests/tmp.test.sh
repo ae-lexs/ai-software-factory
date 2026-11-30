@@ -18,7 +18,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 tmp_dir T; trap 'rm -rf "${T}"' EXIT
 MK="mk""temp" TD="tmp_""dir" TF="tmp_""file"

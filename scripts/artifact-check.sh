@@ -20,7 +20,7 @@
 # pinned uv container (scripts/artifact_check.py, PEP 723), with a named volume
 # as uv's cache so a commit hook doesn't download on every run.
 set -euo pipefail
-# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 UV_IMAGE="ghcr.io/astral-sh/uv:0.9.5-python3.12-alpine"

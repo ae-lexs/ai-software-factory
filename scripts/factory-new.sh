@@ -24,7 +24,7 @@
 # Exit 2: usage, an unknown type, the repo is not configured, or the check
 # could not run.
 set -euo pipefail
-# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"

@@ -10,7 +10,9 @@
 # The shell files are the tracked files whose first line is a sh or bash
 # shebang. ShellCheck is the pinned image koalaman/shellcheck:v0.11.0 in Docker
 # (D2), or the command in FACTORY_SHELLCHECK (tests stub it there; a generic
-# SHELLCHECK in the operator's shell is ignored), run with -f json1.
+# SHELLCHECK in the operator's shell is ignored), run with -x -f json1 (-x follows each
+# `shellcheck source=` directive, so the helper scripts/lib/tmp.sh is checked
+# where it is sourced, #68).
 # Exit 0: clean against the baseline. Exit 1: new findings. Exit 2: usage;
 # ShellCheck couldn't check (its exit 2-4, or a report that isn't JSON); no shell
 # files found while the baseline lists some; or a baseline with a (file, code)
@@ -37,8 +39,8 @@ done < <(git ls-files)
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "shellcheck-baseline: ${ROOT} isn't a git work tree" >&2; exit 2; }
 
 if [[ ${#files[@]} -eq 0 ]]; then report='{"comments":[]}'; src=0
-elif [[ -n "${FACTORY_SHELLCHECK:-}" ]]; then report="$("${FACTORY_SHELLCHECK}" -f json1 "${files[@]}")"; src=$?
-else report="$(docker run --rm -v "${ROOT}":/mnt:ro -w /mnt "${IMAGE}" -f json1 "${files[@]}")"; src=$?
+elif [[ -n "${FACTORY_SHELLCHECK:-}" ]]; then report="$("${FACTORY_SHELLCHECK}" -x -f json1 "${files[@]}")"; src=$?
+else report="$(docker run --rm -v "${ROOT}":/mnt:ro -w /mnt "${IMAGE}" -x -f json1 "${files[@]}")"; src=$?
 fi
 [[ ${src} -le 1 ]] || { echo "shellcheck-baseline: ShellCheck couldn't check (exit ${src})" >&2; exit 2; }
 jq -e '.comments | type == "array"' <<<"${report}" >/dev/null 2>&1 || { echo "shellcheck-baseline: ShellCheck's report isn't JSON" >&2; exit 2; }

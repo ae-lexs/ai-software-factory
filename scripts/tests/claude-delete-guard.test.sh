@@ -13,7 +13,7 @@ G="${HERE}/../hooks/claude-delete-guard"
 # unless TMPDIR is under /var/folders: a projects root there is refused (#46, Q3),
 # and the fixture's projects root lives under this folder, so use /tmp instead.
 base="${TMPDIR:-/tmp}"; case "$(cd "${base}" && pwd -P)" in /var/folders*|/private/var/folders*) base=/tmp ;; esac
-# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 tmp_dir T "${base}"; trap 'rm -rf "${T}"' EXIT
 

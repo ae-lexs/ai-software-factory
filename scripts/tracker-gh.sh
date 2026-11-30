@@ -48,7 +48,7 @@
 # read back. Exit 2: usage. Exit 4: the session's budget is spent, or the call
 # was rate-limited and deferred (try again at the next stop).
 set -euo pipefail
-# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 usage() { sed -n '/^# Usage:/,/^# The GraphQL budget/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }

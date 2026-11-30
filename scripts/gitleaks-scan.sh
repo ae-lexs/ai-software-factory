@@ -19,7 +19,7 @@
 # CI runs this script (`history`), so the server-side backstop has the same
 # guards as `make scan`. Tests: scripts/tests/gitleaks-scan.test.sh.
 set -euo pipefail
-# shellcheck source=/dev/null  # scripts/lib/tmp.sh, a dynamic path (as in factory-config.sh)
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2   # tmp_dir / tmp_file (#68)
 
 GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks:v8.28.0"
