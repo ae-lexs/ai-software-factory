@@ -94,6 +94,21 @@ result $(( $(grep -cx "title: 'it''s'" "${T}/w1q/7/manifest.md") == 1 )) "a well
 rm -rf "${T}/w1q"
 "${MS}" set "${T}/w1/7/manifest.md" branch fix/7-x >/dev/null 2>&1
 result $(( $(grep -cx 'branch: fix/7-x' "${T}/w1/7/manifest.md") == 1 )) "a plain value is written as before"
+# Review attempt 2 N1 (K1): set validates the manifest it wrote and refuses
+# one that is not valid, restoring the file; a validator that can't run is a
+# refusal too. A pre-quoted value with an escape YAML doesn't define (\d) was
+# written unchanged with exit 0.
+mk "${T}/n1/7" spec; cp "${T}/n1/7/manifest.md" "${T}/n1.before"
+"${MS}" set "${T}/n1/7/manifest.md" title '"Fix \d in the regex"' >/dev/null 2>&1; rc=$?
+cmp -s "${T}/n1.before" "${T}/n1/7/manifest.md"; same=$(( $? == 0 ))
+result $(( rc != 0 && same == 1 )) "set title with an undefined escape (\\d): refused, the file unchanged" "rc=${rc} same=${same}"
+"${CHECK}" --require-type "${T}/n1/7/manifest.md" >/dev/null 2>&1; result $(( $? == 0 )) "after the refused set the manifest still validates"
+ARTIFACT_SCHEMA_DIR="${T}/no-such-schemas" "${MS}" set "${T}/n1/7/manifest.md" branch fix/7-y >/dev/null 2>&1; rc=$?
+cmp -s "${T}/n1.before" "${T}/n1/7/manifest.md"; same=$(( $? == 0 ))
+result $(( rc != 0 && same == 1 )) "set when the validator can't run (schema dir missing): refused, the file unchanged" "rc=${rc} same=${same}"
+"${MS}" set "${T}/n1/7/manifest.md" title '"a\tb"' >/dev/null 2>&1; rc=$?
+result $(( rc == 0 && $(grep -cx 'title: "a\\tb"' "${T}/n1/7/manifest.md") == 1 )) "a pre-quoted value with a defined escape (\\t) still goes" "rc=${rc}"
+rm -rf "${T}/n1" "${T}/n1.before"
 
 # ---- defect 2: log text with newlines and '|' -------------------------------
 mk "${T}/w2/7" spec
@@ -261,6 +276,26 @@ fresh o12; PATH="${B}/bin:${PATH}" FACTORY_CONFIG="${T}/no-such-config" FACTORY_
 result $(( rc == 1 && $(calls) == 0 )) "config missing: close refused, gh not called" "rc=${rc}"
 fresh o13; G comment acme/other 7 "${T}/clean.md" >/dev/null 2>&1; rc=$?
 result $(( rc == 0 )) "a repo the config does not list: comment goes" "rc=${rc}"
+# Review attempt 2 N2 (K1): "no manifest yet" only when the work root exists,
+# is a directory and can be read. A root that is missing, a file or unreadable
+# means the owner can't be checked: refused, nothing sent.
+GR() { # root, then tracker-gh arguments
+  local root="$1"; shift
+  printf 'FACTORY_REPOS=( "acme/app|%s|%s" )\n' "${root}" "${T}" >"${T}/cfg-n2"
+  PATH="${B}/bin:${PATH}" FACTORY_CONFIG="${T}/cfg-n2" FACTORY_SESSION_ID=sess-me TRACKER_CACHE_DIR="${T}/cache" PUBLIC_ARTIFACT_DENY_FILE="${deny}" "${HERE}/tracker-gh.sh" "$@"
+}
+printf 'not a directory\n' >"${T}/root-file"
+mkdir -p "${T}/root-unreadable/7"; chmod 000 "${T}/root-unreadable"
+for c in "missing:${T}/no-such-root" "a file:${T}/root-file" "unreadable:${T}/root-unreadable"; do
+  name="${c%%:*}"; root="${c#*:}"
+  if [[ "${name}" == unreadable && -r "${root}" ]]; then result 1 "work root unreadable: skipped (running as root)"; continue; fi
+  fresh "n2c${name// /}"; out="$(GR "${root}" comment acme/app 7 "${T}/clean.md" 2>&1)"; rc=$?
+  result $(( rc == 1 && $(calls) == 0 )) "work root ${name}: comment refused, gh not called" "rc=${rc} ${out}"
+  grep -q 'cannot check the owner' <<<"${out}"; result $(( $? == 0 )) "work root ${name}: the refusal says the owner could not be checked" "${out}"
+  fresh "n2x${name// /}"; GR "${root}" close acme/app 7 >/dev/null 2>&1; rc=$?
+  result $(( rc == 1 && $(calls) == 0 )) "work root ${name}: close refused, gh not called" "rc=${rc}"
+done
+chmod 700 "${T}/root-unreadable"
 
 echo "manifest-mirror: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
