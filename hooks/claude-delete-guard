@@ -707,6 +707,7 @@ nv_simple() { # words[], flags[] -> deny on git push|commit with --no-verify
   case "${sub}" in push|commit) ;; *) return 0 ;; esac
   for (( i=i+1; i<n; i++ )); do
     a="${words[i]}"
+    while [[ "${a}" == *')' ]]; do a="${a%)}"; done   # the tokenizer keeps a closing ) on the word (#72 review F1)
     [[ "${a}" == -- ]] && break
     if [[ "${a}" == --no-veri* && "--no-verify" == "${a}"* ]]; then nv_deny "${sub}"; fi
     [[ "${sub}" == commit ]] || continue
