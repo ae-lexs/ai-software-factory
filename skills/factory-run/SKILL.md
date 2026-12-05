@@ -70,10 +70,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
-| 2026-12-05 | v0.15. `--attempt` also requires the newest prompt's `Stage entered` to be the current execute entry's; one prompt listing (`scripts/lib/prompts.sh`) for both scripts (#41 review attempt 2 N1, N2). |
-| 2026-12-05 | v0.14. The session check runs at every execute attempt: `factory-new compiled-prompt` refuses a same-session prompt; `session-check.sh --attempt` runs in step 7, right after the prompt is written, and reads the newest prompt (#41, review F1 a, F2). |
-| 2026-12-05 | v0.14. The session check runs at every execute attempt: `factory-new compiled-prompt` refuses a same-session prompt; `session-check.sh --attempt` runs in step 7, right after the prompt is written, and reads the newest prompt (#41, review F1 a, F2). |
-| 2026-12-05 | v0.14. Step 2: the session check runs at every execute attempt: `factory-new compiled-prompt` refuses a same-session prompt, and `session-check.sh --attempt` refuses an attempt without its own prompt (#41). |
+| 2026-12-05 | v0.14. The session check runs at every execute attempt (#41): `factory-new compiled-prompt` refuses a same-session prompt; `session-check.sh --attempt` runs in step 7, right after the prompt is written, reads the newest prompt, and requires its `Stage entered` to be the current execute entry's; one prompt listing (`scripts/lib/prompts.sh`) for both scripts (review F1 a, F2; attempt 2 N1, N2). |
 | 2026-12-05 | v0.13. `manifest.sh advance`, `reopen` and `close-unfinished` mirror the stage themselves after the manifest write (exit 3: mirror failed; exit 4: deferred); tracker comments and body edits go through `tracker-gh.sh comment` and `edit-body` (public and owner checks) (#55). |
 | 2026-12-05 | v0.12. Step 7: execute reads the Known failure classes before writing code (#96). |
 | 2026-12-05 | v0.11. The branch name and PR body come from the repo's `standards:` block (`scripts/repo-standards.sh`, skill repo-standards), not a fixed `work/` name (#76). |
