@@ -136,27 +136,6 @@ TPL="${HERE}/../templates/compiled-prompt.md"
 if sed -n '/^## Standing rules/,/^## /p' "${TPL}" | grep -qF -- '--attempt'; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-40s\n' "${s}" "the template's standing rules name --attempt (review N2)"
 
-# factory-new.sh compiled-prompt refuses a new prompt in the session that ran the previous one.
-FW="${T}/fw"; mkdir -p "${FW}/7"
-printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FW}" >"${T}/fw.config"
-prompt "${FW}/7/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
-nw() { env FACTORY_CONFIG="${T}/fw.config" FACTORY_SESSION_ID="$1" "${HERE}/factory-new.sh" compiled-prompt acme/app#7 >/dev/null 2>&1; }
-nw aaaa-1111; rc=$?
-if [[ ${rc} -eq 1 && ! -e "${FW}/7/prompt-execute-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-printf '%-4s %-40s want=1 got=%s\n' "${s}" "factory-new: same session as the previous prompt: refused, no file" "${rc}"
-nw bbbb-2222; rc=$?
-if [[ ${rc} -eq 0 && -e "${FW}/7/prompt-execute-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-printf '%-4s %-40s want=0 got=%s\n' "${s}" "factory-new: another session: prompt-execute-2 written" "${rc}"
-# Review F1 (a), one rule in both places: factory-new numbers after the highest
-# prompt, so the prompt it writes is the newest one --attempt reads.
-FG="${T}/fg"; mkdir -p "${FG}/7"
-printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FG}" >"${T}/fg.config"
-prompt "${FG}/7/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
-prompt "${FG}/7/prompt-execute-3.md" "**Ran in session:** ${BT}bbbb-2222${BT}"
-env FACTORY_CONFIG="${T}/fg.config" FACTORY_SESSION_ID=cccc-3333 "${HERE}/factory-new.sh" compiled-prompt acme/app#7 >/dev/null 2>&1; rc=$?
-if [[ ${rc} -eq 0 && -e "${FG}/7/prompt-execute-4.md" && ! -e "${FG}/7/prompt-execute-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-printf '%-4s %-40s want=0 got=%s\n' "${s}" "factory-new after a gap (1, 3): writes 4, the newest" "${rc}"
-
 # ---- #41 review attempt 2 N1 (K1): never a silent exit. A prompt-execute-*.md
 # whose name has no number, or that is not a regular file, and no prompt at
 # all, each refuse with a message naming the cause. One shared listing
@@ -186,28 +165,6 @@ msg_case "N2: a prompt with no Stage entered: refused" 1 'Stage entered' --attem
 mkm "${A}/v" 1; prompt "${A}/v/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}" "**Stage entered:** ${BT}<stage entered>${BT}"
 msg_case "N2: Stage entered left as the placeholder: refused" 1 'Stage entered' --attempt "${A}/v/manifest.md" aaaa-1111
 msg_case "N2: a prompt tied to the current entry passes" 0 'first prompt of execute' --attempt "${A}/1/manifest.md" aaaa-1111
-
-# factory-new: the same listing refuses the same names, and it fills Stage
-# entered from the manifest's current entry.
-fn_case() { # name expected-exit pattern config
-  local name="$1" want="$2" pat="$3" cfg="$4"
-  out="$(env FACTORY_CONFIG="${cfg}" FACTORY_SESSION_ID=zzzz-9999 "${HERE}/factory-new.sh" compiled-prompt acme/app#7 2>&1)"; rc=$?
-  if [[ ${rc} -eq ${want} ]] && grep -qF -- "${pat}" <<<"${out}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-  printf '%-4s %-40s want=%s got=%s\n' "${s}" "${name}" "${want}" "${rc}"
-  [[ ${s} == PASS ]] || printf '%s\n' "${out:-<no output>}" | sed 's/^/       /'
-}
-FS="${T}/fs"; mkdir -p "${FS}/7"; printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FS}" >"${T}/fs.config"
-P "${FS}/7/prompt-execute-1.md" aaaa-1111 x; printf 'notes\n' >"${FS}/7/prompt-execute-notes.md"
-fn_case "factory-new: a name with no number: refused, named" 1 'prompt-execute-notes.md' "${T}/fs.config"
-if [[ ! -e "${FS}/7/prompt-execute-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-printf '%-4s %-40s\n' "${s}" "factory-new refused: no file written"
-FD="${T}/fd"; mkdir -p "${FD}/7"; printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FD}" >"${T}/fd.config"
-P "${FD}/7/prompt-execute-1.md" aaaa-1111 x; P "${FD}/7/prompt-execute-01.md" aaaa-1111 x
-fn_case "factory-new: duplicate numbers: refused" 1 'More than one' "${T}/fd.config"
-FE="${T}/fe"; mkm "${FE}/7" 2; printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FE}" >"${T}/fe.config"
-fn_case "factory-new: first prompt written" 0 'prompt-execute-1.md' "${T}/fe.config"
-if grep -qF "**Stage entered:** ${BT}2026-12-05T02:00:00Z${BT}" "${FE}/7/prompt-execute-1.md"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-printf '%-4s %-40s\n' "${s}" "factory-new: Stage entered = the current execute entry"
 
 echo "session-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
