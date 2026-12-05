@@ -15,7 +15,9 @@
 #   scripts/tracker-gh.sh item      OWNER/REPO NUMBER        -> Project item id
 #   scripts/tracker-gh.sh get-stage OWNER/REPO NUMBER        -> Stage value
 #   scripts/tracker-gh.sh set-stage OWNER/REPO NUMBER STAGE  -> Stage read back (never closes the issue)
-#   scripts/tracker-gh.sh close     OWNER/REPO NUMBER        -> close the issue as completed; CLOSED read back
+#   scripts/tracker-gh.sh close     OWNER/REPO NUMBER [REASON] -> close the issue; CLOSED read back. REASON:
+#                                    completed (default), 'not planned' or duplicate (gh issue close --reason;
+#                                    the mapping from a manifest's closed_as is in adapters/github-issues.md)
 #   scripts/tracker-gh.sh pr-state  PR_URL                   -> OPEN|MERGED|CLOSED
 #   scripts/tracker-gh.sh issue-state OWNER/REPO NUMBER      -> OPEN|CLOSED
 #
@@ -236,8 +238,10 @@ case "${op}" in
     echo "${got}"
     ;;
   close)
-    [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"
-    call close 1 -- issue close "$2" --repo "$1" --reason completed >/dev/null || exit $?
+    [[ $# -eq 2 || $# -eq 3 ]] || usage; valid_repo "$1"; valid_num "$2"
+    reason="${3:-completed}"
+    case "${reason}" in completed|"not planned"|duplicate) ;; *) echo "tracker-gh: close reason is completed, 'not planned' or duplicate, not '${reason}'" >&2; exit 2 ;; esac
+    call close 1 -- issue close "$2" --repo "$1" --reason "${reason}" >/dev/null || exit $?
     got="$(call issue-state 1 -- issue view "$2" --repo "$1" --json state --jq .state)" || exit $?
     [[ "${got}" == CLOSED ]] || { echo "tracker-gh: close read back '${got}', wanted CLOSED" >&2; exit 1; }
     echo "${got}"

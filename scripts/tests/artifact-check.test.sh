@@ -295,12 +295,12 @@ result $(( $? == 0 )) "the execute entry: left set, no gate evidence, reopened: 
 e="$(entry "${T}/work/${w}/manifest.md" spec)"
 grep -qx '    left: null' <<<"${e}" && grep -qx '    gate_evidence: null' <<<"${e}"
 result $(( $? == 0 )) "a new, open spec entry" "${e}"
-[[ "$(entry "${T}/work/${w}/manifest.md" spec 1)" == *"gate_evidence: ev-spec"* ]]; result $(( $? == 0 )) "the first spec entry keeps its gate evidence"
+grep -qx '    gate_evidence: ev-spec' <<<"$(entry "${T}/work/${w}/manifest.md" spec 1)"; result $(( $? == 0 )) "the first spec entry keeps its gate evidence"
 check "one log row execute ⟲ spec"                   0 'execute ⟲ spec' -- "${MS}" last-log "${T}/work/${w}/manifest.md"
 check "the reopened manifest validates"              0 -- "${CHECK}" --require-type "${T}/work/${w}/manifest.md"
 # advance after the reopen closes the new spec entry, not the old one.
 check "advance after reopen: 0"                      0 -- "${MS}" advance "${T}/work/${w}/manifest.md" ev-spec-2 execute "again"
-[[ "$(entry "${T}/work/${w}/manifest.md" spec)" == *"gate_evidence: ev-spec-2"* && "$(entry "${T}/work/${w}/manifest.md" spec 1)" == *"gate_evidence: ev-spec"$'\n'* ]]
+grep -qx '    gate_evidence: ev-spec-2' <<<"$(entry "${T}/work/${w}/manifest.md" spec)" && grep -qx '    gate_evidence: ev-spec' <<<"$(entry "${T}/work/${w}/manifest.md" spec 1)"
 result $(( $? == 0 )) "advance after reopen closed the new spec entry, not the old one" "$(cat "${T}/work/${w}/manifest.md")"
 check "the manifest after reopen and advance validates" 0 -- "${CHECK}" --require-type "${T}/work/${w}/manifest.md"
 
@@ -316,7 +316,7 @@ refused "reopen to a later stage"    "${f}" "${MS}" reopen "${f}" review "x"
 refused "reopen with an empty reason" "${f}" "${MS}" reopen "${f}" spec ""
 refused "reopen to a stage the schema lacks" "${f}" "${MS}" reopen "${f}" shipping "x"
 w=14; m12 "${T}/work/${w}/manifest.md" verify; f="${T}/work/${w}/manifest.md"
-"${MS}" advance "${f}" ev-verify done "Done." >/dev/null 2>&1
+"${MS}" advance "${f}" ev-verify "done" "Done." >/dev/null 2>&1
 refused "reopen a done item"         "${f}" "${MS}" reopen "${f}" execute "x"
 
 # advance moves forward only.
@@ -334,7 +334,7 @@ check "advance spec -> execute, appetite 1 day: 0"  0 -- "${MS}" advance "${f}" 
 
 # advance ... done writes closed_as: completed.
 w=18; m12 "${T}/work/${w}/manifest.md" verify; f="${T}/work/${w}/manifest.md"
-check "advance verify -> done: 0"                    0 -- "${MS}" advance "${f}" ev-verify done "Done."
+check "advance verify -> done: 0"                    0 -- "${MS}" advance "${f}" ev-verify "done" "Done."
 has   "advance ... done: closed_as: completed"       "${f}" '^closed_as: completed$'
 check "the done manifest validates"                  0 -- "${CHECK}" --require-type "${f}"
 
@@ -345,13 +345,13 @@ for as in merged duplicate; do
   has   "close-unfinished ${as}: stage done"         "${f}" '^stage: done$'
   has   "close-unfinished ${as}: closed_as"          "${f}" "^closed_as: ${as}\$"
   has   "close-unfinished ${as}: superseded_by"      "${f}" '^superseded_by: acme/app#55$'
-  [[ "$(entry "${f}" context)" == *"gate_evidence: acme/app#55"* ]]; result $(( $? == 0 )) "close-unfinished ${as}: the open entry's gate evidence is the item" "$(cat "${f}")"
+  grep -qx '    gate_evidence: acme/app#55' <<<"$(entry "${f}" context)"; result $(( $? == 0 )) "close-unfinished ${as}: the open entry's gate evidence is the item" "$(cat "${f}")"
   check "close-unfinished ${as}: validates"          0 -- "${CHECK}" --require-type "${f}"
 done
 w=$((w+1)); m12 "${T}/work/${w}/manifest.md" spec; f="${T}/work/${w}/manifest.md"
 check "close-unfinished wont-do with a link: 0"     0 -- "${MS}" close-unfinished "${f}" wont-do https://github.com/acme/app/issues/1#issuecomment-1 "Alexis: won't do."
 has   "wont-do: closed_as"                           "${f}" '^closed_as: wont-do$'
-[[ "$(entry "${f}" spec)" == *"gate_evidence: https://github.com/acme/app/issues/1#issuecomment-1"* ]]; result $(( $? == 0 )) "wont-do: the link is the gate evidence" "$(cat "${f}")"
+grep -qx '    gate_evidence: https://github.com/acme/app/issues/1#issuecomment-1' <<<"$(entry "${f}" spec)"; result $(( $? == 0 )) "wont-do: the link is the gate evidence" "$(cat "${f}")"
 check "close-unfinished wont-do: validates"          0 -- "${CHECK}" --require-type "${f}"
 w=$((w+1)); m12 "${T}/work/${w}/manifest.md" spec; f="${T}/work/${w}/manifest.md"
 refused "close-unfinished wont-do without a link" "${f}" "${MS}" close-unfinished "${f}" wont-do "no link" "x"

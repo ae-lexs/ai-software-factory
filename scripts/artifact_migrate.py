@@ -16,7 +16,8 @@ Usage: artifact_migrate.py INDEX OUT_DIR
 Manifests: add `type: manifest` and `schema_version: 1`; add `claimed_at: null`
 when missing; rewrite bare numbers in `blocked_by` as OWNER/REPO#N (the
 manifest's own repo); double-quote a scalar whose line is not valid YAML
-(a ': ' inside the value). Lines that parse are left as written, comments too.
+(a ': ' inside the value); add `closed_as: completed` to a `done` manifest
+that has no `closed_as` (#64). Lines that parse are left as written, comments too.
 Prose: prepend type, schema_version, work_item (or phase) and created. A file
 that already has frontmatter with a `type` is left alone (idempotent).
 """
@@ -97,6 +98,10 @@ def migrate_manifest(text, orig):
             keys.add("claimed_at")
     if "claimed_at" not in keys:
         out.append("claimed_at: null")
+    stage = next((l.split(":", 1)[1].split("#")[0].strip() for l in fm if l.startswith("stage:")), "")
+    if stage == "done" and "closed_as" not in keys:
+        at = next((i + 1 for i, l in enumerate(out) if l.startswith("stage:")), len(out))
+        out.insert(at, "closed_as: completed")
     try:
         yaml.load("\n".join(out), Loader=Loader)  # noqa: S506
     except yaml.YAMLError as e:

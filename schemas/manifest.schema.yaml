@@ -3,6 +3,10 @@
 # scripts/artifact-check.sh; manifest.sh set refuses a key not listed under
 # `properties` (one key per line, two-space indent: manifest.sh reads them).
 # `stage` is factory.yaml's stages plus done (a test keeps the two equal).
+# How a done item ended (#64): `closed_as` is required on `done` and refused
+# before it; `superseded_by` only for duplicate and merged, and required there.
+# Each stage entry ends one way: open (left, gate_evidence and reopened unset),
+# through its gate (left and gate_evidence), or sent back (left and reopened).
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://github.com/ae-lexs/ai-software-factory/blob/main/schemas/manifest.schema.yaml
 title: manifest
@@ -51,6 +55,12 @@ properties:
   appetite:
     description: the time the item is worth
     enum: [half day, 1 day, 2 days]
+  closed_as:
+    description: how a done item ended (required on done, refused before it)
+    enum: [completed, duplicate, merged, wont-do]
+  superseded_by:
+    description: the item a duplicate or merged item went into (its gate evidence)
+    $ref: '#/$defs/item_ref'
   blocked_by:
     description: the items that must be done first
     type: array
@@ -70,6 +80,16 @@ properties:
       type: object
       additionalProperties: false
       required: [name, entered, left, gate_evidence]
+      oneOf:
+        - description: open
+          properties: {left: {type: "null"}, gate_evidence: {type: "null"}}
+          not: {required: [reopened]}
+        - description: closed through its gate
+          properties: {left: {type: string}, gate_evidence: {type: string}}
+          not: {required: [reopened]}
+        - description: sent back by manifest.sh reopen
+          properties: {left: {type: string}, gate_evidence: {type: "null"}}
+          required: [reopened]
       properties:
         name:
           enum: [context, spec, split, execute, review, verify]
@@ -82,10 +102,21 @@ properties:
         gate_evidence:
           description: link to the artifact or check that proves the gate passed; set only together with left
           type: [string, "null"]
+        reopened:
+          description: why the entry was sent back to an earlier stage (manifest.sh reopen); never gate evidence
+          type: string
+          minLength: 1
   updated:
     $ref: '#/$defs/timestamp'
   external_updated:
     $ref: '#/$defs/timestamp'
+allOf:
+  - if: {properties: {stage: {const: done}}, required: [stage]}
+    then: {required: [closed_as]}
+    else: {not: {required: [closed_as]}}
+  - if: {properties: {closed_as: {enum: [duplicate, merged]}}, required: [closed_as]}
+    then: {required: [superseded_by]}
+    else: {not: {required: [superseded_by]}}
 $defs:
   timestamp:
     description: ISO 8601 UTC, to the second

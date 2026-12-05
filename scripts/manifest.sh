@@ -15,7 +15,23 @@
 #       together, append NEXT's entry, set `stage`, log TEXT. Last, validate
 #       the manifest as written; on a violation it is restored to its previous
 #       content (exit 1). EVIDENCE is written double-quoted when it is not a
-#       plain YAML scalar.
+#       plain YAML scalar. NEXT must be later than the current stage (exit 2:
+#       going back is `reopen`). From spec to execute it needs `appetite`
+#       (exit 2: record the appetite Alexis confirmed, or go to split). To
+#       done it also writes `closed_as: completed`.
+#   scripts/manifest.sh reopen MANIFEST STAGE REASON
+#       send the item back to STAGE, strictly earlier than the current one:
+#       close the current entry with `left` and `reopened: REASON` (never gate
+#       evidence), append STAGE's entry, set `stage`, log "<cur> ⟲ STAGE".
+#       Refuses a done item, an empty REASON and a STAGE that is not earlier
+#       (exit 2, nothing written). Validated and restored like advance. Never
+#       touches the tracker or its labels.
+#   scripts/manifest.sh close-unfinished MANIFEST AS EVIDENCE TEXT
+#       end an item that did not finish: AS is duplicate or merged (EVIDENCE is
+#       the superseding item, OWNER/REPO#N, written as `superseded_by`) or
+#       wont-do (EVIDENCE is the https link to Alexis's recorded decision).
+#       EVIDENCE closes the open entry as its gate evidence; sets `stage: done`
+#       and `closed_as: AS`; logs TEXT. Validated and restored like advance.
 #
 # Frontmatter is the block between the first two '---' lines. `get` drops a
 # trailing '# comment' and surrounding quotes. `set` replaces the key's line,
@@ -124,12 +140,67 @@ append_log() { # stage text
   echo "${row}"
 }
 
+# The position of a stage in the schema's order (context ... verify, done).
+stage_pos() { stage_values | grep -nxF -- "$1" | cut -d: -f1 || true; }   # empty when not a stage
+
+# From here on, any exit before commit_write puts the previous content back.
+begin_write() {
+  bak=""
+  tmp_file bak
+  cp "${f}" "${bak}"
+  restore=1
+  trap 'if [[ ${restore} -eq 1 ]]; then cp "${bak}" "${f}"; fi; rm -f "${bak}"' EXIT
+}
+# Validate the manifest as written; on a violation the trap restores it.
+commit_write() { # what
+  local rc=0
+  "${HERE}/artifact-check.sh" --require-type "${f}" >&2 || rc=$?
+  [[ ${rc} -eq 0 ]] || { echo "manifest: the manifest after $1 is not valid (scripts/artifact-check.sh); restored, nothing changed" >&2; exit "${rc}"; }
+  restore=0
+}
+
+# Close the current stage's (last) entry at TS, then append NEXT's entry
+# unless NEXT is done. EV (gate evidence) or RE (reopened reason) come from
+# the environment, already YAML scalars; exactly one is set.
+close_entry() { # cur next ts
+  local tmp rc=0
+  tmp_file tmp "$(dirname "${f}")"
+  awk -v cur="$1" -v next_="$2" -v ts="$3" '
+    BEGIN { ev=ENVIRON["EV"]; re=ENVIRON["RE"] }   # not -v: awk would read backslashes in them as escapes
+    { line[NR]=$0 }
+    $0 == "  - name: "cur { start=NR }
+    END {
+      if (!start) exit 3
+      for (i=start+1; i<=NR && line[i] ~ /^    /; i++) end=i
+      if (!end) end=start
+      for (i=1; i<=NR; i++) {
+        if (i>start && i<=end && line[i] ~ /^    left: /) { if (line[i] !~ /^    left: null/) bad=1; line[i]="    left: "ts; sawleft=1 }
+        if (i>start && i<=end && line[i] ~ /^    gate_evidence: /) { if (ev!="") line[i]="    gate_evidence: "ev; sawev=1 }
+        print line[i]
+        if (i==end && !sawleft) print "    left: "ts
+        if (i==end && !sawev) print "    gate_evidence: " (ev!="" ? ev : "null")
+        if (i==end && re!="") print "    reopened: "re
+        if (i==end && next_!="done") { print "  - name: "next_; print "    entered: "ts; print "    left: null"; print "    gate_evidence: null" }
+      }
+      if (bad) exit 4
+    }
+  ' "${f}" >"${tmp}" || { rc=$?; rm -f "${tmp}"; [[ ${rc} -eq 4 ]] && echo "manifest: stage $1 is already closed" >&2 || echo "manifest: no entry for stage $1" >&2; exit 2; }
+  mv "${tmp}" "${f}"
+}
+
 advance() { # evidence next text
-  local ev="$1" next="$2" text="$3" cur ts tmp
+  local ev="$1" next="$2" text="$3" cur ts
   [[ -n "${ev}" ]] || { echo "manifest: advance needs gate evidence (left is never set without it)" >&2; exit 2; }
   local stages; stages="$(stage_values)"
   [[ -n "${stages}" ]] || { echo "manifest: no stage values in ${SCHEMA}" >&2; exit 2; }
   grep -qxF -- "${next}" <<<"${stages}" || { echo "manifest: ${next} is not a stage (schemas/manifest.schema.yaml: $(tr '\n' ' ' <<<"${stages}"| sed 's/ $//')); stage not advanced" >&2; exit 2; }
+  cur="$(get stage)"
+  local pc np; pc="$(stage_pos "${cur}")"; np="$(stage_pos "${next}")"
+  [[ -n "${pc}" ]] || { echo "manifest: current stage '${cur}' is not a stage; stage not advanced" >&2; exit 2; }
+  [[ ${np} -gt ${pc} ]] || { echo "manifest: advance moves forward only (${cur} → ${next}); to go back, use: manifest.sh reopen MANIFEST ${next} REASON" >&2; exit 2; }
+  if [[ "${cur}" == spec && "${next}" == execute && -z "$(get appetite)" ]]; then
+    echo "manifest: spec → execute needs an appetite of 2 days or less (stages/spec.md): record the appetite Alexis confirmed at the spec gate (manifest.sh set MANIFEST appetite '1 day'), or go to split; stage not advanced" >&2; exit 2
+  fi
   local rc=0
   "${HERE}/artifact-check.sh" --require-type "$(dirname "${f}")" >&2 || rc=$?
   [[ ${rc} -eq 0 ]] || { echo "manifest: the work directory is not valid (scripts/artifact-check.sh); stage not advanced" >&2; exit "${rc}"; }
@@ -173,41 +244,51 @@ advance() { # evidence next text
     [[ -n "${want}" && "${got}" == "${want}" ]] \
       || { echo "manifest: ${lg} ran targets '${got}', but factory.yaml at ${lsha} lists '${want}' for ${mrepo}; stage not advanced" >&2; exit 2; }
   fi
-  ev="$(yaml_scalar "${ev}")"
-  # From here on, any exit before the end puts the previous content back.
-  bak=""
-  tmp_file bak
-  cp "${f}" "${bak}"
-  restore=1
-  trap 'if [[ ${restore} -eq 1 ]]; then cp "${bak}" "${f}"; fi; rm -f "${bak}"' EXIT
-  cur="$(get stage)"
+  begin_write
   ts="$(now)"
-  tmp_file tmp "$(dirname "${f}")"
-  EV="${ev}" awk -v cur="${cur}" -v next_="${next}" -v ts="${ts}" '
-    BEGIN { ev=ENVIRON["EV"] }   # not -v: awk would read backslashes in it as escapes
-    { line[NR]=$0 }
-    $0 == "  - name: "cur { start=NR }
-    END {
-      if (!start) exit 3
-      for (i=start+1; i<=NR && line[i] ~ /^    /; i++) end=i
-      if (!end) end=start
-      for (i=1; i<=NR; i++) {
-        if (i>start && i<=end && line[i] ~ /^    left: /) { if (line[i] !~ /^    left: null/) bad=1; line[i]="    left: "ts; sawleft=1 }
-        if (i>start && i<=end && line[i] ~ /^    gate_evidence: /) { line[i]="    gate_evidence: "ev; sawev=1 }
-        print line[i]
-        if (i==end && !sawleft) print "    left: "ts
-        if (i==end && !sawev) print "    gate_evidence: "ev
-        if (i==end && next_!="done") { print "  - name: "next_; print "    entered: "ts; print "    left: null"; print "    gate_evidence: null" }
-      }
-      if (bad) exit 4
-    }
-  ' "${f}" >"${tmp}" || { rc=$?; rm -f "${tmp}"; [[ ${rc} -eq 4 ]] && echo "manifest: stage ${cur} is already closed" >&2 || echo "manifest: no entry for stage ${cur}" >&2; exit 2; }
-  mv "${tmp}" "${f}"
+  EV="$(yaml_scalar "${ev}")" RE="" close_entry "${cur}" "${next}" "${ts}"
   set_key stage "${next}"
+  [[ "${next}" != "done" ]] || set_key closed_as completed
   local row; row="$(append_log "${cur} → ${next}" "${text}")"
-  rc=0; "${HERE}/artifact-check.sh" --require-type "${f}" >&2 || rc=$?
-  [[ ${rc} -eq 0 ]] || { echo "manifest: the advanced manifest is not valid (scripts/artifact-check.sh); restored, stage not advanced" >&2; exit "${rc}"; }
-  restore=0
+  commit_write "advance"
+  echo "${row}"
+}
+
+reopen() { # stage reason
+  local to="$1" reason="$2" cur ts
+  [[ -n "${reason}" ]] || { echo "manifest: reopen needs a reason (it is recorded, never gate evidence)" >&2; exit 2; }
+  cur="$(get stage)"
+  [[ "${cur}" != "done" ]] || { echo "manifest: the item is done; a done item is not reopened" >&2; exit 2; }
+  [[ "${to}" != "done" ]] || { echo "manifest: done is not a stage to reopen to" >&2; exit 2; }
+  local pc tp; pc="$(stage_pos "${cur}")"; tp="$(stage_pos "${to}")"
+  [[ -n "${tp}" ]] || { echo "manifest: ${to} is not a stage (schemas/manifest.schema.yaml)" >&2; exit 2; }
+  [[ -n "${pc}" && ${tp} -lt ${pc} ]] || { echo "manifest: reopen goes back only (${cur} ⟲ ${to}); to go forward, use advance" >&2; exit 2; }
+  begin_write
+  ts="$(now)"
+  EV="" RE="$(yaml_scalar "${reason}")" close_entry "${cur}" "${to}" "${ts}"
+  set_key stage "${to}"
+  local row; row="$(append_log "${cur} ⟲ ${to}" "${reason}")"
+  commit_write "reopen"
+  echo "${row}"
+}
+
+close_unfinished() { # as evidence text
+  local as="$1" ev="$2" text="$3" cur ts
+  case "${as}" in
+    duplicate|merged) [[ "${ev}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$ ]] || { echo "manifest: ${as} needs the superseding item as OWNER/REPO#N, got '${ev}'" >&2; exit 2; } ;;
+    wont-do) [[ "${ev}" == https://* ]] || { echo "manifest: wont-do needs the https link to Alexis's recorded decision, got '${ev}'" >&2; exit 2; } ;;
+    *) echo "manifest: close-unfinished takes duplicate, merged or wont-do, not '${as}' (a finished item is advance … done)" >&2; exit 2 ;;
+  esac
+  cur="$(get stage)"
+  [[ "${cur}" != "done" ]] || { echo "manifest: the item is already done" >&2; exit 2; }
+  begin_write
+  ts="$(now)"
+  EV="$(yaml_scalar "${ev}")" RE="" close_entry "${cur}" "done" "${ts}"
+  set_key stage "done"
+  set_key closed_as "${as}"
+  [[ "${as}" == wont-do ]] || set_key superseded_by "${ev}"
+  local row; row="$(append_log "${cur} → done (${as})" "${text}")"
+  commit_write "close-unfinished"
   echo "${row}"
 }
 
@@ -218,6 +299,8 @@ case "${op}" in
             set_key "$1" "$2" ;;
   log)      [[ $# -eq 2 ]] || usage; append_log "$1" "$2" ;;
   advance)  [[ $# -eq 3 ]] || usage; advance "$1" "$2" "$3" ;;
+  reopen)   [[ $# -eq 2 ]] || usage; reopen "$1" "$2" ;;
+  close-unfinished) [[ $# -eq 3 ]] || usage; close_unfinished "$1" "$2" "$3" ;;
   last-log) awk '/^## Log[[:space:]]*$/ {l=1; next} l && /^## / {l=0} l && /^\| [0-9][0-9][0-9][0-9]-/ {print}' "${f}" \
               | { if [[ $# -ge 1 && -n "$1" ]]; then grep -E -- "$1" || true; else cat; fi; } | tail -n 1 ;;
   *) usage ;;
