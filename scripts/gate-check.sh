@@ -59,8 +59,8 @@ read -r -a tlist <<<"${targets}" || true
 
 tmp_dir T
 wt="${T}/wt"
-cleanup() { git -C "${repo}" worktree remove --force "${wt}" >/dev/null 2>&1 || true; git -C "${repo}" worktree prune >/dev/null 2>&1 || true; rm -rf "${T}"; }
-trap cleanup EXIT
+# On exit: remove the worktree from git's list, then the temp folder the helper made.
+trap 'git -C "${repo}" worktree remove --force "${wt}" >/dev/null 2>&1 || true; git -C "${repo}" worktree prune >/dev/null 2>&1 || true; rm -rf "${T}"' EXIT
 log="${T}/log"
 {
   echo "gate-check: ${full}"
