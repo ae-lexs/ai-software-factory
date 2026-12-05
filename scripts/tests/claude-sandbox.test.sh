@@ -31,6 +31,15 @@ FACTORY_SCRATCH_ROOT="${SR}"
 FACTORY_DELETE_ROOTS="${X1}:${X2}"
 EOF
 export FACTORY_CONFIG="${T}/config" HOME="${T}/home" CLAUDE_SANDBOX_USER_TEMP="${UT}"
+# #70: the install looks for other Claude Code sessions in a process list
+# (`pid ppid comm` lines) and walks up from its own pid to find the session it
+# runs in. The fixture list stands in for `ps`, so the developer's own live
+# sessions never reach these tests. Default world: a plain terminal (pid 100 under
+# a shell), no claude process anywhere.
+printf '#!/bin/sh\ncat "${PSF}"\n' >"${T}/ps"; chmod +x "${T}/ps"
+printf '1 0 /sbin/launchd\n90 1 -zsh\n100 90 bash\n' >"${T}/ps-plain"
+SD="${T}/home/.claude/sessions"; mkdir -p "${SD}"
+export CLAUDE_SANDBOX_PS="${T}/ps" PSF="${T}/ps-plain" CLAUDE_SANDBOX_START_PID=100 CLAUDE_SANDBOX_SESSIONS_DIR="${SD}"
 
 pass=0; fail=0
 is() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (got '$2', want '$3')"; fi; }
@@ -113,6 +122,69 @@ CLAUDE_SETTINGS_FILE="${T}/n2b.json" "${I}" install >/dev/null 2>&1; is "N2: exc
 echo '{"permissions":{"deny":"x"}}' >"${T}/n2c.json"
 CLAUDE_SETTINGS_FILE="${T}/n2c.json" "${I}" install >/dev/null 2>&1; is "N2: permissions.deny a string: refused (1)" "$?" 1
 is "N2: a refused file is left as it was" "$(cat "${T}/n2c.json")" '{"permissions":{"deny":"x"}}'
+
+# ---- #70: refuse while other sessions run, or while TMPDIR is outside scratch ----
+# D1 (a): a process whose comm basename is `claude`, other than this session's own
+# claude ancestor, is another session; `ps` failing is a refusal. D2 (a): no
+# override, the refusal lists the sessions. D3 (a): inside a session, TMPDIR must
+# be under FACTORY_SCRATCH_ROOT; a plain terminal is exempt.
+seed() { echo '{"model":"x"}' >"$1"; cp "$1" "$1.before"; }
+same() { cmp -s "$1" "$1.before"; }
+mkdir -p "${SR}/s/1/scratchpad/tmp"
+# T1: another claude process is live (plain terminal, so every claude is "other").
+printf '1 0 /sbin/launchd\n90 1 -zsh\n100 90 bash\n200 1 claude\n' >"${T}/ps-t1"
+seed "${T}/t1.json"
+out="$(PSF="${T}/ps-t1" CLAUDE_SETTINGS_FILE="${T}/t1.json" "${I}" install 2>&1)"; rc=$?
+is "T1: another session live: refused (1)" "${rc}" 1
+same "${T}/t1.json"; is "T1: the settings are byte-identical" "$?" 0
+grep -q 'pid 200' <<<"${out}"; is "T1: the refusal names the other session's pid" "$?" 0
+grep -qi 'end' <<<"${out}"; is "T1: the refusal says to end the sessions" "$?" 0
+# T2: inside a session (claude 50 above us), TMPDIR outside the scratch root.
+printf '1 0 /sbin/launchd\n50 1 claude\n100 50 bash\n' >"${T}/ps-in"
+seed "${T}/t2.json"
+out="$(PSF="${T}/ps-in" TMPDIR="${UT}" CLAUDE_SETTINGS_FILE="${T}/t2.json" "${I}" install 2>&1)"; rc=$?
+is "T2: TMPDIR outside the scratch root, inside a session: refused (1)" "${rc}" 1
+same "${T}/t2.json"; is "T2: nothing written" "$?" 0
+grep -q 'plain terminal' <<<"${out}"; is "T2: the refusal names the plain-terminal route" "$?" 0
+seed "${T}/t2b.json"
+PSF="${T}/ps-in" env -u TMPDIR CLAUDE_SETTINGS_FILE="${T}/t2b.json" "${I}" install >/dev/null 2>&1; is "T2: TMPDIR unset, inside a session: refused (1)" "$?" 1
+# T3: inside a session, its own claude is not "other", TMPDIR under the scratch root.
+seed "${T}/t3.json"
+PSF="${T}/ps-in" TMPDIR="${SR}/s/1/scratchpad/tmp" CLAUDE_SETTINGS_FILE="${T}/t3.json" "${I}" install >/dev/null 2>&1; is "T3: own session only, TMPDIR in scratch: exit 0" "$?" 0
+is "T3: the sandbox is written" "$(jq -c '.sandbox.enabled' "${T}/t3.json")" true
+out="$(PSF="${T}/ps-in" TMPDIR="${SR}/s/1/scratchpad/tmp" CLAUDE_SETTINGS_FILE="${T}/t3.json" "${I}" install 2>&1)"
+grep -q 'already installed' <<<"${out}"; is "T3: a second run says already installed" "$?" 0
+# T4: a plain terminal, no claude anywhere, TMPDIR in the denied folder: allowed.
+seed "${T}/t4.json"
+TMPDIR="${UT}" CLAUDE_SETTINGS_FILE="${T}/t4.json" "${I}" install >/dev/null 2>&1; is "T4: plain terminal, any TMPDIR: exit 0" "$?" 0
+# T5: a stale session file (no such process) doesn't count and isn't listed.
+echo '{"pid":300,"cwd":"/proj/stale","procStart":"Mon Nov 30 03:00:00 2026"}' >"${SD}/300.json"
+seed "${T}/t5.json"
+CLAUDE_SETTINGS_FILE="${T}/t5.json" "${I}" install >/dev/null 2>&1; is "T5: a stale session file: exit 0" "$?" 0
+# T6: a session file for a live other session labels its line; the stale one stays out.
+echo '{"pid":200,"cwd":"/proj/other","procStart":"Sat Dec  5 02:59:29 2026"}' >"${SD}/200.json"
+seed "${T}/t6.json"
+out="$(PSF="${T}/ps-t1" CLAUDE_SETTINGS_FILE="${T}/t6.json" "${I}" install 2>&1)"
+grep 'pid 200' <<<"${out}" | grep -q '/proj/other'; is "T6: the refusal line shows the session's cwd" "$?" 0
+grep -q '/proj/stale' <<<"${out}"; is "T6: the stale session isn't listed" "$?" 1
+rm -f "${SD}/200.json" "${SD}/300.json"
+# T7: the process list can't be read: refused.
+seed "${T}/t7.json"
+CLAUDE_SANDBOX_PS=false CLAUDE_SETTINGS_FILE="${T}/t7.json" "${I}" install >/dev/null 2>&1; is "T7: ps fails: refused (1)" "$?" 1
+same "${T}/t7.json"; is "T7: nothing written" "$?" 0
+printf '' >"${T}/ps-empty"; seed "${T}/t7b.json"
+PSF="${T}/ps-empty" CLAUDE_SETTINGS_FILE="${T}/t7b.json" "${I}" install >/dev/null 2>&1; is "T7: an empty process list: refused (1)" "$?" 1
+# T8: comm is matched on its basename, exactly.
+printf '1 0 /sbin/launchd\n100 1 bash\n210 1 /usr/local/bin/claude\n' >"${T}/ps-path"; seed "${T}/t8.json"
+PSF="${T}/ps-path" CLAUDE_SETTINGS_FILE="${T}/t8.json" "${I}" install >/dev/null 2>&1; is "T8: a claude given by full path counts: refused (1)" "$?" 1
+printf '1 0 /sbin/launchd\n100 1 bash\n220 1 claude-helper\n230 1 /Applications/My App.app/claudette\n' >"${T}/ps-near"; seed "${T}/t8b.json"
+PSF="${T}/ps-near" CLAUDE_SETTINGS_FILE="${T}/t8b.json" "${I}" install >/dev/null 2>&1; is "T8: claude-helper and claudette don't count: exit 0" "$?" 0
+# Both conditions: other sessions AND a foreign TMPDIR are both reported.
+printf '1 0 /sbin/launchd\n50 1 claude\n100 50 bash\n200 1 claude\n' >"${T}/ps-both"; seed "${T}/t9.json"
+out="$(PSF="${T}/ps-both" TMPDIR="${UT}" CLAUDE_SETTINGS_FILE="${T}/t9.json" "${I}" install 2>&1)"; rc=$?
+is "T9: other session + foreign TMPDIR: refused (1)" "${rc}" 1
+grep -q 'pid 200' <<<"${out}" && grep -q 'TMPDIR' <<<"${out}"; is "T9: both reasons are reported" "$?" 0
+grep -q 'pid 50' <<<"${out}"; is "T9: this session's own claude isn't listed" "$?" 1
 
 # ---- A9: hooks/claude-session-tmpdir -----------------------------------------------
 pl() { jq -nc --arg s "$1" --arg d "$2" --arg src "${3:-startup}" '{session_id:$s, cwd:$d, hook_event_name:"SessionStart", source:$src}'; }
