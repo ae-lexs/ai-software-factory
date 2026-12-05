@@ -44,6 +44,7 @@
 ## On fail
 - Critical or important findings go back to execute.
 - Spec gaps go back to spec.
+- **A limited verification** (a narrow re-check after a stop rule ended the review loop, not a new review attempt) **reverts its commits only on a critical or important finding.** Nice-to-haves go to the work item's list (Alexis, 2026-12-05, #71; as clarified on #68). "If it finds anything" in a stop rule means a critical or important finding.
 
 ## Next stage
 Merge (by Alexis), then verify.
