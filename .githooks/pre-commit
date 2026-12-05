@@ -8,4 +8,4 @@ set -euo pipefail
 
 top="$(git rev-parse --show-toplevel)"
 "${top}/scripts/hook-check.sh" >/dev/null || true
-exec "${top}/scripts/gitleaks-scan.sh" staged
+exec make -C "${top}" --no-print-directory scan-staged   # every check is a make target (#77)

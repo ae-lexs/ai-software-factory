@@ -1,12 +1,13 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: help hooks hook-check scan test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
+.PHONY: help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
 	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
 	@echo "make hook-check  Warn if this branch runs an older hook than main"
 	@echo "make scan    Scan the full git history for secrets (gitleaks)"
+	@echo "make scan-staged  Scan the staged changes for secrets (the pre-commit hook runs it)"
 	@echo "make test    Run every test in scripts/tests/ (Docker suites need Docker)"
 	@echo "make lint    ShellCheck v0.11.0 against .shellcheck-baseline, then mktemp-check (temp paths only via scripts/lib/tmp.sh)"
 	@echo "make lint-baseline  Rewrite .shellcheck-baseline from today's findings"
@@ -29,6 +30,10 @@ hook-check:
 ## Scan every commit for secrets, as CI does
 scan:
 	scripts/gitleaks-scan.sh history
+
+## Scan the staged changes for secrets, as the pre-commit hook does (#77: every check is a make target)
+scan-staged:
+	scripts/gitleaks-scan.sh staged
 
 ## Run every test of the factory's deterministic checks (each file in scripts/tests/).
 ## A suite marked `# needs: docker` is skipped without Docker, only where
