@@ -145,5 +145,36 @@ mk_manifest "${P}" ae-lexs/realtime-messaging-platform
 adv "${P}" "CI green on the PR head"; rc=$?
 if [[ ${rc} -eq 0 ]]; then ok; else bad "advance refused prose in a pull-request repo (rc=${rc}): $(cat "${T}/stdout")"; fi
 
+# ---- Review attempt 2 (Alexis, 2026-12-05).
+# I3: a log whose name and recorded commit differ is refused: the header names
+# another SHA, though the name and the last line agree.
+H3="${T}/w/header"; mk_manifest "${H3}" ae-lexs/ai-software-factory work/9
+sed "1s/.*/gate-check: ${RED}/" "${OUT2}/gate-${GREEN}.log" >"${H3}/gate-${GREEN}.log"
+refused "a log whose header names another commit" "${H3}" "gate-${GREEN}.log" "records commit"
+
+# I2: the caller's make flags can't turn a red target green: a dry run (n) or
+# ignore-errors (i) in MAKEFLAGS, MFLAGS or GNUMAKEFLAGS still gives FAIL at test.
+for v in "MAKEFLAGS=n" "MAKEFLAGS=i" "MFLAGS=-i" "GNUMAKEFLAGS=-n"; do
+  env "${v}" "${G}" --repo "${R}" --out "${OUT}" --targets "test lint" "${RED}" >"${T}/stdout" 2>&1; rc=$?
+  if [[ ${rc} -eq 1 && "$(tail -n 1 "${OUT}/gate-${RED}.log")" == "gate-check: FAIL ${RED} test" ]]; then ok; else bad "I2: ${v} let a red target pass (rc=${rc}): $(tail -n 1 "${OUT}/gate-${RED}.log")"; fi
+done
+
+# I1: advance fails closed when the merge mode can't be read. A copy of the
+# scripts, schemas and factory.yaml is run with each broken factory.yaml.
+UL="${T}/w/unlisted"; mk_manifest "${UL}" acme/unlisted work/9
+refused "a repo not listed in factory.yaml" "${UL}" "anything" "merge mode"
+fx_refused() { # name how-to-break
+  local fx="${T}/fx-$1"; mkdir -p "${fx}"
+  cp -R "${HERE}" "${fx}/scripts"; cp -R "${HERE}/../schemas" "${fx}/schemas"; cp "${HERE}/../factory.yaml" "${fx}/factory.yaml"
+  ( cd "${fx}" && eval "$2" )
+  local d="${T}/w/fx-$1"; mk_manifest "${d}" ae-lexs/ai-software-factory work/9
+  FACTORY_CONFIG="${T}/cfg" "${fx}/scripts/manifest.sh" advance "${d}/manifest.md" "prose" review "gate" >"${T}/stdout" 2>&1; rc=$?
+  chmod -R u+rw "${fx}" 2>/dev/null
+  if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${d}/manifest.md" && grep -q "merge mode" "${T}/stdout"; then ok; else bad "I1: $1 (rc=${rc}): $(cat "${T}/stdout")"; fi
+}
+fx_refused missing    'rm -f factory.yaml'
+fx_refused unreadable 'chmod 000 factory.yaml'
+fx_refused comment    "sed -i.bak 's|^  ae-lexs/ai-software-factory:\$|  ae-lexs/ai-software-factory:   # the factory|' factory.yaml"
+
 echo "gate-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
