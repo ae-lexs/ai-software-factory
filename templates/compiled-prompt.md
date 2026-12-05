@@ -34,7 +34,8 @@ checks it is not the session that ran the previous prompt, and stops if it is:
 and, in execute, that this attempt has its own prompt (#41):
   scripts/session-check.sh --attempt <manifest>
 factory-new refuses to write a prompt in the session that ran the newest one.
-Stage entered: filled by factory-new with the `entered` time of the manifest's
+Stage entered: on its own line, so it is never read as the Ran in session id
+(#41 review attempt 3 Q1). Filled by factory-new with the `entered` time of the manifest's
 current entry when it is this prompt's stage; --attempt refuses a newest prompt
 whose value is not the current execute entry's, so each attempt has its own
 prompt (#41 review attempt 2 N2).
@@ -42,7 +43,8 @@ prompt (#41 review attempt 2 N2).
 
 **Prompt id:** `<prompt-id>` · **Work item:** `docs/work/<id>/manifest.md` · **Stage:** <stage>
 **Issued by:** <who>, <YYYY-MM-DD> · **Run report:** `<path where the run report must be written>`
-**Previous:** `<previous prompt, or none>` · **Ran in session:** `<session id>` · **Stage entered:** `<stage entered>`
+**Previous:** `<previous prompt, or none>` · **Ran in session:** `<session id>`
+**Stage entered:** `<stage entered>`
 
 ## Goal
 

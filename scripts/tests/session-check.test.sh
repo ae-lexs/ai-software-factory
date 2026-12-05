@@ -61,6 +61,19 @@ printf '%-4s %-40s\n' "${s}" "the template has a Ran in session line"
 run_case "template line filled: read (same session)" 1 "${T}/tpl-filled.md" eeee-5555
 run_case "template line filled: read (other session)" 0 "${T}/tpl-filled.md" aaaa-1111
 run_case "template line unfilled: refused"   1 "${T}/tpl-raw.md" aaaa-1111
+# #41 review attempt 3 Q1 (K1): the template's own header, filled the wrong
+# way. Ran in session not backticked, or empty, must refuse; it must never
+# read the Stage entered time (on its own line in the template) as the id.
+TPL_SE="$(grep -m1 -F '**Stage entered:**' "${HERE}/../templates/compiled-prompt.md")"
+tpl_prompt() { # file ran-in-session-value
+  local l="${TPL_LINE//${BT}<session id>${BT}/$2}"
+  l="${l//<stage entered>/2026-12-05T01:00:00Z}"
+  if [[ "${TPL_SE}" == "${TPL_LINE}" ]]; then prompt "$1" "${l}"; else prompt "$1" "${l}" "${TPL_SE//<stage entered>/2026-12-05T01:00:00Z}"; fi
+}
+tpl_prompt "${T}/tpl-nobt.md" "aaaa-1111"
+tpl_prompt "${T}/tpl-empty.md" ""
+run_case "Q1: template header, id not backticked: refused" 1 "${T}/tpl-nobt.md" zzzz-9999
+run_case "Q1: template header, id empty: refused" 1 "${T}/tpl-empty.md" zzzz-9999
 
 # ---- #41 D2: enforced where an attempt starts.
 # session-check.sh --attempt MANIFEST: the n-th execute entry needs its own
