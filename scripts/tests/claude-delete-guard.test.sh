@@ -432,5 +432,23 @@ case_ "52f F15 find -maxdepth \$(( … )) -delete [main 2]"         2 -- "find $
 case_ "52f N21 echo clean | xargs git -C outside [main 2]"      2 -- "echo clean -fdx | xargs git -C ${SYS}" "${K}"
 case_ "52f N21 echo -delete | xargs find outside [main 2]"      2 -- "echo -delete | xargs find ${SYS}" "${K}"
 
+# ---- #72 D6 (Alexis, 2026-12-05): an agent never skips git hooks ----
+NV='no-verify'
+case_ "72 git push --no-verify"                     2 "${NV}" -- "git push --no-verify origin HEAD:main" "${C}"
+case_ "72 git push, the flag last"                  2 "${NV}" -- "git push origin HEAD:main --no-verify" "${C}"
+case_ "72 git push --no-veri (an abbreviation)"     2 "${NV}" -- "git push --no-veri origin main" "${C}"
+case_ "72 git -C dir push --no-verify"              2 "${NV}" -- "git -C ${C} push --no-verify" "${K:-${C}}"
+case_ "72 git commit --no-verify"                   2 "${NV}" -- "git commit --no-verify -m x" "${C}"
+case_ "72 git commit -n"                            2 "${NV}" -- "git commit -n -m x" "${C}"
+case_ "72 git commit -anm x (bundled)"              2 "${NV}" -- "git commit -anm x" "${C}"
+case_ "72 in a chain: make test && git push --no-verify" 2 "${NV}" -- "make test && git push --no-verify" "${C}"
+case_ "72 behind a wrapper: env git push --no-verify"    2 "${NV}" -- "env X=1 git push --no-verify" "${C}"
+case_ "72 git push (allowed)"                       0 -- "git push origin HEAD:main" "${C}"
+case_ "72 git push -n is a dry run (allowed)"       0 -- "git push -n origin main" "${C}"
+case_ "72 git commit -m with -n in the message (allowed)" 0 -- "git commit -m 'handle -n and --no-verify'" "${C}"
+case_ "72 git commit -mn: n is the message (allowed)"     0 -- "git commit -mn" "${C}"
+case_ "72 git log --grep no-verify (allowed)"       0 -- "git log --grep=--no-verify" "${C}"
+case_ "72 echo of the words (allowed)"              0 -- "echo git push --no-verify" "${C}"
+
 echo "claude-delete-guard: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

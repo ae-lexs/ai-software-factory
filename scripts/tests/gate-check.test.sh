@@ -79,5 +79,11 @@ for v in "MAKEFLAGS=n" "MAKEFLAGS=i" "MFLAGS=-i" "GNUMAKEFLAGS=-n"; do
   if [[ ${rc} -eq 1 && "$(tail -n 1 "${OUT}/gate-${RED}.log")" == "gate-check: FAIL ${RED} test" ]]; then ok; else bad "I2: ${v} let a red target pass (rc=${rc}): $(tail -n 1 "${OUT}/gate-${RED}.log")"; fi
 done
 
+# #72 D1: every run also writes its log to factory/gate/ in the repo's git
+# common dir, byte for byte, so the pre-push hook finds it from any worktree.
+CD="$(cd "${R}" && cd "$(git rev-parse --git-common-dir)" && pwd -P)/factory/gate"
+run "${GREEN}"
+if cmp -s "${OUT}/gate-${GREEN}.log" "${CD}/gate-${GREEN}.log"; then ok; else bad "72 D1: no identical copy in ${CD}"; fi
+
 echo "gate-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
