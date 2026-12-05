@@ -8,7 +8,7 @@ created: <YYYY-MM-DD>
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.6 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41).
+Compiled prompt template v0.7 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2).
 Frontmatter: checked against schemas/compiled-prompt.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh compiled-prompt OWNER/REPO#N),
 never by hand. A phase prompt (not a work item's) names `phase:` in place
@@ -33,12 +33,16 @@ checks it is not the session that ran the previous prompt, and stops if it is:
   scripts/session-check.sh <previous prompt>|none
 and, in execute, that this attempt has its own prompt (#41):
   scripts/session-check.sh --attempt <manifest>
-factory-new refuses to write prompt <n> in the session that ran prompt <n-1>.
+factory-new refuses to write a prompt in the session that ran the newest one.
+Stage entered: filled by factory-new with the `entered` time of the manifest's
+current entry when it is this prompt's stage; --attempt refuses a newest prompt
+whose value is not the current execute entry's, so each attempt has its own
+prompt (#41 review attempt 2 N2).
 -->
 
 **Prompt id:** `<prompt-id>` · **Work item:** `docs/work/<id>/manifest.md` · **Stage:** <stage>
 **Issued by:** <who>, <YYYY-MM-DD> · **Run report:** `<path where the run report must be written>`
-**Previous:** `<previous prompt, or none>` · **Ran in session:** `<session id>`
+**Previous:** `<previous prompt, or none>` · **Ran in session:** `<session id>` · **Stage entered:** `<stage entered>`
 
 ## Goal
 

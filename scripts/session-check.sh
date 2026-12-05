@@ -17,7 +17,13 @@
 #                       above must pass against the prompt before it (the next
 #                       lower number), if there is one. The count of execute
 #                       entries is not used: prompts and entries can differ
-#                       (history, a re-issued prompt)
+#                       (history, a re-issued prompt). Its `Stage entered`
+#                       must be the `entered` of the manifest's last execute
+#                       entry, so a retry without a new prompt is refused
+#                       (review attempt 2 N2). The prompts are listed by
+#                       scripts/lib/prompts.sh, as factory-new lists them: a
+#                       name with no number, a non-regular file, a duplicate
+#                       number or no prompt refuses with a message (N1)
 #   CURRENT_SESSION_ID  defaults to $FACTORY_SESSION_ID, then
 #                       $CLAUDE_CODE_SESSION_ID
 #
@@ -28,12 +34,15 @@
 #
 # Exit 0: different session (or no previous run). Exit 1: same session, the
 # previous prompt records no session, so freshness can't be proven (fails
-# closed), or (--attempt) the attempt's own prompt is missing or ran in
-# another session. Exit 2: usage, an unreadable file, or no current session id.
+# closed), or (--attempt) the attempt's own prompt is missing, ran in another
+# session, or is not tied to the current execute entry, or the prompts can't
+# be listed. Exit 2: usage, an unreadable file, or no current session id.
 #
 # The other place a session id is recorded is the manifest's `owner`, held only
 # while a stage is claimed (scripts/claim.sh); the stored prompt keeps it.
 set -euo pipefail
+# shellcheck source=scripts/lib/prompts.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/lib/prompts.sh" || exit 2
 
 usage() { echo "usage: session-check.sh PREVIOUS_PROMPT|none [CURRENT_SESSION_ID] | --attempt MANIFEST [CURRENT_SESSION_ID]" >&2; exit 2; }
 [[ $# -ge 1 ]] || usage
@@ -44,16 +53,19 @@ target="$1"
 cur="${2:-${FACTORY_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}}"
 [[ -n "${cur}" ]] || { echo "session-check: no current session id (pass it, or set FACTORY_SESSION_ID)" >&2; exit 2; }
 
-# The recorded id of a prompt file ('' when it records none).
-recorded_of() { # file
-  local line after id
-  line="$(grep -m1 -F '**Ran in session:**' "$1" || true)"
+# A field of a prompt file: on the first line holding **LABEL:**, the first
+# backticked value after the label ('' when none, or the template placeholder).
+field_of() { # file label placeholder
+  local line after v
+  line="$(grep -m1 -F "**$2:**" "$1" || true)"
   [[ -n "${line}" ]] || return 0
-  after="${line#*\*\*Ran in session:\*\*}"
-  id="$(sed -nE 's/^[^`]*`([^`]+)`.*$/\1/p' <<<"${after}")"
-  [[ "${id}" == "<session id>" ]] && id=""
-  printf '%s' "${id}"
+  after="${line#*"**$2:**"}"
+  v="$(sed -nE 's/^[^`]*`([^`]+)`.*$/\1/p' <<<"${after}")"
+  [[ "${v}" == "$3" ]] && v=""
+  printf '%s' "${v}"
 }
+# The recorded id of a prompt file ('' when it records none).
+recorded_of() { field_of "$1" 'Ran in session' '<session id>'; }
 
 # The check against a previous prompt: returns 0 fresh, 1 not provably fresh.
 check_prev() { # prompt
@@ -86,14 +98,15 @@ fi
 dir="$(dirname "${target}")"
 n="$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} $0=="  - name: execute" {c++} END {print c+0}' "${target}")"
 [[ "${n}" =~ ^[0-9]+$ && "${n}" -ge 1 ]] || { echo "session-check: ${target} has no execute entry; an attempt starts in execute" >&2; exit 2; }
-# The prompts, as "<number> <file>" sorted by number; a name whose number part
-# is not digits is not a prompt. Two files for one number refuse (K1).
-list="$(for p in "${dir}"/prompt-execute-*.md; do
-  b="${p##*/prompt-execute-}"; b="${b%.md}"
-  [[ -f "${p}" && "${b}" =~ ^[0-9]+$ ]] && printf '%d %s\n' "$((10#${b}))" "${p}"
-done | sort -n -k1,1)"
-dup="$(cut -d' ' -f1 <<<"${list}" | uniq -d)"
-[[ -z "${dup}" ]] || { echo "session-check: FAILED. More than one prompt-execute file for number ${dup} in ${dir}; can't tell which is the attempt's prompt." >&2; exit 1; }
+# The prompts, "<number> <file>" sorted by number, from the listing factory-new
+# uses too (scripts/lib/prompts.sh). A name it doesn't expect refuses with its
+# own message, never a silent exit (review attempt 2 N1, K1).
+list="$(prompt_list "${dir}" execute)" || { echo "session-check: FAILED. The prompts in ${dir} can't be read as prompt-execute-<n>.md (above); fix the folder, then run this check." >&2; exit 1; }
+# The current execute entry: the `entered` of the manifest's last execute entry.
+entered="$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit}
+  $0=="  - name: execute" {x=1; next} /^  - name: / {x=0}
+  x && /^    entered: / {v=$2; x=0} END {print v}' "${target}")"
+[[ -n "${entered}" ]] || { echo "session-check: FAILED. ${target}'s last execute entry has no entered time; can't tie a prompt to it." >&2; exit 1; }
 if [[ -z "${list}" ]]; then
   echo "session-check: FAILED. No compiled prompt in ${dir}; write prompt-execute-1.md with scripts/factory-new.sh compiled-prompt, fill its Ran in session, then run this check." >&2
   exit 1
@@ -108,6 +121,14 @@ if [[ -z "${mine}" ]]; then
 fi
 if [[ "${mine}" != "${cur}" ]]; then
   echo "session-check: FAILED. ${own} (the newest prompt) already ran in session ${mine}; this attempt (session ${cur}) needs a new compiled prompt (prompt-execute-$((num+1)).md, scripts/factory-new.sh compiled-prompt)." >&2
+  exit 1
+fi
+# Tied to this attempt (review attempt 2 N2, Alexis 2026-12-05): the newest
+# prompt's Stage entered is the current execute entry's, so a retry with no
+# new prompt, in any session, is refused.
+tied="$(field_of "${own}" 'Stage entered' '<stage entered>')"
+if [[ "${tied}" != "${entered}" ]]; then
+  echo "session-check: FAILED. ${own} (the newest prompt) has Stage entered '${tied:-none}', but the current execute entry was entered ${entered}; this attempt needs a new compiled prompt (prompt-execute-$((num+1)).md, scripts/factory-new.sh compiled-prompt, written after the execute entry opens)." >&2
   exit 1
 fi
 if [[ -n "${prev}" ]]; then

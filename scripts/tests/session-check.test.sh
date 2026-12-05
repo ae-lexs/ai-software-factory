@@ -73,7 +73,7 @@ mkm() { # dir n-execute-entries
 }
 # #41 review attempt 2 N2: a prompt is tied to the execute entry it was written
 # for (its Stage entered); P ties it to the manifest's last entry by default.
-SE() { grep 'entered:' "$1/manifest.md" | tail -n 1 | sed 's/.*entered: //'; }
+SE() { local l; l="$(grep 'entered:' "$1/manifest.md" | tail -n 1)"; printf '%s' "${l##*entered: }"; }
 P() { # file session [entered]
   local d; d="$(dirname "$1")"
   prompt "$1" "**Ran in session:** ${BT}$2${BT}" "**Stage entered:** ${BT}${3:-$(SE "${d}")}${BT}"
@@ -153,7 +153,7 @@ msg_case() { # name expected-exit pattern args...
   out="$(env -u FACTORY_SESSION_ID -u CLAUDE_CODE_SESSION_ID "${HERE}/session-check.sh" "$@" 2>&1)"; rc=$?
   if [[ ${rc} -eq ${want} ]] && grep -qF -- "${pat}" <<<"${out}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
   printf '%-4s %-40s want=%s got=%s\n' "${s}" "${name}" "${want}" "${rc}"
-  [[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out:-<no output>}"
+  [[ ${s} == PASS ]] || printf '%s\n' "${out:-<no output>}" | sed 's/^/       /'
 }
 mkm "${A}/s" 1; P "${A}/s/prompt-execute-1.md" aaaa-1111; printf 'notes\n' >"${A}/s/prompt-execute-notes.md"
 msg_case "N1: a prompt-execute name with no number: refused, named" 1 'prompt-execute-notes.md' --attempt "${A}/s/manifest.md" aaaa-1111
@@ -181,19 +181,19 @@ fn_case() { # name expected-exit pattern config
   out="$(env FACTORY_CONFIG="${cfg}" FACTORY_SESSION_ID=zzzz-9999 "${HERE}/factory-new.sh" compiled-prompt acme/app#7 2>&1)"; rc=$?
   if [[ ${rc} -eq ${want} ]] && grep -qF -- "${pat}" <<<"${out}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
   printf '%-4s %-40s want=%s got=%s\n' "${s}" "${name}" "${want}" "${rc}"
-  [[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out:-<no output>}"
+  [[ ${s} == PASS ]] || printf '%s\n' "${out:-<no output>}" | sed 's/^/       /'
 }
 FS="${T}/fs"; mkdir -p "${FS}/7"; printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FS}" >"${T}/fs.config"
 P "${FS}/7/prompt-execute-1.md" aaaa-1111 x; printf 'notes\n' >"${FS}/7/prompt-execute-notes.md"
 fn_case "factory-new: a name with no number: refused, named" 1 'prompt-execute-notes.md' "${T}/fs.config"
-[[ ! -e "${FS}/7/prompt-execute-2.md" ]]; if [[ $? -eq 0 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+if [[ ! -e "${FS}/7/prompt-execute-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-40s\n' "${s}" "factory-new refused: no file written"
 FD="${T}/fd"; mkdir -p "${FD}/7"; printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FD}" >"${T}/fd.config"
 P "${FD}/7/prompt-execute-1.md" aaaa-1111 x; P "${FD}/7/prompt-execute-01.md" aaaa-1111 x
 fn_case "factory-new: duplicate numbers: refused" 1 'More than one' "${T}/fd.config"
 FE="${T}/fe"; mkm "${FE}/7" 2; printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FE}" >"${T}/fe.config"
 fn_case "factory-new: first prompt written" 0 'prompt-execute-1.md' "${T}/fe.config"
-grep -qF "**Stage entered:** ${BT}2026-12-05T02:00:00Z${BT}" "${FE}/7/prompt-execute-1.md"; if [[ $? -eq 0 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+if grep -qF "**Stage entered:** ${BT}2026-12-05T02:00:00Z${BT}" "${FE}/7/prompt-execute-1.md"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-40s\n' "${s}" "factory-new: Stage entered = the current execute entry"
 
 echo "session-check: ${pass} passed, ${fail} failed"

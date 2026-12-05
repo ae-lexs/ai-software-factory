@@ -26,6 +26,8 @@
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
+# shellcheck source=scripts/lib/prompts.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/lib/prompts.sh" || exit 2
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 TPL="${HERE}/../templates"
@@ -63,17 +65,28 @@ done
 loc="$("${HERE}/factory-config.sh" locate "${ref}")" || exit 2
 work_dir="$(sed -n 's/^work_dir=//p' <<<"${loc}")"; eval "work_dir=${work_dir}"   # %q-quoted by factory-config.sh
 
-prompt_id=""
+prompt_id=""; sentered="<stage entered>"
 if [[ "${type}" == compiled-prompt ]]; then
   # The next prompt is numbered after the highest existing one, so it is the
-  # newest prompt, the one session-check.sh --attempt reads (#41 review F1 a:
-  # one rule in both places; a gap is never filled).
+  # newest prompt, the one session-check.sh --attempt reads (#41 review F1 a).
+  # The listing is the one session-check.sh uses (scripts/lib/prompts.sh,
+  # review attempt 2 N1): a name it doesn't expect refuses here too.
   hi=0; prevp=""
-  for p in "${work_dir}/prompt-${pstage}-"*.md; do
-    b="${p##*/prompt-"${pstage}"-}"; b="${b%.md}"
-    if [[ -f "${p}" && "${b}" =~ ^[0-9]+$ ]] && (( 10#${b} > hi )); then hi=$((10#${b})); prevp="${p}"; fi
-  done
+  if [[ -d "${work_dir}" ]]; then
+    plist="$(prompt_list "${work_dir}" "${pstage}")" || { echo "factory-new: refused: the prompts in ${work_dir} can't be read as prompt-${pstage}-<n>.md (above); nothing written" >&2; exit 1; }
+    if [[ -n "${plist}" ]]; then last="$(tail -n 1 <<<"${plist}")"; hi="${last%% *}"; prevp="${last#* }"; fi
+  fi
   i=$((hi+1))
+  # Stage entered (review attempt 2 N2): the `entered` of the manifest's
+  # current entry when it is this prompt's stage; otherwise the placeholder
+  # stays and session-check.sh --attempt refuses the prompt.
+  man="$(sed -n 's/^manifest=//p' <<<"${loc}")"; eval "man=${man}"
+  if [[ -f "${man}" ]]; then
+    cur_entry="$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit}
+      /^  - name: / {n=$3} /^    entered: / {e=$2} END {print n" "e}' "${man}")"
+    if [[ "${cur_entry%% *}" == "${pstage}" && -n "${cur_entry#* }" ]]; then sentered="${cur_entry#* }"
+    else echo "factory-new: note: ${man##*/} is not in a ${pstage} entry; Stage entered left unfilled, so session-check.sh --attempt will refuse this prompt" >&2; fi
+  fi
   out="prompt-${pstage}-${i}.md"; prompt_id="${num}-${pstage}-${i}"
   # #41 D2: an attempt starts with its prompt, so the fresh-session check runs
   # here: no new prompt in the session that ran the previous (highest) one.
@@ -94,7 +107,7 @@ tmp="${tmpd}/${out}"
 # Placeholders: literal replacement, values passed through the environment.
 P_ID="${num}" P_REF="${ref}" P_REPO="${repo}" P_ISSUE="https://github.com/${repo}/issues/${num}" \
 P_DATE="$(date -u +%Y-%m-%d)" P_NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)" P_TITLE="${title}" \
-P_PID="${prompt_id}" P_STAGE="${pstage}" P_TYPE="${type}" \
+P_PID="${prompt_id}" P_STAGE="${pstage}" P_TYPE="${type}" P_SENT="${sentered}" \
 awk '
   function rep(s, a, b,   i, r) { r=""; while ((i=index(s, a)) > 0) { r=r substr(s, 1, i-1) b; s=substr(s, i+length(a)) } return r s }
   {
@@ -105,6 +118,7 @@ awk '
     if (ENVIRON["P_TITLE"] != "") s=rep(s, "<title>", ENVIRON["P_TITLE"])
     if (ENVIRON["P_TYPE"] == "compiled-prompt") {
       s=rep(s, "<prompt-id>", ENVIRON["P_PID"]); s=rep(s, "<stage>", ENVIRON["P_STAGE"]); s=rep(s, "<work item id>", ENVIRON["P_REF"])
+      s=rep(s, "<stage entered>", ENVIRON["P_SENT"])
     }
     print s
   }' "${TPL}/${tpl}" >"${tmp}"
