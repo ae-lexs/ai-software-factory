@@ -51,7 +51,9 @@ EOF
 # these lines are known: blank and comment lines, 4-space `merge:` and `gate:`,
 # a plain 4-space `standards:`, and 6-space `key: value` lines under it. Every
 # other line is refused with its line number: a one-line-map `standards:`, an
-# unknown key, a line at any other indentation, a tab. The repo key itself,
+# unknown key, a line at any other indentation, a tab-indented line before
+# another of the repo's lines (one after the repo's last line ends repos: and
+# is ignored, not refused). The repo key itself,
 # quoted or plain, may appear once.
 block() { # repo
   awk -v repo="$1" '
