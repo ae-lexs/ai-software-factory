@@ -41,6 +41,22 @@ gh label create needs-human-approval --color b60205 \
 
 Work items live at `docs/work/<issue number>/` in the target repo: the manifest, the context packet, red-run logs, the review and the verify report. Nothing else is needed up front; the first work item creates the folder.
 
+### Declare the repo's standards
+
+The repo's own conventions win over the factory's (#76). Add a `standards:` block under the repo in `factory.yaml`, one-line values, every key:
+
+```yaml
+    standards:
+      sources: [CONTRIBUTING.md]            # where the repo's rules live
+      branch: "{type}/{issue}-{slug}"        # rendered by scripts/repo-standards.sh branch-name
+      commit: conventional
+      pr_template: .github/pull_request_template.md
+      issue_template: templates/ticket.md
+      red_commit: allowed-on-branch          # or anything else: execute then commits green only
+```
+
+Stages read it only through `scripts/repo-standards.sh`, which refuses a repo with no block, a missing or unknown key, a multi-line value and a YAML anchor or alias. The process that uses it is the [`repo-standards`](../skills/repo-standards/SKILL.md) skill; the design is [docs/design/STANDARDS.md](design/STANDARDS.md).
+
 ### Required checks and branch protection
 
 Protect `main` and require every CI check that execute must make green, **including gitleaks**. Execute owns green checks and review starts only on a green head, so the required list is the factory's definition of "green".
@@ -216,6 +232,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | v0.11. §3: declare the repo's standards (`standards:` block, `scripts/repo-standards.sh`, #76). |
 | 2026-12-05 | v0.10. §9: the sandbox install runs from a plain terminal with every Claude Code session closed; it refuses otherwise (#70). |
 | 2026-12-05 | v0.9. §9 and the hooks table: the pre-push hook needs a `gate-check.sh` log for a push to `main` (#72). |
 | 2026-11-29 | v0.8. §9: `make test`'s runner, `make lint` and its baseline, the pre-push hook and CI (factory#57). |

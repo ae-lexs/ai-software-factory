@@ -7,8 +7,8 @@
 
 ## Outputs
 - A **compiled execution prompt**: an artifact with its own id, built from [`templates/compiled-prompt.md`](../templates/compiled-prompt.md) plus the ticket and spec.
-- **TDD proof:** the failing test output and its commit, recorded before the green commit.
-- A **pull request**, from [`templates/pr.md`](../templates/pr.md), linking the ticket.
+- **TDD proof:** the failing test output, and its commit where the repo's `standards:` block says `red_commit: allowed-on-branch` (`scripts/repo-standards.sh OWNER/REPO red_commit`, #76): the red commit sits on the work branch only and never reaches `main` (Q3). Any other value: the red output is recorded in the work item's folder and the branch commits only green.
+- A **pull request** whose body is the repo's own template (`pr_template` from the same block; skill [`repo-standards`](../skills/repo-standards/SKILL.md)), linking the ticket. The factory's evidence (spec link, gate log, review) goes under **How Tested**; the definition of done, measurement plan, flag and rollback criteria go under **Rollout and verification**, each linked to the spec. Every claim links its source (Q4). [`templates/pr.md`](../templates/pr.md) is the factory's own repo's template.
 - A **run report** linked to the prompt.
 
 ## Context loaded
@@ -54,3 +54,4 @@ review, only on a green head. **Never merge from execute.**
 |---|---|
 | 2026-12-05 | Rule 7: an item this session didn't spec, or over one day, runs in a fresh session; the subagent route removed (#40). |
 | 2026-12-05 | Rule 7: "fresh" is a session that hasn't run the item's previous prompt; a retry after a failed review gets a new compiled prompt and a fresh session (Alexis, #76 review gate). |
+| 2026-12-05 | Outputs: the red commit only where the repo's `standards:` block allows it; the PR body is the repo's own template, with the factory's evidence under its headings (#76). |

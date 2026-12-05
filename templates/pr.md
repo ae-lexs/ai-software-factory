@@ -1,5 +1,10 @@
 <!--
-PR template v0.2 (stages/execute.md). Shape taken from RMP PRs #32 and #41.
+PR template v0.3 (stages/execute.md). Shape taken from RMP PRs #32 and #41.
+
+The factory's own repo's template, and the default only for a repo whose
+`standards:` block names it (`pr_template: templates/pr.md`). A target repo's
+own template wins (#76): read it with scripts/repo-standards.sh OWNER/REPO
+pr_template and follow skills/repo-standards/SKILL.md.
 
 The PR body is a public artifact (standards/public-artifacts.md): it cites only
 resources its readers can open (issues, commits, repo files, published ADRs,

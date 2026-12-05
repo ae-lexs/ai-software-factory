@@ -22,8 +22,21 @@ The key type it is proven for is `*rsa.PrivateKey`. `*ecdsa` and `*ecdh` keys al
 
 **Promotion to a check:** not yet. The cheapest is a `gocritic` `ruleguard` rule matching `assert.Equal`, `require.Equal` and `reflect.DeepEqual` on these types. It needs the `go-ruleguard` DSL as a module dependency, a build-tagged rules file and a lint-config change, which is a dependency decision for the repo's owner (tracked in the target repo).
 
+## L2. A PR claim without a link to its source
+
+**Look for:** a sentence in the PR body that asserts something checkable (a test passes, a number was measured, a decision was made, a check is green, a file says X) with no link to where a reader can check it: a markdown link, a URL, an issue or PR reference (`#N`, `owner/repo#N`), or a commit SHA.
+
+**Why:** a PR body is what a reader trusts without opening the work. On realtime-messaging-platform, Alexis decided every claim links its source (ae-lexs/ai-software-factory#76, Q4). The repo's PR-body check (realtime-messaging-platform#84) counts links per section and allows a counted `(no link: reason)` escape, but it can't tell a claim from prose.
+
+**Accept instead:** the link; or `(no link: reason)` where the claim truly has no public source, with the reason a reader can judge.
+
+**Severity:** important.
+
+**Promotion to a check:** partly done. The per-section link count is the target repo's PR-body check (realtime-messaging-platform#84). Telling which sentence is a claim needs judgement, so this part stays a lens.
+
 ## Changelog
 
 | Date | Change |
 |---|---|
 | 2026-11-29 | v0.1. Created with L1 (generic equality on crypto key types), from ae-lexs/realtime-messaging-platform#50 (Alexis: a review rubric item, or a lint check if cheap). |
+| 2026-12-05 | v0.2. L2: a PR claim without a link to its source (ae-lexs/ai-software-factory#76, D5; the link count itself is realtime-messaging-platform#84). |
