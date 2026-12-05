@@ -29,6 +29,21 @@
 # macOS spelling, or anywhere under /var/folders) or that holds the temp folder.
 # It writes atomically. status warns, too, when filesystem isolation is disabled
 # or a command other than docker is excluded.
+#
+# install also refuses (exit 1, nothing written; #70), because the settings take
+# effect at once in every running Claude Code session (#69 cause 2):
+#   - while any other `claude` process runs. A ps scan; this session is the
+#     nearest `claude` above the script. ps failing is a refusal. The message
+#     lists each session (pid, and cwd and start time from its session file when
+#     there is one). There is no override.
+#   - when run inside a session whose TMPDIR is not under FACTORY_SCRATCH_ROOT.
+#     A plain terminal is exempt. The first install therefore runs from a plain
+#     terminal with no Claude Code session open: the TMPDIR hook it installs
+#     only reaches sessions started after it.
+# Test seams: CLAUDE_SANDBOX_PS (a command printing `pid ppid comm` lines;
+# default `ps -axo pid=,ppid=,comm=`), CLAUDE_SANDBOX_START_PID (where the walk
+# up starts; default the script's pid), CLAUDE_SANDBOX_SESSIONS_DIR (default
+# ~/.claude/sessions).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 HOOK="$(cd "${HERE}/../hooks" && pwd -P)/claude-session-tmpdir"

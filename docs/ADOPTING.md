@@ -170,7 +170,7 @@ The work root can be the repo's own `docs/work/` or a private notes folder; the 
 
 **The deletion guard.** Set `FACTORY_SCRATCH_ROOT` and `FACTORY_PROJECTS_ROOT`, then run `make install-claude-hook` once per machine: it adds `hooks/claude-delete-guard` as a PreToolUse hook to the user's Claude Code settings, covering every project and subagent ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-code-hooks-the-deletion-guard)). `resume.sh` warns while it isn't installed.
 
-**The sandbox.** After the guard, run `make install-claude-sandbox` once per machine: it turns on Claude Code's sandbox in the user's settings, strict (no unsandboxed retry), with the work roots, clones, prompts, reports, scratch root and `FACTORY_DELETE_ROOTS` as its write scope, the per-user temp folder denied, `docker *` excluded, and a `SessionStart` hook that moves `TMPDIR` into the session's scratch ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-codes-sandbox-the-os-level-write-scope)). Use HTTPS git remotes: SSH can fail inside the macOS sandbox. `resume.sh` warns while it's off or loosened.
+**The sandbox.** After the guard, run `make install-claude-sandbox` once per machine: it turns on Claude Code's sandbox in the user's settings, strict (no unsandboxed retry), with the work roots, clones, prompts, reports, scratch root and `FACTORY_DELETE_ROOTS` as its write scope, the per-user temp folder denied, `docker *` excluded, and a `SessionStart` hook that moves `TMPDIR` into the session's scratch ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-codes-sandbox-the-os-level-write-scope)). Run it **from a plain terminal with every Claude Code session closed**. The settings take effect at once in running sessions, and a session started before the `TMPDIR` hook has a temp folder the sandbox denies (#69). The install refuses while another session runs or while its own session's `TMPDIR` is outside the scratch root, and lists what it found (#70). Use HTTPS git remotes: SSH can fail inside the macOS sandbox. `resume.sh` warns while it's off or loosened.
 
 **The notes-repo hook.** When the work roots live in a notes repo, set `FACTORY_NOTES_REPO` and run `make install-notes-hook` once per machine. It links `hooks/notes-pre-commit` as that repo's `pre-commit` (a local link, not committed; it refuses to replace another hook), so every commit there runs `scripts/artifact-check.sh` on the staged artifacts. `resume.sh` warns while it isn't installed. Existing artifacts written before the schemas are migrated once with `scripts/artifact-migrate.sh`, committed on their own ([standards/artifacts.md](../standards/artifacts.md#migration-once)).
 
@@ -216,6 +216,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | v0.10. §9: the sandbox install runs from a plain terminal with every Claude Code session closed; it refuses otherwise (#70). |
 | 2026-12-05 | v0.9. §9 and the hooks table: the pre-push hook needs a `gate-check.sh` log for a push to `main` (#72). |
 | 2026-11-29 | v0.8. §9: `make test`'s runner, `make lint` and its baseline, the pre-push hook and CI (factory#57). |
 | 2026-11-29 | v0.7. §9: the sandbox install, `make install-claude-sandbox`; HTTPS remotes (factory#51). |

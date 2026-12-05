@@ -68,6 +68,10 @@ A Claude Code hook is a check too, and the same rule holds: never disabled, test
 - `sandbox.excludedCommands`: `docker *`. `sandbox.network.allowedDomains`: GitHub and the Docker registries; add a host when a measured run needs one.
 - `permissions.deny`: `Edit(//var/folders/**)`, `Edit(//private/var/folders/**)`. A deny rule can't carry exceptions, so the file tools can't be confined to the roots this way.
 
+**The install applies at once to every running session** (#69 cause 2): a session started before the `TMPDIR` hook still has the per-user temp folder, which the sandbox denies, so its temp-folder calls fail. On 2026-11-30 this deleted two working folders. So install also refuses (#70; Alexis, 2026-12-05), writing nothing:
+- **while another Claude Code session runs.** Any process whose `comm` is `claude` counts, other than the session running the install (the nearest `claude` above it in the parent chain; `pgrep` can't be used, because it hides its own ancestors). If `ps` fails, install refuses. The message lists each session, with its cwd and start time when Claude Code's per-session file has them. That file only labels the message; it is never the signal. There is no override.
+- **inside a session whose `TMPDIR` is not under the scratch root.** A plain terminal is exempt. So the first install runs from a plain terminal with every Claude Code session closed.
+
 Install refuses a root the temp deny would cover (compared in one spelling, since macOS's `/var` is `/private/var`; anything under `/var/folders`, which the Edit deny covers too) and a root that holds the temp folder. `resume.sh` warns (`check.sandbox=WARN`) while the sandbox is off, filesystem isolation is disabled, a command other than `docker *` is excluded, the retry is back on, a root, the temp deny or an Edit deny is missing, or the `TMPDIR` hook is gone. Git over SSH can fail inside the macOS sandbox, so the factory's remotes use HTTPS.
 
 ## Shared scripts
@@ -122,6 +126,7 @@ A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | v0.11. The sandbox install refuses while another Claude Code session runs, or inside a session whose `TMPDIR` is outside the scratch root; no override (#70). |
 | 2026-12-05 | v0.10. Pre-push: a push to `main` needs a `gate-check.sh` PASS log for the pushed SHA, checked by `scripts/lib/gate-log.sh`; what client hooks can't stop; the guard denies `--no-verify` (#72). |
 | 2026-12-05 | v0.9. Gate evidence is bound to a commit: `gate-check.sh` (#71). |
 | 2026-11-30 | v0.8.2. The file mode refuses an existing non-regular name and checks the file after creating it (I1); the threat model; the lint check's known limits (I2) (#68). |
