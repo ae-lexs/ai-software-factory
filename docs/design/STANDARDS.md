@@ -1,6 +1,6 @@
 # Standards: the target repo's rules win
 
-**Status:** v1.3, committed by #76. Q1–Q6 decided by Alexis on 2026-12-05 (§5); the adapter's fields and reader as built are in §4.1 (#76, D1–D5). The rest of §4 is a proposal, tracked on the RMP side as realtime-messaging-platform#81. Read on 2026-12-04 at RMP `main` `d4266a8` and factory `main` (`origin/main` as fetched). Line numbers refer to those commits.
+**Status:** v1.4, committed by #76; §2.2 F1, F2 and §4.2 amended by #77. Q1–Q6 decided by Alexis on 2026-12-05 (§5); the adapter's fields and reader as built are in §4.1 (#76, D1–D5). The rest of §4 is a proposal, tracked on the RMP side as realtime-messaging-platform#81. Read on 2026-12-04 at RMP `main` `d4266a8` and factory `main` (`origin/main` as fetched). Line numbers refer to those commits.
 
 **Trigger.** Agent branches are named `work/<N>`, which ignores the branch names RMP has used since PR #1. Looking closer, the factory replaces or bypasses several RMP standards, and RMP itself claims enforcement that CI does not run. This should be fixed before PR #79 merges.
 
@@ -47,8 +47,8 @@ Legend: **check** = CI, hook or linter fails the change; **written** = text only
 
 | # | Standard | Source | Enforced by | Status |
 |---|---|---|---|---|
-| F1 | Conventional Commits | not written in the repo (no CONTRIBUTING.md or CLAUDE.md at the root); `templates/pr.md:10` for PR titles only | nothing; every commit since 2026-11-28 complies anyway | unwritten |
-| F2 | Branch `work/<N>` for direct-push items | `skills/factory-run/SKILL.md:45-47`, `factory.yaml:15` | `scripts/gate-check.sh` and the pre-push hook check the SHA, not the name | written |
+| F1 | Conventional Commits, types `feat fix refactor docs test chore perf` (RMP's table), scope = a factory component | `CONTRIBUTING.md` §1 (#77; v1.3 and earlier: not written, `templates/pr.md:10` for PR titles only) | nothing (#77 D1: no commit check); every commit since 2026-11-28 complies anyway | written |
+| F2 | Branch `{type}/{issue}-{slug}` (#76 D4; v1.3 and earlier said `work/<N>`) | `CONTRIBUTING.md` §2; `factory.yaml` `standards.branch`, rendered by `scripts/repo-standards.sh branch-name` | the factory computes the name; `scripts/gate-check.sh` and the pre-push hook check the SHA, not the name | written |
 | F3 | Shell: ShellCheck against a baseline; mktemp rule | `Makefile:41-43` | check: CI `lint` (required) | check |
 | F4 | Tests of the deterministic checks | `Makefile:36-37` | check: CI `test-linux`, `test-macos` (required) | check |
 | F5 | Artifacts only through `/factory-new`; schema-valid | `standards/artifacts.md` | check: `scripts/artifact-check.sh` at `advance` and `hooks/notes-pre-commit` | check |
@@ -102,7 +102,7 @@ Order: architecture → types → lint/CI → test → docs last.
 | Branch name | architecture | the factory computes the name from the adapter (`scripts/repo-standards.sh branch-name <repo> <N> <type> <title>`, as built in #76); there is no free-text place to type a fixed name | factory |
 | Branch name (backstop) | CI | a ruleset or a job that fails a PR whose head ref doesn't match `^(feat|fix|refactor|docs|test|chore|perf|ci)/` | RMP |
 | PR title = squash message | CI | a PR-title job (Conventional Commits, type table, scope list); error names the allowed types | RMP |
-| Commit messages on branches | none needed | squash removes them; CONTRIBUTING already says they may be informal | n/a |
+| Commit messages on branches | none needed (squash-merge repos); written rule (direct-push repos) | under squash they are removed and CONTRIBUTING says they may be informal. In a direct-push repo (the factory) every branch commit lands on `main` as written, so the factory's CONTRIBUTING.md §1 asks for Conventional Commits on every commit; no check reads them (#77 D1) | RMP: n/a; factory: `CONTRIBUTING.md` |
 | Squash only | setting | turn off rebase merge in RMP | RMP settings |
 | Red commit vs "every commit green" | docs (judgment) | resolve the CLAUDE.md conflict in writing (Q3) | RMP CLAUDE.md |
 | Layers (R8) | architecture + lint | make `arch-go` / `go-arch-lint` actually run in CI, with a config for the installed tool; enable `depguard` for the SDK rules | RMP |
@@ -188,4 +188,5 @@ Anti-rationalization rows for `repo-standards`, written in advance:
 | 2026-12-05 | v1.0: committed by #76 as docs/design/STANDARDS.md. §4.1 matches the adapter as built: no `checks` key (`gate` stays), `pr_template` is `.github/pull_request_template.md` (D3), `issue_template` is a path, a missing block is a refusal (D1), the reader's limits (D2), the factory's own pattern (D4), lens L2 (D5). |
 | 2026-12-05 | v1.1: §4.2 and §4.4 match the adapter as built: `repo-standards.sh branch-name`, PR evidence under the repo's headings (Q4), no `checks` key (#76 review F5). |
 | 2026-12-05 | v1.2: §4.1: the reader accepts only the lines it knows in a repo's entry and refuses the rest, with the line number (#76 review N1-N3). |
+| 2026-12-05 | v1.4: §2.2 F1 and F2 point to the factory's new CONTRIBUTING.md and the `{type}/{issue}-{slug}` pattern; §4.2's branch-commit row is qualified for direct-push repos (#77). Earlier text kept in the rows. |
 | 2026-12-05 | v1.3: §4.1 says what the reader does with a tab-indented line after the repo's last line today: it is ignored, not refused (#76 limited verification V2). |

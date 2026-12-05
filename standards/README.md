@@ -4,6 +4,7 @@ The standards that gates check against: pull-request standards, code and test st
 
 | Standard | Gates |
 |---|---|
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | The factory's own conventions: commit types and scopes, the branch pattern, the direct-push flow, red commits, checks as make targets, hooks. Each rule names what enforces it or says "enforced by nothing". First in the factory's `standards.sources` (#77) |
 | [adr-amendments.md](adr-amendments.md) | ADR changes: every decision-text edit is a dated, versioned amendment with reason, evidence and security flag, and the original kept visible. Checked by `scripts/adr-amendment-check.sh` at review and in CI |
 | [public-artifacts.md](public-artifacts.md) | The public artifact boundary: what an issue, comment, PR or published doc may cite. Checked by `scripts/public-artifact-check.sh` at review |
 | [artifacts.md](artifacts.md) | Artifact types: a schema and template per type, files created only through `/factory-new`, unknown keys fail. Checked by `scripts/artifact-check.sh` at every gate (`manifest.sh advance`) and before every notes-repo commit (`hooks/notes-pre-commit`) |
