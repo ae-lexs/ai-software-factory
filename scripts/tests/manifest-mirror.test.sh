@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# Tests for factory#55: manifest.sh `set` quotes a value that is not a plain
+# YAML scalar; `log` turns newlines into `<br>` and escapes `|`, and says "no
+# ## Log table" only when there is none; advance, reopen and close-unfinished
+# mirror the stage to the tracker themselves, only after the manifest write
+# succeeds (D1 a), and stop at the first failure without relying on `set -e`;
+# tracker-gh.sh refuses a write to an item another session owns, and its
+# comment and edit-body operations run the public check first (D2 a).
+# The tracker is stubbed through FACTORY_TRACKER (manifest.sh) and `gh` on
+# PATH (tracker-gh.sh); neither script under test is stubbed.
+# Usage: scripts/tests/manifest-mirror.test.sh
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
+MS="${HERE}/manifest.sh"
+CHECK="${HERE}/artifact-check.sh"
+pass=0; fail=0
+result() { # ok name [detail]
+  if [[ "$1" -eq 1 ]]; then pass=$((pass+1)); printf 'PASS %s\n' "$2"; else fail=$((fail+1)); printf 'FAIL %s %s\n' "$2" "${3:-}"; fi
+}
+
+# The tracker stub: records its arguments, exits with ${STUB}/rc (default 0).
+mkdir -p "${T}/bin"
+cat >"${T}/bin/tracker" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"${STUB}/calls.log"
+rc="$(cat "${STUB}/rc" 2>/dev/null || echo 0)"
+[[ "${rc}" -eq 0 ]] && { [[ "$1" == set-stage ]] && echo "$4"; [[ "$1" == close ]] && echo CLOSED; }
+[[ "${rc}" -eq 4 ]] && echo "tracker-gh: budget spent; nothing called (exit 4)" >&2
+exit "${rc}"
+SH
+chmod +x "${T}/bin/tracker"
+export FACTORY_TRACKER="${T}/bin/tracker"
+fresh() { STUB="${T}/stub$1"; rm -rf "${STUB}"; mkdir -p "${STUB}"; : >"${STUB}/calls.log"; export STUB; }
+calls() { grep -c . "${STUB}/calls.log" || true; }
+
+mk() { # dir stage [owner]
+  mkdir -p "$1"
+  cat >"$1/manifest.md" <<EOF
+---
+type: manifest
+schema_version: 1
+id: 7
+title: "fixture"
+stage: $2
+issue: https://github.com/acme/app/issues/7
+pr: null
+branch: null
+repo: acme/app
+owner: ${3:-null}
+claimed_at: null
+artifacts: []
+stages:
+  - name: $2
+    entered: 2026-12-05T00:00:00Z
+    left: null
+    gate_evidence: null
+updated: 2026-12-05T00:00:00Z
+external_updated: 2026-12-05T00:00:00Z
+---
+
+# Work item 7
+
+## Log
+
+| When (UTC) | Stage | Change |
+|---|---|---|
+| 2026-12-05T00:00:00Z | $2 | created |
+EOF
+}
+
+# ---- defect 1: set quotes a value holding ': ' -------------------------------
+mk "${T}/w1/7" spec
+"${MS}" set "${T}/w1/7/manifest.md" title "a: b" >/dev/null 2>&1
+"${CHECK}" --require-type "${T}/w1/7/manifest.md" >/dev/null 2>&1; result $(( $? == 0 )) "set title 'a: b': the manifest still validates"
+result $(( $("${MS}" get "${T}/w1/7/manifest.md" title | grep -cx 'a: b') == 1 )) "get title returns 'a: b'"
+"${MS}" set "${T}/w1/7/manifest.md" appetite '"1 day"' >/dev/null 2>&1
+result $(( $(grep -cx 'appetite: "1 day"' "${T}/w1/7/manifest.md") == 1 )) "an already quoted value is written as given"
+"${MS}" set "${T}/w1/7/manifest.md" branch fix/7-x >/dev/null 2>&1
+result $(( $(grep -cx 'branch: fix/7-x' "${T}/w1/7/manifest.md") == 1 )) "a plain value is written as before"
+
+# ---- defect 2: log text with newlines and '|' -------------------------------
+mk "${T}/w2/7" spec
+before="$(grep -c '^| 20' "${T}/w2/7/manifest.md")"
+"${MS}" log "${T}/w2/7/manifest.md" spec "$(printf 'line one\nline two\r\nthree | four')" >/dev/null 2>&1; rc=$?
+after="$(grep -c '^| 20' "${T}/w2/7/manifest.md")"
+result $(( rc == 0 && after == before + 1 )) "two-line log text: exit 0, exactly one new row" "rc=${rc} rows ${before}->${after}"
+row="$(grep '^| 20' "${T}/w2/7/manifest.md" | tail -n 1)"
+[[ "${row}" == *'line one<br>line two<br>three \| four |' ]]; result $(( $? == 0 )) "newlines become <br>, '|' is escaped" "${row}"
+"${MS}" log "${T}/w2/7/manifest.md" spec 'a back\slash \t stays' >/dev/null 2>&1
+[[ "$(grep '^| 20' "${T}/w2/7/manifest.md" | tail -n 1)" == *'a back\slash \t stays |' ]]; result $(( $? == 0 )) "backslashes reach the row unchanged"
+mkdir -p "${T}/w3/7"; printf -- '---\ntype: manifest\n---\n\n# no log here\n' >"${T}/w3/7/manifest.md"
+out="$("${MS}" log "${T}/w3/7/manifest.md" spec "x" 2>&1)"; rc=$?
+result $(( rc == 2 )) "a manifest with no Log table: exit 2" "rc=${rc}"
+grep -q 'no ## Log table' <<<"${out}"; result $(( $? == 0 )) "and it says so" "${out}"
+
+# ---- D1 a: advance, reopen, close-unfinished mirror themselves ---------------
+fresh a; mk "${T}/m1/7" spec
+out="$("${MS}" advance "${T}/m1/7/manifest.md" ev split "gate" 2>&1)"; rc=$?
+result $(( rc == 0 )) "advance spec -> split: exit 0" "rc=${rc} ${out}"
+result $(( $(grep -cx 'set-stage acme/app 7 split' "${STUB}/calls.log") == 1 )) "advance mirrored: set-stage acme/app 7 split" "$(cat "${STUB}/calls.log")"
+
+fresh b; mk "${T}/m2/7" spec
+"${MS}" advance "${T}/m2/7/manifest.md" "" split "gate" >/dev/null 2>&1; rc=$?
+result $(( rc == 2 && $(calls) == 0 )) "a refused advance (no evidence): no tracker call" "rc=${rc} calls=$(calls)"
+fresh b2; mk "${T}/m2b/7" spec
+"${MS}" advance "${T}/m2b/7/manifest.md" ev execute "gate" >/dev/null 2>&1; rc=$?
+result $(( rc == 2 && $(calls) == 0 )) "a refused advance (spec -> execute, no appetite): no tracker call" "rc=${rc} calls=$(calls)"
+
+fresh c; mk "${T}/m3/7" spec; echo 4 >"${STUB}/rc"
+out="$("${MS}" advance "${T}/m3/7/manifest.md" ev split "gate" 2>&1)"; rc=$?
+result $(( rc == 4 )) "tracker exit 4: advance exits 4" "rc=${rc}"
+grep -q '^stage: split$' "${T}/m3/7/manifest.md"; result $(( $? == 0 )) "tracker exit 4: the manifest is advanced"
+grep -q 'mirror deferred' "${T}/m3/7/manifest.md"; result $(( $? == 0 )) "tracker exit 4: 'mirror deferred' logged"
+
+fresh d; mk "${T}/m4/7" spec; echo 1 >"${STUB}/rc"
+out="$("${MS}" advance "${T}/m4/7/manifest.md" ev split "gate" 2>&1)"; rc=$?
+result $(( rc == 3 )) "tracker failure: advance exits 3 (manifest written, mirror failed)" "rc=${rc}"
+grep -q 'mirror failed' "${T}/m4/7/manifest.md"; result $(( $? == 0 )) "tracker failure: 'mirror failed' logged"
+
+fresh e; mk "${T}/m5/7" verify
+"${MS}" advance "${T}/m5/7/manifest.md" ev done "verified" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 )) "advance verify -> done: exit 0" "rc=${rc}"
+result $(( $(grep -cx 'set-stage acme/app 7 done' "${STUB}/calls.log") == 1 && $(grep -cx 'close acme/app 7 completed' "${STUB}/calls.log") == 1 )) "done: set-stage done, then close completed" "$(cat "${STUB}/calls.log")"
+[[ "$(head -n 1 "${STUB}/calls.log")" == "set-stage acme/app 7 done" ]]; result $(( $? == 0 )) "set-stage runs before close"
+
+fresh f; mk "${T}/m6/7" verify; echo 1 >"${STUB}/rc"
+"${MS}" advance "${T}/m6/7/manifest.md" ev done "verified" >/dev/null 2>&1
+result $(( $(grep -c '^close' "${STUB}/calls.log") == 0 )) "a failed set-stage: close is never called" "$(cat "${STUB}/calls.log")"
+
+fresh g; mk "${T}/m7/7" review
+"${MS}" reopen "${T}/m7/7/manifest.md" execute "finding I1" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 && $(grep -cx 'set-stage acme/app 7 execute' "${STUB}/calls.log") == 1 )) "reopen review -> execute mirrors set-stage execute" "rc=${rc} $(cat "${STUB}/calls.log")"
+fresh g2; mk "${T}/m7b/7" spec
+"${MS}" reopen "${T}/m7b/7/manifest.md" execute "x" >/dev/null 2>&1; rc=$?
+result $(( rc == 2 && $(calls) == 0 )) "a refused reopen: no tracker call" "rc=${rc} calls=$(calls)"
+
+fresh h; mk "${T}/m8/7" spec
+"${MS}" close-unfinished "${T}/m8/7/manifest.md" wont-do https://github.com/acme/app/issues/7#issuecomment-1 "no" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 && $(grep -cx 'set-stage acme/app 7 done' "${STUB}/calls.log") == 1 && $(grep -cx 'close acme/app 7 not planned' "${STUB}/calls.log") == 1 )) "close-unfinished wont-do: set-stage done, close 'not planned'" "rc=${rc} $(cat "${STUB}/calls.log")"
+fresh h2; mk "${T}/m8b/7" spec
+"${MS}" close-unfinished "${T}/m8b/7/manifest.md" merged acme/app#3 "into #3" >/dev/null 2>&1
+result $(( $(grep -cx 'close acme/app 7 duplicate' "${STUB}/calls.log") == 1 )) "close-unfinished merged: close duplicate" "$(cat "${STUB}/calls.log")"
+
+# The close-item.sh checks, now in advance: an evidence file named in the work
+# folder must be non-empty; a comment URL must be on this item's issue.
+fresh i; mk "${T}/m9/7" verify; : >"${T}/m9/7/run.log"
+"${MS}" advance "${T}/m9/7/manifest.md" run.log done "x" >/dev/null 2>&1; rc=$?
+result $(( rc == 2 && $(calls) == 0 )) "evidence file empty: refused, no tracker call" "rc=${rc}"
+grep -q '^stage: verify$' "${T}/m9/7/manifest.md"; result $(( $? == 0 )) "evidence file empty: stage unchanged"
+fresh j; mk "${T}/m10/7" verify
+"${MS}" advance "${T}/m10/7/manifest.md" https://github.com/acme/app/issues/8#issuecomment-5 done "x" >/dev/null 2>&1; rc=$?
+result $(( rc == 2 && $(calls) == 0 )) "comment URL on another issue: refused, no tracker call" "rc=${rc}"
+fresh k; mk "${T}/m11/7" verify
+"${MS}" advance "${T}/m11/7/manifest.md" https://github.com/acme/app/issues/7#issuecomment-5 done "x" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 )) "comment URL on this issue: accepted" "rc=${rc}"
+
+# Not relying on set -e: a copy of the scripts with errexit removed refuses the same way.
+NE="${T}/noerrexit"; mkdir -p "${NE}"
+cp -R "${HERE}/../scripts" "${HERE}/../schemas" "${NE}/"; cp "${HERE}/../factory.yaml" "${NE}/"
+for s in "${NE}"/scripts/*.sh; do sed -i.bak 's/^set -euo pipefail$/set -uo pipefail/' "${s}"; rm -f "${s}.bak"; done
+grep -q '^set -euo pipefail$' "${NE}/scripts/manifest.sh"; result $(( $? != 0 )) "the copy has no errexit"
+fresh n1; mk "${T}/n1/7" spec
+"${NE}/scripts/manifest.sh" advance "${T}/n1/7/manifest.md" "" split "gate" >/dev/null 2>&1; rc=$?
+result $(( rc == 2 && $(calls) == 0 )) "no errexit: refused advance, no tracker call" "rc=${rc} calls=$(calls)"
+fresh n2; mk "${T}/n2/7" verify; echo 1 >"${STUB}/rc"
+"${NE}/scripts/manifest.sh" advance "${T}/n2/7/manifest.md" ev done "x" >/dev/null 2>&1; rc=$?
+result $(( rc == 3 && $(grep -c '^close' "${STUB}/calls.log") == 0 )) "no errexit: failed set-stage, close never called, exit 3" "rc=${rc} $(cat "${STUB}/calls.log")"
+fresh n3; mk "${T}/n3/7" verify; : >"${T}/n3/7/run.log"
+"${NE}/scripts/manifest.sh" advance "${T}/n3/7/manifest.md" run.log done "x" >/dev/null 2>&1; rc=$?
+result $(( rc == 2 && $(calls) == 0 )) "no errexit: empty evidence refused, no tracker call" "rc=${rc}"
+
+# ---- D2 a: tracker-gh.sh owner check; comment and edit-body ------------------
+unset FACTORY_TRACKER
+B="${T}/gh"; mkdir -p "${B}/bin"
+cat >"${B}/bin/gh" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"${STUB}/calls.log"
+case "$1 $2" in
+  "issue comment") echo "https://github.com/acme/app/issues/7#issuecomment-99" ;;
+  "issue edit") echo "https://github.com/acme/app/issues/7" ;;
+  "issue close") : ;;
+  "issue view") echo CLOSED ;;
+  *) echo "stub: unexpected gh $*" >&2; exit 9 ;;
+esac
+SH
+chmod +x "${B}/bin/gh"
+W="${T}/work"; mk "${W}/7" execute other-session
+printf 'FACTORY_REPOS=( "acme/app|%s|%s" )\n' "${W}" "${T}" >"${T}/cfg"
+deny="${T}/deny.txt"; printf 'private-vault-name\n' >"${deny}"
+G() { PATH="${B}/bin:${PATH}" FACTORY_CONFIG="${T}/cfg" FACTORY_SESSION_ID=sess-me TRACKER_CACHE_DIR="${T}/cache" PUBLIC_ARTIFACT_DENY_FILE="${deny}" "${HERE}/tracker-gh.sh" "$@"; }
+printf 'A clean comment.\n' >"${T}/clean.md"
+printf 'See [[private-vault-name]].\n' >"${T}/dirty.md"
+
+fresh o1; out="$(G comment acme/app 7 "${T}/clean.md" 2>&1)"; rc=$?
+result $(( rc == 1 && $(calls) == 0 )) "comment on an item another session owns: refused, gh not called" "rc=${rc} ${out}"
+grep -q 'other-session' <<<"${out}"; result $(( $? == 0 )) "the refusal names the holder" "${out}"
+fresh o2; G close acme/app 7 >/dev/null 2>&1; rc=$?
+result $(( rc == 1 && $(calls) == 0 )) "close of an item another session owns: refused" "rc=${rc}"
+fresh o3; G set-stage acme/app 7 review >/dev/null 2>&1; rc=$?
+result $(( rc == 1 && $(calls) == 0 )) "set-stage of an item another session owns: refused" "rc=${rc}"
+fresh o4; G edit-body acme/app 7 "${T}/clean.md" >/dev/null 2>&1; rc=$?
+result $(( rc == 1 && $(calls) == 0 )) "edit-body of an item another session owns: refused" "rc=${rc}"
+
+"${MS}" set "${W}/7/manifest.md" owner sess-me >/dev/null
+fresh o5; out="$(G comment acme/app 7 "${T}/clean.md" 2>&1)"; rc=$?
+result $(( rc == 0 && $(grep -c '^issue comment 7 --repo acme/app' "${STUB}/calls.log") == 1 )) "own session: comment posted" "rc=${rc} ${out} $(cat "${STUB}/calls.log")"
+grep -q 'issuecomment-99' <<<"${out}"; result $(( $? == 0 )) "comment prints the comment URL" "${out}"
+fresh o6; G comment acme/app 7 "${T}/dirty.md" >/dev/null 2>&1; rc=$?
+result $(( rc == 1 && $(calls) == 0 )) "a comment failing the public check: refused, gh not called" "rc=${rc}"
+fresh o7; G edit-body acme/app 7 "${T}/dirty.md" >/dev/null 2>&1; rc=$?
+result $(( rc == 1 && $(calls) == 0 )) "an issue body failing the public check: refused" "rc=${rc}"
+fresh o8; G edit-body acme/app 7 "${T}/clean.md" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 && $(grep -c '^issue edit 7 --repo acme/app' "${STUB}/calls.log") == 1 )) "own session: body edited" "rc=${rc} $(cat "${STUB}/calls.log")"
+"${MS}" set "${W}/7/manifest.md" owner null >/dev/null
+fresh o9; G close acme/app 7 >/dev/null 2>&1; rc=$?
+result $(( rc == 0 )) "no owner: close goes" "rc=${rc}"
+fresh o10; G comment acme/app 8 "${T}/clean.md" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 )) "no manifest for the item: comment goes" "rc=${rc}"
+
+echo "manifest-mirror: ${pass} passed, ${fail} failed"
+[[ ${fail} -eq 0 ]]
