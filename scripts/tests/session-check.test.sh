@@ -39,10 +39,11 @@ if [[ ${rc} -eq 1 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FA
 printf '%-4s %-40s want=1 got=%s\n' "${s}" "same session, id from environment" "${rc}"
 
 
+BT="$(printf '\140')"   # a literal backtick, kept out of single quotes (SC2016)
 # ---- #41 D1 (a): the first backticked id after the label, whatever comes before it.
-prompt "${T}/subagent.md" '**Ran in session:** a subagent of `aaaa-1111`, given only the spec'
-prompt "${T}/prose-after.md" '**Ran in session:** `bbbb-2222` (resumed after a checkpoint)'
-prompt "${T}/two-ids.md" '**Previous:** `cccc-3333` · **Ran in session:** `bbbb-2222`, then `dddd-4444`'
+prompt "${T}/subagent.md" "**Ran in session:** a subagent of ${BT}aaaa-1111${BT}, given only the spec"
+prompt "${T}/prose-after.md" "**Ran in session:** ${BT}bbbb-2222${BT} (resumed after a checkpoint)"
+prompt "${T}/two-ids.md" "**Previous:** ${BT}cccc-3333${BT} · **Ran in session:** ${BT}bbbb-2222${BT}, then ${BT}dddd-4444${BT}"
 prompt "${T}/label-only.md" '**Ran in session:** not recorded'
 run_case "E2 form: prose before the id, same session" 1 "${T}/subagent.md" aaaa-1111
 run_case "E2 form: prose before the id, other session" 0 "${T}/subagent.md" zzzz-9999
@@ -71,26 +72,26 @@ mkm() { # dir n-execute-entries
     printf -- '---\n'; } >"$1/manifest.md"
 }
 A="${T}/att"
-mkm "${A}/1" 1; prompt "${A}/1/prompt-execute-1.md" '**Ran in session:** `aaaa-1111`'
+mkm "${A}/1" 1; prompt "${A}/1/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
 run_case "--attempt: first entry, its prompt in this session" 0 --attempt "${A}/1/manifest.md" aaaa-1111
 run_case "--attempt: first entry, its prompt ran in another session" 1 --attempt "${A}/1/manifest.md" bbbb-2222
 mkm "${A}/2" 1
 run_case "--attempt: no prompt for the entry: refused" 1 --attempt "${A}/2/manifest.md" aaaa-1111
-mkm "${A}/3" 2; prompt "${A}/3/prompt-execute-1.md" '**Ran in session:** `aaaa-1111`'
+mkm "${A}/3" 2; prompt "${A}/3/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
 run_case "--attempt: retry with no new prompt (the moved case)" 1 --attempt "${A}/3/manifest.md" bbbb-2222
 out="$(env -u FACTORY_SESSION_ID -u CLAUDE_CODE_SESSION_ID "${HERE}/session-check.sh" --attempt "${A}/3/manifest.md" bbbb-2222 2>&1)"
 if grep -q 'prompt-execute-2' <<<"${out}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-40s %s\n' "${s}" "the refusal names the missing prompt" "${out}"
-prompt "${A}/3/prompt-execute-2.md" '**Ran in session:** `aaaa-1111`'
+prompt "${A}/3/prompt-execute-2.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
 run_case "--attempt: new prompt, same session as the previous" 1 --attempt "${A}/3/manifest.md" aaaa-1111
-prompt "${A}/3/prompt-execute-2.md" '**Ran in session:** `bbbb-2222`'
+prompt "${A}/3/prompt-execute-2.md" "**Ran in session:** ${BT}bbbb-2222${BT}"
 run_case "--attempt: new prompt from another session" 0 --attempt "${A}/3/manifest.md" bbbb-2222
 run_case "--attempt: unreadable manifest" 2 --attempt "${A}/nope/manifest.md" aaaa-1111
 
 # factory-new.sh compiled-prompt refuses a new prompt in the session that ran the previous one.
 FW="${T}/fw"; mkdir -p "${FW}/7"
 printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FW}" >"${T}/fw.config"
-prompt "${FW}/7/prompt-execute-1.md" '**Ran in session:** `aaaa-1111`'
+prompt "${FW}/7/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
 nw() { env FACTORY_CONFIG="${T}/fw.config" FACTORY_SESSION_ID="$1" "${HERE}/factory-new.sh" compiled-prompt acme/app#7 >/dev/null 2>&1; }
 nw aaaa-1111; rc=$?
 if [[ ${rc} -eq 1 && ! -e "${FW}/7/prompt-execute-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi

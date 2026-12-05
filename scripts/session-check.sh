@@ -5,38 +5,100 @@
 # Came from a correction: phase 9 of the pilot ran in phase 8's session.
 #
 # Usage: scripts/session-check.sh PREVIOUS_PROMPT [CURRENT_SESSION_ID]
+#        scripts/session-check.sh --attempt MANIFEST [CURRENT_SESSION_ID]
 #   PREVIOUS_PROMPT     the stored prompt of the previous run, or `none` for
 #                       the first run of a chain
+#   --attempt MANIFEST  at the start of an execute attempt (#41 D2): the item's
+#                       n-th execute entry needs its own prompt-execute-<n>.md
+#                       in the manifest's folder, recording this session (a
+#                       prompt that ran in another session is not run again),
+#                       and for n > 1 the check above must pass against
+#                       prompt-execute-<n-1>.md
 #   CURRENT_SESSION_ID  defaults to $FACTORY_SESSION_ID, then
 #                       $CLAUDE_CODE_SESSION_ID
 #
-# Exit 0: different session (or no previous run). Exit 1: same session, or the
-# previous prompt records no session, so freshness can't be proven (fails
-# closed). Exit 2: usage, or no current session id.
+# The field (#41 D1 a): on the first line holding the label `**Ran in
+# session:**`, the first backticked value after the label is the id; prose
+# before it (`a subagent of `<id>``) or after it is allowed. The template's
+# placeholder `<session id>`, or no backticked value, records no session.
 #
-# Until the manifest owner field lands, the stored prompt's `Ran in session`
-# field is the only place a session id is recorded.
+# Exit 0: different session (or no previous run). Exit 1: same session, the
+# previous prompt records no session, so freshness can't be proven (fails
+# closed), or (--attempt) the attempt's own prompt is missing or ran in
+# another session. Exit 2: usage, an unreadable file, or no current session id.
+#
+# The other place a session id is recorded is the manifest's `owner`, held only
+# while a stage is claimed (scripts/claim.sh); the stored prompt keeps it.
 set -euo pipefail
 
-[[ $# -ge 1 && $# -le 2 ]] || { echo "usage: session-check.sh PREVIOUS_PROMPT|none [CURRENT_SESSION_ID]" >&2; exit 2; }
-prev="$1"
+usage() { echo "usage: session-check.sh PREVIOUS_PROMPT|none [CURRENT_SESSION_ID] | --attempt MANIFEST [CURRENT_SESSION_ID]" >&2; exit 2; }
+[[ $# -ge 1 ]] || usage
+mode=prompt
+if [[ "$1" == --attempt ]]; then mode=attempt; shift; fi
+[[ $# -ge 1 && $# -le 2 ]] || usage
+target="$1"
 cur="${2:-${FACTORY_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}}"
 [[ -n "${cur}" ]] || { echo "session-check: no current session id (pass it, or set FACTORY_SESSION_ID)" >&2; exit 2; }
 
-if [[ "${prev}" == "none" ]]; then
-  echo "session-check: first run of the chain; current session ${cur}"
-  exit 0
-fi
-[[ -r "${prev}" ]] || { echo "session-check: cannot read ${prev}" >&2; exit 2; }
+# The recorded id of a prompt file ('' when it records none).
+recorded_of() { # file
+  local line after id
+  line="$(grep -m1 -F '**Ran in session:**' "$1" || true)"
+  [[ -n "${line}" ]] || return 0
+  after="${line#*\*\*Ran in session:\*\*}"
+  id="$(sed -nE 's/^[^`]*`([^`]+)`.*$/\1/p' <<<"${after}")"
+  [[ "${id}" == "<session id>" ]] && id=""
+  printf '%s' "${id}"
+}
 
-# The field, as the template writes it: **Ran in session:** `<id>`
-recorded="$(grep -m1 -o -E '\*\*Ran in session:\*\* *`[^`]+`' "${prev}" | sed -E 's/.*`([^`]+)`/\1/' || true)"
-if [[ -z "${recorded}" || "${recorded}" == "<session id>" ]]; then
-  echo "session-check: FAILED. ${prev} records no session (no 'Ran in session' field), so a fresh session can't be proven." >&2
+# The check against a previous prompt: returns 0 fresh, 1 not provably fresh.
+check_prev() { # prompt
+  local prev="$1" recorded
+  [[ -r "${prev}" && -f "${prev}" ]] || { echo "session-check: cannot read ${prev}" >&2; exit 2; }
+  recorded="$(recorded_of "${prev}")"
+  if [[ -z "${recorded}" ]]; then
+    echo "session-check: FAILED. ${prev} records no session (no 'Ran in session' id), so a fresh session can't be proven." >&2
+    return 1
+  fi
+  if [[ "${recorded}" == "${cur}" ]]; then
+    echo "session-check: FAILED. This is session ${cur}, which ran the previous run (${prev}). Start a fresh session." >&2
+    return 1
+  fi
+  echo "session-check: fresh (previous ${recorded}, current ${cur})"
+  return 0
+}
+
+if [[ "${mode}" == prompt ]]; then
+  if [[ "${target}" == "none" ]]; then
+    echo "session-check: first run of the chain; current session ${cur}"
+    exit 0
+  fi
+  rc=0; check_prev "${target}" || rc=$?
+  exit "${rc}"
+fi
+
+# --attempt MANIFEST
+[[ -r "${target}" && -f "${target}" ]] || { echo "session-check: cannot read ${target}" >&2; exit 2; }
+dir="$(dirname "${target}")"
+n="$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} $0=="  - name: execute" {c++} END {print c+0}' "${target}")"
+[[ "${n}" =~ ^[0-9]+$ && "${n}" -ge 1 ]] || { echo "session-check: ${target} has no execute entry; an attempt starts in execute" >&2; exit 2; }
+own="${dir}/prompt-execute-${n}.md"
+if [[ ! -f "${own}" ]]; then
+  echo "session-check: FAILED. Execute entry ${n} has no compiled prompt of its own (prompt-execute-${n}.md in ${dir}); write it with scripts/factory-new.sh compiled-prompt before step 1." >&2
   exit 1
 fi
-if [[ "${recorded}" == "${cur}" ]]; then
-  echo "session-check: FAILED. This is session ${cur}, which ran the previous run (${prev}). Start a fresh session." >&2
+[[ -r "${own}" ]] || { echo "session-check: cannot read ${own}" >&2; exit 2; }
+mine="$(recorded_of "${own}")"
+if [[ -z "${mine}" ]]; then
+  echo "session-check: FAILED. ${own} records no session; fill its Ran in session field with this session (${cur}) before step 1." >&2
   exit 1
 fi
-echo "session-check: fresh (previous ${recorded}, current ${cur})"
+if [[ "${mine}" != "${cur}" ]]; then
+  echo "session-check: FAILED. ${own} already ran in session ${mine}; this attempt (session ${cur}) needs a new compiled prompt and a new execute entry." >&2
+  exit 1
+fi
+if [[ "${n}" -gt 1 ]]; then
+  rc=0; check_prev "${dir}/prompt-execute-$((n-1)).md" || rc=$?
+  exit "${rc}"
+fi
+echo "session-check: attempt 1 of execute, prompt-execute-1.md in session ${cur}"

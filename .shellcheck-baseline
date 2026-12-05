@@ -6,7 +6,7 @@
 1 SC2001 hooks/notes-pre-commit
 2 SC1010 scripts/merge-checks.sh
 1 SC1003 scripts/public-artifact-check.sh
-2 SC2016 scripts/session-check.sh
+1 SC2016 scripts/session-check.sh
 2 SC1010 scripts/sync-check.sh
 1 SC2001 scripts/tests/adr-amendment-check.test.sh
 1 SC1010 scripts/tests/artifact-check.test.sh

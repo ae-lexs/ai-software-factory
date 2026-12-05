@@ -67,6 +67,13 @@ prompt_id=""
 if [[ "${type}" == compiled-prompt ]]; then
   i=1; while [[ -e "${work_dir}/prompt-${pstage}-${i}.md" ]]; do i=$((i+1)); done
   out="prompt-${pstage}-${i}.md"; prompt_id="${num}-${pstage}-${i}"
+  # #41 D2: an attempt starts with its prompt, so the fresh-session check runs
+  # here: no new prompt in the session that ran the previous one.
+  if [[ ${i} -gt 1 ]]; then
+    src=0
+    "${HERE}/session-check.sh" "${work_dir}/prompt-${pstage}-$((i-1)).md" >&2 || src=$?
+    [[ ${src} -eq 0 ]] || { echo "factory-new: refused: the fresh-session check failed against prompt-${pstage}-$((i-1)).md (exit ${src}); nothing written" >&2; exit "${src}"; }
+  fi
 fi
 target="${work_dir}/${out}"
 [[ ! -e "${target}" ]] || { echo "factory-new: ${target} exists; refusing to overwrite" >&2; exit 1; }
