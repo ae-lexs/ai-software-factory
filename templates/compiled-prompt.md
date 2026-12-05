@@ -53,6 +53,7 @@ factory-new refuses to write prompt <n> in the session that ran prompt <n-1>.
 ## Standing rules
 
 - Fresh session: `scripts/session-check.sh <previous prompt>` passes before step 1; if it fails, stop and report.
+- Execute: once this prompt is written and its Ran in session filled, `scripts/session-check.sh --attempt <manifest>` passes before step 1; if it fails, stop and report.
 - Before writing code, read the Known failure classes (`standards/hooks-and-checks.md`, K1-K5) and follow each row (`stages/execute.md` limit 8).
 - The limits from the stage contract (execute: never weaken a check; stay within the spec; three attempts, then stop and report; one recorded re-run for infrastructure failures).
 - Where commits go (direct to `main`, or a PR branch from `main`).

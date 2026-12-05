@@ -128,6 +128,15 @@ printf '%-4s %-40s want=1 got=%s\n' "${s}" "factory-new: same session as the pre
 nw bbbb-2222; rc=$?
 if [[ ${rc} -eq 0 && -e "${FW}/7/prompt-execute-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-40s want=0 got=%s\n' "${s}" "factory-new: another session: prompt-execute-2 written" "${rc}"
+# Review F1 (a), one rule in both places: factory-new numbers after the highest
+# prompt, so the prompt it writes is the newest one --attempt reads.
+FG="${T}/fg"; mkdir -p "${FG}/7"
+printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FG}" >"${T}/fg.config"
+prompt "${FG}/7/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
+prompt "${FG}/7/prompt-execute-3.md" "**Ran in session:** ${BT}bbbb-2222${BT}"
+env FACTORY_CONFIG="${T}/fg.config" FACTORY_SESSION_ID=cccc-3333 "${HERE}/factory-new.sh" compiled-prompt acme/app#7 >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 0 && -e "${FG}/7/prompt-execute-4.md" && ! -e "${FG}/7/prompt-execute-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-40s want=0 got=%s\n' "${s}" "factory-new after a gap (1, 3): writes 4, the newest" "${rc}"
 
 echo "session-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

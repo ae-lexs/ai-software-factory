@@ -65,14 +65,22 @@ work_dir="$(sed -n 's/^work_dir=//p' <<<"${loc}")"; eval "work_dir=${work_dir}" 
 
 prompt_id=""
 if [[ "${type}" == compiled-prompt ]]; then
-  i=1; while [[ -e "${work_dir}/prompt-${pstage}-${i}.md" ]]; do i=$((i+1)); done
+  # The next prompt is numbered after the highest existing one, so it is the
+  # newest prompt, the one session-check.sh --attempt reads (#41 review F1 a:
+  # one rule in both places; a gap is never filled).
+  hi=0; prevp=""
+  for p in "${work_dir}/prompt-${pstage}-"*.md; do
+    b="${p##*/prompt-"${pstage}"-}"; b="${b%.md}"
+    if [[ -f "${p}" && "${b}" =~ ^[0-9]+$ ]] && (( 10#${b} > hi )); then hi=$((10#${b})); prevp="${p}"; fi
+  done
+  i=$((hi+1))
   out="prompt-${pstage}-${i}.md"; prompt_id="${num}-${pstage}-${i}"
   # #41 D2: an attempt starts with its prompt, so the fresh-session check runs
-  # here: no new prompt in the session that ran the previous one.
-  if [[ ${i} -gt 1 ]]; then
+  # here: no new prompt in the session that ran the previous (highest) one.
+  if [[ -n "${prevp}" ]]; then
     src=0
-    "${HERE}/session-check.sh" "${work_dir}/prompt-${pstage}-$((i-1)).md" >&2 || src=$?
-    [[ ${src} -eq 0 ]] || { echo "factory-new: refused: the fresh-session check failed against prompt-${pstage}-$((i-1)).md (exit ${src}); nothing written" >&2; exit "${src}"; }
+    "${HERE}/session-check.sh" "${prevp}" >&2 || src=$?
+    [[ ${src} -eq 0 ]] || { echo "factory-new: refused: the fresh-session check failed against ${prevp##*/} (exit ${src}); nothing written" >&2; exit "${src}"; }
   fi
 fi
 target="${work_dir}/${out}"
