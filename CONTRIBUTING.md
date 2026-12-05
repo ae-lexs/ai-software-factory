@@ -50,7 +50,7 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 
 ## 5. Checks
 
-Every check is one make target. The pre-commit hook, `scripts/gate-check.sh` and CI all call the same target (#77 D2).
+Every check is one make target. The pre-commit hook, `scripts/gate-check.sh` and CI all call the same target (#77 D2). Each caller clears `MAKEFLAGS`, `MFLAGS` and `GNUMAKEFLAGS` before it runs make, so a caller's `n` or `i` can't skip a check or hide its failure ([Known failure classes](standards/hooks-and-checks.md#known-failure-classes) K2). **Enforced by:** `scripts/tests/check-entrypoints.test.sh`, which runs each hook against a failing target with `MAKEFLAGS=n` and `=i`.
 
 | Make target | Runs | Called by |
 |---|---|---|
@@ -87,4 +87,4 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
-| 2026-12-05 | v1.0. Created (#77): commits (the seven types, D4; enforced by nothing, D1), branches, the direct-push flow, red commits, checks as make targets (D2), hooks. |
+| 2026-12-05 | v1.0. Created (#77): commits (the seven types, D4; enforced by nothing, D1), branches, the direct-push flow, red commits, checks as make targets (D2), each caller clearing MAKEFLAGS (K2, review F1), hooks. |

@@ -49,7 +49,9 @@ while read -r _lref lsha rref _rsha; do
 done
 [[ ${refused} -eq 0 ]] || exit 1
 
-if [[ ${need_ci} -eq 1 ]] && ! make -C "${top}" ci-local; then
+# The caller's MAKEFLAGS would reach make: n skips ci-local, i hides its
+# failure (K2, standards/hooks-and-checks.md; #77 review F1, Alexis).
+if [[ ${need_ci} -eq 1 ]] && ! env -u MAKEFLAGS -u MFLAGS -u GNUMAKEFLAGS make -C "${top}" ci-local; then
   echo "pre-push: make ci-local failed; the push is stopped. Fix it, or run make ci-local to see why." >&2
   exit 1
 fi
