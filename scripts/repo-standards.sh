@@ -19,7 +19,9 @@
 # is a refusal that names the key, exit 1. Comments after a value are dropped;
 # a value in double quotes loses its quotes; single quotes, a backslash, or
 # anything after the closing quote but a comment is refused, as is a key given
-# twice or a second block. Usage errors exit 2.
+# twice, a second block, or the repo listed twice under repos:. Inside the
+# repo's entry, a line that isn't one the reader knows (see block()) is refused
+# with its line number. Usage errors exit 2.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -43,14 +45,35 @@ repo-standards: add a standards: block under repos.$1 in factory.yaml, one-line 
 EOF
 }
 
-# Print "key<TAB>value" for every key of the repo's block, or "!reason<TAB>key"
+# Print "key<TAB>value" for every key of the repo's block, or "!reason<TAB>what"
 # for a line the reader doesn't accept; "!noblock" when there is no block.
+# Inside the repo's entry under repos: (attempt 3, Alexis's option (a)) only
+# these lines are known: blank and comment lines, 4-space `merge:` and `gate:`,
+# a plain 4-space `standards:`, and 6-space `key: value` lines under it. Every
+# other line is refused with its line number: a one-line-map `standards:`, an
+# unknown key, a line at any other indentation, a tab. The repo key itself,
+# quoted or plain, may appear once.
 block() { # repo
-  awk -v r="  $1:" '
-    $0 == r { inrepo = 1; next }
-    inrepo && /^ ? ?[^ ]/ && !/^[[:space:]]*#/ { inrepo = 0; instd = 0 }
-    inrepo && /^    [^ ]/ { instd = ($0 ~ /^    standards:[[:space:]]*(#.*)?$/); if (instd) { if (found) print "!twice\tstandards"; found = 1 }; next }
-    instd && /^[[:space:]]*(#.*)?$/ { next }
+  awk -v repo="$1" '
+    /^repos:[[:space:]]*(#.*)?$/ { inrepos = 1; next }
+    inrepos && /^[^ #]/ { inrepos = 0; inrepo = 0; instd = 0 }
+    !inrepos { next }
+    /^[[:space:]]*(#.*)?$/ { next }
+    /^  [^ ]/ {
+      k = $0; sub(/^  /, "", k); rest = k
+      if (k ~ /^"/) { sub(/^"/, "", k); sub(/".*/, "", k); sub(/^"[^"]*"/, "", rest) }
+      else if (k ~ /^\047/) { sub(/^\047/, "", k); sub(/\047.*/, "", k); sub(/^\047[^\047]*\047/, "", rest) }
+      else { sub(/:.*/, "", k); sub(/^[^:]*/, "", rest) }
+      instd = 0
+      if (k != repo) { inrepo = 0; next }
+      if (seenrepo) print "!repotwice\t" NR
+      seenrepo = 1; inrepo = 1
+      if (rest !~ /^:[[:space:]]*(#.*)?$/) print "!line\t" NR
+      next
+    }
+    !inrepo { next }
+    /^    (merge|gate):/ { instd = 0; next }
+    /^    standards:[[:space:]]*(#.*)?$/ { instd = 1; if (found) print "!twice\tstandards"; found = 1; next }
     instd && /^      [a-z_]+:/ {
       k = $0; sub(/^      /, "", k); sub(/:.*/, "", k)
       v = $0; sub(/^      [a-z_]+:[[:space:]]*/, "", v)
@@ -67,7 +90,8 @@ block() { # repo
       if (!quoted && v ~ /^[&*]/) { print "!anchor\t" k; next }
       print k "\t" v; next
     }
-    instd { print "!multiline\t" $0 }
+    instd && /^        / { print "!multiline\tline " NR; next }
+    { print "!line\t" NR }
     END { if (!found) print "!noblock\t" }
   ' "${FILE}"
 }
@@ -82,6 +106,8 @@ read_block() { # repo -> fills the vals file, refuses on anything unrecognised
       '!anchor') die "${repo}: '${v}' uses a YAML anchor or alias (one-line literal values only)" ;;
       '!quote') die "${repo}: '${v}' is quoted in a way the reader doesn't accept (double quotes only, no backslash, nothing after the closing quote but a comment)" ;;
       '!twice') die "${repo}: a second standards: block (one block per repo)" ;;
+      '!line') die "${repo}: line ${v} of ${FILE##*/} is not a line the reader knows in this repo's entry (4-space merge:, gate:, a plain standards:; 6-space key: value under it)" ;;
+      '!repotwice') die "${repo}: listed twice under repos: (again at line ${v} of ${FILE##*/})" ;;
     esac
     [[ " ${KEYS} " == *" ${k} "* ]] || die "${repo}: unknown key '${k}' in standards: (known: ${KEYS})"
     [[ " ${seen} " != *" ${k} "* ]] || die "${repo}: '${k}' is given twice in standards:"
