@@ -16,7 +16,8 @@ base="${TMPDIR:-/tmp}"; case "$(cd "${base}" && pwd -P)" in /var/folders*|/priva
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 tmp_dir T "${base}"
-trap 'rm -rf "${T}"' EXIT
+FXP=""   # a live fixture `claude` process (#70 review F2), stopped on exit
+trap '[[ -n "${FXP}" ]] && kill "${FXP}" 2>/dev/null; rm -rf "${T}"' EXIT
 
 # The fixture world: a notes repo with a work root, prompts and reports; a clone;
 # a scratch root; an extra delete root; a "per-user temp" folder to deny.
@@ -189,6 +190,44 @@ out="$(PSF="${T}/ps-both" TMPDIR="${UT}" CLAUDE_SETTINGS_FILE="${T}/t9.json" "${
 is "T9: other session + foreign TMPDIR: refused (1)" "${rc}" 1
 grep -q 'pid 200' <<<"${out}" && grep -q 'TMPDIR' <<<"${out}"; is "T9: both reasons are reported" "$?" 0
 grep -q 'pid 50' <<<"${out}"; is "T9: this session's own claude isn't listed" "$?" 1
+
+# Review attempt 1, F1: a listing the script can't follow its own parent chain in
+# is a refusal, never "a plain terminal with no other session".
+printf 'garbage\nmore garbage\n' >"${T}/ps-junk"; seed "${T}/f1j.json"
+PSF="${T}/ps-junk" CLAUDE_SETTINGS_FILE="${T}/f1j.json" "${I}" install >/dev/null 2>&1; is "F1: an unparseable listing: refused (1)" "$?" 1
+same "${T}/f1j.json"; is "F1: an unparseable listing: nothing written" "$?" 0
+printf '1 0 /sbin/launchd\n100 400 bash\n' >"${T}/ps-broken"; seed "${T}/f1b.json"
+PSF="${T}/ps-broken" CLAUDE_SETTINGS_FILE="${T}/f1b.json" "${I}" install >/dev/null 2>&1; is "F1: a parent missing from the listing: refused (1)" "$?" 1
+printf '1 0 /sbin/launchd\n90 1 -zsh\n' >"${T}/ps-noself"; seed "${T}/f1s.json"
+PSF="${T}/ps-noself" CLAUDE_SETTINGS_FILE="${T}/f1s.json" "${I}" install >/dev/null 2>&1; is "F1: the script's own pid missing from the listing: refused (1)" "$?" 1
+mkdir -p "${T}/badbin"; printf '#!/bin/sh\nexit 2\n' >"${T}/badbin/awk"; chmod +x "${T}/badbin/awk"; seed "${T}/f1a.json"
+PATH="${T}/badbin:${PATH}" CLAUDE_SETTINGS_FILE="${T}/f1a.json" "${I}" install >/dev/null 2>&1; is "F1: the parser (awk) fails: refused (1)" "$?" 1
+same "${T}/f1a.json"; is "F1: the parser fails: nothing written" "$?" 0
+
+# Review attempt 1, F2: the real `ps` path, with a live process whose comm is
+# `claude`. Made whichever way the platform reports: a copy of sleep named claude
+# (Linux; macOS kills a copied platform binary), else argv0 (macOS ps reports it).
+mk_claude() {
+  local d="${T}/fx" pid c
+  mkdir -p "${d}"
+  if cp "$(command -v sleep)" "${d}/claude" 2>/dev/null; then
+    "${d}/claude" 60 >/dev/null 2>&1 & pid=$!; sleep 0.3
+    c="$(ps -o comm= -p "${pid}" 2>/dev/null)"; c="${c%"${c##*[! ]}"}"
+    [[ "${c##*/}" == claude ]] && { echo "${pid}"; return 0; }
+    kill "${pid}" 2>/dev/null
+  fi
+  bash -c 'exec -a claude sleep 60' >/dev/null 2>&1 & pid=$!; sleep 0.3
+  c="$(ps -o comm= -p "${pid}" 2>/dev/null)"; c="${c%"${c##*[! ]}"}"
+  [[ "${c##*/}" == claude ]] && { echo "${pid}"; return 0; }
+  kill "${pid}" 2>/dev/null; return 1
+}
+FXP="$(mk_claude)"
+is "F2: a live fixture claude process exists" "$([[ -n "${FXP}" ]] && echo yes)" yes
+seed "${T}/f2r.json"
+out="$(env -u CLAUDE_SANDBOX_PS -u CLAUDE_SANDBOX_START_PID CLAUDE_SETTINGS_FILE="${T}/f2r.json" "${I}" install 2>&1)"; rc=$?
+is "F2: real ps, another claude live: refused (1)" "${rc}" 1
+same "${T}/f2r.json"; is "F2: real ps: nothing written" "$?" 0
+grep -qE "pid ${FXP:-none}( |\$)" <<<"${out}"; is "F2: real ps: the fixture's pid is listed" "$?" 0
 
 # ---- A9: hooks/claude-session-tmpdir -----------------------------------------------
 pl() { jq -nc --arg s "$1" --arg d "$2" --arg src "${3:-startup}" '{session_id:$s, cwd:$d, hook_event_name:"SessionStart", source:$src}'; }
