@@ -248,6 +248,7 @@ has   "migration: prose type from the file name"      "${M}/work/3/gate-decision
 has   "migration: review-N (a review attempt) is a review" "${M}/work/3/review-2.md" '^type: review$'
 has   "migration: report phase from the file name"    "${M}/reports/2026-11-29 Phase 9 — something.md" '^phase: '
 has   "migration: body kept"                          "${M}/work/3/spec.md" '^# spec$'
+has   "migration: a done manifest gets closed_as: completed (#64)" "${M}/work/3/manifest.md" '^closed_as: completed$'
 ( cd "${M}" && find . -type f -exec cksum {} + | sort ) >"${T}/mig.1"
 check "migration: second run"                         0 -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
 ( cd "${M}" && find . -type f -exec cksum {} + | sort ) >"${T}/mig.2"
@@ -256,6 +257,123 @@ printf '# what\n' >"${M}/work/3/unknown-thing.md"
 check "migration: an unmapped file name stops it"    1 'unknown-thing' -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
 rm "${M}/work/3/unknown-thing.md"; printf '# orphan\n' >"${M}/work/4/spec.md"
 check "migration: a work dir without a manifest stops it" 1 'work/4/spec.md' -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
+
+# 12. Going back a stage, the size check, and how a done item ended (#64).
+# m12 FILE CUR [STAGES...]: a manifest at CUR whose entries are STAGES (default:
+# the pipeline up to CUR), each closed with gate evidence ev-<name> except CUR.
+m12() {
+  local f="$1" cur="$2" s all; shift 2
+  if [[ $# -eq 0 ]]; then
+    read -r -a all <<<"context spec execute review verify"
+    for s in "${all[@]}"; do set -- "$@" "${s}"; [[ "${s}" != "${cur}" ]] || break; done
+  fi
+  manifest "${f}"
+  { for s in "$@"; do
+      printf '  - name: %s\n    entered: 2000-01-01T00:00:00Z\n' "${s}"
+      if [[ "${s}" == "${cur}" ]]; then printf '    left: null\n    gate_evidence: null\n'; else printf '    left: 2000-01-01T00:00:00Z\n    gate_evidence: ev-%s\n' "${s}"; fi
+    done; } >"${T}/m12.stages"
+  awk -v cur="${cur}" -v sf="${T}/m12.stages" '
+    $0=="stage: execute" { print "stage: " cur; next }
+    $0=="stages:" { print; while ((getline l < sf) > 0) print l; skip=1; next }
+    skip && /^  / { next }
+    { skip=0; print }' "${f}" >"${f}.n" && mv "${f}.n" "${f}"
+}
+entry() { # file name [nth, default last] -> the entry's lines
+  awk -v n="$2" -v k="${3:-0}" '$0=="  - name: "n {c++; e=""; on=1; next} on && /^    / {e=e $0 "\n"; next} on {on=0; b[c]=e} END {if(on) b[c]=e; print b[k?k:c]}' "$1"
+}
+same() { cmp -s "$1" "$2"; result $(( $? == 0 )) "$3"; }
+MS="${HERE}/manifest.sh"
+w=12
+
+# reopen execute -> spec.
+m12 "${T}/work/${w}/manifest.md" execute
+check "reopen execute -> spec: 0"                    0 -- "${MS}" reopen "${T}/work/${w}/manifest.md" spec "split asked"
+has   "after reopen: stage spec"                     "${T}/work/${w}/manifest.md" '^stage: spec$'
+e="$(entry "${T}/work/${w}/manifest.md" execute)"
+grep -qE '^    left: [0-9]{4}-' <<<"${e}" && grep -qx '    gate_evidence: null' <<<"${e}" && grep -qx '    reopened: split asked' <<<"${e}"
+result $(( $? == 0 )) "the execute entry: left set, no gate evidence, reopened: the reason" "${e}"
+e="$(entry "${T}/work/${w}/manifest.md" spec)"
+grep -qx '    left: null' <<<"${e}" && grep -qx '    gate_evidence: null' <<<"${e}"
+result $(( $? == 0 )) "a new, open spec entry" "${e}"
+[[ "$(entry "${T}/work/${w}/manifest.md" spec 1)" == *"gate_evidence: ev-spec"* ]]; result $(( $? == 0 )) "the first spec entry keeps its gate evidence"
+check "one log row execute ⟲ spec"                   0 'execute ⟲ spec' -- "${MS}" last-log "${T}/work/${w}/manifest.md"
+check "the reopened manifest validates"              0 -- "${CHECK}" --require-type "${T}/work/${w}/manifest.md"
+# advance after the reopen closes the new spec entry, not the old one.
+check "advance after reopen: 0"                      0 -- "${MS}" advance "${T}/work/${w}/manifest.md" ev-spec-2 execute "again"
+[[ "$(entry "${T}/work/${w}/manifest.md" spec)" == *"gate_evidence: ev-spec-2"* && "$(entry "${T}/work/${w}/manifest.md" spec 1)" == *"gate_evidence: ev-spec"$'\n'* ]]
+result $(( $? == 0 )) "advance after reopen closed the new spec entry, not the old one" "$(cat "${T}/work/${w}/manifest.md")"
+check "the manifest after reopen and advance validates" 0 -- "${CHECK}" --require-type "${T}/work/${w}/manifest.md"
+
+# reopen refusals: exit 2, nothing written.
+refused() { # name file cmd...
+  local name="$1" f="$2"; shift 2; cp "${f}" "${T}/m12.before"
+  check "${name}: 2"                                 2 -- "$@"
+  same "${T}/m12.before" "${f}" "${name}: manifest unchanged"
+}
+w=13; m12 "${T}/work/${w}/manifest.md" execute; f="${T}/work/${w}/manifest.md"
+refused "reopen to the same stage"   "${f}" "${MS}" reopen "${f}" execute "x"
+refused "reopen to a later stage"    "${f}" "${MS}" reopen "${f}" review "x"
+refused "reopen with an empty reason" "${f}" "${MS}" reopen "${f}" spec ""
+refused "reopen to a stage the schema lacks" "${f}" "${MS}" reopen "${f}" shipping "x"
+w=14; m12 "${T}/work/${w}/manifest.md" verify; f="${T}/work/${w}/manifest.md"
+"${MS}" advance "${f}" ev-verify done "Done." >/dev/null 2>&1
+refused "reopen a done item"         "${f}" "${MS}" reopen "${f}" execute "x"
+
+# advance moves forward only.
+w=15; m12 "${T}/work/${w}/manifest.md" execute; f="${T}/work/${w}/manifest.md"; cp "${f}" "${T}/m12.before"
+check "advance to an earlier stage: 2, names reopen" 2 'reopen' -- "${MS}" advance "${f}" ev spec "x"
+same "${T}/m12.before" "${f}" "advance to an earlier stage: manifest unchanged"
+refused "advance to the same stage"  "${f}" "${MS}" advance "${f}" ev execute "x"
+
+# The size check: spec -> execute needs an appetite.
+w=16; m12 "${T}/work/${w}/manifest.md" spec; f="${T}/work/${w}/manifest.md"; sed -i.b '/^appetite: /d' "${f}"; rm -f "${f}.b"; cp "${f}" "${T}/m12.before"
+check "advance spec -> execute, no appetite: 2, says split" 2 'split' -- "${MS}" advance "${f}" ev execute "x"
+same "${T}/m12.before" "${f}" "no appetite: manifest unchanged"
+w=17; m12 "${T}/work/${w}/manifest.md" spec; f="${T}/work/${w}/manifest.md"
+check "advance spec -> execute, appetite 1 day: 0"  0 -- "${MS}" advance "${f}" ev execute "x"
+
+# advance ... done writes closed_as: completed.
+w=18; m12 "${T}/work/${w}/manifest.md" verify; f="${T}/work/${w}/manifest.md"
+check "advance verify -> done: 0"                    0 -- "${MS}" advance "${f}" ev-verify done "Done."
+has   "advance ... done: closed_as: completed"       "${f}" '^closed_as: completed$'
+check "the done manifest validates"                  0 -- "${CHECK}" --require-type "${f}"
+
+# close-unfinished.
+for as in merged duplicate; do
+  w=$((w+1)); m12 "${T}/work/${w}/manifest.md" context; f="${T}/work/${w}/manifest.md"
+  check "close-unfinished ${as} acme/app#55: 0"      0 -- "${MS}" close-unfinished "${f}" "${as}" acme/app#55 "Closed into #55."
+  has   "close-unfinished ${as}: stage done"         "${f}" '^stage: done$'
+  has   "close-unfinished ${as}: closed_as"          "${f}" "^closed_as: ${as}\$"
+  has   "close-unfinished ${as}: superseded_by"      "${f}" '^superseded_by: acme/app#55$'
+  [[ "$(entry "${f}" context)" == *"gate_evidence: acme/app#55"* ]]; result $(( $? == 0 )) "close-unfinished ${as}: the open entry's gate evidence is the item" "$(cat "${f}")"
+  check "close-unfinished ${as}: validates"          0 -- "${CHECK}" --require-type "${f}"
+done
+w=$((w+1)); m12 "${T}/work/${w}/manifest.md" spec; f="${T}/work/${w}/manifest.md"
+check "close-unfinished wont-do with a link: 0"     0 -- "${MS}" close-unfinished "${f}" wont-do https://github.com/acme/app/issues/1#issuecomment-1 "Alexis: won't do."
+has   "wont-do: closed_as"                           "${f}" '^closed_as: wont-do$'
+[[ "$(entry "${f}" spec)" == *"gate_evidence: https://github.com/acme/app/issues/1#issuecomment-1"* ]]; result $(( $? == 0 )) "wont-do: the link is the gate evidence" "$(cat "${f}")"
+check "close-unfinished wont-do: validates"          0 -- "${CHECK}" --require-type "${f}"
+w=$((w+1)); m12 "${T}/work/${w}/manifest.md" spec; f="${T}/work/${w}/manifest.md"
+refused "close-unfinished wont-do without a link" "${f}" "${MS}" close-unfinished "${f}" wont-do "no link" "x"
+refused "close-unfinished duplicate without an item" "${f}" "${MS}" close-unfinished "${f}" duplicate "no item" "x"
+refused "close-unfinished completed (not an unfinished way)" "${f}" "${MS}" close-unfinished "${f}" completed acme/app#55 "x"
+refused "close-unfinished banana"    "${f}" "${MS}" close-unfinished "${f}" banana acme/app#55 "x"
+
+# Schema fixtures, each refused by the validator.
+bad12() { # name base perl-expression: an edited copy of a base manifest
+  local d="${T}/bad12/$1"; mkdir -p "${d}"; cp "$2" "${d}/manifest.md"
+  perl -0pi -e "$3" "${d}/manifest.md"
+  check "schema: $1: 1"                              1 -- "${CHECK}" "${d}/manifest.md"
+}
+D="${T}/work/18/manifest.md"; m12 "${T}/m12-open.md" execute; O="${T}/m12-open.md"
+bad12 done-no-closed-as         "${D}" 's/^closed_as: .*\n//m'
+bad12 duplicate-no-superseded   "${D}" 's/^closed_as: completed$/closed_as: duplicate/m'
+bad12 completed-superseded      "${D}" 's/^closed_as: completed$/closed_as: completed\nsuperseded_by: acme\/app#55/m'
+bad12 closed-as-before-done     "${O}" 's/^stage: execute$/stage: execute\nclosed_as: completed/m'
+bad12 entry-left-neither        "${D}" 's/^    gate_evidence: ev-spec$/    gate_evidence: null/m'
+bad12 entry-left-both           "${D}" 's/^    gate_evidence: ev-spec$/    gate_evidence: ev-spec\n    reopened: why/m'
+bad12 open-entry-reopened       "${O}" 's/^    gate_evidence: null$/    gate_evidence: null\n    reopened: why/m'
+bad12 open-entry-evidence       "${O}" 's/^    gate_evidence: null$/    gate_evidence: ev/m'
 
 echo "artifact-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

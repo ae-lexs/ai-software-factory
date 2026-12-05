@@ -118,6 +118,17 @@ is    "set-stage done never closes the issue"    "$(calls 'issue close')" 0
 check "close acme/app 5"                          0 CLOSED "${G}" close acme/app 5
 is    "close: one gh issue close"                "$(calls 'issue close')" 1
 check "close without a number -> usage"          2 "" "${G}" close acme/app
+# #64: close takes a reason (completed by default, not planned, duplicate).
+is    "close with no reason: --reason completed" "$(calls '--reason completed')" 1
+fresh 4b
+check "close acme/app 5 'not planned'"           0 CLOSED "${G}" close acme/app 5 "not planned"
+is    "close: --reason not planned reaches gh"   "$(calls '--reason not planned')" 1
+fresh 4c
+check "close acme/app 5 duplicate"               0 CLOSED "${G}" close acme/app 5 duplicate
+is    "close: --reason duplicate reaches gh"     "$(calls '--reason duplicate')" 1
+fresh 4d
+check "close with an unknown reason -> 2"        2 "" "${G}" close acme/app 5 merged
+is    "unknown reason: no gh issue close"        "$(calls 'issue close')" 0
 
 # A stale cached field id: the write fails, the cache is dropped, re-read once.
 fresh 5; f="$(ls "${TRACKER_CACHE_DIR}"/*.ids 2>/dev/null | head -1)"

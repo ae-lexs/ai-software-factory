@@ -22,6 +22,8 @@ man m40-done.md   40 done   https://github.com/acme/app/pull/1
 man m41.md        41 execute null
 man m41-spec.md   41 spec   null
 man m99.md        99 spec   null
+# #64: a done item closed as a duplicate (closed_as, superseded_by) on a closed issue.
+printf -- '---\nid: 40\nstage: done\nrepo: acme/factory\npr: null\nclosed_as: duplicate\nsuperseded_by: acme/factory#55\n---\n' >"${T}/f40-duplicate.md"
 
 pass=0; fail=0
 check() { # name want-exit env... -- manifest
@@ -40,6 +42,7 @@ check "manifest execute, Project spec: mismatch" 1 SYNC_ISSUE_STATE=OPEN "${S}" 
 check "manifest spec, Project spec: in sync"     0 SYNC_ISSUE_STATE=OPEN "${S}" "${T}/m41-spec.md"
 check "issue closed, stage spec: mismatch"       1 SYNC_ISSUE_STATE=CLOSED "${S}" "${T}/m41-spec.md"
 check "item not on the Project"                  1 SYNC_ISSUE_STATE=OPEN "${S}" "${T}/m99.md"
+check "done, closed_as duplicate, issue CLOSED: in sync" 0 SYNC_ISSUE_STATE=CLOSED "${S}" "${T}/f40-duplicate.md"
 check "no manifest argument: usage"              2 "${S}"
 
 echo "sync-check: ${pass} passed, ${fail} failed"
