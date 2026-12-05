@@ -13,12 +13,11 @@ runners:
 # The repositories the factory works on, and how a change reaches main.
 # merge: pull-request (execute opens a PR; CI on its head is the green check;
 # Alexis merges) or direct-push (execute commits on a work/<id> branch in a
-# worktree; make test and make scan are the green check; after the review gate
-# Alexis approves and the branch is fast-forwarded onto main). A direct-push repo
-# lists its gate targets: scripts/gate-check.sh runs them in a clean detached
-# worktree of the SHA, and that log is execute's only accepted evidence (#71).
-# Each repo has its
-# own tracker Project, found from the repo's links (scripts/tracker-gh.sh).
+# worktree; the green check is scripts/gate-check.sh <head sha>, which runs the
+# repo's `gate` targets in a clean detached worktree of that SHA, and its log is
+# execute's only accepted evidence (#71); after the review gate Alexis approves,
+# and a rebased head is gate-checked again before the push to main).
+# Each repo has its own tracker Project, found from the repo's links (scripts/tracker-gh.sh).
 # Local paths (work roots, clones) are never here: scripts/factory-config.sh.
 repos:
   ae-lexs/realtime-messaging-platform:

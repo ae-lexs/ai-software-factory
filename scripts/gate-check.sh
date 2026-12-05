@@ -9,8 +9,9 @@
 #      at the first failure. Afterwards the status must still be empty, so a
 #      target that writes into the tree fails.
 #   4. The worktree is removed; the log is written either way.
-# Targets come from --targets "a b" or, without it, from factory.yaml
-# `repos.<owner/repo>.gate` for the repo's origin; none found: exit 2 (fail
+# Targets come from factory.yaml at SHA, `repos.<owner/repo>.gate` for the
+# repo's origin (--targets "a b" overrides it, for tests; advance then refuses
+# the log, because its targets differ from the list); none found: exit 2 (fail
 # closed, D4). The log's last line is `gate-check: PASS <sha>` or
 # `gate-check: FAIL <sha> <target|dirty-before|dirty-after>`; manifest.sh
 # advance accepts only the PASS form as execute evidence in a direct-push repo.
@@ -46,15 +47,19 @@ full="$(git -C "${repo}" rev-parse --verify --quiet "${sha}^{commit}")" || die "
 if [[ ${targets_set} -eq 0 ]]; then
   url="$(git -C "${repo}" remote get-url origin 2>/dev/null || true)"
   slug="$(sed -E 's#^(git@[^:]+:|https?://[^/]+/)##; s#\.git$##' <<<"${url}")"
-  if [[ -n "${slug}" && -r "${HERE}/../factory.yaml" ]]; then
-    targets="$(awk -v r="  ${slug}:" '
+  # F2: the list from factory.yaml at that commit, not the working copy's.
+  if [[ -n "${slug}" ]]; then
+    targets="$( { git -C "${repo}" show "${full}:factory.yaml" 2>/dev/null || true; } | awk -v r="  ${slug}:" '
       $0 == r { inrepo = 1; next }
       inrepo && /^  [^ ]/ { inrepo = 0 }
       inrepo && /^    gate:[[:space:]]*\[/ { s = $0; sub(/^[^[]*\[/, "", s); sub(/\].*$/, "", s); gsub(/,/, " ", s); print s; exit }
-    ' "${HERE}/../factory.yaml")"
+    ')"
   fi
 fi
 read -r -a tlist <<<"${targets}" || true
+for t in "${tlist[@]+"${tlist[@]}"}"; do
+  [[ "${t}" != -* ]] || die "target '${t}' starts with '-' (make would read it as an option)"
+done
 [[ ${#tlist[@]} -gt 0 ]] || die "no gate targets for '${slug:-${repo}}' (factory.yaml repos.<repo>.gate, or --targets)"
 
 tmp_dir T

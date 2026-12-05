@@ -71,6 +71,15 @@ get() {
   ' "${f}"
 }
 
+# A repo's gate targets, space-separated, from factory.yaml text on stdin (#71).
+gate_list() {
+  awk -v r="  $1:" '
+    $0 == r { inrepo = 1; next }
+    inrepo && /^  [^ ]/ { inrepo = 0 }
+    inrepo && /^    gate:[[:space:]]*\[/ { s = $0; sub(/^[^[]*\[/, "", s); sub(/\].*$/, "", s); gsub(/,/, " ", s); gsub(/[[:space:]]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); print s; exit }
+  '
+}
+
 # The repo's merge mode from factory.yaml `repos.<owner/repo>.merge` ('' when
 # the repo isn't listed) (#71, D1).
 merge_mode() {
@@ -136,6 +145,21 @@ advance() { # evidence next text
     [[ -f "$(dirname "${f}")/${lg}" ]] || { echo "manifest: ${lg} is not in $(dirname "${f}"); stage not advanced" >&2; exit 2; }
     [[ "$(tail -n 1 "$(dirname "${f}")/${lg}")" == "gate-check: PASS ${lsha}" ]] \
       || { echo "manifest: ${lg} does not end in 'gate-check: PASS ${lsha}'; stage not advanced" >&2; exit 2; }
+    # F1 (Alexis, 2026-12-05, a): the log names the head of the manifest's
+    # branch in the repo's local clone; a missing or unresolvable branch fails closed.
+    local mrepo mbranch clone head want got
+    mrepo="$(get repo)"; mbranch="$(get branch)"
+    [[ -n "${mbranch}" ]] || { echo "manifest: closing execute needs the manifest's branch (the log must name its head, #71); stage not advanced" >&2; exit 2; }
+    clone="$("${HERE}/factory-config.sh" locate "${mrepo}#$(get id)" 2>/dev/null | sed -n 's/^clone=//p' | sed 's/\\\(.\)/\1/g')"
+    [[ -n "${clone}" && -d "${clone}" ]] || { echo "manifest: no local clone for ${mrepo} (scripts/factory-config.sh locate); stage not advanced" >&2; exit 2; }
+    head="$(git -C "${clone}" rev-parse --verify --quiet "${mbranch}^{commit}")" \
+      || { echo "manifest: branch ${mbranch} does not resolve to a commit in ${clone}; stage not advanced" >&2; exit 2; }
+    [[ "${head}" == "${lsha}" ]] || { echo "manifest: ${lg} is for ${lsha}, but ${mbranch} is at ${head}; run scripts/gate-check.sh on the head; stage not advanced" >&2; exit 2; }
+    # F2: the targets the log records are the repo's gate list at that commit.
+    want="$(git -C "${clone}" show "${lsha}:factory.yaml" 2>/dev/null | gate_list "${mrepo}")"
+    got="$(sed -n 's/^targets: //p' "$(dirname "${f}")/${lg}" | head -n 1)"
+    [[ -n "${want}" && "${got}" == "${want}" ]] \
+      || { echo "manifest: ${lg} ran targets '${got}', but factory.yaml at ${lsha} lists '${want}' for ${mrepo}; stage not advanced" >&2; exit 2; }
   fi
   ev="$(yaml_scalar "${ev}")"
   # From here on, any exit before the end puts the previous content back.

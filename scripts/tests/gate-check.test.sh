@@ -22,6 +22,8 @@ g() { git -c user.name=t -c user.email=t@example.invalid -c init.defaultBranch=m
 
 # A fixture repo whose Makefile targets do what each commit says.
 R="${T}/repo"; mkdir -p "${R}"; g -C "${R}" init -q
+g -C "${R}" remote add origin https://github.com/ae-lexs/ai-software-factory.git
+printf 'repos:\n  ae-lexs/ai-software-factory:\n    merge: direct-push\n    gate: [test, lint]\n' >"${R}/factory.yaml"
 commit() { # message makefile-body
   printf '%s\n' "$2" >"${R}/Makefile"; g -C "${R}" add -A; g -C "${R}" commit -q -m "$1"; g -C "${R}" rev-parse HEAD
 }
@@ -59,7 +61,8 @@ if [[ "$(g -C "${R}" worktree list | wc -l | tr -d ' ')" == 1 && -z "$(g -C "${R
 
 # D4: without --targets, the repo needs a gate list in factory.yaml; a repo
 # that isn't listed fails closed (exit 2).
-"${G}" --repo "${R}" --out "${OUT}" "${GREEN}" >"${T}/stdout" 2>&1; rc=$?
+R2="${T}/repo2"; mkdir -p "${R2}"; g -C "${R2}" init -q; printf 'test:\n\techo ok\n' >"${R2}/Makefile"; g -C "${R2}" add -A; g -C "${R2}" commit -q -m one
+"${G}" --repo "${R2}" --out "${OUT}" HEAD >"${T}/stdout" 2>&1; rc=$?
 if [[ ${rc} -eq 2 ]] && grep -q 'no gate targets' "${T}/stdout"; then ok; else bad "no targets: rc=${rc}: $(cat "${T}/stdout")"; fi
 # Usage.
 "${G}" >/dev/null 2>&1; rc=$?
@@ -67,7 +70,7 @@ if [[ ${rc} -eq 2 ]]; then ok; else bad "usage: rc=${rc}"; fi
 
 # ---- manifest.sh advance from execute, in a direct-push repo (D1): the
 # evidence must be a PASS log from gate-check.sh in the manifest's folder.
-mk_manifest() { # dir repo
+mk_manifest() { # dir repo [branch]
   mkdir -p "$1"
   cat >"$1/manifest.md" <<EOF
 ---
@@ -78,7 +81,7 @@ title: "fixture"
 stage: execute
 issue: https://github.com/$2/issues/9
 pr: null
-branch: null
+branch: ${3:-null}
 repo: $2
 owner: null
 claimed_at: null
@@ -100,20 +103,42 @@ external_updated: 2026-12-05T00:00:00Z
 |---|---|---|
 EOF
 }
-adv() { "${HERE}/manifest.sh" advance "$1/manifest.md" "$2" review "gate" >"${T}/stdout" 2>&1; }
+adv() { FACTORY_CONFIG="${T}/cfg" "${HERE}/manifest.sh" advance "$1/manifest.md" "$2" review "gate" >"${T}/stdout" 2>&1; }
+refused() { # name dir evidence want-message
+  adv "$2" "$3"; rc=$?
+  if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "$2/manifest.md" && grep -q -- "$4" "${T}/stdout"; then ok; else bad "advance: $1 (rc=${rc}): $(cat "${T}/stdout")"; fi
+}
+# The local config maps the repo to the fixture clone R (F1: the branch head is read there).
+mkdir -p "${T}/wroot"; : >"${T}/deny"
+printf 'PUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_REPOS=( "ae-lexs/ai-software-factory|%s|%s" )\n' "${T}/deny" "${T}/wroot" "${R}" >"${T}/cfg"
+g -C "${R}" branch -f work/9 "${GREEN}"
+OUT2="${T}/out2"; mkdir -p "${OUT2}"
+"${G}" --repo "${R}" --out "${OUT2}" "${GREEN}" >/dev/null 2>&1   # targets from factory.yaml at GREEN
+"${G}" --repo "${R}" --out "${OUT2}" "${RED}" >/dev/null 2>&1
 D="${T}/w/direct"
-mk_manifest "${D}" ae-lexs/ai-software-factory
-cp "${OUT}/gate-${GREEN}.log" "${D}/"
-cp "${OUT}/gate-${RED}.log" "${D}/"
-adv "${D}" "looks fine"; rc=$?
-if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${D}/manifest.md"; then ok; else bad "advance accepted prose as execute evidence (rc=${rc}): $(cat "${T}/stdout")"; fi
-adv "${D}" "gate-${RED}.log"; rc=$?
-if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${D}/manifest.md"; then ok; else bad "advance accepted a FAIL log (rc=${rc})"; fi
-cp "${D}/gate-${GREEN}.log" "${D}/gate-${RED}.log"
-adv "${D}" "gate-${RED}.log"; rc=$?
-if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${D}/manifest.md"; then ok; else bad "advance accepted a log whose SHA differs from its name (rc=${rc})"; fi
-adv "${D}" "gate-${GREEN}.log: make test, lint, scan green"; rc=$?
-if [[ ${rc} -eq 0 ]] && grep -q '^stage: review$' "${D}/manifest.md"; then ok; else bad "advance refused a PASS log (rc=${rc}): $(cat "${T}/stdout")"; fi
+mk_manifest "${D}" ae-lexs/ai-software-factory work/9
+cp "${OUT2}/gate-${GREEN}.log" "${OUT2}/gate-${RED}.log" "${D}/"
+refused "prose"            "${D}" "looks fine"                 "needs a gate-check.sh log"
+refused "a FAIL log"       "${D}" "gate-${RED}.log"            "does not end in"
+refused "a missing log"    "${D}" "gate-0123456789abcdef0123456789abcdef01234567.log" "is not in"
+# F1: the log must name the branch head; a missing or unresolvable branch fails closed.
+NB="${T}/w/nobranch"; mk_manifest "${NB}" ae-lexs/ai-software-factory; cp "${OUT2}/gate-${GREEN}.log" "${NB}/"
+refused "no branch"        "${NB}" "gate-${GREEN}.log"         "needs the manifest's branch"
+UB="${T}/w/unknownbranch"; mk_manifest "${UB}" ae-lexs/ai-software-factory work/none; cp "${OUT2}/gate-${GREEN}.log" "${UB}/"
+refused "unresolvable branch" "${UB}" "gate-${GREEN}.log"      "does not resolve"
+g -C "${R}" branch -f work/9 "${DIRTY}"
+refused "a log for an older SHA" "${D}" "gate-${GREEN}.log"    "but work/9 is at"
+g -C "${R}" branch -f work/9 "${GREEN}"
+# F2: the log's targets must be the repo's list at that commit.
+TD2="${T}/w/targets"; mk_manifest "${TD2}" ae-lexs/ai-software-factory work/9
+"${G}" --repo "${R}" --out "${TD2}" --targets "lint" "${GREEN}" >/dev/null 2>&1
+refused "a log with other targets" "${TD2}" "gate-${GREEN}.log" "ran targets 'lint'"
+# F2: a target that starts with '-' is refused by gate-check.sh.
+"${G}" --repo "${R}" --out "${OUT2}" --targets "-n test" "${GREEN}" >"${T}/stdout" 2>&1; rc=$?
+if [[ ${rc} -eq 2 ]] && grep -q "starts with '-'" "${T}/stdout"; then ok; else bad "a '-' target: rc=${rc}: $(cat "${T}/stdout")"; fi
+# The good case: the head's PASS log with the listed targets.
+adv "${D}" "gate-${GREEN}.log: make test, lint green"; rc=$?
+if [[ ${rc} -eq 0 ]] && grep -q '^stage: review$' "${D}/manifest.md"; then ok; else bad "advance refused the head's PASS log (rc=${rc}): $(cat "${T}/stdout")"; fi
 # A pull-request repo (D1) keeps free-text evidence.
 P="${T}/w/pr"
 mk_manifest "${P}" ae-lexs/realtime-messaging-platform
