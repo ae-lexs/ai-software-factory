@@ -2,7 +2,8 @@
 # needs: docker
 # Tests for the artifact schemas (standards/artifacts.md): the validator
 # (artifact-check.sh), /factory-new (factory-new.sh), the writer and gate guards
-# in manifest.sh, the notes-repo hook (hooks/notes-pre-commit, notes-hook.sh),
+# in manifest.sh (advance, forward only, with the spec → execute appetite check
+# and closed_as on done; reopen; close-unfinished: section 12), the notes-repo hook (hooks/notes-pre-commit, notes-hook.sh),
 # the resume warning and the one-off migration (artifact-migrate.sh).
 # Fixture files and throwaway git repos only, hooks on; the validator runs in
 # its pinned uv container. Usage: scripts/tests/artifact-check.test.sh

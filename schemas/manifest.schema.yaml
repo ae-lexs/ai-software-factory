@@ -100,7 +100,7 @@ properties:
             - type: "null"
             - $ref: '#/$defs/timestamp'
         gate_evidence:
-          description: link to the artifact or check that proves the gate passed; set only together with left
+          description: link to the artifact or check that proves the gate passed; set only together with left (an entry sent back by manifest.sh reopen has left and reopened instead)
           type: [string, "null"]
         reopened:
           description: why the entry was sent back to an earlier stage (manifest.sh reopen); never gate evidence

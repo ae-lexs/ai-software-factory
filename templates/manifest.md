@@ -15,7 +15,7 @@ artifacts:               # links to every artifact this work item has produced
 stages:                  # one entry per stage entered, in order
   - name: context
     entered: <ISO 8601 UTC>
-    left: null           # set only together with gate_evidence
+    left: null           # set with gate_evidence, or with reopened (manifest.sh reopen)
     gate_evidence: null  # link to the artifact or check that proves the gate passed
 updated: <ISO 8601 UTC>           # when this manifest last changed
 external_updated: <ISO 8601 UTC>  # the tracker's last-updated timestamp at that time
@@ -42,7 +42,8 @@ Leaving a stage:
 - A stage ends only when its gate passes. The agent does the gate's work
   inside the stage, writes the output, runs the gate, then sets `left` and
   `gate_evidence` together, appends the next stage's entry, and advances `stage`.
-- `left` is never set without `gate_evidence`. The evidence is a link to the
+- `left` is never set without `gate_evidence`, except by `manifest.sh reopen`,
+  which sets `reopened: <reason>` in its place (see Going back). The evidence is a link to the
   artifact or check that proves the gate passed: for review, the committed
   review.md on the PR head; for execute, the green check run; for verify, the
   verify report. A timestamp means something only if the gate's work happened

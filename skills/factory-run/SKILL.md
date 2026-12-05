@@ -62,7 +62,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 ## Never
 
 - Merge, or push to a protected `main`. Disable a hook or a check, in any copy (`standards/hooks-and-checks.md`).
-- Set `left` without `gate_evidence`, or close a stage without its log row.
+- Set `left` without `gate_evidence` (or, when sent back by `manifest.sh reopen`, without `reopened`), or close a stage without its log row.
 - Cite the vault, a local path or a wiki-link in a public artifact.
 - Hold a second item while this session holds one, or work on an item another session holds.
 
