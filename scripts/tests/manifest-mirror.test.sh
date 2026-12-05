@@ -80,6 +80,18 @@ mk "${T}/w1/7" spec
 result $(( $("${MS}" get "${T}/w1/7/manifest.md" title | grep -cx 'a: b') == 1 )) "get title returns 'a: b'"
 "${MS}" set "${T}/w1/7/manifest.md" appetite '"1 day"' >/dev/null 2>&1
 result $(( $(grep -cx 'appetite: "1 day"' "${T}/w1/7/manifest.md") == 1 )) "an already quoted value is written as given"
+# Review F1: a value that starts and ends with a quote but is not one quoted
+# scalar goes through yaml_scalar, so the manifest stays valid YAML.
+for v in '"Foo" vs "Bar"' '"a": "b"' "'it' and 'that'"; do
+  mk "${T}/w1q/7" spec
+  "${MS}" set "${T}/w1q/7/manifest.md" title "${v}" >/dev/null 2>&1; rc=$?
+  "${CHECK}" --require-type "${T}/w1q/7/manifest.md" >/dev/null 2>&1; result $(( rc == 0 && $? == 0 )) "set title ${v}: the manifest still validates" "rc=${rc}"
+  rm -rf "${T}/w1q"
+done
+mk "${T}/w1q/7" spec
+"${MS}" set "${T}/w1q/7/manifest.md" title "'it''s'" >/dev/null 2>&1
+result $(( $(grep -cx "title: 'it''s'" "${T}/w1q/7/manifest.md") == 1 )) "a well-formed single-quoted scalar is written as given"
+rm -rf "${T}/w1q"
 "${MS}" set "${T}/w1/7/manifest.md" branch fix/7-x >/dev/null 2>&1
 result $(( $(grep -cx 'branch: fix/7-x' "${T}/w1/7/manifest.md") == 1 )) "a plain value is written as before"
 
@@ -173,6 +185,25 @@ result $(( rc == 3 && $(grep -c '^close' "${STUB}/calls.log") == 0 )) "no errexi
 fresh n3; mk "${T}/n3/7" verify; : >"${T}/n3/7/run.log"
 "${NE}/scripts/manifest.sh" advance "${T}/n3/7/manifest.md" run.log "done" "x" >/dev/null 2>&1; rc=$?
 result $(( rc == 2 && $(calls) == 0 )) "no errexit: empty evidence refused, no tracker call" "rc=${rc}"
+# Review F2 (K3): a failed manifest write stops before the mirror, without
+# errexit. A shim on PATH makes the Nth call of `mv` (or `cp`) fail and runs
+# the real tool otherwise, for manifest.sh only: each write step in turn.
+for tc in mv:1 mv:2 mv:3 cp:1; do
+  tool="${tc%%:*}"; nth="${tc##*:}"; real="$(command -v "${tool}")"
+  SH="${T}/shim-${tool}-${nth}"; mkdir -p "${SH}"; : >"${SH}/count"
+  cat >"${SH}/${tool}" <<SHIM
+#!/usr/bin/env bash
+echo x >>"${SH}/count"
+if [[ \$(grep -c . "${SH}/count") -eq ${nth} ]]; then echo "shim: ${tool} call ${nth} fails" >&2; exit 1; fi
+exec "${real}" "\$@"
+SHIM
+  chmod +x "${SH}/${tool}"
+  fresh "f2${tool}${nth}"; mk "${T}/f2${tool}${nth}/7" spec
+  PATH="${SH}:${PATH}" "${NE}/scripts/manifest.sh" advance "${T}/f2${tool}${nth}/7/manifest.md" ev split "gate" >/dev/null 2>&1; rc=$?
+  st="$("${MS}" get "${T}/f2${tool}${nth}/7/manifest.md" stage)"
+  result $(( rc != 0 && $(calls) == 0 )) "no errexit: ${tool} call ${nth} fails: advance refused, no tracker call" "rc=${rc} calls=$(calls)"
+  result $(( $(grep -cx spec <<<"${st}") == 1 )) "no errexit: ${tool} call ${nth} fails: stage stays spec" "stage=${st}"
+done
 
 # ---- D2 a: tracker-gh.sh owner check; comment and edit-body ------------------
 unset FACTORY_TRACKER
@@ -221,6 +252,15 @@ fresh o9; G close acme/app 7 >/dev/null 2>&1; rc=$?
 result $(( rc == 0 )) "no owner: close goes" "rc=${rc}"
 fresh o10; G comment acme/app 8 "${T}/clean.md" >/dev/null 2>&1; rc=$?
 result $(( rc == 0 )) "no manifest for the item: comment goes" "rc=${rc}"
+# Review F3 (K1): the owner can't be checked when the config can't be read;
+# that refuses, nothing sent. A repo the config doesn't list (locate exit 1) goes.
+fresh o11; out="$(PATH="${B}/bin:${PATH}" FACTORY_CONFIG="${T}/no-such-config" FACTORY_SESSION_ID=sess-me TRACKER_CACHE_DIR="${T}/cache" PUBLIC_ARTIFACT_DENY_FILE="${deny}" "${HERE}/tracker-gh.sh" comment acme/app 7 "${T}/clean.md" 2>&1)"; rc=$?
+result $(( rc == 1 && $(calls) == 0 )) "config missing: comment refused, gh not called" "rc=${rc} ${out}"
+grep -q 'cannot check the owner' <<<"${out}"; result $(( $? == 0 )) "the refusal says the owner could not be checked" "${out}"
+fresh o12; PATH="${B}/bin:${PATH}" FACTORY_CONFIG="${T}/no-such-config" FACTORY_SESSION_ID=sess-me TRACKER_CACHE_DIR="${T}/cache" "${HERE}/tracker-gh.sh" close acme/app 7 >/dev/null 2>&1; rc=$?
+result $(( rc == 1 && $(calls) == 0 )) "config missing: close refused, gh not called" "rc=${rc}"
+fresh o13; G comment acme/other 7 "${T}/clean.md" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 )) "a repo the config does not list: comment goes" "rc=${rc}"
 
 echo "manifest-mirror: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
