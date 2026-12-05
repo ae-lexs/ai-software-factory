@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# The execute gate's evidence, bound to a commit (#71; #69 cause 5; Alexis,
+# 2026-12-05, D1-D4 a). Runs a repo's gate targets in a clean detached worktree
+# of SHA, never in the working folder, and writes gate-<full sha>.log to --out.
+#   1. SHA must resolve to a commit (else exit 2, no log).
+#   2. A detached worktree of it, in a temp folder from scripts/lib/tmp.sh;
+#      `git status --porcelain` must be empty before the targets run.
+#   3. Each target runs as `make <target>` in that worktree, in order, stopping
+#      at the first failure. Afterwards the status must still be empty, so a
+#      target that writes into the tree fails.
+#   4. The worktree is removed; the log is written either way.
+# Targets come from --targets "a b" or, without it, from factory.yaml
+# `repos.<owner/repo>.gate` for the repo's origin; none found: exit 2 (fail
+# closed, D4). The log's last line is `gate-check: PASS <sha>` or
+# `gate-check: FAIL <sha> <target|dirty-before|dirty-after>`; manifest.sh
+# advance accepts only the PASS form as execute evidence in a direct-push repo.
+# Docker skips reported by the test runner are listed in the log.
+# Exit 0: every target passed. Exit 1: a target failed. Exit 2: usage, unknown
+# SHA, no targets, or a dirty tree.
+#
+# Usage: scripts/gate-check.sh --out DIR [--repo DIR] [--targets "t1 t2"] SHA
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
+usage() { sed -n '/^# Usage:/,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
+die() { echo "gate-check: $*" >&2; exit 2; }
+
+repo="."; out=""; targets=""; targets_set=0; sha=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --repo) [[ $# -ge 2 ]] || usage; repo="$2"; shift 2 ;;
+    --out) [[ $# -ge 2 ]] || usage; out="$2"; shift 2 ;;
+    --targets) [[ $# -ge 2 ]] || usage; targets="$2"; targets_set=1; shift 2 ;;
+    -*) usage ;;
+    *) [[ -z "${sha}" ]] || usage; sha="$1"; shift ;;
+  esac
+done
+[[ -n "${sha}" && -n "${out}" ]] || usage
+[[ -d "${out}" ]] || die "--out '${out}' is not a folder"
+# A hook that calls this exports these; the worktree must not inherit them.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_PREFIX
+repo="$(cd "${repo}" && git rev-parse --show-toplevel)" || die "'${repo}' is not a git work tree"
+full="$(git -C "${repo}" rev-parse --verify --quiet "${sha}^{commit}")" || die "unknown SHA '${sha}'"
+
+if [[ ${targets_set} -eq 0 ]]; then
+  url="$(git -C "${repo}" remote get-url origin 2>/dev/null || true)"
+  slug="$(sed -E 's#^(git@[^:]+:|https?://[^/]+/)##; s#\.git$##' <<<"${url}")"
+  if [[ -n "${slug}" && -r "${HERE}/../factory.yaml" ]]; then
+    targets="$(awk -v r="  ${slug}:" '
+      $0 == r { inrepo = 1; next }
+      inrepo && /^  [^ ]/ { inrepo = 0 }
+      inrepo && /^    gate:[[:space:]]*\[/ { s = $0; sub(/^[^[]*\[/, "", s); sub(/\].*$/, "", s); gsub(/,/, " ", s); print s; exit }
+    ' "${HERE}/../factory.yaml")"
+  fi
+fi
+read -r -a tlist <<<"${targets}" || true
+[[ ${#tlist[@]} -gt 0 ]] || die "no gate targets for '${slug:-${repo}}' (factory.yaml repos.<repo>.gate, or --targets)"
+
+tmp_dir T
+wt="${T}/wt"
+cleanup() { git -C "${repo}" worktree remove --force "${wt}" >/dev/null 2>&1 || true; git -C "${repo}" worktree prune >/dev/null 2>&1 || true; rm -rf "${T}"; }
+trap cleanup EXIT
+log="${T}/log"
+{
+  echo "gate-check: ${full}"
+  echo "repo: ${slug:-${repo}}"
+  echo "time: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "targets: ${tlist[*]}"
+} >"${log}"
+
+finish() { # rc last-line
+  grep -E '^SKIP ' "${log}" | sed 's/^/skipped: /' >>"${log}.skips" || true
+  if [[ -s "${log}.skips" ]]; then cat "${log}.skips" >>"${log}"; fi
+  echo "$2" >>"${log}"
+  cp "${log}" "${out}/gate-${full}.log"
+  echo "$2"
+  exit "$1"
+}
+
+git -C "${repo}" worktree add --quiet --detach "${wt}" "${full}" >>"${log}" 2>&1 || finish 2 "gate-check: FAIL ${full} worktree"
+if [[ -n "$(git -C "${wt}" status --porcelain)" ]]; then
+  git -C "${wt}" status --porcelain >>"${log}"
+  finish 2 "gate-check: FAIL ${full} dirty-before"
+fi
+echo "status before: clean" >>"${log}"
+for t in "${tlist[@]}"; do
+  rc=0
+  make -C "${wt}" "${t}" >>"${log}" 2>&1 || rc=$?
+  echo "target ${t}: exit ${rc}" >>"${log}"
+  if [[ ${rc} -ne 0 ]]; then finish 1 "gate-check: FAIL ${full} ${t}"; fi
+done
+if [[ -n "$(git -C "${wt}" status --porcelain)" ]]; then
+  git -C "${wt}" status --porcelain >>"${log}"
+  finish 2 "gate-check: FAIL ${full} dirty-after"
+fi
+echo "status after: clean" >>"${log}"
+finish 0 "gate-check: PASS ${full}"

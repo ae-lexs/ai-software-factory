@@ -43,7 +43,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 **Worktrees, always.** Execute never works in the clone's own checkout: it runs `git worktree add -b work/<N> <dir> origin/main` from the clone, so two sessions on the same repo never share a checkout or switch each other's branch. Hooks stay on in the worktree.
 
-**Merge modes** (`factory.yaml` `repos`). `pull-request`: execute pushes the `work/<N>` branch and opens a PR; CI on the PR head is the green check; Alexis merges the PR. `direct-push` (the factory repo): execute commits on `work/<N>` in its worktree; the green check is `make test` and `make scan` on that head; nothing reaches `main` before the review gate; Alexis approves, then the branch is rebased onto `origin/main` if `main` moved (only when the two touch different files; otherwise back to review), `make test` re-runs, it is pushed to `main`, and CI on `main` re-runs.
+**Merge modes** (`factory.yaml` `repos`). `pull-request`: execute pushes the `work/<N>` branch and opens a PR; CI on the PR head is the green check; Alexis merges the PR. `direct-push` (the factory repo): execute commits on `work/<N>` in its worktree; the green check is `scripts/gate-check.sh --out <work_dir> <head sha>` (the repo's `gate` targets in a clean detached worktree of the SHA), and its `gate-<sha>.log` is execute's gate evidence (#71); nothing reaches `main` before the review gate; Alexis approves, then the branch is rebased onto `origin/main` if `main` moved (only when the two touch different files; otherwise back to review), `make test` re-runs, it is pushed to `main`, and CI on `main` re-runs.
 
 **Review of your own work** follows the contract: a fresh context given only the spec and the diff (a fresh session, or a subagent given only those two), never this session's memory.
 
@@ -69,6 +69,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | v0.8. Direct-push execute evidence is a `gate-check.sh` log (#71). |
 | 2026-11-29 | v0.7. Subagent prompts name their scratch directory; the deletion guard enforces it (#46). |
 | 2026-11-29 | v0.6. Tracker exit 4 is "deferred", logged and retried at the next stop; `close` after `done` (#26). |
 | 2026-11-29 | v0.5. Verify's gate runs `scripts/merge-checks.sh --wait` on the merge commit; a flaky check needs Alexis and a tracking issue (#34). |

@@ -81,6 +81,10 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 
 **To change a shared file,** change it here first, then copy it into the consuming repo with a new header pinning the new commit. Editing a copy in place is what the check catches.
 
+## Gate evidence is bound to a commit
+
+In a direct-push repo, execute's evidence is `scripts/gate-check.sh <sha>`'s log (#71, #69 cause 5). The checks run in a clean detached worktree of that SHA, so an untracked file or an edit in the working folder can't make a red commit look green. `manifest.sh advance` accepts only that log's PASS line.
+
 ## Temp paths: clean up only what the helper created
 
 A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked (#68). On 2026-11-30, a failed `mktemp` nested in `cd`'s arguments was thrown away. `cd ""` succeeded, the path became the current folder, and the trap deleted the factory clone and a worktree. No shell option catches a failure inside an argument: not `set -e`, not `pipefail`, not `inherit_errexit`.
@@ -111,6 +115,7 @@ A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | v0.9. Gate evidence is bound to a commit: `gate-check.sh` (#71). |
 | 2026-11-30 | v0.8.2. The file mode refuses an existing non-regular name and checks the file after creating it (I1); the threat model; the lint check's known limits (I2) (#68). |
 | 2026-11-30 | v0.8.1. Temp paths after review attempt 1: new by construction, read-back, removal on failure; the test is the guarantee, the lint check a coarse heuristic (#68). |
 | 2026-11-30 | v0.8. Temp paths: only through `scripts/lib/tmp.sh`, enforced by `mktemp-check.sh` in `make lint`, and a failing-`mktemp` test for every caller (#68). |

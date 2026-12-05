@@ -14,7 +14,10 @@ runners:
 # merge: pull-request (execute opens a PR; CI on its head is the green check;
 # Alexis merges) or direct-push (execute commits on a work/<id> branch in a
 # worktree; make test and make scan are the green check; after the review gate
-# Alexis approves and the branch is fast-forwarded onto main). Each repo has its
+# Alexis approves and the branch is fast-forwarded onto main). A direct-push repo
+# lists its gate targets: scripts/gate-check.sh runs them in a clean detached
+# worktree of the SHA, and that log is execute's only accepted evidence (#71).
+# Each repo has its
 # own tracker Project, found from the repo's links (scripts/tracker-gh.sh).
 # Local paths (work roots, clones) are never here: scripts/factory-config.sh.
 repos:
@@ -22,6 +25,7 @@ repos:
     merge: pull-request
   ae-lexs/ai-software-factory:
     merge: direct-push
+    gate: [test, lint, scan]   # scripts/gate-check.sh runs these on a clean worktree of the SHA (#71)
 
 # Triggers that start work without a person: events, schedules, deploys.
 automations:

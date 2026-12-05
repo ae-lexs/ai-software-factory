@@ -71,6 +71,17 @@ get() {
   ' "${f}"
 }
 
+# The repo's merge mode from factory.yaml `repos.<owner/repo>.merge` ('' when
+# the repo isn't listed) (#71, D1).
+merge_mode() {
+  [[ -n "$1" && -r "${HERE}/../factory.yaml" ]] || return 0
+  awk -v r="  $1:" '
+    $0 == r { inrepo = 1; next }
+    inrepo && /^  [^ ]/ { inrepo = 0 }
+    inrepo && /^    merge:/ { v = $0; sub(/^    merge:[[:space:]]*/, "", v); sub(/[[:space:]]+#.*$/, "", v); print v; exit }
+  ' "${HERE}/../factory.yaml"
+}
+
 set_key() { # key value
   local tmp
   tmp_file tmp "$(dirname "${f}")"
@@ -113,6 +124,19 @@ advance() { # evidence next text
   local rc=0
   "${HERE}/artifact-check.sh" --require-type "$(dirname "${f}")" >&2 || rc=$?
   [[ ${rc} -eq 0 ]] || { echo "manifest: the work directory is not valid (scripts/artifact-check.sh); stage not advanced" >&2; exit "${rc}"; }
+  # #71 (D1, D2): closing execute in a direct-push repo needs a gate-check.sh
+  # PASS log as evidence: its first word names gate-<full sha>.log in this
+  # manifest's folder, whose last line is `gate-check: PASS <that sha>`.
+  if [[ "$(get stage)" == execute && "$(merge_mode "$(get repo)")" == direct-push ]]; then
+    local lg="${ev%%[[:space:]]*}" lsha
+    lg="${lg%:}"   # "gate-<sha>.log: text" is allowed
+    [[ "${lg}" =~ ^gate-[0-9a-f]{40}\.log$ ]] \
+      || { echo "manifest: closing execute in a direct-push repo needs a gate-check.sh log as evidence (gate-<sha>.log; scripts/gate-check.sh, #71); stage not advanced" >&2; exit 2; }
+    lsha="${lg#gate-}"; lsha="${lsha%.log}"
+    [[ -f "$(dirname "${f}")/${lg}" ]] || { echo "manifest: ${lg} is not in $(dirname "${f}"); stage not advanced" >&2; exit 2; }
+    [[ "$(tail -n 1 "$(dirname "${f}")/${lg}")" == "gate-check: PASS ${lsha}" ]] \
+      || { echo "manifest: ${lg} does not end in 'gate-check: PASS ${lsha}'; stage not advanced" >&2; exit 2; }
+  fi
   ev="$(yaml_scalar "${ev}")"
   # From here on, any exit before the end puts the previous content back.
   bak=""
