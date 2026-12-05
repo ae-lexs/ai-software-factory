@@ -37,7 +37,7 @@
 4. **Flaky versus broken.** An infrastructure failure gets one re-run, recorded in the manifest. Never patch code to work around infrastructure.
 5. **Never disable a hook or a check, in any copy.** Not in the working clone, a worktree, or a throwaway repo made for testing: no `core.hooksPath=/dev/null`, `--no-verify`, `SKIP=`, or a stubbed check or hook (a test may stub the tool a check calls). To test a hook or a check, run it against a fixture that it should pass or fail. Standard: [`standards/hooks-and-checks.md`](../standards/hooks-and-checks.md).
 6. **Fresh session.** The run starts only if `scripts/session-check.sh` passes against the previous prompt ([`templates/compiled-prompt.md`](../templates/compiled-prompt.md), `Ran in session`).
-7. **Same-session threshold** (Alexis, 2026-11-29). An item with an appetite of one day or less executes in the same session that ran its context and spec. An item above one day executes in a fresh session, or in a subagent given only the compiled prompt. Either way, review always runs in a fresh context.
+7. **Same-session threshold** (Alexis, 2026-11-29; subagent route removed 2026-12-05, #40). An item this session didn't spec, or with an appetite over one day, executes in a fresh session. Otherwise it executes in the same session that ran its spec. Either way, review always runs in a fresh context.
 
 ## On fail
 - Back to spec, with `needs-human-approval`, when the ticket is wrong or a fix would change scope or design: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`, then add the label (reopen never touches the tracker), then `set-stage`.
