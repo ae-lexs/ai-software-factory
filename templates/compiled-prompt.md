@@ -8,7 +8,7 @@ created: <YYYY-MM-DD>
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.5 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96).
+Compiled prompt template v0.6 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41).
 Frontmatter: checked against schemas/compiled-prompt.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh compiled-prompt OWNER/REPO#N),
 never by hand. A phase prompt (not a work item's) names `phase:` in place
@@ -26,10 +26,14 @@ is the step that makes them artifacts.
 Id: <work item id>-<stage>-<n>, e.g. 40-execute-1. A re-issued prompt gets a new n.
 
 Ran in session: filled when the prompt is stored, with the id of the session
-that runs it. It is the only place a session id is recorded until the manifest
-owner field lands. Before step 1, the run checks it is not the session that ran
-the previous prompt, and stops if it is:
+that runs it. The check reads the first backticked id after the label, so prose
+before or after it is allowed (#41). The manifest's owner holds a session id
+only while a stage is claimed; this field keeps it. Before step 1, the run
+checks it is not the session that ran the previous prompt, and stops if it is:
   scripts/session-check.sh <previous prompt>|none
+and, in execute, that this attempt has its own prompt (#41):
+  scripts/session-check.sh --attempt <manifest>
+factory-new refuses to write prompt <n> in the session that ran prompt <n-1>.
 -->
 
 **Prompt id:** `<prompt-id>` · **Work item:** `docs/work/<id>/manifest.md` · **Stage:** <stage>

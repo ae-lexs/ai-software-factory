@@ -36,7 +36,7 @@
 3. **Retry budget: three attempts.** After the third, stop and report each attempt: what failed, what was tried, what is suspected.
 4. **Flaky versus broken.** An infrastructure failure gets one re-run, recorded in the manifest. Never patch code to work around infrastructure.
 5. **Never disable a hook or a check, in any copy.** Not in the working clone, a worktree, or a throwaway repo made for testing: no `core.hooksPath=/dev/null`, `--no-verify`, `SKIP=`, or a stubbed check or hook (a test may stub the tool a check calls). To test a hook or a check, run it against a fixture that it should pass or fail. Standard: [`standards/hooks-and-checks.md`](../standards/hooks-and-checks.md).
-6. **Fresh session.** The run starts only if `scripts/session-check.sh` passes against the previous prompt ([`templates/compiled-prompt.md`](../templates/compiled-prompt.md), `Ran in session`).
+6. **Fresh session.** The run starts only if `scripts/session-check.sh` passes against the previous prompt ([`templates/compiled-prompt.md`](../templates/compiled-prompt.md), `Ran in session`). It runs where each attempt starts (#41): `scripts/factory-new.sh compiled-prompt` refuses to write a new prompt in the session that ran the previous one, and `scripts/session-check.sh --attempt MANIFEST` refuses the n-th execute entry without its own `prompt-execute-<n>.md`, or with one that already ran in another session.
 7. **Same-session threshold** (Alexis, 2026-11-29; subagent route removed 2026-12-05, #40; "fresh" defined 2026-12-05, #76). An item this session didn't spec, or with an appetite over one day, executes in a fresh session. Otherwise it executes in the same session that ran its spec. **Fresh** means a session that hasn't run this item's previous compiled prompt. A retry after a failed review gets a new compiled prompt and runs in a fresh session, and `scripts/session-check.sh <previous prompt>` passes before it starts (rule 6 applies at every attempt, not only the first). Either way, review always runs in a fresh context.
 8. **Known failure classes first** (Alexis, 2026-12-05, #96). Before writing code, read [Known failure classes](../standards/hooks-and-checks.md#known-failure-classes) (K1-K5) and write the code and tests the way each row says. A diff that repeats a class is an important review finding.
 
@@ -53,6 +53,7 @@ review, only on a green head. **Never merge from execute.**
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | Rule 6: where the check runs at each attempt (`factory-new compiled-prompt`, `session-check.sh --attempt`) (#41). |
 | 2026-12-05 | On fail: `reopen` mirrors the stage itself; the label is added after it (#55). |
 | 2026-12-05 | Limit 8: read the Known failure classes before writing code (#96). |
 | 2026-12-05 | Rule 7: an item this session didn't spec, or over one day, runs in a fresh session; the subagent route removed (#40). |
