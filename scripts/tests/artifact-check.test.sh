@@ -49,7 +49,7 @@ stage: execute
 issue: https://github.com/acme/app/issues/1
 pr: null
 branch: null
-repo: acme/app
+repo: ae-lexs/realtime-messaging-platform
 owner: null
 claimed_at: null
 backlog_order: 3

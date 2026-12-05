@@ -136,7 +136,16 @@ advance() { # evidence next text
   # #71 (D1, D2): closing execute in a direct-push repo needs a gate-check.sh
   # PASS log as evidence: its first word names gate-<full sha>.log in this
   # manifest's folder, whose last line is `gate-check: PASS <that sha>`.
-  if [[ "$(get stage)" == execute && "$(merge_mode "$(get repo)")" == direct-push ]]; then
+  # I1 (review 2, Alexis): closing execute fails closed unless the repo's merge
+  # mode reads as exactly direct-push or pull-request (factory.yaml missing or
+  # unreadable, the repo not listed, or anything unexpected on its line).
+  local mmode=""
+  if [[ "$(get stage)" == execute ]]; then
+    mmode="$(merge_mode "$(get repo)")"
+    [[ "${mmode}" == direct-push || "${mmode}" == pull-request ]] \
+      || { echo "manifest: can't read the merge mode of '$(get repo)' from factory.yaml (got '${mmode}'); closing execute fails closed (#71); stage not advanced" >&2; exit 2; }
+  fi
+  if [[ "${mmode}" == direct-push ]]; then
     local lg="${ev%%[[:space:]]*}" lsha
     lg="${lg%:}"   # "gate-<sha>.log: text" is allowed
     [[ "${lg}" =~ ^gate-[0-9a-f]{40}\.log$ ]] \

@@ -20,7 +20,7 @@ stage: execute
 issue: https://github.com/acme/app/issues/${n}
 pr: null
 branch: null
-repo: acme/app
+repo: ae-lexs/realtime-messaging-platform
 owner: null
 claimed_at: null
 artifacts:
