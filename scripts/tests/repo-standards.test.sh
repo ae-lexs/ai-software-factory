@@ -47,6 +47,12 @@ good | sed 's#^      pr_template: templates/pr.md#      pr_template: |\n        
 good | sed 's#^      commit: conventional$#      commit: \&c conventional#' >"${T}/anchor.yaml"
 good | sed 's#^      issue_template: templates/ticket.md#      issue_template: *c#' >"${T}/alias.yaml"
 good | sed 's#^      red_commit: allowed-on-branch#&\n      reviewers: [alexis]#' >"${T}/unknown.yaml"
+# Review attempt 1, F2 and F3: duplicates and quoting are refused, not read past.
+good | sed 's#^      red_commit: allowed-on-branch#&\n      branch: "evil/{slug}"#' >"${T}/dupkey.yaml"
+good | sed 's#^      red_commit: allowed-on-branch#&\n    standards:\n      commit: other#' >"${T}/dupblock.yaml"
+good | sed "s#^      branch: \"{type}/{issue}-{slug}\"   \# Q2#      branch: '{type}/{issue}-{slug}'#" >"${T}/squote.yaml"
+good | sed 's#^      branch: "{type}/{issue}-{slug}"   \# Q2#      branch: "{type}/{issue}-{slug}" junk here#' >"${T}/trailing.yaml"
+good | sed 's#^      commit: conventional$#      commit: "a\\"b"#' >"${T}/backslash.yaml"
 
 pass=0; fail=0
 check() { # name want-exit want-stdout(or '' to skip) cmd...
@@ -87,11 +93,19 @@ check "T2b YAML anchor refuses"           1 '' "${S}" --file "${T}/anchor.yaml" 
 check "T2b YAML alias refuses"            1 '' "${S}" --file "${T}/alias.yaml" acme/app branch
 check "T2b unknown key refuses"           1 '' "${S}" --file "${T}/unknown.yaml" acme/app branch
 check_err "T2b message names the unknown key" 'reviewers'
+check "F2 a key given twice refuses"       1 '' "${S}" --file "${T}/dupkey.yaml" acme/app branch
+check_err "F2 message names the key" 'branch'
+check "F2 a second standards: block refuses" 1 '' "${S}" --file "${T}/dupblock.yaml" acme/app commit
+check "F3 a single-quoted value refuses"  1 '' "${S}" --file "${T}/squote.yaml" acme/app branch
+check "F3 text after the closing quote refuses" 1 '' "${S}" --file "${T}/trailing.yaml" acme/app branch
+check "F3 a backslash in a quoted value refuses" 1 '' "${S}" --file "${T}/backslash.yaml" acme/app commit
 
 # T3: the branch name is rendered, not typed (Q2).
 check "T3 RMP#84 example" 0 'feat/84-pull-request-template' "${S}" "${F[@]}" branch-name acme/app 84 feat "Pull request template"
 check "T3 punctuation collapses to one hyphen" 0 'fix/7-session-check-subagent-route' "${S}" "${F[@]}" branch-name acme/factory 7 fix "Session check: --subagent route!"
 check "T3 slug cut to 40 chars at a hyphen" 0 'docs/76-standards-adapter-the-target-repos' "${S}" "${F[@]}" branch-name acme/factory 76 docs "Standards adapter: the target repo's standards win, always"
+check "F1 one long word is cut to 40 chars" 0 "feat/1-$(printf 'a%.0s' {1..40})" "${S}" "${F[@]}" branch-name acme/app 1 feat "$(printf 'a%.0s' {1..60})"
+check "F1 a 45-char word then more is cut to 40" 0 "feat/1-$(printf 'b%.0s' {1..40})" "${S}" "${F[@]}" branch-name acme/app 1 feat "$(printf 'b%.0s' {1..45}) tail"
 check "T3 a type that isn't lower-case letters refuses" 2 '' "${S}" "${F[@]}" branch-name acme/app 84 "Feat!" "x"
 check "T3 a non-numeric issue refuses"    2 '' "${S}" "${F[@]}" branch-name acme/app 8a feat "x"
 check "T3 a title with no letters or digits refuses" 2 '' "${S}" "${F[@]}" branch-name acme/app 84 feat "!!"
