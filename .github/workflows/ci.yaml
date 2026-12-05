@@ -37,7 +37,7 @@ jobs:
           fetch-depth: 0
       - name: make test (bash 3.2, BSD tools)
         env:
-          FACTORY_EXPECT_SKIPS: "adr-amendment-check artifact-check claim"
+          FACTORY_EXPECT_SKIPS: "adr-amendment-check artifact-check claim gate-check-advance"
         run: make test
 
   lint:
