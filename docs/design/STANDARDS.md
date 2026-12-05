@@ -99,7 +99,7 @@ Order: architecture → types → lint/CI → test → docs last.
 
 | Standard | Best level | Mechanism | Where |
 |---|---|---|---|
-| Branch name | architecture | the factory computes the name from the adapter (`scripts/branch-name.sh <repo> <N>`); there is no free-text place to type `work/<N>` | factory |
+| Branch name | architecture | the factory computes the name from the adapter (`scripts/repo-standards.sh branch-name <repo> <N> <type> <title>`, as built in #76); there is no free-text place to type a fixed name | factory |
 | Branch name (backstop) | CI | a ruleset or a job that fails a PR whose head ref doesn't match `^(feat|fix|refactor|docs|test|chore|perf|ci)/` | RMP |
 | PR title = squash message | CI | a PR-title job (Conventional Commits, type table, scope list); error names the allowed types | RMP |
 | Commit messages on branches | none needed | squash removes them; CONTRIBUTING already says they may be informal | n/a |
@@ -108,7 +108,7 @@ Order: architecture → types → lint/CI → test → docs last.
 | Layers (R8) | architecture + lint | make `arch-go` / `go-arch-lint` actually run in CI, with a config for the installed tool; enable `depguard` for the SDK rules | RMP |
 | `contextcheck` (R12) | lint | enable it, or delete the claim | RMP |
 | Integration tests (R17) | CI | add the job, or delete the claim | RMP |
-| PR body shape | skill | `pr` step in the execute contract: render RMP's template, then append factory sections | factory |
+| PR body shape | skill | skill `repo-standards` (#76): render the repo's template with its headings unchanged; the factory's evidence goes under How Tested and Rollout and verification (Q4), not in appended sections | factory |
 | Issue body | template | keep `ticket.md`; offer it to RMP as `.github/ISSUE_TEMPLATE` only if Alexis wants humans to use it | factory |
 | Go invariants not lintable | rubric | review lenses L2…: goroutine owner, fakes over mocks, no `time.Sleep`, errors handled-or-returned | factory review |
 | Terraform | CI | already checked (R18); providers-only-in-environments stays review | RMP |
@@ -137,7 +137,7 @@ Anti-rationalization rows for `repo-standards`, written in advance:
 
 1. Add the repo under `repos:` with a `standards:` block naming its source files, branch pattern, commit convention, PR and issue templates, and the one local command that equals its CI.
 2. Run a one-off `standards` inventory (this document's §2 as a template): each rule, its file and line, and what enforces it. Gaps ("claimed", "written") go to the org as issues, not into factory text.
-3. The factory refuses to start execute for a repo with no `standards:` block, or with a `checks` command that fails on a clean `main`.
+3. The factory refuses to start execute for a repo with no `standards:` block (D1, as built in #76). The block has no `checks` key: the repo's `gate` targets, one level up, are what the factory runs.
 4. Factory-only rules (gates, artifacts, public-artifact boundary) stay in the factory's `standards/` and apply on top. When one conflicts with a repo rule, it is a decision for the org's owner, recorded in the adapter (like Q3), never a silent override.
 
 ## 5. Decisions
@@ -186,3 +186,4 @@ Anti-rationalization rows for `repo-standards`, written in advance:
 | 2026-12-05 | v0.2: Q1–Q6 recorded as decided by Alexis (§5.1); adapter fields updated to the decisions; one make target per check, shared by hook, gate-check and CI. |
 | 2026-12-05 | v0.3: Q4 addition (Alexis): a fifth PR heading, Rollout and verification, and every claim in a PR links to its source (factory#76 comment 7431482170). |
 | 2026-12-05 | v1.0: committed by #76 as docs/design/STANDARDS.md. §4.1 matches the adapter as built: no `checks` key (`gate` stays), `pr_template` is `.github/pull_request_template.md` (D3), `issue_template` is a path, a missing block is a refusal (D1), the reader's limits (D2), the factory's own pattern (D4), lens L2 (D5). |
+| 2026-12-05 | v1.1: §4.2 and §4.4 match the adapter as built: `repo-standards.sh branch-name`, PR evidence under the repo's headings (Q4), no `checks` key (#76 review F5). |
