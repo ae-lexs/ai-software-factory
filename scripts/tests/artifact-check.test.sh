@@ -15,6 +15,9 @@ ROOT="$(cd "${HERE}/.." && pwd -P)"
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 tmp_dir T
 trap 'rm -rf "${T}"' EXIT
+# manifest.sh mirrors advance, reopen and close-unfinished to the tracker
+# (#55): a stub here, never the network.
+printf '#!/usr/bin/env bash\nexit 0\n' >"${T}/tracker-stub"; chmod +x "${T}/tracker-stub"; export FACTORY_TRACKER="${T}/tracker-stub"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 RESUME_SKIP_CHECKS=1
 g() { git -c user.name=t -c user.email=t@example.invalid -c init.defaultBranch=main "$@"; }
 mkdir -p "${T}/work" "${T}/other" "${T}/prompts" "${T}/reports"
@@ -175,7 +178,9 @@ check "advance on an invalid work dir: 1"             1 'notes.md' -- "${HERE}/m
 cmp -s "${T}/m8.before" "${T}/work/8/manifest.md"; result $(( $? == 0 )) "refused advance left the manifest unchanged"
 has   "stage unchanged after the refused advance"     "${T}/work/8/manifest.md" '^stage: execute$'
 rm "${T}/work/8/notes.md"
-check "advance with evidence holding ': ' and ' #'"   0 -- "${HERE}/manifest.sh" advance "${T}/work/8/manifest.md" 'spec.md: D1 answered on issue #21' review "Gate: green."
+# (#55: evidence whose first word names a file in the work folder must name a
+# non-empty one, and this fixture has no spec.md; the quoting case is unchanged.)
+check "advance with evidence holding ': ' and ' #'"   0 -- "${HERE}/manifest.sh" advance "${T}/work/8/manifest.md" 'spec gate: D1 answered on issue #21' review "Gate: green."
 check "the advanced manifest still validates"         0 -- "${CHECK}" --require-type "${T}/work/8"
 manifest "${T}/work/9/manifest.md"; cp "${T}/work/9/manifest.md" "${T}/m9.before"
 check "advance to a stage the schema lacks: 2"        2 'shipping' -- "${HERE}/manifest.sh" advance "${T}/work/9/manifest.md" ev shipping "x"

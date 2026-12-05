@@ -15,6 +15,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 tmp_dir T
 trap 'rm -rf "${T}"' EXIT
+# manifest.sh mirrors advance, reopen and close-unfinished to the tracker
+# (#55): a stub here, never the network.
+printf '#!/usr/bin/env bash\nexit 0\n' >"${T}/tracker-stub"; chmod +x "${T}/tracker-stub"; export FACTORY_TRACKER="${T}/tracker-stub"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 G="${HERE}/gate-check.sh"

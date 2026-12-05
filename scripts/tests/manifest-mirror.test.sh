@@ -90,9 +90,9 @@ before="$(grep -c '^| 20' "${T}/w2/7/manifest.md")"
 after="$(grep -c '^| 20' "${T}/w2/7/manifest.md")"
 result $(( rc == 0 && after == before + 1 )) "two-line log text: exit 0, exactly one new row" "rc=${rc} rows ${before}->${after}"
 row="$(grep '^| 20' "${T}/w2/7/manifest.md" | tail -n 1)"
-[[ "${row}" == *'line one<br>line two<br>three \| four |' ]]; result $(( $? == 0 )) "newlines become <br>, '|' is escaped" "${row}"
+if [[ "${row}" == *'line one<br>line two<br>three \| four |' ]]; then r=1; else r=0; fi; result "${r}" "newlines become <br>, '|' is escaped" "${row}"
 "${MS}" log "${T}/w2/7/manifest.md" spec 'a back\slash \t stays' >/dev/null 2>&1
-[[ "$(grep '^| 20' "${T}/w2/7/manifest.md" | tail -n 1)" == *'a back\slash \t stays |' ]]; result $(( $? == 0 )) "backslashes reach the row unchanged"
+if [[ "$(grep '^| 20' "${T}/w2/7/manifest.md" | tail -n 1)" == *'a back\slash \t stays |' ]]; then r=1; else r=0; fi; result "${r}" "backslashes reach the row unchanged"
 mkdir -p "${T}/w3/7"; printf -- '---\ntype: manifest\n---\n\n# no log here\n' >"${T}/w3/7/manifest.md"
 out="$("${MS}" log "${T}/w3/7/manifest.md" spec "x" 2>&1)"; rc=$?
 result $(( rc == 2 )) "a manifest with no Log table: exit 2" "rc=${rc}"
@@ -123,13 +123,13 @@ result $(( rc == 3 )) "tracker failure: advance exits 3 (manifest written, mirro
 grep -q 'mirror failed' "${T}/m4/7/manifest.md"; result $(( $? == 0 )) "tracker failure: 'mirror failed' logged"
 
 fresh e; mk "${T}/m5/7" verify
-"${MS}" advance "${T}/m5/7/manifest.md" ev done "verified" >/dev/null 2>&1; rc=$?
+"${MS}" advance "${T}/m5/7/manifest.md" ev "done" "verified" >/dev/null 2>&1; rc=$?
 result $(( rc == 0 )) "advance verify -> done: exit 0" "rc=${rc}"
 result $(( $(grep -cx 'set-stage acme/app 7 done' "${STUB}/calls.log") == 1 && $(grep -cx 'close acme/app 7 completed' "${STUB}/calls.log") == 1 )) "done: set-stage done, then close completed" "$(cat "${STUB}/calls.log")"
-[[ "$(head -n 1 "${STUB}/calls.log")" == "set-stage acme/app 7 done" ]]; result $(( $? == 0 )) "set-stage runs before close"
+if [[ "$(head -n 1 "${STUB}/calls.log")" == "set-stage acme/app 7 done" ]]; then r=1; else r=0; fi; result "${r}" "set-stage runs before close"
 
 fresh f; mk "${T}/m6/7" verify; echo 1 >"${STUB}/rc"
-"${MS}" advance "${T}/m6/7/manifest.md" ev done "verified" >/dev/null 2>&1
+"${MS}" advance "${T}/m6/7/manifest.md" ev "done" "verified" >/dev/null 2>&1
 result $(( $(grep -c '^close' "${STUB}/calls.log") == 0 )) "a failed set-stage: close is never called" "$(cat "${STUB}/calls.log")"
 
 fresh g; mk "${T}/m7/7" review
@@ -149,14 +149,14 @@ result $(( $(grep -cx 'close acme/app 7 duplicate' "${STUB}/calls.log") == 1 )) 
 # The close-item.sh checks, now in advance: an evidence file named in the work
 # folder must be non-empty; a comment URL must be on this item's issue.
 fresh i; mk "${T}/m9/7" verify; : >"${T}/m9/7/run.log"
-"${MS}" advance "${T}/m9/7/manifest.md" run.log done "x" >/dev/null 2>&1; rc=$?
+"${MS}" advance "${T}/m9/7/manifest.md" run.log "done" "x" >/dev/null 2>&1; rc=$?
 result $(( rc == 2 && $(calls) == 0 )) "evidence file empty: refused, no tracker call" "rc=${rc}"
 grep -q '^stage: verify$' "${T}/m9/7/manifest.md"; result $(( $? == 0 )) "evidence file empty: stage unchanged"
 fresh j; mk "${T}/m10/7" verify
-"${MS}" advance "${T}/m10/7/manifest.md" https://github.com/acme/app/issues/8#issuecomment-5 done "x" >/dev/null 2>&1; rc=$?
+"${MS}" advance "${T}/m10/7/manifest.md" https://github.com/acme/app/issues/8#issuecomment-5 "done" "x" >/dev/null 2>&1; rc=$?
 result $(( rc == 2 && $(calls) == 0 )) "comment URL on another issue: refused, no tracker call" "rc=${rc}"
 fresh k; mk "${T}/m11/7" verify
-"${MS}" advance "${T}/m11/7/manifest.md" https://github.com/acme/app/issues/7#issuecomment-5 done "x" >/dev/null 2>&1; rc=$?
+"${MS}" advance "${T}/m11/7/manifest.md" https://github.com/acme/app/issues/7#issuecomment-5 "done" "x" >/dev/null 2>&1; rc=$?
 result $(( rc == 0 )) "comment URL on this issue: accepted" "rc=${rc}"
 
 # Not relying on set -e: a copy of the scripts with errexit removed refuses the same way.
@@ -168,10 +168,10 @@ fresh n1; mk "${T}/n1/7" spec
 "${NE}/scripts/manifest.sh" advance "${T}/n1/7/manifest.md" "" split "gate" >/dev/null 2>&1; rc=$?
 result $(( rc == 2 && $(calls) == 0 )) "no errexit: refused advance, no tracker call" "rc=${rc} calls=$(calls)"
 fresh n2; mk "${T}/n2/7" verify; echo 1 >"${STUB}/rc"
-"${NE}/scripts/manifest.sh" advance "${T}/n2/7/manifest.md" ev done "x" >/dev/null 2>&1; rc=$?
+"${NE}/scripts/manifest.sh" advance "${T}/n2/7/manifest.md" ev "done" "x" >/dev/null 2>&1; rc=$?
 result $(( rc == 3 && $(grep -c '^close' "${STUB}/calls.log") == 0 )) "no errexit: failed set-stage, close never called, exit 3" "rc=${rc} $(cat "${STUB}/calls.log")"
 fresh n3; mk "${T}/n3/7" verify; : >"${T}/n3/7/run.log"
-"${NE}/scripts/manifest.sh" advance "${T}/n3/7/manifest.md" run.log done "x" >/dev/null 2>&1; rc=$?
+"${NE}/scripts/manifest.sh" advance "${T}/n3/7/manifest.md" run.log "done" "x" >/dev/null 2>&1; rc=$?
 result $(( rc == 2 && $(calls) == 0 )) "no errexit: empty evidence refused, no tracker call" "rc=${rc}"
 
 # ---- D2 a: tracker-gh.sh owner check; comment and edit-body ------------------

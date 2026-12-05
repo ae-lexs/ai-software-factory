@@ -79,6 +79,16 @@ yaml_scalar() {
   esac
 }
 
+# A value for `set` (#55): one already written as a quoted scalar ("..." or
+# '...') is kept as given; anything else goes through yaml_scalar, so a value
+# holding ': ' is quoted and a plain one is written as before.
+set_value() {
+  case "$1" in
+    \"*\"|\'*\') printf '%s' "$1" ;;
+    *) yaml_scalar "$1" ;;
+  esac
+}
+
 get() {
   awk -v k="$1" '
     NR==1 && $0!="---" { exit }
@@ -103,7 +113,8 @@ merge_mode() {
 set_key() { # key value
   local tmp
   tmp_file tmp "$(dirname "${f}")"
-  awk -v k="$1" -v v="$2" '
+  V="$2" awk -v k="$1" '
+    BEGIN { v=ENVIRON["V"] }   # not -v: awk would read backslashes in the value as escapes
     NR==1 { print; if ($0!="---") bad=1; next }
     !done && !bad && index($0, k":")==1 { print k": "v; done=1; next }
     !done && !bad && $0=="---" { print k": "v; done=1; print; next }
@@ -113,12 +124,23 @@ set_key() { # key value
   mv "${tmp}" "${f}"
 }
 
+# One table row from any text (#55): CRLF, LF and CR become `<br>` (D3), and a
+# `|` not already escaped becomes `\|`, so a row never splits or adds a column.
+row_text() {
+  local t="$1"
+  t="${t//$'\r\n'/<br>}"; t="${t//$'\n'/<br>}"; t="${t//$'\r'/<br>}"
+  t="${t//\\|/$'\001'}"; t="${t//|/\\|}"; t="${t//$'\001'/\\|}"
+  printf '%s' "${t}"
+}
+
 append_log() { # stage text
-  local ts tmp
+  local ts tmp rc=0
   ts="$(now)"
   tmp_file tmp "$(dirname "${f}")"
-  local row="| ${ts} | $1 | $2 |"
-  awk -v row="${row}" '
+  local row
+  row="| ${ts} | $(row_text "$1") | $(row_text "$2") |"
+  ROW="${row}" awk '
+    BEGIN { row=ENVIRON["ROW"] }   # not -v: escapes in the text would be processed
     { line[NR]=$0 }
     /^## Log[[:space:]]*$/ { inlog=1; next }
     inlog && /^## / { inlog=0 }
@@ -127,8 +149,13 @@ append_log() { # stage text
       if (!last) exit 3
       for (i=1; i<=NR; i++) { print line[i]; if (i==last) print row }
     }
-  ' "${f}" >"${tmp}" || { rm -f "${tmp}"; echo "manifest: ${f} has no ## Log table" >&2; exit 2; }
-  mv "${tmp}" "${f}"
+  ' "${f}" >"${tmp}" || rc=$?
+  if [[ ${rc} -ne 0 ]]; then
+    rm -f "${tmp}"
+    if [[ ${rc} -eq 3 ]]; then echo "manifest: ${f} has no ## Log table" >&2; else echo "manifest: writing the log row to ${f} failed (awk exit ${rc})" >&2; fi
+    exit 2
+  fi
+  mv "${tmp}" "${f}" || { echo "manifest: could not write ${f}" >&2; exit 2; }
   set_key updated "${ts}"
   echo "${row}"
 }
@@ -179,6 +206,56 @@ close_entry() { # cur next ts
     }
   ' "${f}" >"${tmp}" || { rc=$?; rm -f "${tmp}"; [[ ${rc} -eq 4 ]] && echo "manifest: stage $1 is already closed" >&2 || echo "manifest: no entry for stage $1" >&2; exit 2; }
   mv "${tmp}" "${f}"
+}
+
+# The close-item.sh checks (#55), run before anything is written: evidence
+# whose first word is a file name in the work folder (no '/', ending .md, .log
+# or .txt) must name a non-empty file there; evidence that is a comment URL
+# must be on this item's own issue.
+evidence_check() { # evidence
+  local w="${1%%[[:space:]]*}"; w="${w%:}"
+  if [[ "${w}" =~ ^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([0-9]+)#issuecomment-[0-9]+$ ]]; then
+    local r="${BASH_REMATCH[1]}" n="${BASH_REMATCH[2]}" mr mi
+    mr="$(get repo)"; mi="$(get id)"
+    if [[ "$(tr '[:upper:]' '[:lower:]' <<<"${r}")" != "$(tr '[:upper:]' '[:lower:]' <<<"${mr}")" || "${n}" != "${mi}" ]]; then
+      echo "manifest: the evidence is a comment on ${r}#${n}, not on this item (${mr}#${mi}); stage not changed" >&2; exit 2
+    fi
+  elif [[ "${w}" =~ ^[A-Za-z0-9_.-]+\.(md|log|txt)$ ]]; then
+    if [[ ! -s "$(dirname "${f}")/${w}" ]]; then
+      echo "manifest: the evidence names ${w}, which is missing or empty in $(dirname "${f}"); stage not changed" >&2; exit 2
+    fi
+  fi
+  return 0
+}
+
+# Mirror the stage to the tracker (#55 D1 a), called only after the manifest
+# write has been validated: set-stage, then close at done with the reason
+# mapped from closed_as (adapters/github-issues.md). Each step runs only if
+# the one before it succeeded, tested explicitly, not left to `set -e`. A
+# tracker exit 4 (budget or rate limit) logs "mirror deferred" and exits 4; any
+# other failure logs "mirror failed" and exits 3. Either way the manifest has
+# already changed: retry the mirror with tracker-gh.sh set-stage (and close).
+# FACTORY_TRACKER replaces tracker-gh.sh (a test seam).
+mirror() { # stage [closed_as]
+  local tr="${FACTORY_TRACKER:-${HERE}/tracker-gh.sh}" repo id reason="" rc=0 step=set-stage
+  repo="$(get repo)"; id="$(get id)"
+  case "${2:-}" in
+    "") ;;
+    completed) reason=completed ;;
+    duplicate|merged) reason=duplicate ;;
+    wont-do) reason="not planned" ;;
+    *) rc=2 ;;
+  esac
+  if [[ ${rc} -eq 0 && ( -z "${repo}" || -z "${id}" ) ]]; then rc=2; fi
+  if [[ ${rc} -eq 0 ]]; then "${tr}" set-stage "${repo}" "${id}" "$1" >/dev/null || rc=$?; fi
+  if [[ ${rc} -eq 0 && -n "${reason}" ]]; then step=close; "${tr}" close "${repo}" "${id}" "${reason}" >/dev/null || rc=$?; fi
+  if [[ ${rc} -eq 0 ]]; then return 0; fi
+  if [[ ${rc} -eq 4 ]]; then
+    append_log "$1" "mirror deferred: tracker ${step} exit 4 (budget or rate limit); the manifest is at $1; retry at the next stop" >/dev/null || exit 2
+    echo "manifest: the manifest is at $1; the tracker mirror is deferred (${step}, exit 4); retry at the next stop" >&2; exit 4
+  fi
+  append_log "$1" "mirror failed: tracker ${step} exit ${rc} for '${repo}#${id}'; the manifest is at $1; nothing after ${step} ran" >/dev/null || exit 2
+  echo "manifest: the manifest is at $1, but the tracker ${step} failed (exit ${rc}); nothing after it ran" >&2; exit 3
 }
 
 advance() { # evidence next text
@@ -232,14 +309,16 @@ advance() { # evidence next text
       || { echo "manifest: branch ${mbranch} does not resolve to a commit in ${clone}; stage not advanced" >&2; exit 2; }
     [[ "${head}" == "${lsha}" ]] || { echo "manifest: ${lg} is for ${lsha}, but ${mbranch} is at ${head}; run scripts/gate-check.sh on the head; stage not advanced" >&2; exit 2; }
   fi
+  evidence_check "${ev}"
   begin_write
   ts="$(now)"
   EV="$(yaml_scalar "${ev}")" RE="" close_entry "${cur}" "${next}" "${ts}"
   set_key stage "${next}"
   [[ "${next}" != "done" ]] || set_key closed_as completed
-  local row; row="$(append_log "${cur} → ${next}" "${text}")"
+  local row; row="$(append_log "${cur} → ${next}" "${text}")" || exit 2
   commit_write "advance"
   echo "${row}"
+  if [[ "${next}" == "done" ]]; then mirror "done" completed; else mirror "${next}"; fi
 }
 
 reopen() { # stage reason
@@ -255,9 +334,10 @@ reopen() { # stage reason
   ts="$(now)"
   EV="" RE="$(yaml_scalar "${reason}")" close_entry "${cur}" "${to}" "${ts}"
   set_key stage "${to}"
-  local row; row="$(append_log "${cur} ⟲ ${to}" "${reason}")"
+  local row; row="$(append_log "${cur} ⟲ ${to}" "${reason}")" || exit 2
   commit_write "reopen"
   echo "${row}"
+  mirror "${to}"
 }
 
 close_unfinished() { # as evidence text
@@ -275,16 +355,17 @@ close_unfinished() { # as evidence text
   set_key stage "done"
   set_key closed_as "${as}"
   [[ "${as}" == wont-do ]] || set_key superseded_by "${ev}"
-  local row; row="$(append_log "${cur} → done (${as})" "${text}")"
+  local row; row="$(append_log "${cur} → done (${as})" "${text}")" || exit 2
   commit_write "close-unfinished"
   echo "${row}"
+  mirror "done" "${as}"
 }
 
 case "${op}" in
   get)      [[ $# -eq 1 ]] || usage; get "$1" ;;
   set)      [[ $# -eq 2 ]] || usage
             schema_keys | grep -qxF -- "$1" || { echo "manifest: ${1} is not a manifest key (schemas/manifest.schema.yaml)" >&2; exit 2; }
-            set_key "$1" "$2" ;;
+            set_key "$1" "$(set_value "$2")" ;;
   log)      [[ $# -eq 2 ]] || usage; append_log "$1" "$2" ;;
   advance)  [[ $# -eq 3 ]] || usage; advance "$1" "$2" "$3" ;;
   reopen)   [[ $# -eq 2 ]] || usage; reopen "$1" "$2" ;;

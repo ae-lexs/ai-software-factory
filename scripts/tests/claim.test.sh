@@ -9,6 +9,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 tmp_dir T
 trap 'rm -rf "${T}"' EXIT
+# manifest.sh mirrors advance, reopen and close-unfinished to the tracker
+# (#55): a stub here, never the network.
+printf '#!/usr/bin/env bash\nexit 0\n' >"${T}/tracker-stub"; chmod +x "${T}/tracker-stub"; export FACTORY_TRACKER="${T}/tracker-stub"
 mkdir -p "${T}/work/1" "${T}/work/2" "${T}/work/3"
 for n in 1 2 3; do cat >"${T}/work/${n}/manifest.md" <<MD
 ---

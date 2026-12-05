@@ -18,6 +18,8 @@
 #   scripts/tracker-gh.sh close     OWNER/REPO NUMBER [REASON] -> close the issue; CLOSED read back. REASON:
 #                                    completed (default), 'not planned' or duplicate (gh issue close --reason;
 #                                    the mapping from a manifest's closed_as is in adapters/github-issues.md)
+#   scripts/tracker-gh.sh comment   OWNER/REPO NUMBER FILE   -> post FILE as a comment; the comment URL
+#   scripts/tracker-gh.sh edit-body OWNER/REPO NUMBER FILE   -> replace the issue body with FILE; the issue URL
 #   scripts/tracker-gh.sh pr-state  PR_URL                   -> OPEN|MERGED|CLOSED
 #   scripts/tracker-gh.sh issue-state OWNER/REPO NUMBER      -> OPEN|CLOSED
 #
@@ -40,6 +42,13 @@
 #     TRACKER_BACKOFF_CAP seconds away (default 600), then retries once.
 #     Otherwise, or when the retry is refused too, exit 4 ("deferred until").
 #     Never a loop.
+#
+# Owner and public checks (#55 D2 a). set-stage, close, comment and edit-body
+# refuse (exit 1, nothing sent) when the item's manifest (found with
+# scripts/factory-config.sh locate) is owned by another session; the refusal
+# names the holder and the claim time. No manifest, or no owner: the write goes.
+# comment and edit-body first run scripts/public-artifact-check.sh on FILE and
+# send nothing unless it passes (its exit status is theirs).
 #
 # Test seams (fixtures, not stubs of this script): TRACKER_ITEMS_JSON is a file
 # holding `gh project item-list --format json` output; TRACKER_PROJECT pins the
@@ -123,6 +132,24 @@ call() {
     echo "tracker-gh: rate-limited; waiting ${wait} s for the reset, then one retry" >&2
     sleep "${wait}"
   done
+}
+
+# ---- the owner check (#55 D2 a) ---------------------------------------------
+owner_check() { # repo number: return when this session may write, else exit 1
+  local loc man owner at
+  loc="$("${HERE}/factory-config.sh" locate "$1#$2" 2>/dev/null)" || return 0
+  man="$(eval "${loc}" && printf '%s' "${manifest:-}")" || return 0
+  [[ -n "${man}" && -f "${man}" ]] || return 0
+  owner="$("${HERE}/manifest.sh" get "${man}" owner)" || { echo "tracker-gh: cannot read the owner of $1#$2 (${man}); nothing sent" >&2; exit 1; }
+  [[ -z "${owner}" || "${owner}" == "${SESSION}" ]] && return 0
+  at="$("${HERE}/manifest.sh" get "${man}" claimed_at)" || at=""
+  echo "tracker-gh: REFUSED. $1#$2 is held by session ${owner} since ${at:-unknown}, not ${SESSION}; nothing sent" >&2; exit 1
+}
+public_check() { # file: return when it passes, else exit with the check's status
+  [[ -f "$1" && -r "$1" ]] || { echo "tracker-gh: cannot read ${1}" >&2; exit 2; }
+  local rc=0
+  "${HERE}/public-artifact-check.sh" "$1" >&2 || rc=$?
+  [[ ${rc} -eq 0 ]] || { echo "tracker-gh: ${1} did not pass the public-artifact check (exit ${rc}); nothing sent" >&2; exit "${rc}"; }
 }
 
 # ---- the Project's fixed ids, cached ---------------------------------------
@@ -214,6 +241,7 @@ case "${op}" in
     [[ $# -eq 3 ]] || usage; valid_repo "$1"; valid_num "$2"
     repo="$1"; n="$2"; s="$3"
     case "${s}" in context|spec|split|execute|review|verify|done) ;; *) echo "tracker-gh: unknown stage '${s}'" >&2; exit 2 ;; esac
+    owner_check "${repo}" "${n}"
     # Resolve the item before any write: a failed lookup must stop here, not
     # reach the write with an empty id (phase 11: a rate-limited read did).
     hit="$(find_item "${repo}" "${n}")" || exit $?
@@ -241,10 +269,21 @@ case "${op}" in
     [[ $# -eq 2 || $# -eq 3 ]] || usage; valid_repo "$1"; valid_num "$2"
     reason="${3:-completed}"
     case "${reason}" in completed|"not planned"|duplicate) ;; *) echo "tracker-gh: close reason is completed, 'not planned' or duplicate, not '${reason}'" >&2; exit 2 ;; esac
+    owner_check "$1" "$2"
     call close 1 -- issue close "$2" --repo "$1" --reason "${reason}" >/dev/null || exit $?
     got="$(call issue-state 1 -- issue view "$2" --repo "$1" --json state --jq .state)" || exit $?
     [[ "${got}" == CLOSED ]] || { echo "tracker-gh: close read back '${got}', wanted CLOSED" >&2; exit 1; }
     echo "${got}"
+    ;;
+  comment|edit-body)
+    [[ $# -eq 3 ]] || usage; valid_repo "$1"; valid_num "$2"
+    public_check "$3"
+    owner_check "$1" "$2"
+    if [[ "${op}" == comment ]]; then
+      call comment 1 -- issue comment "$2" --repo "$1" --body-file "$3" || exit $?
+    else
+      call edit-body 1 -- issue edit "$2" --repo "$1" --body-file "$3" || exit $?
+    fi
     ;;
   pr-state)  call pr-state 1 -- pr view "$1" --json state --jq .state ;;
   issue-state) [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"; call issue-state 1 -- issue view "$2" --repo "$1" --json state --jq .state ;;
