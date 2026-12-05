@@ -27,7 +27,7 @@
 - Approver: Alexis.
 
 ## On fail
-- Back to spec when a ticket cannot meet the gate without changing the spec.
+- Back to spec when a ticket cannot meet the gate without changing the spec: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`, with `needs-human-approval` (changing the spec is Alexis's call).
 
 ## Next stage
 execute, once per ticket.

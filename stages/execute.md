@@ -40,7 +40,7 @@
 7. **Same-session threshold** (Alexis, 2026-11-29). An item with an appetite of one day or less executes in the same session that ran its context and spec. An item above one day executes in a fresh session, or in a subagent given only the compiled prompt. Either way, review always runs in a fresh context.
 
 ## On fail
-- Back to spec, with `needs-human-approval`, when the ticket is wrong or a fix would change scope or design.
+- Back to spec, with `needs-human-approval`, when the ticket is wrong or a fix would change scope or design: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`, then add the label (reopen never touches the tracker), then `set-stage`.
 - Stay in execute for test or check failures, within the retry budget.
 - Stop and report to Alexis after three failed attempts, or when a fix would weaken a check.
 - Stop before step 1 when the session check fails.

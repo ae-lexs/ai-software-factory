@@ -42,8 +42,8 @@
 **Planned change, not active** (Alexis, 2026-11-29): an agent may merge once the review gate passes, but only after all gates are set up. Until then, Alexis merges.
 
 ## On fail
-- Critical or important findings go back to execute.
-- Spec gaps go back to spec.
+- Critical or important findings go back to execute: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`. No label.
+- Spec gaps go back to spec: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`. Add `needs-human-approval` only when the gap raises a decision nobody has made.
 - **A limited verification** (a narrow re-check after a stop rule ended the review loop, not a new review attempt) **reverts its commits only on a critical or important finding.** Nice-to-haves go to the work item's list (Alexis, 2026-12-05, #71; as clarified on #68). "If it finds anything" in a stop rule means a critical or important finding.
 
 ## Next stage

@@ -24,12 +24,16 @@ external_updated: <ISO 8601 UTC>  # the tracker's last-updated timestamp at that
 # Work item <id>: <title>
 
 <!--
-Manifest template v0.6. Lives in the target repo at docs/work/<id>/manifest.md.
+Manifest template v0.7 (#64: closed_as, superseded_by, reopened, reopen). Lives in the target repo at docs/work/<id>/manifest.md.
 Create it with /factory-new (scripts/factory-new.sh manifest OWNER/REPO#N
 title=...). Its frontmatter is checked against schemas/manifest.schema.yaml:
 an unknown key fails, and manifest.sh set refuses one. Optional keys the
-schema admits: backlog_order (integer), appetite (half day | 1 day | 2 days),
-blocked_by (a list of OWNER/REPO#N).
+schema admits: backlog_order (integer), appetite (half day | 1 day | 2 days;
+the budget Alexis confirms at the spec gate, required to go from spec to
+execute), blocked_by (a list of OWNER/REPO#N), closed_as (completed |
+duplicate | merged | wont-do; required on done, refused before it) and
+superseded_by (OWNER/REPO#N; required for duplicate and merged, else refused).
+A stage entry may carry `reopened: <reason>` instead of gate_evidence.
 
 The work item, not the agent, remembers where it is. An entry skill reads this
 frontmatter and factory.yaml, then loads the contract for `stage`.
@@ -69,7 +73,13 @@ body, comments, an answered decision. Sync before acting: if the tracker's
 updated time is newer than `external_updated`, read its changes first. This
 manifest owns `stage`: advance it here, then mirror it to the tracker with the
 adapter's `set stage`. A mirror that disagrees is reset from here and logged.
-Closed work is `done`.
+Closed work is `done`, with `closed_as`: `advance … done` writes `completed`;
+an item that didn't finish ends with `manifest.sh close-unfinished`.
+
+Going back. `advance` moves forward only. To send work back (an *On fail*
+rule), `manifest.sh reopen MANIFEST STAGE REASON`: the entry it leaves gets
+`left` and `reopened: REASON` (never gate evidence), a new entry opens for
+STAGE, and the log row reads "<cur> ⟲ STAGE".
 -->
 
 ## Log

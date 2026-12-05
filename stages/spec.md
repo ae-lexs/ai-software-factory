@@ -30,11 +30,11 @@
 - Approver: Alexis.
 
 ## On fail
-- Back to context when evidence is missing.
+- Back to context when evidence is missing: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"` (the reason is recorded, never gate evidence). No `needs-human-approval` label.
 - Stay in spec when sections are incomplete.
 
 ## Next stage
-split, or execute when the ticket is already one to two days of work.
+split, or execute when the ticket is already one to two days of work. The size check is the item's `appetite` (`half day`, `1 day` or `2 days`): a budget the agent proposes and Alexis confirms at this gate, not an estimate (Alexis, 2026-11-29, #64 D3). `scripts/manifest.sh advance` refuses spec → execute without one: record the confirmed appetite, or go to split.
 
 ## Open questions
 - The ADR threshold, written precisely (DESIGN.md §11).

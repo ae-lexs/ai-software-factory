@@ -41,7 +41,7 @@ Run [`scripts/public-artifact-check.sh`](../scripts/public-artifact-check.sh) on
 | **comment** | `gh issue comment "$ID" --repo "$REPO" --body-file comment.md` | The comment URL |
 | **read changes** | `gh issue view "$ID" --repo "$REPO" --json updatedAt,state,title,body,labels,comments` and filter `comments` by `createdAt > since`. The stage mirror: `scripts/tracker-gh.sh get-stage "$REPO" "$ID"` (a narrow GraphQL read) | `updatedAt` is the external last-updated timestamp |
 | **set stage** | `scripts/tracker-gh.sh set-stage "$REPO" "$ID" "$S"` (a GraphQL `updateProjectV2ItemFieldValue` on the item found by repo and number). It never closes the issue | The field, read back narrowly; exit 1 if it differs, 4 if deferred |
-| **close** | `scripts/tracker-gh.sh close "$REPO" "$ID"` (`gh issue close --reason completed`) | `CLOSED`, read back; called by verify after `set stage done` |
+| **close** | `scripts/tracker-gh.sh close "$REPO" "$ID" [REASON]` (`gh issue close --reason`; REASON is `completed`, the default, `not planned` or `duplicate`). From a manifest's `closed_as`: completed → `completed`; duplicate and merged → `duplicate`; wont-do → `not planned` | `CLOSED`, read back; called by verify after `set stage done`, and after `manifest.sh close-unfinished` |
 
 ### Cost and budget (#26)
 
@@ -84,6 +84,7 @@ The `stage:*` label definitions are **retired, not deleted** (Alexis, 2026-11-29
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | `close` takes a reason, mapped from the manifest's `closed_as` (#64). |
 | 2026-11-29 | v0.5. Narrow GraphQL reads, cached ids, a per-session budget and bounded back-off; `close` is its own operation and `set stage` never closes (#26). |
 | 2026-11-29 | v0.4. One Project per repo (Alexis); `Order` and `Appetite` in setup; `scripts/tracker-gh.sh` looks items up by repo and number, with the failing case as a test. |
 | 2026-11-29 | v0.3. The `stage:*` label definitions are retired, not deleted, and kept for closed history (Alexis's decision). |
