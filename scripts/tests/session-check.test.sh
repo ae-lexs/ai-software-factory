@@ -88,6 +88,35 @@ prompt "${A}/3/prompt-execute-2.md" "**Ran in session:** ${BT}bbbb-2222${BT}"
 run_case "--attempt: new prompt from another session" 0 --attempt "${A}/3/manifest.md" bbbb-2222
 run_case "--attempt: unreadable manifest" 2 --attempt "${A}/nope/manifest.md" aaaa-1111
 
+# ---- #41 review F1 (a), Alexis 2026-12-05: the attempt's prompt is the newest
+# prompt-execute-*.md (highest number); the prompt before it is the next lower
+# number. The execute-entry count is not used.
+P() { prompt "$1" "**Ran in session:** ${BT}$2${BT}"; }
+mkm "${A}/h" 4; P "${A}/h/prompt-execute-1.md" aaaa-1111; P "${A}/h/prompt-execute-2.md" cccc-3333
+run_case "F1a history: 4 entries, newest prompt 2 in this session" 0 --attempt "${A}/h/manifest.md" cccc-3333
+mkm "${A}/r" 2; P "${A}/r/prompt-execute-1.md" aaaa-1111; P "${A}/r/prompt-execute-2.md" bbbb-2222; P "${A}/r/prompt-execute-3.md" cccc-3333
+run_case "F1b re-issued prompt: 2 entries, newest prompt 3 in this session" 0 --attempt "${A}/r/manifest.md" cccc-3333
+run_case "F1b re-issued: the prompt before the newest is 2, not entry-count based" 1 --attempt "${A}/r/manifest.md" bbbb-2222
+mkm "${A}/num" 2; P "${A}/num/prompt-execute-2.md" aaaa-1111; P "${A}/num/prompt-execute-10.md" cccc-3333
+run_case "numeric order: 10 is newer than 2 (this session)" 0 --attempt "${A}/num/manifest.md" cccc-3333
+run_case "numeric order: 10 is newer than 2 (2's session refused)" 1 --attempt "${A}/num/manifest.md" aaaa-1111
+mkm "${A}/gap" 2; P "${A}/gap/prompt-execute-1.md" aaaa-1111; P "${A}/gap/prompt-execute-3.md" aaaa-1111
+run_case "a gap in numbering: the next lower prompt ran in this session: refused" 1 --attempt "${A}/gap/manifest.md" aaaa-1111
+
+# ---- #41 review F2 (K4): the attempt check runs after the prompt exists: not
+# in SKILL step 2, and in step 7 after factory-new compiled-prompt.
+SK="${HERE}/../skills/factory-run/SKILL.md"
+step2="$(grep -m1 '^2\. \*\*Session check' "${SK}" || true)"
+if [[ -n "${step2}" && "${step2}" != *"--attempt"* ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-40s\n' "${s}" "SKILL step 2 does not run --attempt"
+step7="$(awk '/^7\. \*\*Do the stage/ {s=1} s && /^8\. / {exit} s' "${SK}")"
+fn="${step7%%factory-new compiled-prompt*}"; sc="${step7%%session-check.sh --attempt*}"
+if [[ "${fn}" != "${step7}" && "${sc}" != "${step7}" && ${#fn} -lt ${#sc} ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-40s\n' "${s}" "SKILL step 7: factory-new compiled-prompt, then session-check.sh --attempt"
+TPL="${HERE}/../templates/compiled-prompt.md"
+if sed -n '/^## Standing rules/,/^## /p' "${TPL}" | grep -qF -- '--attempt'; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-40s\n' "${s}" "the template's standing rules name --attempt (review N2)"
+
 # factory-new.sh compiled-prompt refuses a new prompt in the session that ran the previous one.
 FW="${T}/fw"; mkdir -p "${FW}/7"
 printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FW}" >"${T}/fw.config"
