@@ -163,6 +163,7 @@ target "${S}/tracker-gh.sh"            -- "${S}/tracker-gh.sh" issue-state o/r 1
 # shellcheck disable=SC2016  # the fixture script expands $1 itself
 target "${S}/public-artifact-check.sh" -- bash -c 'echo x | "$1" -' _ "${S}/public-artifact-check.sh"
 target "${S}/shared-drift-check.sh"    -- "${S}/shared-drift-check.sh"
+target "${S}/gate-check.sh"            -- "${S}/gate-check.sh" --repo "${HERE}/.." --out "${T}" --targets test HEAD
 for t in "${S}"/tests/*.test.sh; do
   case "${t##*/}" in tmp.test.sh|mktemp-check.test.sh) continue ;; esac
   grep -q -e "${MK}" -e 'lib/tmp.sh' "${t}" || continue
