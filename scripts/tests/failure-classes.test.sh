@@ -2,9 +2,15 @@
 # The known failure classes (#96; Alexis, 2026-12-05): standards/hooks-and-checks.md
 # lists K1-K5, and every execute run is sent to them before it writes code: the
 # execute contract and the compiled-prompt template both name the section. A
-# rename or a dropped pointer fails here.
+# rename or a dropped pointer fails here. K5's advice is also run against make
+# itself (#96 review F1): a value from the environment survives only when the
+# recipe reads it as $$VAR.
 # Usage: scripts/tests/failure-classes.test.sh
 set -uo pipefail
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 ROOT="${HERE}/.."
@@ -24,6 +30,24 @@ for k in K1 K2 K3 K4 K5; do
   result "$(( n == 1 ))" "the section has exactly one ${k} row"
 done
 has "K2 names MAKEFLAGS" "${STD}" "MAKEFLAGS"
+
+# K5, the text: the row tells the reader to read an environment value as $$VAR.
+k5="$(awk '/^## Known failure classes/ {s=1; next} s && /^## / {s=0} s' "${STD}" 2>/dev/null | grep "^| K5 |" || true)"
+case "${k5}" in *'$$VAR'*) result 1 "K5 says to read an environment value as \$\$VAR" ;; *) result 0 "K5 says to read an environment value as \$\$VAR" ;; esac
+
+# K5, the behaviour (#96 review F1): GNU make imports the environment as make
+# variables, so $(V) in a recipe is still expanded by make; $$V is read by the
+# shell. Fixture values hold $(echo x) and $$. K2: the caller's MAKEFLAGS are cleared.
+printf 'show:\n\t@printf "%%s\\n" "make-ref=[$(V)]" "shell-ref=[$$V]"\n' >"${T}/Makefile" \
+  || { echo "failure-classes: cannot write the make fixture" >&2; exit 2; }
+k5make() { env -u MAKEFLAGS -u MFLAGS -u GNUMAKEFLAGS make -s -f "${T}/Makefile" "$@" 2>&1; }
+for v in '$(echo x)' 'a$$b'; do
+  out="$(V="${v}" k5make show)"
+  [[ "${out}" == *"shell-ref=[${v}]"* ]]; result "$(( $? == 0 ))" "K5: an environment value read as \$\$V arrives unchanged (${v})"
+  [[ "${out}" != *"make-ref=[${v}]"* ]]; result "$(( $? == 0 ))" "K5: an environment value read as \$(V) is changed by make (${v})"
+  out="$(k5make show "V=${v}")"
+  [[ "${out}" != *"shell-ref=[${v}]"* && "${out}" != *"make-ref=[${v}]"* ]]; result "$(( $? == 0 ))" "K5: make V=<value> is changed by make either way (${v})"
+done
 has "execute contract names the section" "${ROOT}/stages/execute.md" "Known failure classes"
 has "compiled-prompt template names the section" "${ROOT}/templates/compiled-prompt.md" "Known failure classes"
 has "factory-run skill names the section" "${ROOT}/skills/factory-run/SKILL.md" "Known failure classes"
