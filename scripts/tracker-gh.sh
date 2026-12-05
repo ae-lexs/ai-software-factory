@@ -136,9 +136,14 @@ call() {
 
 # ---- the owner check (#55 D2 a) ---------------------------------------------
 owner_check() { # repo number: return when this session may write, else exit 1
-  local loc man owner at
-  loc="$("${HERE}/factory-config.sh" locate "$1#$2" 2>/dev/null)" || return 0
-  man="$(eval "${loc}" && printf '%s' "${manifest:-}")" || return 0
+  local loc man owner at rc=0
+  # Only "the repo is not configured" (locate exit 1) means no manifest, so
+  # the write goes. Any other failure, such as no config (exit 2), means the
+  # owner can't be checked: refuse (review F3, K1: fail closed).
+  loc="$("${HERE}/factory-config.sh" locate "$1#$2" 2>/dev/null)" || rc=$?
+  [[ ${rc} -eq 1 ]] && return 0
+  [[ ${rc} -eq 0 ]] || { echo "tracker-gh: REFUSED. cannot check the owner of $1#$2 (factory-config.sh locate exit ${rc}: is the config readable?); nothing sent" >&2; exit 1; }
+  man="$(eval "${loc}" && printf '%s' "${manifest:-}")" || { echo "tracker-gh: REFUSED. cannot check the owner of $1#$2 (unreadable locate output); nothing sent" >&2; exit 1; }
   [[ -n "${man}" && -f "${man}" ]] || return 0
   owner="$("${HERE}/manifest.sh" get "${man}" owner)" || { echo "tracker-gh: cannot read the owner of $1#$2 (${man}); nothing sent" >&2; exit 1; }
   [[ -z "${owner}" || "${owner}" == "${SESSION}" ]] && return 0

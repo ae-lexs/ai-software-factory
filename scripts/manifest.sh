@@ -18,25 +18,33 @@
 #       plain YAML scalar. NEXT must be later than the current stage (exit 2:
 #       going back is `reopen`). From spec to execute it needs `appetite`
 #       (exit 2: record the appetite Alexis confirmed, or go to split). To
-#       done it also writes `closed_as: completed`.
+#       done it also writes `closed_as: completed`. After the write it mirrors
+#       NEXT to the tracker (set-stage, then close at done), the steps in order,
+#       each one's status tested: exit 4 when the tracker is deferred (logged
+#       "mirror deferred"), exit 3 when it failed (logged "mirror failed");
+#       the manifest has changed either way.
 #   scripts/manifest.sh reopen MANIFEST STAGE REASON
 #       send the item back to STAGE, strictly earlier than the current one:
 #       close the current entry with `left` and `reopened: REASON` (never gate
 #       evidence), append STAGE's entry, set `stage`, log "<cur> ⟲ STAGE".
 #       Refuses a done item, an empty REASON and a STAGE that is not earlier
-#       (exit 2, nothing written). Validated and restored like advance. Never
-#       touches the tracker or its labels.
+#       (exit 2, nothing written). Validated and restored like advance; then
+#       mirrors STAGE to the tracker (set-stage) like advance. Never touches the
+#       tracker's labels: add one the contract names after it.
 #   scripts/manifest.sh close-unfinished MANIFEST AS EVIDENCE TEXT
 #       end an item that did not finish: AS is duplicate or merged (EVIDENCE is
 #       the superseding item, OWNER/REPO#N, written as `superseded_by`) or
 #       wont-do (EVIDENCE is the https link to Alexis's recorded decision).
 #       EVIDENCE closes the open entry as its gate evidence; sets `stage: done`
-#       and `closed_as: AS`; logs TEXT. Validated and restored like advance.
+#       and `closed_as: AS`; logs TEXT. Validated and restored like advance;
+#       then mirrors done and closes the issue with the reason AS maps to.
 #
 # Frontmatter is the block between the first two '---' lines. `get` drops a
 # trailing '# comment' and surrounding quotes. `set` replaces the key's line,
-# or inserts it before the closing '---'; the value is written as given (use
-# `null` for none). `log` writes a row "| <now UTC> | STAGE | TEXT |" after the
+# or inserts it before the closing '---'. The value is written as given only
+# when it is a plain scalar or exactly one quoted scalar; anything else is
+# quoted (yaml_scalar), so the frontmatter stays valid YAML (use `null` for
+# none). `log` writes a row "| <now UTC> | STAGE | TEXT |" after the
 # last row of the table under "## Log", and sets `updated` to the same time.
 # Shared by sync-check, claim, checkpoint and resume.
 set -euo pipefail
@@ -79,14 +87,23 @@ yaml_scalar() {
   esac
 }
 
-# A value for `set` (#55): one already written as a quoted scalar ("..." or
-# '...') is kept as given; anything else goes through yaml_scalar, so a value
-# holding ': ' is quoted and a plain one is written as before.
+# A value for `set` (#55): one that is exactly one quoted scalar is kept as
+# given: "..." with no unescaped " inside and no escaped closing quote, or
+# '...' whose inner quotes all come in '' pairs. Anything else, including
+# '"Foo" vs "Bar"' (review F1), goes through yaml_scalar, so a value holding
+# ': ' or stray quotes is quoted and a plain one is written as before.
+SV_UNESC_DQ='(^|[^\\])(\\\\)*"'   # a " after an even run of backslashes
+SV_ODD_TAIL='(^|[^\\])\\(\\\\)*$'  # an odd run of backslashes at the end
 set_value() {
-  case "$1" in
-    \"*\"|\'*\') printf '%s' "$1" ;;
-    *) yaml_scalar "$1" ;;
-  esac
+  local v="$1" in
+  if [[ ${#v} -ge 2 && "${v}" == \"*\" ]]; then
+    in="${v:1:${#v}-2}"
+    if [[ ! "${in}" =~ ${SV_UNESC_DQ} && ! "${in}" =~ ${SV_ODD_TAIL} ]]; then printf '%s' "${v}"; return; fi
+  elif [[ ${#v} -ge 2 && "${v}" == \'*\' ]]; then
+    in="${v:1:${#v}-2}"; in="${in//\'\'/}"
+    if [[ "${in}" != *\'* ]]; then printf '%s' "${v}"; return; fi
+  fi
+  yaml_scalar "${v}"
 }
 
 get() {
@@ -121,7 +138,8 @@ set_key() { # key value
     { print }
     END { if (bad) exit 3 }
   ' "${f}" >"${tmp}" || { rm -f "${tmp}"; echo "manifest: ${f} has no frontmatter" >&2; exit 2; }
-  mv "${tmp}" "${f}"
+  # Tested, not left to set -e (review F2, K3): a failed write stops here.
+  mv "${tmp}" "${f}" || { rm -f "${tmp}"; echo "manifest: could not write ${f}" >&2; exit 2; }
 }
 
 # One table row from any text (#55): CRLF, LF and CR become `<br>` (D3), and a
@@ -167,7 +185,7 @@ stage_pos() { stage_values | grep -nxF -- "$1" | cut -d: -f1 || true; }   # empt
 begin_write() {
   bak=""
   tmp_file bak
-  cp "${f}" "${bak}"
+  cp "${f}" "${bak}" || { rm -f "${bak}"; echo "manifest: could not back up ${f}; nothing written" >&2; exit 2; }
   restore=1
   trap 'if [[ ${restore} -eq 1 ]]; then cp "${bak}" "${f}"; fi; rm -f "${bak}"' EXIT
 }
@@ -205,7 +223,7 @@ close_entry() { # cur next ts
       if (bad) exit 4
     }
   ' "${f}" >"${tmp}" || { rc=$?; rm -f "${tmp}"; [[ ${rc} -eq 4 ]] && echo "manifest: stage $1 is already closed" >&2 || echo "manifest: no entry for stage $1" >&2; exit 2; }
-  mv "${tmp}" "${f}"
+  mv "${tmp}" "${f}" || { rm -f "${tmp}"; echo "manifest: could not write ${f}" >&2; exit 2; }
 }
 
 # The close-item.sh checks (#55), run before anything is written: evidence
