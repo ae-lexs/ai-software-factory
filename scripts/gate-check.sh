@@ -15,7 +15,9 @@
 # closed, D4). The log's last line is `gate-check: PASS <sha>` or
 # `gate-check: FAIL <sha> <target|dirty-before|dirty-after>`; manifest.sh
 # advance accepts only the PASS form as execute evidence in a direct-push repo.
-# Docker skips reported by the test runner are listed in the log.
+# Docker skips reported by the test runner are listed in the log. The log is
+# also copied to factory/gate/ under `git rev-parse --git-common-dir` (#72 D1),
+# where .githooks/pre-push looks for it before a push to main.
 # Exit 0: every target passed. Exit 1: a target failed. Exit 2: usage, unknown
 # SHA, no targets, or a dirty tree.
 #
@@ -23,6 +25,8 @@
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
+# shellcheck source=scripts/lib/gate-log.sh  # gate_log_dir: the copy the pre-push hook reads (#72 D1)
+. "${BASH_SOURCE%/*}/lib/gate-log.sh" || exit 2
 usage() { sed -n '/^# Usage:/,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 die() { echo "gate-check: $*" >&2; exit 2; }
 
@@ -81,6 +85,11 @@ finish() { # rc last-line
   if [[ -s "${log}.skips" ]]; then cat "${log}.skips" >>"${log}"; fi
   echo "$2" >>"${log}"
   cp "${log}" "${out}/gate-${full}.log"
+  # #72 D1: the same bytes in factory/gate/ under the git common dir, where the
+  # pre-push hook looks; every worktree of the clone resolves the same folder.
+  local gd
+  if gd="$(gate_log_dir "${repo}")" && mkdir -p "${gd}" && cp "${log}" "${gd}/gate-${full}.log"; then :
+  else echo "gate-check: could not copy the log to ${gd:-the git common dir}; the pre-push hook won't find it" >&2; fi
   echo "$2"
   exit "$1"
 }

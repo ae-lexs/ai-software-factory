@@ -4,6 +4,9 @@
 # roots. It came from a correction: on 2026-11-29 a review subagent ran
 # `rm -f "$D"/tmp.*(N)` with $D set to the system temp folder.
 #
+# It also denies an agent's `git push --no-verify` and `git commit --no-verify`
+# (#72 D6; see no_verify_check below).
+#
 # Input: the PreToolUse payload on stdin (tool_name, tool_input.command, cwd,
 # session_id). Output: exit 0 allows; exit 2 denies, with the reason on stderr,
 # which Claude sees. Tools other than Bash are allowed untouched (overwrites and
@@ -119,7 +122,11 @@ grep -qE "${B}find${E}" <<<"${bare}" && grep -qE -- '-(delete|exec|execdir|ok|ok
 grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" <<<"${bare}" && strict=1
 # a heredoc placeholder hides its text: the trigger decides (#52 review N5: bash -c "$(cat <<'EOF' …)")
 [[ "${cmd}" == *$'\002'* ]] && strict=1
-[[ ${strict} -eq 1 ]] || exit 0
+# #72 D6 (Alexis, 2026-12-05): git with --no-verify (or a short -n) anywhere is
+# checked by no_verify_check below, before the delete rules.
+nv=0
+grep -qE "${B}git${E}" <<<"${bare}" && grep -qE -- '(^|[[:space:]])(--no-veri|-[[:alnum:]]*n)' <<<"${bare}" && nv=1
+[[ ${strict} -eq 1 || ${nv} -eq 1 ]] || exit 0
 
 self="${BASH_SOURCE[0]}"
 while [[ -L "${self}" ]]; do t="$(readlink "${self}")"; [[ "${t}" == /* ]] || t="$(dirname "${self}")/${t}"; self="${t}"; done
@@ -666,6 +673,73 @@ docker_check() { # words[], flags[], j, name, n, cwd
   done
   return 0
 }
+
+# ---- git hooks are never skipped (#72 D6) -------------------------------------
+# An agent's `git push --no-verify` or `git commit --no-verify` (or `-n`, alone
+# or in a bundle such as -anm) is denied: standards/hooks-and-checks.md forbids
+# skipping a hook. Long options are matched by unique prefix as git does
+# (--no-veri). git is found as the command word, or after a wrapper (env, nice,
+# timeout, …). Global options (-C dir, -c k=v, …) are skipped; for commit, the
+# value of -m/-F/-c/-C/-t (attached or the next word) and of the long options
+# that take one is never read as a flag. A person can still bypass client
+# hooks; server-side enforcement stays off by design (the standard says so).
+# Same threat model as the deletes: it catches mistakes, not obfuscation.
+NV_WRAPPERS=" env nice nohup command exec time timeout sudo stdbuf ionice caffeinate xargs "
+nv_deny() { deny "\`git $1 --no-verify\` (or -n) skips the git hooks; an agent never bypasses a hook or a check (standards/hooks-and-checks.md, #72). Run it without the flag and fix what the hook reports."; }
+nv_simple() { # words[], flags[] -> deny on git push|commit with --no-verify
+  local n=${#words[@]} j g=-1 i a sub c
+  j="$(cmdword)"
+  (( j < n )) || return 0
+  if [[ "${words[j]##*/}" == git ]]; then g=${j}
+  elif [[ "${NV_WRAPPERS}" == *" ${words[j]##*/} "* ]]; then
+    for (( i=j+1; i<n; i++ )); do [[ "${words[i]##*/}" == git ]] && { g=${i}; break; }; done
+  fi
+  (( g >= 0 )) || return 0
+  i=$((g+1))
+  while (( i < n )); do
+    case "${words[i]}" in
+      -C|-c|--git-dir|--work-tree|--namespace|--exec-path|--config-env|--super-prefix) i=$((i+2)) ;;
+      -*) i=$((i+1)) ;;
+      *) break ;;
+    esac
+  done
+  sub="${words[i]:-}"
+  case "${sub}" in push|commit) ;; *) return 0 ;; esac
+  for (( i=i+1; i<n; i++ )); do
+    a="${words[i]}"
+    [[ "${a}" == -- ]] && break
+    if [[ "${a}" == --no-veri* && "--no-verify" == "${a}"* ]]; then nv_deny "${sub}"; fi
+    [[ "${sub}" == commit ]] || continue
+    case "${a}" in
+      --message|--file|--author|--date|--reuse-message|--reedit-message|--fixup|--squash|--template|--cleanup|--trailer|--pathspec-from-file) i=$((i+1)) ;;
+      --*) ;;
+      -?*)
+        for (( c=1; c<${#a}; c++ )); do
+          case "${a:c:1}" in
+            n) nv_deny commit ;;
+            m|F|c|C|t) (( c + 1 == ${#a} )) && i=$((i+1)); break ;;   # the value: attached, or the next word
+            S|u) break ;;                                              # an optional attached value
+          esac
+        done ;;
+    esac
+  done
+  return 0
+}
+no_verify_check() { # command-string
+  tokenize "$1"
+  [[ ${TOKERR} -eq 1 ]] && return 0   # the shell can't parse it either
+  local tok=(${TOK[@]+"${TOK[@]}"}) tokf=(${TOKF[@]+"${TOKF[@]}"}) total=${#TOK[@]} k=0 words=() flags=()
+  while (( k <= total )); do
+    if (( k == total )) || [[ "${tokf[k]}" == s ]]; then
+      [[ ${#words[@]} -gt 0 ]] && nv_simple
+      words=(); flags=(); k=$((k+1)); continue
+    fi
+    if [[ "${tokf[k]}" == r ]]; then k=$((k+2)); continue; fi
+    words+=("${tok[k]}"); flags+=("${tokf[k]}"); k=$((k+1))
+  done
+}
+[[ ${nv} -eq 1 ]] && no_verify_check "${cmd}"
+[[ ${strict} -eq 1 ]] || exit 0
 
 cwd=""; c0=""; [[ -n "${cwd0}" ]] && c0="$(real "${cwd0}")"
 # The trigger again (#52): it can only narrow the fast path.

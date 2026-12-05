@@ -42,6 +42,8 @@
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
+# shellcheck source=scripts/lib/gate-log.sh  # gate_list, gate_log_check: shared with the pre-push hook (#72 D4)
+. "${BASH_SOURCE%/*}/lib/gate-log.sh" || exit 2
 
 usage() { sed -n '/^# Usage:/,/^# Frontmatter/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 [[ $# -ge 2 ]] || usage
@@ -85,15 +87,6 @@ get() {
       v=substr($0, length(k)+2); sub(/[ \t]+#.*$/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", v)
       gsub(/^"|"$/, "", v); if (v=="null" || v=="~") v=""; print v; exit }
   ' "${f}"
-}
-
-# A repo's gate targets, space-separated, from factory.yaml text on stdin (#71).
-gate_list() {
-  awk -v r="  $1:" '
-    $0 == r { inrepo = 1; next }
-    inrepo && /^  [^ ]/ { inrepo = 0 }
-    inrepo && /^    gate:[[:space:]]*\[/ { s = $0; sub(/^[^[]*\[/, "", s); sub(/\].*$/, "", s); gsub(/,/, " ", s); gsub(/[[:space:]]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); print s; exit }
-  '
 }
 
 # The repo's merge mode from factory.yaml `repos.<owner/repo>.merge` ('' when
@@ -222,27 +215,22 @@ advance() { # evidence next text
     [[ "${lg}" =~ ^gate-[0-9a-f]{40}\.log$ ]] \
       || { echo "manifest: closing execute in a direct-push repo needs a gate-check.sh log as evidence (gate-<sha>.log; scripts/gate-check.sh, #71); stage not advanced" >&2; exit 2; }
     lsha="${lg#gate-}"; lsha="${lsha%.log}"
-    [[ -f "$(dirname "${f}")/${lg}" ]] || { echo "manifest: ${lg} is not in $(dirname "${f}"); stage not advanced" >&2; exit 2; }
-    [[ "$(tail -n 1 "$(dirname "${f}")/${lg}")" == "gate-check: PASS ${lsha}" ]] \
-      || { echo "manifest: ${lg} does not end in 'gate-check: PASS ${lsha}'; stage not advanced" >&2; exit 2; }
-    # I3 (review 2): the commit the log records in its first line is the one in its name.
-    [[ "$(head -n 1 "$(dirname "${f}")/${lg}")" == "gate-check: ${lsha}" ]] \
-      || { echo "manifest: ${lg} records commit '$(head -n 1 "$(dirname "${f}")/${lg}" | sed 's/^gate-check: //')', not ${lsha}; stage not advanced" >&2; exit 2; }
     # F1 (Alexis, 2026-12-05, a): the log names the head of the manifest's
     # branch in the repo's local clone; a missing or unresolvable branch fails closed.
-    local mrepo mbranch clone head want got
+    local mrepo mbranch clone head why
     mrepo="$(get repo)"; mbranch="$(get branch)"
-    [[ -n "${mbranch}" ]] || { echo "manifest: closing execute needs the manifest's branch (the log must name its head, #71); stage not advanced" >&2; exit 2; }
     clone="$("${HERE}/factory-config.sh" locate "${mrepo}#$(get id)" 2>/dev/null | sed -n 's/^clone=//p' | sed 's/\\\(.\)/\1/g')"
+    # The log itself (I3, F2 and the PASS line): the check the pre-push hook
+    # runs too (#72 D4, scripts/lib/gate-log.sh). Targets are read at that
+    # commit in the local clone, for the manifest's repo.
+    if [[ ! -f "$(dirname "${f}")/${lg}" ]]; then echo "manifest: ${lg} is not in $(dirname "${f}"); stage not advanced" >&2; exit 2; fi
     [[ -n "${clone}" && -d "${clone}" ]] || { echo "manifest: no local clone for ${mrepo} (scripts/factory-config.sh locate); stage not advanced" >&2; exit 2; }
+    why="$(gate_log_check "$(dirname "${f}")/${lg}" "${lsha}" "${clone}" "${mrepo}")" \
+      || { echo "manifest: ${why}; stage not advanced" >&2; exit 2; }
+    [[ -n "${mbranch}" ]] || { echo "manifest: closing execute needs the manifest's branch (the log must name its head, #71); stage not advanced" >&2; exit 2; }
     head="$(git -C "${clone}" rev-parse --verify --quiet "${mbranch}^{commit}")" \
       || { echo "manifest: branch ${mbranch} does not resolve to a commit in ${clone}; stage not advanced" >&2; exit 2; }
     [[ "${head}" == "${lsha}" ]] || { echo "manifest: ${lg} is for ${lsha}, but ${mbranch} is at ${head}; run scripts/gate-check.sh on the head; stage not advanced" >&2; exit 2; }
-    # F2: the targets the log records are the repo's gate list at that commit.
-    want="$(git -C "${clone}" show "${lsha}:factory.yaml" 2>/dev/null | gate_list "${mrepo}")"
-    got="$(sed -n 's/^targets: //p' "$(dirname "${f}")/${lg}" | head -n 1)"
-    [[ -n "${want}" && "${got}" == "${want}" ]] \
-      || { echo "manifest: ${lg} ran targets '${got}', but factory.yaml at ${lsha} lists '${want}' for ${mrepo}; stage not advanced" >&2; exit 2; }
   fi
   begin_write
   ts="$(now)"

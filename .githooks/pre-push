@@ -1,8 +1,20 @@
 #!/usr/bin/env bash
-# Run the factory's CI locally before every push (#57): `make ci-local`, which
-# is `make test` and `make lint`, the same targets as the CI jobs. A failure
-# stops the push. Secret scanning stays in pre-commit. Enable once per clone
-# with: make hooks. Runs in the checkout being pushed from, a worktree included.
+# The gate before a push. Enable once per clone with: make hooks. Runs in the
+# checkout being pushed from, a worktree included.
+#
+# A push to main (#72; Alexis, 2026-12-05, D1-D4): admin enforcement is off in
+# this direct-push repo, so the branch rule's required checks run only after
+# the push (#69 cause 6). The hook refuses a push to refs/heads/main unless the
+# shared check (scripts/lib/gate-log.sh, the one manifest.sh advance uses)
+# accepts a scripts/gate-check.sh PASS log for the exact SHA being pushed, in
+# factory/gate/ under `git rev-parse --git-common-dir`; gate-check.sh writes it
+# there. With an accepted log, `make ci-local` doesn't run: the log is the
+# repo's gate targets on a clean worktree of that commit, a stronger check than
+# ci-local on the working folder (#69 cause 5). There is no bypass (D6).
+#
+# Any other ref (#57; #72 D2): `make ci-local` (`make test` and `make lint`,
+# the CI jobs' targets) in the working folder; a failure stops the push.
+# Removing a remote branch needs nothing. Secret scanning stays in pre-commit.
 set -euo pipefail
 
 top="$(git rev-parse --show-toplevel)"
@@ -12,8 +24,33 @@ top="$(git rev-parse --show-toplevel)"
 # the repo bare and pushed fixture commits). The hook already knows `top`.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_PREFIX \
       GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
-[[ -x "${top}/scripts/hook-check.sh" ]] && { "${top}/scripts/hook-check.sh" >/dev/null || true; }
-if ! make -C "${top}" ci-local; then
+[[ -x "${top}/scripts/hook-check.sh" ]] && { "${top}/scripts/hook-check.sh" >/dev/null </dev/null || true; }
+
+# git's stdin: one line per ref, `<local ref> <local sha> <remote ref> <remote sha>`.
+zero="0000000000000000000000000000000000000000"
+need_ci=0
+refused=0
+while read -r _lref lsha rref _rsha; do
+  [[ -n "${lsha:-}" ]] || continue
+  [[ "${lsha}" == "${zero}" ]] && continue          # removing a remote branch
+  if [[ "${rref}" != refs/heads/main ]]; then need_ci=1; continue; fi
+  # shellcheck source=scripts/lib/gate-log.sh  # gate_log_dir, gate_slug, gate_log_check (#72 D4)
+  if ! . "${top}/scripts/lib/gate-log.sh"; then
+    echo "pre-push: scripts/lib/gate-log.sh can't be read, so the push to main can't be checked; the push is stopped." >&2
+    refused=1; continue
+  fi
+  gd="$(gate_log_dir "${top}")" || gd="(git common dir not found)"
+  slug="$(gate_slug "${top}")"
+  if ! why="$(gate_log_check "${gd}/gate-${lsha}.log" "${lsha}" "${top}" "${slug}")"; then
+    echo "pre-push: a push to main needs a gate-check.sh PASS log for ${lsha} (${why})." >&2
+    echo "pre-push: run scripts/gate-check.sh --out <folder> ${lsha}, then push again. The push is stopped." >&2
+    refused=1
+  fi
+done
+[[ ${refused} -eq 0 ]] || exit 1
+
+if [[ ${need_ci} -eq 1 ]] && ! make -C "${top}" ci-local; then
   echo "pre-push: make ci-local failed; the push is stopped. Fix it, or run make ci-local to see why." >&2
   exit 1
 fi
+exit 0
