@@ -3,7 +3,8 @@
 # Gives every existing artifact in the local config's locations the frontmatter
 # its schema needs, so scripts/artifact-check.sh passes on all of them:
 #   - every <work root>/<N>/manifest.md: type, schema_version, claimed_at,
-#     blocked_by as OWNER/REPO#N, a value that is not valid YAML double-quoted;
+#     blocked_by as OWNER/REPO#N, a value that is not valid YAML double-quoted,
+#     and closed_as: completed on a done manifest that has none (#64);
 #   - every other <work root>/<N>/*.md: type by file name (context.md,
 #     spec.md, review.md or review-N.md, verify.md, prompt-*.md, gate-decision*.md),
 #     work_item = <that manifest's repo>#<N>, created;

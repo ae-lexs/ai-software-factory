@@ -24,7 +24,7 @@
 - JSON Schema 2020-12, written as YAML, one file per type in `schemas/`.
 - Every type has `type` (a const naming the type) and `schema_version` (the integer `1` today).
 - **Unknown keys fail** (`additionalProperties: false`), for every type.
-- **Manifest.** The required fields are `id`, `title`, `stage`, `issue`, `pr`, `branch`, `repo`, `artifacts`, `stages` (each with `name`, `entered`, `left`, `gate_evidence`), `updated` and `external_updated`. `owner` (a string, or null) and `claimed_at` (an ISO 8601 UTC timestamp, or null) are optional. So are the backlog fields: `backlog_order` (an integer), `appetite` (`half day` \| `1 day` \| `2 days`) and `blocked_by` (a list of `OWNER/REPO#N`). `stage` takes `factory.yaml`'s stages plus `done`, and a test keeps the two lists equal. Timestamps are ISO 8601 UTC to the second.
+- **Manifest.** The required fields are `id`, `title`, `stage`, `issue`, `pr`, `branch`, `repo`, `artifacts`, `stages` (each with `name`, `entered`, `left`, `gate_evidence`), `updated` and `external_updated`. `owner` (a string, or null) and `claimed_at` (an ISO 8601 UTC timestamp, or null) are optional. So are the backlog fields: `backlog_order` (an integer), `appetite` (`half day` \| `1 day` \| `2 days`) and `blocked_by` (a list of `OWNER/REPO#N`). How an item ended (#64): `closed_as` (`completed` \| `duplicate` \| `merged` \| `wont-do`) is required when `stage` is `done` and refused before; `superseded_by` (`OWNER/REPO#N`) only with `duplicate` or `merged`. A closed stage entry has `left` with `gate_evidence`, or `left` with `reopened` (the reason it was sent back by `manifest.sh reopen`, never gate evidence), never both. `stage` takes `factory.yaml`'s stages plus `done`, and a test keeps the two lists equal. Timestamps are ISO 8601 UTC to the second.
 - **Prose types.** These have a small block: `type`, `schema_version`, `work_item` (`OWNER/REPO#N`) or `phase`, and `created` (`YYYY-MM-DD`). The body stays free Markdown.
 - **Changing a schema.** Bump `schema_version` when an existing valid file would stop validating, and migrate the files in the same change.
 
@@ -62,7 +62,7 @@
 
 `scripts/artifact-migrate.sh` gives the existing artifacts in the local config's locations (the work roots, `FACTORY_PROMPTS` and `FACTORY_REPORTS`) the frontmatter their schemas need:
 
-- **Manifests** get `type`, `schema_version`, a missing `claimed_at: null`, and `blocked_by` rewritten as `OWNER/REPO#N`. A value whose line is not valid YAML is double-quoted.
+- **Manifests** get `type`, `schema_version`, a missing `claimed_at: null`, `blocked_by` rewritten as `OWNER/REPO#N`, and, when `done` with no `closed_as`, `closed_as: completed` (#64). A value whose line is not valid YAML is double-quoted.
 - **Prose** gets its block, with the type taken from the file name. A name that maps to no type stops the run before anything is written.
 - It is idempotent. Run it once, then commit the notes repo on its own.
 
@@ -82,3 +82,4 @@
 |---|---|
 | 2026-11-29 | v0.1. Created (factory#21): eight types, schemas, `/factory-new`, the validator, the gate and the notes-repo hook, the one-off migration. |
 | 2026-11-29 | v0.2. Review fixes (factory#21): `FACTORY_PROMPTS` and `FACTORY_REPORTS` are validator roots; `advance` refuses an unknown stage and checks the manifest it writes; `/factory-new` passes the check's exit 2 through; `claimed_at` is a timestamp or null. |
+| 2026-12-05 | v0.3. The manifest's `closed_as`, `superseded_by` and an entry's `reopened`; the migration adds `closed_as: completed` (#64). |
