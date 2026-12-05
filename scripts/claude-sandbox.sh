@@ -33,7 +33,9 @@
 # install also refuses (exit 1, nothing written; #70), because the settings take
 # effect at once in every running Claude Code session (#69 cause 2):
 #   - while any other `claude` process runs. A ps scan; this session is the
-#     nearest `claude` above the script. ps failing is a refusal. The message
+#     nearest `claude` above the script. ps failing, a listing that can't be
+#     parsed, or a walk up that reaches neither a claude nor a root process (a
+#     pid missing from the listing) is a refusal. The message
 #     lists each session (pid, and cwd and start time from its session file when
 #     there is one). There is no override.
 #   - when run inside a session whose TMPDIR is not under FACTORY_SCRATCH_ROOT.
@@ -103,18 +105,27 @@ sessions_check() {
   else list="$(ps -axo pid=,ppid=,comm= 2>/dev/null)" || list=""; fi
   [[ -n "${list}" ]] || { echo "can't list processes to look for other Claude Code sessions (ps failed or printed nothing)"; return 1; }
   # One pass: each pid's parent and whether its comm's basename is exactly claude;
-  # then walk up from this script (at most 64 hops) to the first claude.
+  # then walk up from this script (at most 64 hops) to the first claude. The walk
+  # must end at that claude or at a root (ppid 0, or its own parent); a pid missing
+  # from the listing, or no end within 64 hops, means the listing can't be trusted,
+  # and so does a parser failure: both refuse (review attempt 1, F1).
   found="$(awk -v start="${CLAUDE_SANDBOX_START_PID:-$$}" '
     $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {
       pid = $1; par[pid] = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); sub(/ +$/, "")
       n = split($0, a, "/"); cl[pid] = (a[n] == "claude")
     }
     END {
-      self = ""; p = start
-      for (h = 0; h < 64 && (p in par); h++) { if (cl[p]) { self = p; break }; if (par[p] == p) break; p = par[p] }
+      self = ""; walk = "broken"; p = start
+      for (h = 0; h < 64 && (p in par); h++) {
+        if (cl[p]) { self = p; walk = "ok"; break }
+        if (par[p] == 0 || par[p] == p) { walk = "ok"; break }
+        p = par[p]
+      }
+      print "walk " walk
       print "self " self
       for (q in cl) if (cl[q] && q != self) print "other " q
-    }' <<<"${list}")"
+    }' <<<"${list}")" || { echo "can't parse the process list to look for other Claude Code sessions"; return 1; }
+  grep -qx 'walk ok' <<<"${found}" || { echo "can't follow this script's parent chain in the process list (a pid is missing from it, or it isn't ps output), so other Claude Code sessions can't be ruled out"; return 1; }
   self="$(sed -n 's/^self //p' <<<"${found}")"
   while read -r _ pid; do [[ -n "${pid}" ]] && others+=("${pid}"); done < <(grep '^other ' <<<"${found}" | sort -n -k2)
   for pid in ${others[@]+"${others[@]}"}; do
@@ -131,6 +142,7 @@ sessions_check() {
     [[ -n "${t}" ]] && tr="$(cd "${t}" 2>/dev/null && pwd -P)"
     [[ -n "${FACTORY_SCRATCH_ROOT}" ]] && sr="$(cd "${FACTORY_SCRATCH_ROOT}" 2>/dev/null && pwd -P)"
     if [[ -n "${tr}" && -n "${sr}" ]]; then case "$(canon "${tr%/}")/" in "$(canon "${sr%/}")/"*) in_scratch=yes ;; esac; fi
+    [[ -n "${t}" && -z "${tr}" ]] && t="${t}, which doesn't exist"
     [[ "${in_scratch}" == yes ]] || reasons+=("  this session's TMPDIR (${t:-unset}) is not under the scratch root (${FACTORY_SCRATCH_ROOT:-unset}): the TMPDIR hook this installs only reaches sessions started after it, so run the install from a plain terminal with no Claude Code session open")
   fi
   [[ ${#reasons[@]} -eq 0 ]] && return 0
