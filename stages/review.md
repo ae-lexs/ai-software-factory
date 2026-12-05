@@ -45,6 +45,7 @@
 - Critical or important findings go back to execute: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`. No label.
 - Spec gaps go back to spec: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`. Add `needs-human-approval` only when the gap raises a decision nobody has made.
 - **A limited verification** (a narrow re-check after a stop rule ended the review loop, not a new review attempt) **reverts its commits only on a critical or important finding.** Nice-to-haves go to the work item's list (Alexis, 2026-12-05, #71; as clarified on #68). "If it finds anything" in a stop rule means a critical or important finding.
+- **A fallback landing of the fixed parts** (the retry budget is spent and Alexis allows the fixed parts to land, the rest going to a follow-up issue) **is allowed only when the result is no worse than `main`** (Alexis, 2026-12-05). A finding the attempt itself introduced, a way to fail that `main` doesn't have, is fixed before landing, never moved to the follow-up. Case: #41 review attempt 3 Q1, where the attempt's template line opened a way past the same-session check, which `main` did not have.
 
 ## Next stage
 Merge (by Alexis), then verify.
