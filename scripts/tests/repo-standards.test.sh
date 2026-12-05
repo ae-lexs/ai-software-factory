@@ -53,6 +53,19 @@ good | sed 's#^      red_commit: allowed-on-branch#&\n    standards:\n      comm
 good | sed "s#^      branch: \"{type}/{issue}-{slug}\"   \# Q2#      branch: '{type}/{issue}-{slug}'#" >"${T}/squote.yaml"
 good | sed 's#^      branch: "{type}/{issue}-{slug}"   \# Q2#      branch: "{type}/{issue}-{slug}" junk here#' >"${T}/trailing.yaml"
 good | sed 's#^      commit: conventional$#      commit: "a\\"b"#' >"${T}/backslash.yaml"
+# Review attempt 2, N1-N3 (attempt 3, Alexis's option (a)): inside the repo's
+# entry only known lines are accepted; every other line is refused.
+good | sed 's#^      red_commit: allowed-on-branch#&\n    standards: {branch: evil}#' >"${T}/n1map.yaml"
+good | sed 's#^    merge: pull-request#&\n    standards: {}#' >"${T}/n1mapfirst.yaml"
+good | sed 's#^    merge: pull-request#&\n    owner: someone#' >"${T}/n1key4.yaml"
+good | sed 's#^    merge: pull-request#&\n      branch: "evil/{slug}"#' >"${T}/n1orphan.yaml"
+good | sed 's#^      commit: conventional$#&\n        nested: x#' >"${T}/n1deep.yaml"
+good | sed 's#^      commit: conventional$#&\n   odd: x#' >"${T}/n1odd.yaml"
+good | sed 's#^      commit: conventional$#&\n\tcommit: x#' >"${T}/n1tab.yaml"
+good | sed 's#^  acme/app:#  acme/app: {merge: pull-request}\n  acme/app2:#' >"${T}/n1flowrepo.yaml"
+good | sed 's#^      red_commit: allowed-on-branch#&\n    standards:#' >"${T}/n2empty.yaml"
+good | sed 's#^automations:#  "acme/app":\n    standards:\n      branch: "evil/{slug}"\n\n&#' >"${T}/n3quoted.yaml"
+good | sed 's#^automations:#  acme/app:\n    merge: direct-push\n\n&#' >"${T}/n3plain.yaml"
 
 pass=0; fail=0
 check() { # name want-exit want-stdout(or '' to skip) cmd...
@@ -99,6 +112,21 @@ check "F2 a second standards: block refuses" 1 '' "${S}" --file "${T}/dupblock.y
 check "F3 a single-quoted value refuses"  1 '' "${S}" --file "${T}/squote.yaml" acme/app branch
 check "F3 text after the closing quote refuses" 1 '' "${S}" --file "${T}/trailing.yaml" acme/app branch
 check "F3 a backslash in a quoted value refuses" 1 '' "${S}" --file "${T}/backslash.yaml" acme/app commit
+check "N1 a second standards: as a one-line map refuses" 1 '' "${S}" --file "${T}/n1map.yaml" acme/app branch
+check_err "N1 message names the line" 'line [0-9]+'
+check "N1 a one-line-map standards: before the block refuses" 1 '' "${S}" --file "${T}/n1mapfirst.yaml" acme/app branch
+check "N1 an unknown 4-space key in the repo entry refuses" 1 '' "${S}" --file "${T}/n1key4.yaml" acme/app branch
+check "N1 a 6-space key outside standards: refuses" 1 '' "${S}" --file "${T}/n1orphan.yaml" acme/app branch
+check "N1 an 8-space line under standards: refuses" 1 '' "${S}" --file "${T}/n1deep.yaml" acme/app branch
+check "N1 a 3-space line in the repo entry refuses" 1 '' "${S}" --file "${T}/n1odd.yaml" acme/app branch
+check "N1 a tab-indented line in the repo entry refuses" 1 '' "${S}" --file "${T}/n1tab.yaml" acme/app branch
+check "N1 the repo as a one-line map refuses" 1 '' "${S}" --file "${T}/n1flowrepo.yaml" acme/app branch
+check "N1 the other repo's entry still reads" 0 'templates/pr.md' "${S}" --file "${T}/n1key4.yaml" acme/factory pr_template
+check "N2 a second, empty standards: block refuses" 1 '' "${S}" --file "${T}/n2empty.yaml" acme/app commit
+check_err "N2 message is the second-block one" 'second standards: block'
+check "N3 the repo key again, in quotes, refuses" 1 '' "${S}" --file "${T}/n3quoted.yaml" acme/app branch
+check "N3 the repo key again, plain, refuses" 1 '' "${S}" --file "${T}/n3plain.yaml" acme/app branch
+check_err "N3 message says the repo is listed twice" 'listed twice'
 
 # T3: the branch name is rendered, not typed (Q2).
 check "T3 RMP#84 example" 0 'feat/84-pull-request-template' "${S}" "${F[@]}" branch-name acme/app 84 feat "Pull request template"
