@@ -8,7 +8,7 @@ created: <YYYY-MM-DD>
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.4 (stages/execute.md, DESIGN.md §4 point 4).
+Compiled prompt template v0.5 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96).
 Frontmatter: checked against schemas/compiled-prompt.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh compiled-prompt OWNER/REPO#N),
 never by hand. A phase prompt (not a work item's) names `phase:` in place
@@ -49,6 +49,7 @@ the previous prompt, and stops if it is:
 ## Standing rules
 
 - Fresh session: `scripts/session-check.sh <previous prompt>` passes before step 1; if it fails, stop and report.
+- Before writing code, read the Known failure classes (`standards/hooks-and-checks.md`, K1-K5) and follow each row (`stages/execute.md` limit 8).
 - The limits from the stage contract (execute: never weaken a check; stay within the spec; three attempts, then stop and report; one recorded re-run for infrastructure failures).
 - Where commits go (direct to `main`, or a PR branch from `main`).
 - Report format: <status view on screen; full report to the named path>.

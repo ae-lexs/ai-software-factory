@@ -115,7 +115,22 @@ A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked
 
   It doesn't parse shell, so a construct it misses is caught by the test, not by it. Known limits (#68 I2, Alexis, 2026-11-29): it doesn't follow a multi-line `$( … )` or `( … )`, or a call after a line ending in `|`, `&&` or `||`. A call alone on its line in either place passes the check. `tmp.test.sh` is the guarantee.
 
+## Known failure classes
+
+Every execute run reads this section **before it writes code** (`stages/execute.md` limit 8; the compiled prompt's standing rules). Each class is a defect the factory has already shipped to a review, or that Alexis named. A diff that repeats one is an important review finding. Write the code the way the row says, and add the test the row names (Alexis, 2026-12-05, #96).
+
+| # | Class | Write it so | Test it with | Case |
+|---|---|---|---|---|
+| K1 | **Fail closed on missing, unreadable or unexpected input.** A config, file, field or value that is absent, unreadable or not in the expected shape is a refusal, never "nothing to check" | Tell "not configured" (a decided, known state) apart from "could not read" (an error); treat the error as a refusal with its own message. Accept only the shapes you know, and refuse the rest | A fixture for each: the file missing, unreadable, empty, and holding an unexpected value. Each must refuse | #55 review F3: the owner check let a write through when the factory config was missing. #41 review F1: a numbering the check didn't expect left items stuck. #71 I1: an unreadable merge mode failed closed only after review |
+| K2 | **`make` inherits `MAKEFLAGS`.** A caller's `MAKEFLAGS`, `MFLAGS` or `GNUMAKEFLAGS` reach every make you run: `n` prints the recipe without running it (a check "passes" without checking), `i` turns a failed recipe into exit 0 | Clear them before make: `unset MAKEFLAGS MFLAGS GNUMAKEFLAGS` (as `scripts/gate-check.sh` does), or `env -u MAKEFLAGS -u MFLAGS -u GNUMAKEFLAGS make …` | Run the caller with `MAKEFLAGS=n` and with `MAKEFLAGS=i` against a target that fails; both must still fail | #77 review F1 (the pre-commit hook through make). #71 I2 (`gate-check.sh`, fixed in `3bb4953`) |
+| K3 | **A failed step stops what follows.** In a sequence (write, then mirror; check, then post; advance, then close) a later step runs only if the earlier one succeeded | Test each step's status explicitly (`step \|\| { report; exit N; }`), including `mv`, `cp` and writes. Don't rely on `set -e`, which is off inside conditions, `&&`/`\|\|` lists and functions called from them | A copy of the script with errexit removed, and a shim that makes one step fail. Assert that nothing after it ran | #55 review F2: an unchecked `mv` let the tracker get ahead of the manifest. RMP#48: a close ran after a refused check |
+| K4 | **Check after the thing exists, not before.** A check on an artifact (a prompt, a log, a commit) runs at the point where the artifact has been written | Place the check right after the step that produces what it reads. In a contract, name that step, not an earlier one | A walk of the documented order on a fixture. The check must pass on the happy path in that order | #41 review F2: the attempt check ran at step 2, before the compiled prompt it reads is written in step 7 |
+| K5 | **`$()` in values passed to make.** make expands `$` itself before any shell sees it: `$(…)` in a recipe or a `VAR=value` on the command line is a make function or variable, so it becomes empty or something else | In a recipe, write `$$(…)` for shell substitution (as `Makefile` install-skill does). Pass data to make through the environment, never as `make VAR=<value holding $>` | A fixture value holding `$(echo x)` and `$$`, passed the way the code passes it. Assert the recipe sees it unchanged | Alexis, 2026-12-05 (#96). GNU make manual, "Basics of Variable References" |
+
 ## References
+
+- GNU make, variable references and `$$`: https://www.gnu.org/software/make/manual/html_node/Reference.html
+- GNU make, `MAKEFLAGS`: https://www.gnu.org/software/make/manual/html_node/Options_002fRecursion.html
 
 - Git. *githooks*, `core.hooksPath`. https://git-scm.com/docs/githooks
 - Git. *git-commit*, `--no-verify`. https://git-scm.com/docs/git-commit
@@ -126,6 +141,7 @@ A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | v0.12. Known failure classes K1-K5, read by every execute before it writes code (#96). |
 | 2026-12-05 | v0.11. The sandbox install refuses while another Claude Code session runs, or inside a session whose `TMPDIR` is outside the scratch root; no override (#70). |
 | 2026-12-05 | v0.10. Pre-push: a push to `main` needs a `gate-check.sh` PASS log for the pushed SHA, checked by `scripts/lib/gate-log.sh`; what client hooks can't stop; the guard denies `--no-verify` (#72). |
 | 2026-12-05 | v0.9. Gate evidence is bound to a commit: `gate-check.sh` (#71). |

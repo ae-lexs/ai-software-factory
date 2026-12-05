@@ -20,7 +20,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 4. **Sync.** `scripts/sync-check.sh "$manifest"`. On a mismatch, read the tracker's changes (`gh issue view N --repo R --json updatedAt,state,body,comments`): the tracker owns body, comments and answered decisions, so take those in; the manifest owns stage, so reset the mirror from the manifest and log it. A stale stage you can't resolve from the contracts: stop and report.
 5. **Claim.** `scripts/claim.sh claim "$manifest"`. **Refused: stop and report** who holds it and since when. Never take a claim over; only Alexis clears one.
 6. **Load the stage.** Read `factory.yaml`: the stage's `contract`, `next`, `permission`, budgets, and the repo's `merge` mode under `repos`. Read the contract in full, and the standards it names. Work only within its permission.
-7. **Do the stage**, writing its outputs to `work_dir` (work artifacts) and to the tracker (public artifacts). **Checkpoint** at each milestone with `scripts/checkpoint.sh "$manifest" "<done>; next: <next step>"`, at least:
+7. **Do the stage** (execute: read the Known failure classes in `standards/hooks-and-checks.md` before writing code, limit 8), writing its outputs to `work_dir` (work artifacts) and to the tracker (public artifacts). **Checkpoint** at each milestone with `scripts/checkpoint.sh "$manifest" "<done>; next: <next step>"`, at least:
    - context: evidence gathered; packet written;
    - spec: spec written; issue body updated;
    - execute: compiled prompt stored; red committed; green committed; checks read;
@@ -70,6 +70,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | v0.12. Step 7: execute reads the Known failure classes before writing code (#96). |
 | 2026-12-05 | v0.11. The branch name and PR body come from the repo's `standards:` block (`scripts/repo-standards.sh`, skill repo-standards), not a fixed `work/` name (#76). |
 | 2026-12-05 | v0.10. The pre-push hook enforces the gate-check of the pushed SHA (#72). |
 | 2026-12-05 | v0.9. Going back is `manifest.sh reopen`; `close-unfinished` for duplicate, merged and won't-do items; spec → execute needs a confirmed appetite (#64). |

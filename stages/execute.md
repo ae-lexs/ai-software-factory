@@ -38,6 +38,7 @@
 5. **Never disable a hook or a check, in any copy.** Not in the working clone, a worktree, or a throwaway repo made for testing: no `core.hooksPath=/dev/null`, `--no-verify`, `SKIP=`, or a stubbed check or hook (a test may stub the tool a check calls). To test a hook or a check, run it against a fixture that it should pass or fail. Standard: [`standards/hooks-and-checks.md`](../standards/hooks-and-checks.md).
 6. **Fresh session.** The run starts only if `scripts/session-check.sh` passes against the previous prompt ([`templates/compiled-prompt.md`](../templates/compiled-prompt.md), `Ran in session`).
 7. **Same-session threshold** (Alexis, 2026-11-29; subagent route removed 2026-12-05, #40; "fresh" defined 2026-12-05, #76). An item this session didn't spec, or with an appetite over one day, executes in a fresh session. Otherwise it executes in the same session that ran its spec. **Fresh** means a session that hasn't run this item's previous compiled prompt. A retry after a failed review gets a new compiled prompt and runs in a fresh session, and `scripts/session-check.sh <previous prompt>` passes before it starts (rule 6 applies at every attempt, not only the first). Either way, review always runs in a fresh context.
+8. **Known failure classes first** (Alexis, 2026-12-05, #96). Before writing code, read [Known failure classes](../standards/hooks-and-checks.md#known-failure-classes) (K1-K5) and write the code and tests the way each row says. A diff that repeats a class is an important review finding.
 
 ## On fail
 - Back to spec, with `needs-human-approval`, when the ticket is wrong or a fix would change scope or design: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`, then add the label (reopen never touches the tracker), then `set-stage`.
@@ -52,6 +53,7 @@ review, only on a green head. **Never merge from execute.**
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | Limit 8: read the Known failure classes before writing code (#96). |
 | 2026-12-05 | Rule 7: an item this session didn't spec, or over one day, runs in a fresh session; the subagent route removed (#40). |
 | 2026-12-05 | Rule 7: "fresh" is a session that hasn't run the item's previous prompt; a retry after a failed review gets a new compiled prompt and a fresh session (Alexis, #76 review gate). |
 | 2026-12-05 | Outputs: the red commit only where the repo's `standards:` block allows it; the PR body is the repo's own template, with the factory's evidence under its headings (#76). |
