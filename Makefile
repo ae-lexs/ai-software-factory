@@ -4,13 +4,13 @@
 .PHONY: help hooks hook-check scan test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
-	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit, make ci-local on push"
+	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
 	@echo "make hook-check  Warn if this branch runs an older hook than main"
 	@echo "make scan    Scan the full git history for secrets (gitleaks)"
 	@echo "make test    Run every test in scripts/tests/ (Docker suites need Docker)"
 	@echo "make lint    ShellCheck v0.11.0 against .shellcheck-baseline, then mktemp-check (temp paths only via scripts/lib/tmp.sh)"
 	@echo "make lint-baseline  Rewrite .shellcheck-baseline from today's findings"
-	@echo "make ci-local  make test and make lint, as CI does (the pre-push hook runs it)"
+	@echo "make ci-local  make test and make lint, as CI does (the pre-push hook runs it for refs other than main)"
 	@echo "make install-skill  Link the /factory-run and /factory-new skills into ~/.claude/skills"
 	@echo "make install-notes-hook  Link the artifact hook into the notes repo (FACTORY_NOTES_REPO)"
 	@echo "make install-claude-hook  Add the deletion guard to the user's Claude Code settings"
@@ -19,7 +19,7 @@ help:
 ## Point git at the versioned hooks in .githooks/ (once per clone)
 hooks:
 	git config core.hooksPath .githooks
-	@echo "hooks enabled: pre-commit runs gitleaks on staged changes; pre-push runs make ci-local"
+	@echo "hooks enabled: pre-commit runs gitleaks on staged changes; pre-push needs a gate-check.sh PASS log for a push to main (ci-local skipped), and runs make ci-local for other refs"
 	@scripts/hook-check.sh
 
 ## Warn if the hook this branch runs is older than main's
@@ -46,7 +46,7 @@ lint:
 lint-baseline:
 	scripts/shellcheck-baseline.sh update
 
-## What CI runs, locally; the pre-push hook runs this
+## What CI runs, locally; the pre-push hook runs this for refs other than main (#72)
 ci-local: test lint
 
 ## Install the entry command for Claude Code on this machine (a symlink, once)
