@@ -38,6 +38,9 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "${sha}" && -n "${out}" ]] || usage
 [[ -d "${out}" ]] || die "--out '${out}' is not a folder"
+# I2 (review 2, Alexis): the caller's make flags (a dry run n, ignore-errors i)
+# must not reach the targets, or a red target would exit 0.
+unset MAKEFLAGS MFLAGS GNUMAKEFLAGS
 # A hook that calls this exports these; the worktree must not inherit them.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_PREFIX
 repo="$(cd "${repo}" && git rev-parse --show-toplevel)" || die "'${repo}' is not a git work tree"
