@@ -17,7 +17,9 @@
 # closed (D2): a repo with no block, a missing key, an unknown key, a
 # multi-line value (an empty value or a | or > block) or a YAML anchor or alias
 # is a refusal that names the key, exit 1. Comments after a value are dropped;
-# a value in double quotes loses its quotes. Usage errors exit 2.
+# a value in double quotes loses its quotes; single quotes, a backslash, or
+# anything after the closing quote but a comment is refused, as is a key given
+# twice or a second block. Usage errors exit 2.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -47,12 +49,19 @@ block() { # repo
   awk -v r="  $1:" '
     $0 == r { inrepo = 1; next }
     inrepo && /^ ? ?[^ ]/ && !/^[[:space:]]*#/ { inrepo = 0; instd = 0 }
-    inrepo && /^    [^ ]/ { instd = ($0 ~ /^    standards:[[:space:]]*(#.*)?$/); if (instd) found = 1; next }
+    inrepo && /^    [^ ]/ { instd = ($0 ~ /^    standards:[[:space:]]*(#.*)?$/); if (instd) { if (found) print "!twice\tstandards"; found = 1 }; next }
     instd && /^[[:space:]]*(#.*)?$/ { next }
     instd && /^      [a-z_]+:/ {
       k = $0; sub(/^      /, "", k); sub(/:.*/, "", k)
       v = $0; sub(/^      [a-z_]+:[[:space:]]*/, "", v)
-      if (v ~ /^"/) { q = v; sub(/^"/, "", q); if (q !~ /"/) { print "!multiline\t" k; next }; sub(/".*$/, "", q); v = q; quoted = 1 }
+      if (v ~ /^\047/) { print "!quote\t" k; next }
+      if (v ~ /^"/) {
+        q = v; sub(/^"/, "", q)
+        if (q !~ /"/) { print "!multiline\t" k; next }
+        rest = q; sub(/^[^"]*"/, "", rest); sub(/"[^"]*$/, "", q)
+        if (q ~ /[\\"]/ || rest !~ /^[[:space:]]*(#.*)?$/) { print "!quote\t" k; next }
+        v = q; quoted = 1
+      }
       else { sub(/[[:space:]]+#.*$/, "", v); sub(/[[:space:]]+$/, "", v); quoted = 0 }
       if (v == "" || (!quoted && v ~ /^[|>]/)) { print "!multiline\t" k; next }
       if (!quoted && v ~ /^[&*]/) { print "!anchor\t" k; next }
@@ -64,15 +73,19 @@ block() { # repo
 }
 
 read_block() { # repo -> fills the vals file, refuses on anything unrecognised
-  local repo="$1" k v
+  local repo="$1" k v seen=""
   block "${repo}" >"${T}/b"
   if grep -q '^!noblock' "${T}/b"; then how_to_add "${repo}"; die "${repo}: no standards: block in ${FILE##*/}"; fi
   while IFS=$'\t' read -r k v; do
     case "${k}" in
       '!multiline') die "${repo}: '${v}' has a multi-line value or a line the reader doesn't recognise (one-line values only)" ;;
       '!anchor') die "${repo}: '${v}' uses a YAML anchor or alias (one-line literal values only)" ;;
+      '!quote') die "${repo}: '${v}' is quoted in a way the reader doesn't accept (double quotes only, no backslash, nothing after the closing quote but a comment)" ;;
+      '!twice') die "${repo}: a second standards: block (one block per repo)" ;;
     esac
     [[ " ${KEYS} " == *" ${k} "* ]] || die "${repo}: unknown key '${k}' in standards: (known: ${KEYS})"
+    [[ " ${seen} " != *" ${k} "* ]] || die "${repo}: '${k}' is given twice in standards:"
+    seen="${seen} ${k}"
   done <"${T}/b"
   for k in ${KEYS}; do
     grep -q "^${k}"$'\t' "${T}/b" || { how_to_add "${repo}"; die "${repo}: standards: has no '${k}'"; }
@@ -87,6 +100,7 @@ slug() {
   if [[ ${#s} -gt 40 ]]; then
     s="${s:0:41}"
     if [[ "${s}" == *- ]]; then s="${s%-}"; else s="${s%-*}"; fi
+    s="${s:0:40}"; s="${s%-}"
   fi
   printf '%s' "${s}"
 }
