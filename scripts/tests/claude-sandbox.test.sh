@@ -36,7 +36,11 @@ export FACTORY_CONFIG="${T}/config" HOME="${T}/home" CLAUDE_SANDBOX_USER_TEMP="$
 # runs in. The fixture list stands in for `ps`, so the developer's own live
 # sessions never reach these tests. Default world: a plain terminal (pid 100 under
 # a shell), no claude process anywhere.
-printf '#!/bin/sh\ncat "${PSF}"\n' >"${T}/ps"; chmod +x "${T}/ps"
+cat >"${T}/ps" <<'PS'
+#!/bin/sh
+cat "${PSF}"
+PS
+chmod +x "${T}/ps"
 printf '1 0 /sbin/launchd\n90 1 -zsh\n100 90 bash\n' >"${T}/ps-plain"
 SD="${T}/home/.claude/sessions"; mkdir -p "${SD}"
 export CLAUDE_SANDBOX_PS="${T}/ps" PSF="${T}/ps-plain" CLAUDE_SANDBOX_START_PID=100 CLAUDE_SANDBOX_SESSIONS_DIR="${SD}"

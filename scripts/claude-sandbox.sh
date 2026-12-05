@@ -74,6 +74,57 @@ wanted() {
     '{allow: $w, deny: $d, domains: $dom, edit: $ed, hook: $h}'
 }
 
+# Sessions the install would reach (#70; Alexis, 2026-12-05, D1-D3). Settings
+# take effect at once in every running Claude Code session, and one started
+# before the TMPDIR hook still has the temp folder the install denies (#69
+# cause 2). So: any `claude` process other than this session's own is another
+# session (a ps scan; this session is the nearest `claude` above this script,
+# since pgrep hides its own ancestors), and inside a session, TMPDIR must be
+# under the scratch root. A plain terminal is exempt from the TMPDIR rule.
+# Prints the reasons to refuse and returns 1, or prints nothing.
+sessions_check() {
+  local list found self="" pid f label cfg t tr sr in_scratch=no others=() reasons=()
+  if [[ -n "${CLAUDE_SANDBOX_PS:-}" ]]; then list="$("${CLAUDE_SANDBOX_PS}" 2>/dev/null)" || list=""
+  else list="$(ps -axo pid=,ppid=,comm= 2>/dev/null)" || list=""; fi
+  [[ -n "${list}" ]] || { echo "can't list processes to look for other Claude Code sessions (ps failed or printed nothing)"; return 1; }
+  # One pass: each pid's parent and whether its comm's basename is exactly claude;
+  # then walk up from this script (at most 64 hops) to the first claude.
+  found="$(awk -v start="${CLAUDE_SANDBOX_START_PID:-$$}" '
+    $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {
+      pid = $1; par[pid] = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); sub(/ +$/, "")
+      n = split($0, a, "/"); cl[pid] = (a[n] == "claude")
+    }
+    END {
+      self = ""; p = start
+      for (h = 0; h < 64 && (p in par); h++) { if (cl[p]) { self = p; break }; if (par[p] == p) break; p = par[p] }
+      print "self " self
+      for (q in cl) if (cl[q] && q != self) print "other " q
+    }' <<<"${list}")"
+  self="$(sed -n 's/^self //p' <<<"${found}")"
+  while read -r _ pid; do [[ -n "${pid}" ]] && others+=("${pid}"); done < <(grep '^other ' <<<"${found}" | sort -n -k2)
+  for pid in ${others[@]+"${others[@]}"}; do
+    label="pid ${pid}"
+    f="${CLAUDE_SANDBOX_SESSIONS_DIR:-${HOME}/.claude/sessions}/${pid}.json"
+    # The session file only labels the line (an undocumented internal, never the signal).
+    [[ -f "${f}" ]] && label+="$(jq -r '(if (.cwd|type) == "string" then "  cwd " + .cwd else "" end) + (if (.procStart|type) == "string" then "  started " + .procStart else "" end)' "${f}" 2>/dev/null || true)"
+    reasons+=("  another Claude Code session is running: ${label}")
+  done
+  if [[ -n "${self}" ]]; then
+    cfg="$("${HERE}/factory-config.sh" env 2>/dev/null)" || cfg=""
+    local FACTORY_SCRATCH_ROOT=""; eval "${cfg}"
+    t="${TMPDIR:-}"; tr=""; sr=""
+    [[ -n "${t}" ]] && tr="$(cd "${t}" 2>/dev/null && pwd -P)"
+    [[ -n "${FACTORY_SCRATCH_ROOT}" ]] && sr="$(cd "${FACTORY_SCRATCH_ROOT}" 2>/dev/null && pwd -P)"
+    if [[ -n "${tr}" && -n "${sr}" ]]; then case "$(canon "${tr%/}")/" in "$(canon "${sr%/}")/"*) in_scratch=yes ;; esac; fi
+    [[ "${in_scratch}" == yes ]] || reasons+=("  this session's TMPDIR (${t:-unset}) is not under the scratch root (${FACTORY_SCRATCH_ROOT:-unset}): the TMPDIR hook this installs only reaches sessions started after it, so run the install from a plain terminal with no Claude Code session open")
+  fi
+  [[ ${#reasons[@]} -eq 0 ]] && return 0
+  echo "refused: the install takes effect at once in every running Claude Code session (#69), and:"
+  printf '%s\n' "${reasons[@]}"
+  echo "End those sessions and run the install again; there is no override."
+  return 1
+}
+
 case "${1:-}" in
   status)
     [[ -f "${SF}" ]] || { echo "check.sandbox=WARN no Claude Code settings file (make install-claude-sandbox)"; exit 0; }
@@ -94,6 +145,7 @@ case "${1:-}" in
     if [[ -z "${why}" ]]; then echo "check.sandbox=ok"; else echo "check.sandbox=WARN ${why} (make install-claude-sandbox)"; fi ;;
   install)
     w="$(wanted)" || die "$(wanted 2>&1 || true); not touching ${SF}"
+    refusal="$(sessions_check)" || die "${refusal}"$'\n'"Not touching ${SF}."
     if [[ -f "${SF}" ]]; then jq -e 'type == "object"' "${SF}" >/dev/null 2>&1 || die "${SF} isn't valid JSON (an object); not touching it"
     else mkdir -p "$(dirname "${SF}")"; echo '{}' >"${SF}"; fi
     jq -e 'def obj(x): (x // {}) | type == "object"; def arr(x): (x // []) | type == "array";
