@@ -33,9 +33,14 @@ has "K2 names MAKEFLAGS" "${STD}" "MAKEFLAGS"
 
 # K5, the text: the row tells the reader to read an environment value as $$VAR.
 k5="$(awk '/^## Known failure classes/ {s=1; next} s && /^## / {s=0} s' "${STD}" 2>/dev/null | grep "^| K5 |" || true)"
-want="\$\$VAR"
+# Quoted, so the shell does not split or glob it (#96 review attempt 2 N1), and
+# the half that fixes review F1: never $(VAR) (N2).
+want="\"\$\$VAR\""
 if [[ "${k5}" == *"${want}"* ]]; then r=1; else r=0; fi
 result "${r}" "K5 says to read an environment value as ${want}"
+want="never \`\$(VAR)\`"
+if [[ "${k5}" == *"${want}"* ]]; then r=1; else r=0; fi
+result "${r}" "K5 says ${want}"
 
 # K5, the behaviour (#96 review F1): GNU make imports the environment as make
 # variables, so $(V) in a recipe is still expanded by make; $$V is read by the
