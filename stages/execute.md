@@ -41,7 +41,7 @@
 8. **Known failure classes first** (Alexis, 2026-12-05, #96). Before writing code, read [Known failure classes](../standards/hooks-and-checks.md#known-failure-classes) (K1-K5) and write the code and tests the way each row says. A diff that repeats a class is an important review finding.
 
 ## On fail
-- Back to spec, with `needs-human-approval`, when the ticket is wrong or a fix would change scope or design: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`, then add the label (reopen never touches the tracker), then `set-stage`.
+- Back to spec, with `needs-human-approval`, when the ticket is wrong or a fix would change scope or design: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`, which mirrors the stage to the tracker itself after its write (#55), then add the label.
 - Stay in execute for test or check failures, within the retry budget.
 - Stop and report to Alexis after three failed attempts, or when a fix would weaken a check.
 - Stop before step 1 when the session check fails.
@@ -53,6 +53,7 @@ review, only on a green head. **Never merge from execute.**
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | On fail: `reopen` mirrors the stage itself; the label is added after it (#55). |
 | 2026-12-05 | Limit 8: read the Known failure classes before writing code (#96). |
 | 2026-12-05 | Rule 7: an item this session didn't spec, or over one day, runs in a fresh session; the subagent route removed (#40). |
 | 2026-12-05 | Rule 7: "fresh" is a session that hasn't run the item's previous prompt; a retry after a failed review gets a new compiled prompt and a fresh session (Alexis, #76 review gate). |
