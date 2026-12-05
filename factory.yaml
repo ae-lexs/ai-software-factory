@@ -12,19 +12,38 @@ runners:
 
 # The repositories the factory works on, and how a change reaches main.
 # merge: pull-request (execute opens a PR; CI on its head is the green check;
-# Alexis merges) or direct-push (execute commits on a work/<id> branch in a
-# worktree; the green check is scripts/gate-check.sh <head sha>, which runs the
-# repo's `gate` targets in a clean detached worktree of that SHA, and its log is
+# Alexis merges) or direct-push (execute commits on its branch, named by the
+# repo's standards: block, in a worktree; the green check is
+# scripts/gate-check.sh <head sha>, which runs the repo's `gate` targets in a clean detached worktree of that SHA, and its log is
 # execute's only accepted evidence (#71); after the review gate Alexis approves,
 # and a rebased head is gate-checked again before the push to main).
 # Each repo has its own tracker Project, found from the repo's links (scripts/tracker-gh.sh).
 # Local paths (work roots, clones) are never here: scripts/factory-config.sh.
+# standards: the repo's own conventions (#76, docs/design/STANDARDS.md): where they
+# live, the branch pattern, commit style, PR and issue templates, and whether a
+# red commit may sit on a branch. One-line values only; read through
+# scripts/repo-standards.sh, which refuses a missing block or key, an unknown key,
+# a multi-line value and a YAML anchor or alias.
 repos:
   ae-lexs/realtime-messaging-platform:
     merge: pull-request
+    standards:
+      sources: [CONTRIBUTING.md, CLAUDE.md, docs/standards/GO.md, docs/standards/TERRAFORM.md]
+      branch: "{type}/{issue}-{slug}"   # Q2: rendered by scripts/repo-standards.sh branch-name
+      commit: conventional              # types and scopes from CONTRIBUTING.md
+      pr_template: .github/pull_request_template.md   # D3: five headings; pr-body-check on RMP main
+      issue_template: templates/ticket.md   # RMP has none; the factory's applies
+      red_commit: allowed-on-branch     # Q3: squash-only keeps it off main
   ae-lexs/ai-software-factory:
     merge: direct-push
     gate: [test, lint, scan]   # scripts/gate-check.sh runs these on a clean worktree of the SHA (#71)
+    standards:
+      sources: [standards/README.md]
+      branch: "{type}/{issue}-{slug}"   # D4: the same pattern as RMP
+      commit: conventional
+      pr_template: templates/pr.md
+      issue_template: templates/ticket.md
+      red_commit: allowed-on-branch
 
 # Triggers that start work without a person: events, schedules, deploys.
 automations:

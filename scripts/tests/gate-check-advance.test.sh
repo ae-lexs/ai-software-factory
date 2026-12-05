@@ -26,7 +26,8 @@ g() { git -c user.name=t -c user.email=t@example.invalid -c init.defaultBranch=m
 # A fixture repo whose Makefile targets do what each commit says.
 R="${T}/repo"; mkdir -p "${R}"; g -C "${R}" init -q
 g -C "${R}" remote add origin https://github.com/ae-lexs/ai-software-factory.git
-printf 'repos:\n  ae-lexs/ai-software-factory:\n    merge: direct-push\n    gate: [test, lint]\n' >"${R}/factory.yaml"
+# T4 (#76): a standards: block before `gate`, so the targets are read past it.
+printf 'repos:\n  ae-lexs/ai-software-factory:\n    merge: direct-push\n    standards:\n      sources: [standards/README.md]\n      branch: "{type}/{issue}-{slug}"\n      commit: conventional\n      pr_template: templates/pr.md\n      issue_template: templates/ticket.md\n      red_commit: allowed-on-branch\n    gate: [test, lint]\n' >"${R}/factory.yaml"
 commit() { # message makefile-body
   printf '%s\n' "$2" >"${R}/Makefile"; g -C "${R}" add -A; g -C "${R}" commit -q -m "$1"; g -C "${R}" rev-parse HEAD
 }
