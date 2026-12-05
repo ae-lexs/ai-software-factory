@@ -141,6 +141,7 @@ check "T3 a title with no letters or digits refuses" 2 '' "${S}" "${F[@]}" branc
 # The real factory.yaml declares both repos' blocks.
 check "real factory.yaml: factory branch" 0 '{type}/{issue}-{slug}' "${S}" ae-lexs/ai-software-factory branch
 check "real factory.yaml: RMP pr_template" 0 '.github/pull_request_template.md' "${S}" ae-lexs/realtime-messaging-platform pr_template
+check "real factory.yaml: factory sources, CONTRIBUTING.md first (#77 review F2)" 0 '[CONTRIBUTING.md, standards/README.md]' "${S}" ae-lexs/ai-software-factory sources
 
 # T5: no fixed work/<N> branch left in skills or stages.
 if git -C "${ROOT}" grep -n 'work/<N>' -- skills stages >"${T}/t5"; then fail=$((fail+1)); echo "FAIL T5 work/<N> in skills or stages"; sed 's/^/       /' "${T}/t5"; else pass=$((pass+1)); echo "PASS T5 no work/<N> in skills or stages"; fi

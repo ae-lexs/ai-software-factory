@@ -7,6 +7,10 @@
 # with the same mode as before, and the required job name `gitleaks` stays.
 # Usage: scripts/tests/check-entrypoints.test.sh
 set -uo pipefail
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 ROOT="${HERE}/.."
@@ -39,6 +43,35 @@ gl="${ROOT}/.github/workflows/gitleaks.yaml"
 result "$(yes_if grep -Eq '^[[:space:]]+run:[[:space:]]+make scan[[:space:]]*$' "${gl}")" "the gitleaks workflow runs make scan"
 result "$(yes_if grep -Eq '^[[:space:]]+name:[[:space:]]+gitleaks[[:space:]]*$' "${gl}")" "the required job name gitleaks is unchanged"
 result "$(yes_if grep -Eq 'fetch-depth:[[:space:]]+0' "${gl}")" "the gitleaks job still checks out the full history"
+
+# K2 (#77 review F1; Alexis: the pre-push hook too): a hook that runs make must
+# not inherit the caller's MAKEFLAGS. Each hook copy runs in a fixture repo whose
+# make target fails; with MAKEFLAGS=n (dry run) or =i (ignore errors), and the
+# same through GNUMAKEFLAGS, the hook must still fail. The hooks are run as they
+# are; only the target they call (the fixture Makefile) is a fixture.
+mkfix() { # dir target
+  mkdir -p "$1/.githooks" || return 1
+  git -C "$1" init -q 2>/dev/null || return 1
+  cp "${ROOT}/.githooks/pre-commit" "${ROOT}/.githooks/pre-push" "$1/.githooks/" || return 1
+  printf '.PHONY: %s\n%s:\n\t@echo "fixture: %s fails" >&2; exit 1\n' "$2" "$2" "$2" >"$1/Makefile"
+}
+for hook in pre-commit:scan-staged pre-push:ci-local; do
+  h="${hook%%:*}"; tgt="${hook##*:}"; F="${T}/fix-${h}"
+  mkfix "${F}" "${tgt}" || { echo "check-entrypoints: cannot build the ${h} fixture" >&2; exit 2; }
+  run_hook() { # env-assignment
+    if [[ "${h}" == pre-push ]]; then
+      (cd "${F}" && env -u MAKEFLAGS -u MFLAGS -u GNUMAKEFLAGS "$1" bash .githooks/pre-push origin x <<<"refs/heads/x 1111111111111111111111111111111111111111 refs/heads/x 0000000000000000000000000000000000000000" >/dev/null 2>&1)
+    else
+      (cd "${F}" && env -u MAKEFLAGS -u MFLAGS -u GNUMAKEFLAGS "$1" bash .githooks/pre-commit >/dev/null 2>&1)
+    fi
+  }
+  run_hook "K2_BASELINE=1"; rc=$?
+  result "$(yes_if [ "${rc}" -ne 0 ])" "${h}: a failing ${tgt} fails the hook" "rc=${rc}"
+  for v in MAKEFLAGS=n MAKEFLAGS=i GNUMAKEFLAGS=n GNUMAKEFLAGS=i; do
+    run_hook "${v}"; rc=$?
+    result "$(yes_if [ "${rc}" -ne 0 ])" "${h}: ${v} in the caller's environment still fails on a failing ${tgt}" "rc=${rc}"
+  done
+done
 
 echo "check-entrypoints: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
