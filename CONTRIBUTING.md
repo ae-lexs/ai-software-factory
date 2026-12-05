@@ -50,7 +50,7 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 
 ## 5. Checks
 
-Every check is one make target. The pre-commit hook, `scripts/gate-check.sh` and CI all call the same target (#77 D2). Each caller clears `MAKEFLAGS`, `MFLAGS` and `GNUMAKEFLAGS` before it runs make, so a caller's `n` or `i` can't skip a check or hide its failure ([Known failure classes](standards/hooks-and-checks.md#known-failure-classes) K2). **Enforced by:** `scripts/tests/check-entrypoints.test.sh`, which runs each hook against a failing target with `MAKEFLAGS=n` and `=i`.
+Every check is one make target, and each caller in the table below calls its target, never the script behind it (#77 D2). The pre-commit and pre-push hooks and `scripts/gate-check.sh` clear `MAKEFLAGS`, `MFLAGS` and `GNUMAKEFLAGS` before they run make, so a caller's `n` or `i` can't skip a check or hide its failure ([Known failure classes](standards/hooks-and-checks.md#known-failure-classes) K2). CI clears nothing: it runs make in its workflow's environment, which sets none of the three today. **Enforced by:** `scripts/tests/check-entrypoints.test.sh`, which runs each hook against a failing target with `MAKEFLAGS=n` and `=i`, and `scripts/tests/gate-check.test.sh` for `scripts/gate-check.sh`. Nothing checks that a workflow leaves the three unset; review does.
 
 | Make target | Runs | Called by |
 |---|---|---|
