@@ -57,7 +57,7 @@ Changes to the project go through pull requests. Only the owner merges (see `sta
 ### Secret scanning
 
 1. Add a gitleaks workflow that runs on every pull request and push to `main`, and make it a required check. The factory's own `.github/workflows/gitleaks.yaml` is a working example.
-2. Add a local pre-commit hook that runs the same pinned gitleaks container on staged changes (the factory's `make hooks`, `.githooks/pre-commit` and `scripts/gitleaks-scan.sh`). The factory's `make hooks` also enables `.githooks/pre-push`, which runs `make ci-local` before each push. Copy the script, not just the hook: it mounts the common git directory, so the hook works from a worktree, and it fails when the scan read nothing. Copies carry a `# shared-from:` header and are checked in CI by `scripts/shared-drift-check.sh` ([shared scripts](../standards/hooks-and-checks.md#shared-scripts)).
+2. Add a local pre-commit hook that runs the same pinned gitleaks container on staged changes (the factory's `make hooks`, `.githooks/pre-commit` and `scripts/gitleaks-scan.sh`). The factory's `make hooks` also enables `.githooks/pre-push`: a push to `main` needs a `scripts/gate-check.sh` PASS log for the pushed SHA, found in `factory/gate/` under `git rev-parse --git-common-dir` and checked by `scripts/lib/gate-log.sh`; any other ref runs `make ci-local` (#72). Copy `scripts/lib/gate-log.sh` and `scripts/gate-check.sh` with the hook. Copy the script, not just the hook: it mounts the common git directory, so the hook works from a worktree, and it fails when the scan read nothing. Copies carry a `# shared-from:` header and are checked in CI by `scripts/shared-drift-check.sh` ([shared scripts](../standards/hooks-and-checks.md#shared-scripts)).
 3. Enable GitHub secret scanning and push protection on the repo.
 4. Never add an allowlist entry to make a check pass. That counts as weakening a check and needs the owner's approval (`stages/execute.md`). In the pilot, test constants that tripped the hook were renamed instead.
 
@@ -197,7 +197,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/notes-hook.sh`, `hooks/notes-pre-commit` | Install and run the notes-repo artifact hook | `scripts/tests/artifact-check.test.sh` |
 | `scripts/run-tests.sh` | `make test`: every suite; a `# needs: docker` suite is skipped without Docker only where `FACTORY_EXPECT_SKIPS` names it | `scripts/tests/run-tests.test.sh` |
 | `scripts/shellcheck-baseline.sh`, `.shellcheck-baseline` | `make lint`: ShellCheck v0.11.0 against the committed baseline; `make lint-baseline` rewrites it | `scripts/tests/shellcheck-baseline.test.sh` |
-| `.githooks/pre-push`, `.github/workflows/ci.yaml` | `make ci-local` before every push; CI runs the same targets on Linux and macOS | `scripts/tests/pre-push.test.sh` |
+| `.githooks/pre-push`, `scripts/lib/gate-log.sh`, `.github/workflows/ci.yaml` | a push to `main` needs a `gate-check.sh` PASS log for the pushed SHA; other refs run `make ci-local`; CI runs the same targets on Linux and macOS | `scripts/tests/pre-push.test.sh` |
 | `hooks/claude-delete-guard`, `scripts/claude-hook.sh` | The deletion guard: a Claude Code hook that denies deletes outside the allowed roots; `make install-claude-hook` adds it to the user settings | `scripts/tests/claude-delete-guard.test.sh` |
 
 ## References
@@ -216,6 +216,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | v0.9. §9 and the hooks table: the pre-push hook needs a `gate-check.sh` log for a push to `main` (#72). |
 | 2026-11-29 | v0.8. §9: `make test`'s runner, `make lint` and its baseline, the pre-push hook and CI (factory#57). |
 | 2026-11-29 | v0.7. §9: the sandbox install, `make install-claude-sandbox`; HTTPS remotes (factory#51). |
 | 2026-11-29 | v0.6. §9: the deletion guard and its settings (`FACTORY_SCRATCH_ROOT`, `FACTORY_PROJECTS_ROOT`, `FACTORY_DELETE_ROOTS`), `make install-claude-hook` (factory#46). |

@@ -23,11 +23,18 @@
 
 **Lint.** `make lint` runs ShellCheck from the pinned image `koalaman/shellcheck:v0.11.0` over every tracked file with a sh or bash shebang, and compares its findings, counted per (file, code), with the committed `.shellcheck-baseline` (`scripts/shellcheck-baseline.sh`). A count above the baseline, or a new (file, code), fails and names each finding with its line; a lower count passes and says the baseline can shrink. ShellCheck has no baseline of its own. `make lint-baseline` rewrites the file. Its diff is reviewed like code, and it should only shrink: a new finding is fixed, or disabled inline with the reason, never added to the baseline. ShellCheck that can't check (its exit 2-4, or a report that isn't JSON), no shell files found while the baseline lists some, and a baseline that lists a (file, code) twice fail the lint (exit 2). Tests stub ShellCheck through `FACTORY_SHELLCHECK`; a generic `SHELLCHECK` in the operator's shell is ignored. Tests: `scripts/tests/shellcheck-baseline.test.sh`.
 
-**Pre-push.** `.githooks/pre-push` runs `make ci-local` (`make test` and `make lint`, the CI jobs' targets) in the checkout being pushed, a worktree included, and stops the push on a failure. It takes about 80 s. It checks the working tree as it is, not the pushed commit: uncommitted changes count, and CI checks the commit itself. It first unsets the variables git exports to a hook (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, …): the suites run git on fixture repos, and from a worktree an inherited `GIT_DIR` would point those commands at the repo being pushed. Secret scanning stays in pre-commit. `make hooks` enables both. Tests: `scripts/tests/pre-push.test.sh`, `scripts/tests/run-tests.test.sh`.
+**Pre-push.** `.githooks/pre-push` reads the refs git passes it and decides per ref (#72; Alexis, 2026-12-05).
+- **A push to `main`** goes through only when the shared check `scripts/lib/gate-log.sh` (the same one `manifest.sh advance` uses) accepts a `scripts/gate-check.sh` PASS log for the exact SHA being pushed. The hook looks in `factory/gate/` under `git rev-parse --git-common-dir`, so every worktree of a clone resolves the same folder; `gate-check.sh` writes a copy of each log there. The check requires the log's first line to name that SHA, its last line to be `gate-check: PASS <sha>`, and its `targets:` line to be the repo's `gate` list in `factory.yaml` at that commit. With an accepted log, `make ci-local` doesn't run: the log is a stronger check on the commit itself. Why: admin enforcement is off in this direct-push repo, so the branch rule's required checks run only after the push (#69 cause 6). There is no bypass.
+- **Any other ref** runs `make ci-local` (`make test` and `make lint`, the CI jobs' targets) in the checkout being pushed, a worktree included, and stops the push on a failure. It takes about 80 s. It checks the working tree as it is, not the pushed commit: uncommitted changes count. Removing a remote branch needs nothing.
+- It first unsets the variables git exports to a hook (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, …): the suites run git on fixture repos, and from a worktree an inherited `GIT_DIR` would point those commands at the repo being pushed. Secret scanning stays in pre-commit. `make hooks` enables both. Tests: `scripts/tests/pre-push.test.sh`, `scripts/tests/run-tests.test.sh`, `scripts/tests/gate-check.test.sh`.
+
+**What client hooks can't stop.** A person can still bypass a client hook (`--no-verify`, another `core.hooksPath`, a push from a clone without `make hooks`). Server-side enforcement stays off by design for the direct-push repo (Alexis, 2026-12-05): CI on `main` runs after the push and is the backstop. Agents are held to the rule above by the Claude Code guard, which denies `git push --no-verify` and `git commit --no-verify` (below).
 
 ## Claude Code hooks: the deletion guard
 
 A Claude Code hook is a check too, and the same rule holds: never disabled, tested against fixtures.
+
+**`--no-verify` is denied** (#72 D6; Alexis, 2026-12-05). The same hook, `hooks/claude-delete-guard`, denies an agent's `git push --no-verify` and `git commit --no-verify`, the long option's unique prefixes (`--no-veri`), and commit's `-n` alone or in a bundle (`-anm`). It finds git as the command word or after a wrapper (`env`, `nice`, `timeout`, …), skips git's global options, and never reads the value of commit's `-m`/`-F`/`-c`/`-C`/`-t` as a flag, so `git commit -m 'about -n'` and `git push -n` (a dry run) are allowed. Same threat model as the deletes: it catches mistakes. Tests: `scripts/tests/claude-delete-guard.test.sh` (the `72` cases).
 
 **What it promises** (Alexis, 2026-11-29). The guard **catches mistakes**: an agent deleting outside its folders by an honest error (a variable pointing at the wrong folder, a `cd` that failed, a subshell, a wrapper, a `case` arm). It reads the command as text, before the shell expands it, so it does **not** stop deliberate obfuscation. Known limits: a delete word built by expansion (`r$'\x6d'`, `r{m,}`, `$a$b`, a line continuation, `RM` on a case-insensitive file system); arithmetic that puts its parser out of step with the shell; a zsh glob qualifier that runs code. Enforcement against those is the sandbox's job (next section, #51).
 
@@ -83,7 +90,7 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 
 ## Gate evidence is bound to a commit
 
-In a direct-push repo, execute's evidence is `scripts/gate-check.sh <sha>`'s log (#71, #69 cause 5). The checks run in a clean detached worktree of that SHA, so an untracked file or an edit in the working folder can't make a red commit look green. `manifest.sh advance` accepts only that log's PASS line.
+In a direct-push repo, execute's evidence is `scripts/gate-check.sh <sha>`'s log (#71, #69 cause 5). The checks run in a clean detached worktree of that SHA, so an untracked file or an edit in the working folder can't make a red commit look green. `manifest.sh advance` accepts only that log's PASS line, through `scripts/lib/gate-log.sh`, which the pre-push hook also uses before a push to `main` (#72).
 
 ## Temp paths: clean up only what the helper created
 
@@ -115,6 +122,7 @@ A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | v0.10. Pre-push: a push to `main` needs a `gate-check.sh` PASS log for the pushed SHA, checked by `scripts/lib/gate-log.sh`; what client hooks can't stop; the guard denies `--no-verify` (#72). |
 | 2026-12-05 | v0.9. Gate evidence is bound to a commit: `gate-check.sh` (#71). |
 | 2026-11-30 | v0.8.2. The file mode refuses an existing non-regular name and checks the file after creating it (I1); the threat model; the lint check's known limits (I2) (#68). |
 | 2026-11-30 | v0.8.1. Temp paths after review attempt 1: new by construction, read-back, removal on failure; the test is the guarantee, the lint check a coarse heuristic (#68). |
