@@ -46,7 +46,10 @@
 # Owner and public checks (#55 D2 a). set-stage, close, comment and edit-body
 # refuse (exit 1, nothing sent) when the item's manifest (found with
 # scripts/factory-config.sh locate) is owned by another session; the refusal
-# names the holder and the claim time. No manifest, or no owner: the write goes.
+# names the holder and the claim time. No manifest, or no owner: the write goes,
+# but "no manifest" counts only when the item's work root is a readable
+# directory; a missing or unreadable root, or a config that can't be read,
+# means the owner can't be checked: refused (K1).
 # comment and edit-body first run scripts/public-artifact-check.sh on FILE and
 # send nothing unless it passes (its exit status is theirs).
 #
@@ -136,7 +139,7 @@ call() {
 
 # ---- the owner check (#55 D2 a) ---------------------------------------------
 owner_check() { # repo number: return when this session may write, else exit 1
-  local loc man owner at rc=0
+  local loc man root owner at rc=0
   # Only "the repo is not configured" (locate exit 1) means no manifest, so
   # the write goes. Any other failure, such as no config (exit 2), means the
   # owner can't be checked: refuse (review F3, K1: fail closed).
@@ -144,7 +147,13 @@ owner_check() { # repo number: return when this session may write, else exit 1
   [[ ${rc} -eq 1 ]] && return 0
   [[ ${rc} -eq 0 ]] || { echo "tracker-gh: REFUSED. cannot check the owner of $1#$2 (factory-config.sh locate exit ${rc}: is the config readable?); nothing sent" >&2; exit 1; }
   man="$(eval "${loc}" && printf '%s' "${manifest:-}")" || { echo "tracker-gh: REFUSED. cannot check the owner of $1#$2 (unreadable locate output); nothing sent" >&2; exit 1; }
-  [[ -n "${man}" && -f "${man}" ]] || return 0
+  [[ -n "${man}" ]] || { echo "tracker-gh: REFUSED. cannot check the owner of $1#$2 (locate gave no manifest path); nothing sent" >&2; exit 1; }
+  # "No manifest yet" only when the work root can be read (review attempt 2
+  # N2, K1): a root that is missing, not a directory or unreadable (the vault
+  # not mounted) hides every manifest, so refuse.
+  root="$(dirname "$(dirname "${man}")")"
+  [[ -d "${root}" && -r "${root}" && -x "${root}" ]] || { echo "tracker-gh: REFUSED. cannot check the owner of $1#$2 (work root ${root} is missing, not a directory or unreadable); nothing sent" >&2; exit 1; }
+  [[ -f "${man}" ]] || return 0
   owner="$("${HERE}/manifest.sh" get "${man}" owner)" || { echo "tracker-gh: cannot read the owner of $1#$2 (${man}); nothing sent" >&2; exit 1; }
   [[ -z "${owner}" || "${owner}" == "${SESSION}" ]] && return 0
   at="$("${HERE}/manifest.sh" get "${man}" claimed_at)" || at=""

@@ -5,6 +5,9 @@
 #   scripts/manifest.sh get MANIFEST KEY              -> value ('' when null or absent)
 #   scripts/manifest.sh set MANIFEST KEY VALUE        set a top-level frontmatter scalar; KEY
 #                                                     must be in schemas/manifest.schema.yaml
+#                                                     then validate the manifest as written
+#                                                     (scripts/artifact-check.sh); invalid, or
+#                                                     the check can't run: restored, non-zero
 #   scripts/manifest.sh log MANIFEST STAGE TEXT       append a row to the ## Log table
 #   scripts/manifest.sh last-log MANIFEST [PATTERN]   the last log row (matching PATTERN)
 #   scripts/manifest.sh advance MANIFEST EVIDENCE NEXT TEXT
@@ -383,7 +386,11 @@ case "${op}" in
   get)      [[ $# -eq 1 ]] || usage; get "$1" ;;
   set)      [[ $# -eq 2 ]] || usage
             schema_keys | grep -qxF -- "$1" || { echo "manifest: ${1} is not a manifest key (schemas/manifest.schema.yaml)" >&2; exit 2; }
-            set_key "$1" "$(set_value "$2")" ;;
+            # Validated like advance (review attempt 2 N1, K1): a value that makes
+            # the frontmatter invalid, or a validator that can't run, is refused
+            # and the previous content restored.
+            v="$(set_value "$2")" || exit $?
+            begin_write; set_key "$1" "${v}"; commit_write "set" ;;
   log)      [[ $# -eq 2 ]] || usage; append_log "$1" "$2" ;;
   advance)  [[ $# -eq 3 ]] || usage; advance "$1" "$2" "$3" ;;
   reopen)   [[ $# -eq 2 ]] || usage; reopen "$1" "$2" ;;
