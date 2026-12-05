@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# needs: docker
 # Tests for factory#55: manifest.sh `set` quotes a value that is not a plain
 # YAML scalar; `log` turns newlines into `<br>` and escapes `|`, and says "no
 # ## Log table" only when there is none; advance, reopen and close-unfinished

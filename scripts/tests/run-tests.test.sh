@@ -50,7 +50,7 @@ rm -f "${S}/bad.test.sh"
 marked="$(grep -l '^# needs: docker$' "${HERE}/tests/"*.test.sh | sed 's#.*/##; s#\.test\.sh$##' | sort | tr '\n' ' ')"
 want="$(sed -n 's/^ *FACTORY_EXPECT_SKIPS: *"\(.*\)"$/\1/p' "${HERE}/../.github/workflows/ci.yaml" | tr ' ' '\n' | sort | tr '\n' ' ')"
 is "the suites marked needs-docker are the macOS job's expected skips" "${marked}" "${want}"
-is "they are the four known today (gate-check-advance added by #71)" "${marked}" "adr-amendment-check artifact-check claim gate-check-advance "
+is "they are the five known today (gate-check-advance added by #71, manifest-mirror by #55)" "${marked}" "adr-amendment-check artifact-check claim gate-check-advance manifest-mirror "
 
 echo "run-tests: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
