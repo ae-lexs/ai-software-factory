@@ -154,6 +154,9 @@ advance() { # evidence next text
     [[ -f "$(dirname "${f}")/${lg}" ]] || { echo "manifest: ${lg} is not in $(dirname "${f}"); stage not advanced" >&2; exit 2; }
     [[ "$(tail -n 1 "$(dirname "${f}")/${lg}")" == "gate-check: PASS ${lsha}" ]] \
       || { echo "manifest: ${lg} does not end in 'gate-check: PASS ${lsha}'; stage not advanced" >&2; exit 2; }
+    # I3 (review 2): the commit the log records in its first line is the one in its name.
+    [[ "$(head -n 1 "$(dirname "${f}")/${lg}")" == "gate-check: ${lsha}" ]] \
+      || { echo "manifest: ${lg} records commit '$(head -n 1 "$(dirname "${f}")/${lg}" | sed 's/^gate-check: //')', not ${lsha}; stage not advanced" >&2; exit 2; }
     # F1 (Alexis, 2026-12-05, a): the log names the head of the manifest's
     # branch in the repo's local clone; a missing or unresolvable branch fails closed.
     local mrepo mbranch clone head want got
