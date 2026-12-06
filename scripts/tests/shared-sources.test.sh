@@ -154,24 +154,24 @@ accepted() {
 # same length, so offsets still match TEXT. A double-quoted segment holding '$('
 # or a backtick is kept: a load inside it runs.
 mask_quotes() {
-  local s="$1" out="" c i j seg
+  local s="$1" masked="" c i j seg
   for (( i=0; i<${#s}; i++ )); do
     c="${s:i:1}"
     if [[ "${c}" == \" || "${c}" == "'" ]]; then
       for (( j=i+1; j<${#s}; j++ )); do [[ "${s:j:1}" == "${c}" ]] && break; done
       seg="${s:i+1:j-i-1}"
-      if [[ "${c}" == \" && ( "${seg}" == *'$('* || "${seg}" == *"${BT}"* ) ]]; then
-        out+="${c}${seg}"
+      if [[ "${c}" == \" && ( "${seg}" == *"\$("* || "${seg}" == *"${BT}"* ) ]]; then
+        masked+="${c}${seg}"
       else
-        out+="${c}${seg//?/_}"
+        masked+="${c}${seg//?/_}"
       fi
-      [[ ${j} -lt ${#s} ]] && out+="${c}"
+      [[ ${j} -lt ${#s} ]] && masked+="${c}"
       i=${j}
     else
-      out+="${c}"
+      masked+="${c}"
     fi
   done
-  printf '%s\n' "${out}"
+  printf '%s\n' "${masked}"
 }
 # code_part LINE: LINE up to a comment ('#' starting a word, outside quotes).
 code_part() {
@@ -433,13 +433,13 @@ for form in \
 done
 # Not loads: a '.' that is an argument, prose in a quoted string or a comment.
 fixture not-a-load pass '| `scripts/a.sh` | x |' \
-  scripts/a.sh $'#!/usr/bin/env bash\nfind . -name x\nwarn "not enabled (a=\'b\'). Run: make hooks; then source it"\nrm -f x  # the previous file\'s source (F5)\n[[ "$n" != . ]] || exit 1'
+  scripts/a.sh $'#!/usr/bin/env bash\nfind . -name x\nwarn "not enabled (a=\x27b\x27). Run: make hooks; then source it"\nrm -f x  # the previous file\x27s source (F5)\n[[ "$n" != . ]] || exit 1'
 for form in \
   'after-semicolon:x = 1; import helper' \
   'try-colon:try: import helper' \
   'if-colon:if True: import helper' \
   'mid-line:pass  import helper' \
-  'continued:import re, \' \
+  "continued:import re, \\" \
   'eval:x = eval("1")'; do
   name="${form%%:*}"; body="${form#*:}"
   fixture "py-refuse-${name}" 'refused form' $'| `scripts/a.py`, `scripts/helper.py` | x |' \
