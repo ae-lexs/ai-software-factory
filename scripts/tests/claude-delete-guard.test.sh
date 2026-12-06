@@ -204,6 +204,9 @@ if [[ "${T}/HOME" -ef "${H}" ]]; then
   FACTORY_CONFIG="${T}/config.case" case_ "#130 home in other letter case as a delete root: denied" 2 -- "rm ${T}/HOME/docs/cv.pdf" "${H}"
 fi
 
+printf 'FACTORY_DELETE_ROOTS="/.nofollow"\n' | cat "${T}/config" - >"${T}/config.nofollow"
+FACTORY_CONFIG="${T}/config.nofollow" case_ "#130 /.nofollow as a delete root: denied, the value named" 2 "/.nofollow" -- "rm /.nofollow${H}/docs/cv.pdf" "${H}"
+
 # Install: a fixture settings file.
 I="${HERE}/claude-hook.sh"; SF="${T}/settings.json"
 printf '{"model":"x","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo bye"}]}]}}\n' >"${SF}"

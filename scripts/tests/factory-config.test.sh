@@ -67,6 +67,16 @@ if [[ "${FL}" -ef "${H}" ]]; then refused "home through the firmlink" "FACTORY_D
 if [[ "${FL%/home}" -ef "${T}" ]]; then refused "a parent of home through the firmlink" "FACTORY_DELETE_ROOTS=\"${FL%/home}\"" "${FL%/home}"; fi
 if [[ "${FL}" -ef "${H}" ]]; then refused "the data volume's root, which holds home through the firmlink" 'FACTORY_DELETE_ROOTS="/System/Volumes/Data"' "/System/Volumes/Data"; fi
 if [[ "${FL}" -ef "${H}" ]]; then refused "/System/Volumes, above the firmlink's target" 'FACTORY_DELETE_ROOTS="/System/Volumes"' "/System/Volumes"; fi
+# Review attempt 2 (PR #131): macOS's magic root folders reach home without
+# sharing an inode with / (/.nofollow/Users/<me> is home); any top-level dot folder
+# is refused. And with no home to compare by inode, no entry is accepted.
+refused "/.nofollow"                  'FACTORY_DELETE_ROOTS="/.nofollow"'           '/.nofollow'
+refused "/.resolve"                   'FACTORY_DELETE_ROOTS="/.resolve"'            '/.resolve'
+refused "/.vol/1"                     'FACTORY_DELETE_ROOTS="/tmp/ok:/.vol/1"'      '/.vol/1'
+ok "delete-roots refuses any entry when HOME doesn't exist (exit 3)" \
+  '( printf "FACTORY_REPOS=()\nFACTORY_DELETE_ROOTS=\"/tmp/ok\"\n" >"${T}/cfg-nh"; HOME="${T}/no-home" FACTORY_CONFIG="${T}/cfg-nh" "${HERE}/factory-config.sh" delete-roots >/dev/null 2>&1; [[ $? -eq 3 ]] )'
+ok "with no entries, a missing HOME is no error" \
+  '( printf "FACTORY_REPOS=()\n" >"${T}/cfg-nh0"; unset FACTORY_DELETE_ROOTS; HOME="${T}/no-home" FACTORY_CONFIG="${T}/cfg-nh0" "${HERE}/factory-config.sh" delete-roots >/dev/null 2>&1 )'
 ok "a folder inside home is allowed" '[[ "$(dr "FACTORY_DELETE_ROOTS=\"${H}/x\"")" == "${H}/x" ]]'
 ok "delete-roots refuses a ~ seeded from the environment (exit 3)" \
   '( printf "FACTORY_REPOS=()\n" >"${T}/cfg-env"; HOME="${H}" FACTORY_DELETE_ROOTS="~" FACTORY_CONFIG="${T}/cfg-env" "${HERE}/factory-config.sh" delete-roots >/dev/null 2>&1; [[ $? -eq 3 ]] )'
