@@ -24,7 +24,7 @@
 ## Gate
 - The pre-merge items of the definition of done are met.
 - The red-then-green commits exist.
-- **A repo that lists `gate` targets in `factory.yaml`, or is direct-push: the evidence is a `scripts/gate-check.sh <sha>` log** (#71; Alexis, 2026-12-05; #123). The factory is such a repo: pull-request since #105, with `gate` targets. The script runs the repo's `gate` targets in a clean detached worktree of the head SHA, never in the working folder. `manifest.sh advance` refuses any other evidence for execute, accepting only `gate-<sha>.log` in the work item's folder ending in `gate-check: PASS <sha>`. It also refuses when it can't read whether the repo lists `gate` targets. A pull-request repo with no `gate` targets (RMP) keeps CI on the PR head as the evidence.
+- **A repo that lists `gate` targets in `factory.yaml`, or is direct-push: the evidence is a `scripts/gate-check.sh <sha>` log** (#71; Alexis, 2026-12-05; #123). The factory is such a repo: pull-request since #105, with `gate` targets. The script runs the repo's `gate` targets in a clean detached worktree of the head SHA, never in the working folder. `manifest.sh advance` refuses any other evidence for execute, accepting only `gate-<sha>.log` in the work item's folder ending in `gate-check: PASS <sha>`. It also refuses when it can't read whether the repo lists `gate` targets: `factory.yaml` unreadable, or a line of the repo's entry not in its canonical form (a comment line inside the entry, a tagged, anchored, quoted or explicit key, an alias or anchored value), which it names as `factory.yaml:<n>`. A pull-request repo with no `gate` targets (RMP) keeps CI on the PR head as the evidence.
 - **Required checks are green on the PR head.** This gate owns green checks; review starts only on a green head (Alexis, 2026-11-29).
 - **Waiting for the required checks is part of this gate, not watching CI** (Alexis, 2026-11-29). Poll the head's checks with backoff (30 s, then 30 s longer each time, at most 120 s between polls) for at most **10 minutes**, about twice the typical CI time. All green: the gate passes. A failure: *On fail*. Still pending at 10 minutes: stop, checkpoint the names of the pending checks, and report. Never wait past the cap, and never retry in a loop. Outside a gate, a session doesn't watch CI.
 - The PR description matches the ticket.
@@ -53,6 +53,7 @@ review, only on a green head. **Never merge from execute.**
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | Gate: `advance` reads the repo entry only in its canonical form and names any other line (#123 review attempt 2 F1'). |
 | 2026-12-06 | Gate: the gate-check log is the evidence in a repo that lists `gate` targets, whatever its merge mode; the factory is pull-request with `gate` targets (#123). |
 | 2026-12-06 | Rule 7: exception for findings fixable with no new commit (the PR description only): fixed in the same session, re-checked fresh against the code (Alexis, 2026-12-05, #125). |
 | 2026-12-05 | Rule 6: the newest prompt is tied to the current execute entry (`Stage entered`); one prompt listing for both scripts (#41 review attempt 2 N1, N2). |

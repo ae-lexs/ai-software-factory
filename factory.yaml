@@ -21,6 +21,9 @@ runners:
 # A repo that lists `gate` targets needs that gate-check.sh log as execute's
 # evidence whatever its merge mode (#123): the factory is pull-request (#105)
 # with `gate` targets, so its execute still closes only on the log.
+# scripts/manifest.sh reads an entry only in its canonical form: no comment
+# line inside it, no tag, anchor, alias, quoted or explicit key; it refuses any
+# other line and names it as factory.yaml:<n> (#123).
 # Each repo has its own tracker Project, found from the repo's links (scripts/tracker-gh.sh).
 # Local paths (work roots, clones) are never here: scripts/factory-config.sh.
 # standards: the repo's own conventions (#76, docs/design/STANDARDS.md): where they

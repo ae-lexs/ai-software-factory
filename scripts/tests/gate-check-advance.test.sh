@@ -155,7 +155,8 @@ if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${PD}/manifest.md" && grep -
 
 # #123 review attempt 1, F1 (K1): a `gate` key the reader doesn't know the shape
 # of is a refusal, never "no gate" (which would let prose close execute). Each
-# variant is valid YAML naming the same key.
+# variant names the same key; all but `nested` are valid YAML (nested is a
+# parse error, also refused).
 gate_shape() { # name sed-expression
   local d="${T}/fx-gs-$1" w="${T}/w/gs-$1"
   mkdir -p "${d}"; cp -R "${PRG}/scripts" "${d}/scripts"; cp -R "${PRG}/schemas" "${d}/schemas"
@@ -186,7 +187,7 @@ entry_refused() { # name awk-program want-text
     && grep -Eq "factory\.yaml:[0-9]+: .*$3" "${T}/stdout"; then ok
   else bad "#123 F1' $1: not refused with the line named (rc=${rc}): $(cat "${T}/stdout")"; fi
 }
-G4='$0 ~ /^    gate: /'
+G4="\$0 ~ /^    gate: /"
 entry_refused comment-2 "${G4} { print \"  # gate targets\" } { print }" '# gate targets'
 entry_refused comment-4 "${G4} { print \"    # gate targets\" } { print }" '# gate targets'
 entry_refused comment-0 "${G4} { print \"# gate targets\" } { print }" '# gate targets'
