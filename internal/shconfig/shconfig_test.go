@@ -1,0 +1,78 @@
+package shconfig
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+var rules = Rules{
+	Known:  map[string]bool{"FACTORY_REPOS": true, "FACTORY_HOME": true, "FACTORY_PROMPTS": true, "PUBLIC_ARTIFACT_DENY_FILE": true},
+	Arrays: map[string]bool{"FACTORY_REPOS": true},
+}
+
+func TestParseAccepts(t *testing.T) {
+	src := "# a comment\n" +
+		"FACTORY_HOME=\"/src/factory\"   # trailing\n" +
+		"FACTORY_REPOS=(\n  \"acme/app|/notes/My Vault/w|/src/app\"   # entry\n  # inside\n  \"a/b|/w2|/c2\" \"a/c|/w3|/c3\"\n)\n" +
+		"PUBLIC_ARTIFACT_DENY_FILE=/notes/My\\ Vault/deny\\ list.txt\n" +
+		"FACTORY_PROMPTS=\n"
+	got, err := Parse("cfg", []byte(src), rules)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	want := []Assign{
+		{Key: "FACTORY_HOME", Line: 2, Value: "/src/factory"},
+		{Key: "FACTORY_REPOS", Line: 3, IsArray: true, Array: []string{"acme/app|/notes/My Vault/w|/src/app", "a/b|/w2|/c2", "a/c|/w3|/c3"}},
+		{Key: "PUBLIC_ARTIFACT_DENY_FILE", Line: 8, Value: "/notes/My Vault/deny list.txt"},
+		{Key: "FACTORY_PROMPTS", Line: 9},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestParseRefuses(t *testing.T) {
+	cases := []struct {
+		name, src string
+		line      int
+		msg       string
+	}{
+		{"command line", "FACTORY_HOME=/a\ntouch /tmp/x\n", 2, "not a comment or a KEY=VALUE line"},
+		{"command substitution in quotes", "FACTORY_HOME=\"$(echo /x)\"\n", 1, "the value of FACTORY_HOME is neither"},
+		{"command substitution bare", "FACTORY_HOME=$(echo /x)\n", 1, "the value of FACTORY_HOME is neither"},
+		{"backtick", "FACTORY_HOME=\"`echo /x`\"\n", 1, "the value of FACTORY_HOME is neither"},
+		{"variable", "FACTORY_HOME=$HOME/p\n", 1, "the value of FACTORY_HOME is neither"},
+		{"tilde", "FACTORY_HOME=~/p\n", 1, "the value of FACTORY_HOME is neither"},
+		{"single quotes", "FACTORY_HOME='/p'\n", 1, "the value of FACTORY_HOME is neither"},
+		{"unterminated quote", "FACTORY_HOME=\"/p\n", 1, "the value of FACTORY_HOME is neither"},
+		{"empty", "", 1, "no key is set"},
+		{"comments only", "# a comment\n\n", 2, "no key is set"},
+		{"unknown key", "FACTORY_HOME=/a\nFACTORY_PROMTPS=/p\n", 2, "unknown key FACTORY_PROMTPS"},
+		{"set twice", "FACTORY_PROMPTS=/p\nFACTORY_HOME=/a\nFACTORY_PROMPTS=/q\n", 3, "FACTORY_PROMPTS is set twice (first at line 1)"},
+		{"unclosed array", "FACTORY_REPOS=(\n  \"a/b|/w|/c\"\n", 2, "FACTORY_REPOS=( is never closed"},
+		{"text after the array", "FACTORY_REPOS=( \"a/b|/w|/c\" ) ; touch /tmp/x\n", 1, "text after the closing"},
+		{"export", "export FACTORY_HOME=/p\n", 1, "not a comment or a KEY=VALUE line"},
+		{"carriage return", "FACTORY_HOME=/p\r\n", 1, "a control character"},
+		{"tab in quoted value", "FACTORY_HOME=\"/a\tb\"\n", 1, "the value of FACTORY_HOME"},
+		{"tab in a word", "FACTORY_HOME=/a\tb\n", 1, "FACTORY_HOME"},
+		{"backslash then tab in a word", "FACTORY_HOME=/a\\\tb\n", 1, "FACTORY_HOME"},
+		{"tab in an entry", "FACTORY_REPOS=( \"a/b|/w\tx|/c\" )\n", 1, "a FACTORY_REPOS entry must be"},
+		{"scalar as array", "FACTORY_HOME=( \"x\" )\n", 1, "FACTORY_HOME is not an array"},
+		{"array as scalar", "FACTORY_REPOS=x\n", 1, "FACTORY_REPOS must be written as"},
+		{"two on a line", "FACTORY_HOME=/a FACTORY_PROMPTS=/b\n", 1, "not a comment or a KEY=VALUE line"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Parse("cfg", []byte(c.src), rules)
+			var e *Error
+			if !errors.As(err, &e) {
+				t.Fatalf("want a refusal, got %v", err)
+			}
+			if e.Line != c.line || !strings.Contains(e.Msg, c.msg) {
+				t.Fatalf("got %q, want line %d and %q", err, c.line, c.msg)
+			}
+		})
+	}
+}

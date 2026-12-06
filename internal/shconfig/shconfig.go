@@ -1,0 +1,236 @@
+// Package shconfig reads the factory's local config, a shell-format file, as
+// data: it parses the file with mvdan.cc/sh/v3/syntax and accepts only plain
+// assignments of literal values (ADR-001 D4 (b); factory#114 D1-D3; factory#134
+// D4a). Nothing in the file is run or expanded: this package never imports the
+// interp or expand packages, and a value holding an expansion, a command
+// substitution, a backtick, a tilde or a single-quoted string is refused.
+//
+// Accepted forms (factory#114 D1 (a)):
+//   - `# comment` lines and trailing comments;
+//   - KEY="text" with no $, backtick or backslash inside the quotes;
+//   - KEY=word, a bare word whose backslash escapes are decoded (the form
+//     printf %q writes, e.g. /My\ Vault);
+//   - KEY= (empty);
+//   - ARRAY=( "entry" ... ), on one line or several, for the keys the caller
+//     names as arrays.
+//
+// Every refusal is an *Error naming the file and line.
+package shconfig
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"strings"
+
+	"mvdan.cc/sh/v3/syntax"
+)
+
+// Assign is one accepted assignment.
+type Assign struct {
+	Key     string
+	Line    int
+	Value   string   // a scalar's decoded value
+	Array   []string // an array's decoded entries
+	IsArray bool
+}
+
+// Error is a refusal, printed as "<name>:<line>: <msg>".
+type Error struct {
+	Name string
+	Line int
+	Msg  string
+}
+
+func (e *Error) Error() string { return fmt.Sprintf("%s:%d: %s", e.Name, e.Line, e.Msg) }
+
+// Rules says which keys exist and which of them are arrays.
+type Rules struct {
+	Known  map[string]bool // every accepted key
+	Arrays map[string]bool // the keys written as KEY=( ... )
+}
+
+const badValue = "the value of %s is neither a double-quoted string without $, backtick or backslash, nor a plain word; write the literal path"
+
+// Parse reads src (named name in messages) under rules.
+func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
+	refuse := func(line int, format string, a ...any) error {
+		return &Error{Name: name, Line: line, Msg: fmt.Sprintf(format, a...)}
+	}
+	// A control character other than newline, or a tab inside a value, is
+	// refused before parsing; a tab is allowed only as whitespace, which the
+	// value checks below enforce (factory#114 F1, I1).
+	for i, ln := range bytes.Split(src, []byte("\n")) {
+		for _, c := range ln {
+			if (c < 0x20 && c != '\t') || c == 0x7f {
+				return nil, refuse(i+1, "a control character on this line")
+			}
+		}
+	}
+	f, err := syntax.NewParser(syntax.KeepComments(true), syntax.Variant(syntax.LangBash)).Parse(bytes.NewReader(src), name)
+	if err != nil {
+		return nil, parseError(name, src, err, rules)
+	}
+	var out []Assign
+	first := map[string]int{}
+	lastLine := 0
+	for _, st := range f.Stmts {
+		line := int(st.Pos().Line())
+		if line == lastLine {
+			return nil, refuse(line, "text after the closing ) or the value: one assignment per line")
+		}
+		lastLine = int(st.End().Line())
+		call, ok := st.Cmd.(*syntax.CallExpr)
+		if !ok || st.Negated || st.Background || st.Coprocess || len(st.Redirs) > 0 || len(call.Assigns) != 1 {
+			return nil, refuse(line, "not a comment or a KEY=VALUE line")
+		}
+		as := call.Assigns[0]
+		key := as.Name.Value
+		if len(call.Args) > 0 {
+			return nil, refuse(line, "text after the value of %s", key)
+		}
+		if as.Append || as.Naked || as.Index != nil {
+			return nil, refuse(line, "not a comment or a KEY=VALUE line")
+		}
+		if !rules.Known[key] {
+			return nil, refuse(line, "unknown key %s", key)
+		}
+		if l, dup := first[key]; dup {
+			return nil, refuse(line, "%s is set twice (first at line %d)", key, l)
+		}
+		first[key] = line
+		a := Assign{Key: key, Line: line}
+		switch {
+		case rules.Arrays[key]:
+			if as.Array == nil {
+				return nil, refuse(line, "%s must be written as %s=( \"entry\" ... )", key, key)
+			}
+			a.IsArray = true
+			for _, el := range as.Array.Elems {
+				if el.Index != nil || el.Value == nil {
+					return nil, refuse(int(el.Pos().Line()), "a %s entry must be a double-quoted string", key)
+				}
+				v, ok := literal(el.Value)
+				if !ok {
+					return nil, refuse(int(el.Pos().Line()), "a %s entry must be a double-quoted string without $, backtick, backslash or control character", key)
+				}
+				a.Array = append(a.Array, v)
+			}
+		case as.Array != nil:
+			return nil, refuse(line, "%s is not an array", key)
+		default:
+			if as.Value != nil {
+				v, ok := literal(as.Value)
+				if !ok {
+					return nil, refuse(line, badValue, key)
+				}
+				if strings.ContainsAny(v, "\t") {
+					return nil, refuse(line, "a control character in the value of %s", key)
+				}
+				a.Value = v
+			}
+		}
+		out = append(out, a)
+	}
+	if len(out) == 0 {
+		n := bytes.Count(src, []byte("\n"))
+		if len(src) > 0 && src[len(src)-1] != '\n' {
+			n++
+		}
+		if n < 1 {
+			n = 1
+		}
+		return nil, refuse(n, "no key is set")
+	}
+	return out, nil
+}
+
+// literal decodes a word made only of literal text: a double-quoted string
+// with no $, backtick, backslash or control character, or a bare word whose
+// backslash escapes are decoded. Anything else (single quotes, expansions,
+// substitutions, a tilde, a control character after a backslash) is false.
+func literal(w *syntax.Word) (string, bool) {
+	var b strings.Builder
+	for _, p := range w.Parts {
+		switch p := p.(type) {
+		case *syntax.Lit:
+			s, ok := unescapeBare(p.Value)
+			if !ok {
+				return "", false
+			}
+			b.WriteString(s)
+		case *syntax.DblQuoted:
+			if p.Dollar {
+				return "", false
+			}
+			for _, q := range p.Parts {
+				l, ok := q.(*syntax.Lit)
+				if !ok || strings.ContainsAny(l.Value, "\\$`\t") {
+					return "", false
+				}
+				b.WriteString(l.Value)
+			}
+		default:
+			return "", false
+		}
+	}
+	return b.String(), true
+}
+
+// unescapeBare decodes a bare word's backslash escapes. A tilde, a tab or a
+// control character (escaped or not) refuses.
+func unescapeBare(s string) (string, bool) {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '~' || c == '\t' || c < 0x20 || c == 0x7f:
+			return "", false
+		case c == '\\':
+			if i+1 >= len(s) {
+				return "", false
+			}
+			i++
+			if n := s[i]; n == '\t' || n < 0x20 || n == 0x7f || n == '\n' {
+				return "", false
+			}
+			b.WriteByte(s[i])
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String(), true
+}
+
+// parseError turns a parse failure into a refusal on the line it names: an
+// unclosed array, or an assignment whose value the parser can't read.
+func parseError(name string, src []byte, err error, rules Rules) error {
+	line := 1
+	var pe syntax.ParseError
+	if errors.As(err, &pe) {
+		line = int(pe.Pos.Line())
+	}
+	lines := strings.Split(string(src), "\n")
+	// An array opened and never closed: name the last non-empty line.
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		for key := range rules.Arrays {
+			if strings.HasPrefix(t, key+"=(") && !strings.Contains(t, ")") {
+				last := i + 1
+				for j := len(lines) - 1; j > i; j-- {
+					if strings.TrimSpace(lines[j]) != "" {
+						last = j + 1
+						break
+					}
+				}
+				return &Error{Name: name, Line: last, Msg: key + "=( is never closed"}
+			}
+		}
+	}
+	if line >= 1 && line <= len(lines) {
+		if k, _, ok := strings.Cut(strings.TrimSpace(lines[line-1]), "="); ok && rules.Known[k] {
+			return &Error{Name: name, Line: line, Msg: fmt.Sprintf(badValue, k)}
+		}
+	}
+	return &Error{Name: name, Line: line, Msg: "not a comment or a KEY=VALUE line (" + err.Error() + ")"}
+}
