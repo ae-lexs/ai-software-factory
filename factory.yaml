@@ -16,7 +16,8 @@ runners:
 # repo's standards: block, in a worktree; the green check is
 # scripts/gate-check.sh <head sha>, which runs the repo's `gate` targets in a clean detached worktree of that SHA, and its log is
 # execute's only accepted evidence (#71); after the review gate Alexis approves,
-# and a rebased head is gate-checked again before the push to main).
+# or the agent under stages/review.md Agent merge (#125), and a rebased head is
+# gate-checked again before the push to main).
 # Each repo has its own tracker Project, found from the repo's links (scripts/tracker-gh.sh).
 # Local paths (work roots, clones) are never here: scripts/factory-config.sh.
 # standards: the repo's own conventions (#76, docs/design/STANDARDS.md): where they
@@ -73,7 +74,8 @@ adapters:
 # the tracker issue, the manifest).
 # Order rules: execute owns green checks, and review starts only on a green
 # head; review completes, with review.md committed, before the merge; Alexis
-# merges (agent merging is planned, not active); verify happens after the merge.
+# merges, or the agent under stages/review.md Agent merge (#125); verify
+# happens after the merge.
 stages:
   context:
     contract: stages/context.md

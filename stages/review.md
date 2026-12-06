@@ -45,7 +45,7 @@
   - the branch is up to date with `main`;
   - a fresh-context review passes, with `review.md` committed;
   - the PR description passes the link check: the public-artifact check, and every claim links its source (lens L2);
-  - **the red-commit proof lives on the PR**: the squash leaves only the green result on `main`, so the PR body links the red commit and its failing output, and the branch is kept, so the link keeps resolving.
+  - **the red-commit proof lives on the PR**: the squash leaves only the green result on `main`, so the PR body links the red commit and its failing output; the red commit stays reachable through the PR, so the link keeps resolving after the merge deletes the branch.
 - **After every merge, verify on the merge commit** (`stages/verify.md`). If `main`'s CI goes red or verify fails, open a revert PR at once, merge it when its checks are green, then stop that run's lane and report.
 - **Never** weaken or remove a check, test, guard or protection, and never change repo settings or branch protection. If a fix seems to need that, park the item.
 

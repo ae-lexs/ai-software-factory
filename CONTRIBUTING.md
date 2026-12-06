@@ -22,7 +22,7 @@ These are the same seven types as the realtime-messaging-platform's CONTRIBUTING
 - **Subject:** the outcome, not the activity, with the issue number at the end, for example `fix(manifest): set quotes a value holding ': ' (#55)`.
 - **Body:** optional. End it with the attribution lines the session gives.
 
-**Enforced by nothing.** No hook or CI job reads a commit message (#77 D1). A pull request is squash-merged (§3), so `main` gets one commit per PR, whose subject is the PR title: write the PR title in this format too. Branch commits stay on the PR, where the red-then-green order is read (§4).
+**Enforced by nothing.** No hook or CI job reads a commit message (#77 D1). A pull request is squash-merged (§3), so `main` gets one commit per PR, whose subject defaults to the PR title (to the commit's own subject when the PR has one commit; repo setting `COMMIT_OR_PR_TITLE`): write the PR title, and a lone commit's subject, in this format too. Branch commits stay on the PR, where the red-then-green order is read (§4).
 
 ## 2. Branches
 
@@ -41,13 +41,13 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 3. Push the branch and open a pull request. CI on its head runs the four required checks.
 4. Review: a fresh context given the spec, the diff and the PR body writes `review.md` (`stages/review.md`). Alexis approves at the review gate, or the agent proceeds under the agent-merge policy where the run allows it (`stages/review.md`, Agent merge; #125).
 5. If `main` moved, rebase onto `origin/main`, then run `scripts/gate-check.sh` again on the rebased commit. Re-running `make test` alone is not enough.
-6. Alexis merges, or the agent under the agent-merge policy, as a **squash merge** (Alexis, 2026-12-06). The PR body links the red commit and its failing output, and the branch is kept, so the proof stays reachable (§4).
+6. Alexis merges, or the agent under the agent-merge policy, as a **squash merge** (Alexis, 2026-12-06). The PR body links the red commit and its failing output, and the red commit stays reachable through the PR after the branch is deleted on merge (§4).
 
 **Enforced by:** branch protection on `main` (a pull request and the four checks, for everyone but an admin), and `.githooks/pre-push`, which refuses a push to `main` unless `scripts/lib/gate-log.sh` accepts a PASS log for the exact SHA. The hook is still the gate for an admin push, which bypasses branch protection. **Enforced by:** the repo settings, which allow squash merges only (merge commits and rebase merges are off).
 
 ## 4. Red commits
 
-`red_commit: allowed-on-branch`: execute commits the failing test first, then the fix (`stages/execute.md`). The squash merge keeps the red commit off `main`, so `main` is green at every commit. **The proof lives on the PR**: its commit list shows red before green, its body links the red commit with the failing output, and the branch is kept after the merge so those links resolve (Alexis, 2026-12-06).
+`red_commit: allowed-on-branch`: execute commits the failing test first, then the fix (`stages/execute.md`). The squash merge keeps the red commit off `main`, so `main` is green at every commit. **The proof lives on the PR**: its commit list shows red before green, its body links the red commit with the failing output, and the red commit stays reachable through the PR (GitHub keeps a PR's commits under `refs/pull/<n>/head`), so those links resolve after the merge deletes the branch (Alexis, 2026-12-06).
 
 **Enforced by:** the review stage, which checks that the red commit comes before the first implementation commit. Nothing checks this at push time.
 
@@ -90,6 +90,6 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
-| 2026-12-06 | v1.2. §1, §3, §4: pull requests are squash-merged (Alexis, 2026-12-06): the PR title is the commit on `main`, and the red-commit proof lives on the PR (its commits, a link in its body, the branch kept). §3: review gets the spec, the diff and the PR body; the agent-merge policy (#125). |
+| 2026-12-06 | v1.2. §1, §3, §4: pull requests are squash-merged (Alexis, 2026-12-06): the PR title is the commit on `main` (a lone commit's subject for a one-commit PR), and the red-commit proof lives on the PR (its commits, a link in its body; the red commit stays reachable through the PR). §3: review gets the spec, the diff and the PR body; the agent-merge policy (#125). |
 | 2026-12-05 | v1.1. §3: `main` moves to the pull-request flow (#105): branch protection requires a PR and the four checks, Alexis keeps bypass, `gate-check.sh` stays a local check, merges don't squash (squash merging is off in the repo settings). Agents commit the vault notes locally and don't push; Alexis pushes them. `factory.yaml` still says `direct-push` until a follow-up. |
 | 2026-12-05 | v1.0. Created (#77): commits (the seven types, D4; enforced by nothing, D1), branches, the direct-push flow, red commits, checks as make targets (D2), each caller clearing MAKEFLAGS (K2, review F1), hooks. |
