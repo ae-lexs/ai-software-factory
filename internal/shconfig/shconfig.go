@@ -32,6 +32,7 @@ type Assign struct {
 	Line    int
 	Value   string   // a scalar's decoded value
 	Array   []string // an array's decoded entries
+	Lines   []int    // the line of each array entry
 	IsArray bool
 }
 
@@ -111,10 +112,11 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 					return nil, refuse(int(el.Pos().Line()), "a %s entry must be a double-quoted string", key)
 				}
 				v, ok := literal(el.Value)
-				if !ok {
+				if !ok || strings.Contains(v, "\t") {
 					return nil, refuse(int(el.Pos().Line()), "a %s entry must be a double-quoted string without $, backtick, backslash or control character", key)
 				}
 				a.Array = append(a.Array, v)
+				a.Lines = append(a.Lines, int(el.Pos().Line()))
 			}
 		case as.Array != nil:
 			return nil, refuse(line, "%s is not an array", key)
@@ -122,7 +124,8 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 			if as.Value != nil {
 				v, ok := literal(as.Value)
 				if !ok {
-					return nil, refuse(line, badValue, key)
+					raw := string(src[as.Value.Pos().Offset():as.Value.End().Offset()])
+					return nil, refuse(line, badValue+" (got %s)", key, raw)
 				}
 				if strings.ContainsAny(v, "\t") {
 					return nil, refuse(line, "a control character in the value of %s", key)
@@ -165,7 +168,7 @@ func literal(w *syntax.Word) (string, bool) {
 			}
 			for _, q := range p.Parts {
 				l, ok := q.(*syntax.Lit)
-				if !ok || strings.ContainsAny(l.Value, "\\$`\t") {
+				if !ok || strings.ContainsAny(l.Value, "\\$`") {
 					return "", false
 				}
 				b.WriteString(l.Value)

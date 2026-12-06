@@ -1,0 +1,327 @@
+// Package config is `factory config`: the factory's local config (where this
+// machine keeps work items and clones), read as data through internal/shconfig.
+// It keeps scripts/factory-config.sh's contract (ADR-001 D2): the same
+// subcommands, the same output byte for byte, and the exit codes
+// 0 ok, 1 repo not configured, 2 usage or no config, 3 config present but refused.
+package config
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/ae-lexs/ai-software-factory/internal/shconfig"
+)
+
+// Exit codes (ADR-001 D2; factory#114 D4).
+const (
+	OK            = 0
+	NotConfigured = 1
+	Usage         = 2
+	Refused       = 3
+)
+
+// The scalar keys, in `env`'s output order (factory#114 D7 appends FACTORY_HOME).
+var scalars = []string{
+	"PUBLIC_ARTIFACT_DENY_FILE", "FACTORY_PROMPTS", "FACTORY_REPORTS", "FACTORY_NOTES_REPO",
+	"FACTORY_TRACKER_BUDGET", "FACTORY_SCRATCH_ROOT", "FACTORY_PROJECTS_ROOT", "FACTORY_DELETE_ROOTS", "FACTORY_HOME",
+}
+
+const reposKey = "FACTORY_REPOS"
+
+func rules() shconfig.Rules {
+	r := shconfig.Rules{Known: map[string]bool{reposKey: true}, Arrays: map[string]bool{reposKey: true}}
+	for _, k := range scalars {
+		r.Known[k] = true
+	}
+	return r
+}
+
+// Repo is one FACTORY_REPOS entry.
+type Repo struct{ Name, Root, Clone string }
+
+// Config is the read config.
+type Config struct {
+	Path     string
+	Values   map[string]string
+	Repos    []Repo
+	ReposSet bool
+}
+
+// Env is the process environment the config is read under.
+type Env interface{ Getenv(string) string }
+
+// Path is the config's location: FACTORY_CONFIG, else
+// ${XDG_CONFIG_HOME:-$HOME/.config}/ai-software-factory/config.
+func Path(env Env) string {
+	if p := env.Getenv("FACTORY_CONFIG"); p != "" {
+		return p
+	}
+	base := env.Getenv("XDG_CONFIG_HOME")
+	if base == "" {
+		base = env.Getenv("HOME") + "/.config"
+	}
+	return base + "/ai-software-factory/config"
+}
+
+// Error carries an exit code and the message for stderr.
+type Error struct {
+	Code int
+	Msg  string
+}
+
+func (e *Error) Error() string { return e.Msg }
+
+func refused(path, why string) *Error {
+	return &Error{Refused, fmt.Sprintf("factory-config: REFUSED %s%s (the config is read as data; docs/ADOPTING.md §9)", path, why)}
+}
+
+var entryRE = regexp.MustCompile(`^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\|(/[^|]*)\|(/[^|]*)$`)
+
+// Load reads the config at path. Keys the config leaves out are filled from
+// env (factory#114 D6).
+func Load(path string, env Env) (*Config, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil, &Error{Usage, fmt.Sprintf("factory-config: no local config at %s (see docs/ADOPTING.md §6)", path)}
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, refused(path, ": not a regular file")
+	}
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil, &Error{Usage, fmt.Sprintf("factory-config: no local config at %s (see docs/ADOPTING.md §6)", path)}
+	}
+	as, err := shconfig.Parse(path, src, rules())
+	if err != nil {
+		if e, ok := err.(*shconfig.Error); ok {
+			return nil, refused(path, fmt.Sprintf(":%d: %s", e.Line, e.Msg))
+		}
+		return nil, refused(path, ": "+err.Error())
+	}
+	c := &Config{Path: path, Values: map[string]string{}}
+	for _, k := range scalars {
+		c.Values[k] = env.Getenv(k)
+	}
+	for _, a := range as {
+		if !a.IsArray {
+			c.Values[a.Key] = a.Value
+			continue
+		}
+		c.ReposSet = true
+		for i, e := range a.Array {
+			m := entryRE.FindStringSubmatch(e)
+			if m == nil || strings.ContainsAny(e, "\"$`\\\t") {
+				return nil, refused(path, fmt.Sprintf(":%d: a FACTORY_REPOS entry must be \"owner/repo|<absolute path>|<absolute path>\", with no \", $, backtick, backslash or control character (a tab included)", a.Lines[i]))
+			}
+			c.Repos = append(c.Repos, Repo{m[1], m[2], m[3]})
+		}
+	}
+	return c, nil
+}
+
+func (c *Config) needRepos() error {
+	if !c.ReposSet {
+		return &Error{Refused, fmt.Sprintf("factory-config: REFUSED %s: no FACTORY_REPOS line (FACTORY_REPOS=() means no repos)", c.Path)}
+	}
+	return nil
+}
+
+var locateRE = regexp.MustCompile(`^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([0-9]+)$`)
+
+// Run runs one subcommand and returns its exit code.
+func Run(args []string, env Env, stdout, stderr io.Writer) int {
+	sub := ""
+	if len(args) > 0 {
+		sub = args[0]
+	}
+	switch sub {
+	case "locate", "roots", "clones", "env", "delete-roots":
+	default:
+		fmt.Fprintln(stderr, "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env")
+		return Usage
+	}
+	if sub == "locate" && (len(args) < 2 || !locateRE.MatchString(args[1])) {
+		// The shell reader read the config first; a missing config still wins (exit 2 either way).
+		if _, err := Load(Path(env), env); err != nil {
+			return fail(stderr, err)
+		}
+		fmt.Fprintln(stderr, "usage: factory-config.sh locate OWNER/REPO#N")
+		return Usage
+	}
+	c, err := Load(Path(env), env)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	switch sub {
+	case "locate":
+		if err := c.needRepos(); err != nil {
+			return fail(stderr, err)
+		}
+		m := locateRE.FindStringSubmatch(args[1])
+		for _, r := range c.Repos {
+			if strings.EqualFold(r.Name, m[1]) {
+				fmt.Fprintf(stdout, "repo=%s\nnumber=%s\nwork_dir=%s\nmanifest=%s\nclone=%s\n",
+					Quote(r.Name), Quote(m[2]), Quote(r.Root+"/"+m[2]), Quote(r.Root+"/"+m[2]+"/manifest.md"), Quote(r.Clone))
+				return OK
+			}
+		}
+		fmt.Fprintf(stderr, "factory-config: %s is not in FACTORY_REPOS (%s)\n", m[1], c.Path)
+		return NotConfigured
+	case "roots", "clones":
+		if err := c.needRepos(); err != nil {
+			return fail(stderr, err)
+		}
+		for _, r := range c.Repos {
+			if sub == "roots" {
+				fmt.Fprintln(stdout, r.Root)
+			} else {
+				fmt.Fprintln(stdout, r.Clone)
+			}
+		}
+	case "env":
+		for _, k := range scalars {
+			fmt.Fprintf(stdout, "%s=%s\n", k, Quote(c.Values[k]))
+		}
+	case "delete-roots":
+		out, err := DeleteRoots(c.Values["FACTORY_DELETE_ROOTS"], env.Getenv("HOME"), c.Path)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		for _, r := range out {
+			fmt.Fprintln(stdout, r)
+		}
+	}
+	return OK
+}
+
+func fail(stderr io.Writer, err error) int {
+	if e, ok := err.(*Error); ok {
+		fmt.Fprintln(stderr, e.Msg)
+		return e.Code
+	}
+	fmt.Fprintln(stderr, "factory-config: "+err.Error())
+	return Refused
+}
+
+// Quote is bash's `printf %q` for the strings the grammar admits (no control
+// character, no tilde): a backslash before each character bash 3.2 and 5.x
+// escape, and '' for the empty string. Pinned against bash in tests.
+func Quote(s string) string {
+	if s == "" {
+		return "''"
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if strings.IndexByte(" !\"$&'()*,;<>?[\\]^`{|}\t\n", c) >= 0 || (c == '#' && i == 0) {
+			b.WriteByte('\\')
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
+// DeleteRoots checks every FACTORY_DELETE_ROOTS entry (factory#130): each is a
+// literal absolute path, never ~, $, a top-level dot folder, a .. component,
+// /, home or a parent of home (by string and, for paths that exist, by inode
+// along home's chain of parents, the macOS /System/Volumes/Data firmlink
+// included). Nothing is returned unless every entry passes.
+func DeleteRoots(value, home, cfg string) ([]string, error) {
+	ref := func(r, why string) error {
+		return &Error{Refused, fmt.Sprintf("factory-config: the FACTORY_DELETE_ROOTS entry '%s' %s; refused. Write each entry as a literal absolute path (%s)", r, why, cfg)}
+	}
+	if !strings.HasPrefix(home, "/") {
+		return nil, &Error{Refused, fmt.Sprintf("factory-config: HOME ('%s') isn't an absolute path, so FACTORY_DELETE_ROOTS can't be checked against it; refused (%s)", home, cfg)}
+	}
+	hn := norm(home)
+	hp := ""
+	if p, err := filepath.EvalSymlinks(home); err == nil {
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			hp = p
+		}
+	}
+	if hp == "" && strings.ReplaceAll(value, ":", "") != "" {
+		return nil, &Error{Refused, fmt.Sprintf("factory-config: HOME (%s) isn't a folder, so the FACTORY_DELETE_ROOTS entries can't be checked against it; refused (%s)", home, cfg)}
+	}
+	var out []string
+	for _, r := range strings.Split(value, ":") {
+		if r == "" {
+			continue
+		}
+		bad := ""
+		switch {
+		case strings.ContainsFunc(r, func(c rune) bool { return c < 0x20 || c == 0x7f }):
+			bad = "holds a control character"
+		case strings.Contains(r, "~"):
+			bad = "holds ~, which a caller that evals the config may expand to home"
+		case strings.Contains(r, "$"):
+			bad = "holds $, an unexpanded variable"
+		case strings.HasPrefix(r, "/."):
+			bad = "is under a top-level dot folder: macOS's /.nofollow, /.resolve and /.vol reach home by another path (PR #131 review attempt 2)"
+		case !strings.HasPrefix(r, "/"):
+			bad = "isn't an absolute path"
+		case strings.Contains(r+"/", "/../"):
+			bad = "has a .. component"
+		}
+		if bad == "" {
+			n := norm(r)
+			if covers(n, hn) || (hp != "" && covers(n, hp)) {
+				bad = fmt.Sprintf("is /, home (%s) or a parent of home", home)
+			} else if ri, err := os.Stat(r); err == nil {
+			chains:
+				for _, a := range []string{hp, "/System/Volumes/Data" + hp} {
+					if !sameFile(a, hp) {
+						continue
+					}
+					for {
+						if ai, err := os.Stat(a); err == nil && os.SameFile(ri, ai) {
+							bad = fmt.Sprintf("is the same folder as %s: /, home (%s) or a parent of home", a, home)
+							break chains
+						}
+						if a == "/" {
+							break
+						}
+						a = a[:strings.LastIndex(a, "/")]
+						if a == "" {
+							a = "/"
+						}
+					}
+				}
+			}
+		}
+		if bad != "" {
+			return nil, ref(r, bad)
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func sameFile(a, b string) bool {
+	ai, err1 := os.Stat(a)
+	bi, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(ai, bi)
+}
+
+// norm collapses //, drops /./ and a trailing / ("/" stays "/").
+func norm(p string) string {
+	for strings.Contains(p, "//") {
+		p = strings.ReplaceAll(p, "//", "/")
+	}
+	for strings.Contains(p, "/./") {
+		p = strings.ReplaceAll(p, "/./", "/")
+	}
+	p = strings.TrimSuffix(p, "/.")
+	p = strings.TrimSuffix(p, "/")
+	if p == "" {
+		return "/"
+	}
+	return p
+}
+
+// covers is true when a is /, b, or a parent of b.
+func covers(a, b string) bool { return a == "/" || a == b || strings.HasPrefix(b, a+"/") }

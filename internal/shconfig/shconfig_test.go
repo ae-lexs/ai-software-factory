@@ -24,7 +24,7 @@ func TestParseAccepts(t *testing.T) {
 	}
 	want := []Assign{
 		{Key: "FACTORY_HOME", Line: 2, Value: "/src/factory"},
-		{Key: "FACTORY_REPOS", Line: 3, IsArray: true, Array: []string{"acme/app|/notes/My Vault/w|/src/app", "a/b|/w2|/c2", "a/c|/w3|/c3"}},
+		{Key: "FACTORY_REPOS", Line: 3, IsArray: true, Array: []string{"acme/app|/notes/My Vault/w|/src/app", "a/b|/w2|/c2", "a/c|/w3|/c3"}, Lines: []int{4, 6, 6}},
 		{Key: "PUBLIC_ARTIFACT_DENY_FILE", Line: 8, Value: "/notes/My Vault/deny list.txt"},
 		{Key: "FACTORY_PROMPTS", Line: 9},
 	}
