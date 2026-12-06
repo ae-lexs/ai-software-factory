@@ -121,7 +121,7 @@ check_table() {
   done < <(printf '%s' "${keys}" | cut -f1,2 | sort -u)
 
   # 2. The rows.
-  local d out rc before after outs="" row ln state
+  local d out rc before after outs="" row ln state pending=
   for row in "${rows[@]+"${rows[@]}"}"; do
     ln="${row%%$'\t'*}"; IFS=$'\t' read -r -a fields <<<"${row#*$'\t'}"
     f1="${fields[1]}"; f2="${fields[2]}"; f3="${fields[3]}"; f4="${fields[4]}"; f5="${fields[5]}"; f6="${fields[6]}"; f7="${fields[7]}"; extra="${fields[8]:-}"
@@ -144,7 +144,10 @@ check_table() {
     if [[ -n "${extra}" ]]; then
       local issue="${extra##*#}"
       state="$(${FAIL_CLOSED_ISSUE_STATE:-"${HERE}/tracker-gh.sh" issue-state} ae-lexs/ai-software-factory "${issue}" 2>/dev/null)" || state=""
-      if [[ ${ok} -eq 1 ]]; then result 0 "line ${ln}: ${f1} ${f2} ${f3} passes: remove its stale '${extra}'"
+      if [[ ${ok} -eq 1 ]]; then
+        # Refuses: stale, unless its message is shared with another case (checked below).
+        if [[ "${state}" == OPEN ]]; then pending+="${ln}"$'\t'"${f1}"$'\t'"${f2}"$'\t'"${f3}"$'\t'"${extra}"$'\n'
+        else result 0 "line ${ln}: '${extra}' names an issue that is ${state:-unreadable}, not open"; fi
       elif [[ "${state}" == OPEN ]]; then known=$((known+1)); printf 'KNOWN line %s: %s %s %s (%s): %s\n' "${ln}" "${f1}" "${f2}" "${f3}" "${extra}" "${why}"
       elif [[ -z "${state}" ]]; then result 0 "line ${ln}: cannot read the state of factory#${issue} for '${extra}'"
       else result 0 "line ${ln}: '${extra}' names an issue that is ${state}, not open"; fi
@@ -155,7 +158,24 @@ check_table() {
   done
   # Its own message: per script and input, case outputs differ.
   local dup
-  dup="$(printf '%s' "${outs}" | awk -v RS=$'\x1e' -F'\t' 'NF>=4 { k=$1 FS $2 FS $4; if (k in seen && !((seen[k] == "missing" && $3 == "unreadable") || (seen[k] == "unreadable" && $3 == "missing"))) print $1 " " $2 ": " seen[k] " and " $3 " print the same message"; else if (!(k in seen)) seen[k]=$3 }')"
+  dup="$(printf '%s' "${outs}" | awk -v RS=$'\x1e' -F'\t' 'NF>=4 { k=$1 FS $2 FS $4; if (k in seen && !((seen[k] == "missing" && $3 == "unreadable") || (seen[k] == "unreadable" && $3 == "missing"))) print $1 "\t" $2 "\t" seen[k] "\t" $3; else if (!(k in seen)) seen[k]=$3 }')"
+  # A shared message is KNOWN when one of the two rows is marked known-failing
+  # (an open issue); a known-failing row that refuses with its own message is stale.
+  local ds di da db used="" rest_dup="" pl pk px
+  while IFS=$'\t' read -r ds di da db; do
+    [[ -n "${ds}" ]] || continue
+    if grep -qxF -- "${ds}"$'\t'"${di}"$'\t'"${da}" <<<"$(cut -f2- <<<"${pending}" | cut -f1-3)" \
+      || grep -qxF -- "${ds}"$'\t'"${di}"$'\t'"${db}" <<<"$(cut -f2- <<<"${pending}" | cut -f1-3)"; then
+      known=$((known+1)); printf 'KNOWN %s %s: %s and %s print the same message\n' "${ds}" "${di}" "${da}" "${db}"
+      used+="${ds}"$'\t'"${di}"$'\t'"${da}"$'\n'"${ds}"$'\t'"${di}"$'\t'"${db}"$'\n'
+    else rest_dup+="${ds} ${di}: ${da} and ${db} print the same message"$'\n'; fi
+  done <<<"${dup}"
+  while IFS=$'\t' read -r pl ds di da px; do
+    [[ -n "${pl}" ]] || continue
+    pk="${ds}"$'\t'"${di}"$'\t'"${da}"
+    grep -qxF -- "${pk}" <<<"${used}" || result 0 "line ${pl}: ${ds} ${di} ${da} passes: remove its stale '${px}'"
+  done <<<"${pending}"
+  dup="${rest_dup%$'\n'}"
   if [[ -z "${dup}" ]]; then r=1; else r=0; fi
   result "${r}" "every case of an input has its own message${dup:+: ${dup//$'\n'/; }}"
 }
@@ -222,6 +242,7 @@ KF="$(sed '4s/echo bad/echo ok/' <<<"${GOODR}" | sed '4s/$/\tknown-failing facto
 FAIL_CLOSED_ISSUE_STATE="${W}/open" fx known-failing-open pass "${KF}" scripts/r.sh
 FAIL_CLOSED_ISSUE_STATE="${W}/closed" fx known-failing-closed 'names an issue that is CLOSED' "${KF}" scripts/r.sh
 FAIL_CLOSED_ISSUE_STATE="${W}/broken" fx known-failing-unreadable 'cannot read the state of factory#7' "${KF}" scripts/r.sh
+FAIL_CLOSED_ISSUE_STATE="${W}/open" fx known-failing-shared-message pass "$(sed "3s|sh -c '.*' _ in|sh -c 'echo \"r: unexpected in\" >\&2; exit 2'|; 3s/r: empty/r: unexpected/; 3s/$/\tknown-failing factory#7/" <<<"${GOODR}")" scripts/r.sh
 FAIL_CLOSED_ISSUE_STATE="${W}/open" fx known-failing-stale 'remove its stale' "$(sed '4s/$/\tknown-failing factory#7/' <<<"${GOODR}")" scripts/r.sh
 }
 fx no-table-rows 'population is not empty' ''
