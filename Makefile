@@ -1,7 +1,7 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
+.PHONY: help hooks hook-check scan scan-staged test test-docker-down lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
 	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
@@ -40,6 +40,12 @@ scan-staged:
 ## FACTORY_EXPECT_SKIPS names it (the macOS CI job); see scripts/run-tests.sh
 test:
 	scripts/run-tests.sh
+
+## The suites again with Docker stubbed down and the macOS job's expected skips
+## (read from the CI workflow), so an unmarked suite that needs Docker fails the
+## gate before the push (#103); see scripts/docker-down-tests.sh
+test-docker-down:
+	scripts/docker-down-tests.sh
 
 ## ShellCheck (pinned image) against the committed baseline; fails on a new finding.
 ## Then mktemp-check: temp paths only through scripts/lib/tmp.sh, no baseline (#68)

@@ -21,6 +21,8 @@
 - `test-macos` (`macos-15`, bash 3.2 and the BSD tools): `make test`. GitHub's macOS runners have no Docker, so a suite marked `# needs: docker` is skipped there with a `SKIP` line. The job fails unless the skipped set is exactly `FACTORY_EXPECT_SKIPS` in the workflow, and a test keeps the markers and that list in step. Without `FACTORY_EXPECT_SKIPS`, a skip fails `make test`, so a machine without Docker never passes on less (`scripts/run-tests.sh`).
 - `lint` (`ubuntu-24.04`): `make lint`.
 
+**The gate's Docker-down run** (#103). `scripts/gate-check.sh` runs with Docker up, so on its own it would pass a suite that needs Docker but isn't marked; only `test-macos` would catch it, after the push (it happened in #55 and #41). So the factory's `gate` list includes `make test-docker-down` (`scripts/docker-down-tests.sh`): every suite again, with a `docker` that always fails first on `PATH` and with `FACTORY_EXPECT_SKIPS` read from the `test-macos` job in `.github/workflows/ci.yaml`, the one list. An unmarked suite that needs Docker fails there, before the push. The list is read fail-closed: no readable workflow, not exactly one `FACTORY_EXPECT_SKIPS` line, or an empty or malformed list refuses with exit 2 before any suite runs. It adds about 85 s to the gate. Tests: `scripts/tests/docker-down-tests.test.sh`.
+
 **Lint.** `make lint` runs ShellCheck from the pinned image `koalaman/shellcheck:v0.11.0` over every tracked file with a sh or bash shebang, and compares its findings, counted per (file, code), with the committed `.shellcheck-baseline` (`scripts/shellcheck-baseline.sh`). A count above the baseline, or a new (file, code), fails and names each finding with its line; a lower count passes and says the baseline can shrink. ShellCheck has no baseline of its own. `make lint-baseline` rewrites the file. Its diff is reviewed like code, and it should only shrink: a new finding is fixed, or disabled inline with the reason, never added to the baseline. ShellCheck that can't check (its exit 2-4, or a report that isn't JSON), no shell files found while the baseline lists some, and a baseline that lists a (file, code) twice fail the lint (exit 2). Tests stub ShellCheck through `FACTORY_SHELLCHECK`; a generic `SHELLCHECK` in the operator's shell is ignored. Tests: `scripts/tests/shellcheck-baseline.test.sh`.
 
 **Pre-push.** `.githooks/pre-push` reads the refs git passes it and decides per ref (#72; Alexis, 2026-12-05).
@@ -144,6 +146,7 @@ Every execute run reads this section **before it writes code** (`stages/execute.
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.12.4. The gate's Docker-down run, `make test-docker-down` (#103). |
 | 2026-12-06 | v0.12.3. Shared scripts: `scripts/lib/tmp.sh` in the table; issue references in a source are absolute; `shared-sources.test.sh` checks that each listed file exists and carries no bare issue reference, and fails on a table row it can't read (factory#108). |
 | 2026-12-05 | v0.12.2. K5: the shell variable is written quoted, `"$$VAR"`; the test also checks the "never `$(VAR)`" half (#96 review attempt 2 N1, N2; Alexis). |
 | 2026-12-05 | v0.12.1. K5: an environment value is read in the recipe as `$$VAR`, never `$(VAR)`; the test runs make on a fixture (#96 review F1). |

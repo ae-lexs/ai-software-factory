@@ -37,7 +37,7 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 **The notes repo (the vault) is not shared with the agent account** (Alexis, 2026-12-05, #105). An agent session commits work-item notes there locally and doesn't push; Alexis pushes them. The vault's `main` has no server-side protection (the repo is private on a free plan).
 
 1. Work in a worktree on the branch: `git worktree add -b <branch> <dir> origin/main`, never in the clone's own checkout.
-2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`test`, `lint`, `scan`) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
+2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`test`, `test-docker-down`, `lint`, `scan`) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
 3. Push the branch and open a pull request. CI on its head runs the four required checks.
 4. Review: a fresh context given only the spec and the diff writes `review.md` (`stages/review.md`). Alexis approves at the review gate.
 5. If `main` moved, rebase onto `origin/main`, then run `scripts/gate-check.sh` again on the rebased commit. Re-running `make test` alone is not enough.
@@ -60,6 +60,7 @@ Every check is one make target, and each caller in the table below calls its tar
 | `make scan-staged` | `scripts/gitleaks-scan.sh staged`: secrets in the staged changes | `.githooks/pre-commit` |
 | `make scan` | `scripts/gitleaks-scan.sh history`: secrets in the full history, which fails if fewer commits were scanned than exist | `scripts/gate-check.sh`; CI job `gitleaks` (`.github/workflows/gitleaks.yaml`) |
 | `make test` | `scripts/run-tests.sh`: every suite in `scripts/tests/` | `scripts/gate-check.sh`; `make ci-local` (pre-push, refs other than `main`); CI jobs `test-linux`, `test-macos` |
+| `make test-docker-down` | `scripts/docker-down-tests.sh`: every suite again with a `docker` that always fails first on `PATH` and the `test-macos` job's `FACTORY_EXPECT_SKIPS`, read from `.github/workflows/ci.yaml` (#103) | `scripts/gate-check.sh` |
 | `make lint` | ShellCheck v0.11.0 against `.shellcheck-baseline`, then `scripts/mktemp-check.sh` | `scripts/gate-check.sh`; `make ci-local`; CI job `lint` |
 
 `scripts/tests/check-entrypoints.test.sh` fails if the hook or a workflow calls the secrets scanner directly. `.shellcheck-baseline` only shrinks: a new finding is fixed, never added to the baseline.
@@ -90,5 +91,6 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v1.2. §3 and §5: `make test-docker-down` in the gate (#103). |
 | 2026-12-05 | v1.1. §3: `main` moves to the pull-request flow (#105): branch protection requires a PR and the four checks, Alexis keeps bypass, `gate-check.sh` stays a local check, merges don't squash (squash merging is off in the repo settings). Agents commit the vault notes locally and don't push; Alexis pushes them. `factory.yaml` still says `direct-push` until a follow-up. |
 | 2026-12-05 | v1.0. Created (#77): commits (the seven types, D4; enforced by nothing, D1), branches, the direct-push flow, red commits, checks as make targets (D2), each caller clearing MAKEFLAGS (K2, review F1), hooks. |

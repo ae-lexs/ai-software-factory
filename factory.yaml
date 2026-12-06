@@ -36,7 +36,7 @@ repos:
       red_commit: allowed-on-branch     # Q3: squash-only keeps it off main
   ae-lexs/ai-software-factory:
     merge: direct-push
-    gate: [test, lint, scan]   # scripts/gate-check.sh runs these on a clean worktree of the SHA (#71)
+    gate: [test, test-docker-down, lint, scan]   # scripts/gate-check.sh runs these on a clean worktree of the SHA (#71); test-docker-down: #103
     standards:
       sources: [CONTRIBUTING.md, standards/README.md]   # #77: the factory's own CONTRIBUTING.md first
       branch: "{type}/{issue}-{slug}"   # D4: the same pattern as RMP
