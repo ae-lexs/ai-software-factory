@@ -86,6 +86,7 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 | `scripts/tests/gitleaks-scan.test.sh`, `scripts/tests/hook-check.test.sh` | the repo's script tests |
 | `scripts/shared-drift-check.sh` | CI: the check below |
 | `scripts/lib/tmp.sh` | the shared scripts and suites above that source it (factory#68, factory#108) |
+| `scripts/mktemp-check.sh` | the repo's temp-path lint rule, after ShellCheck (factory#68, factory#118) |
 
 **The header.** Each copy carries one line naming its source: `# shared-from: ae-lexs/ai-software-factory@<40-hex commit> <path>`, on line 2 after a shebang, otherwise on line 1. With that line removed, the copy is byte-identical to the source at that commit. Sources are written to read correctly in any repo: absolute URLs, no repo-relative paths or targets. An issue reference names its repo (`factory#68`, never `#68`). `scripts/tests/shared-sources.test.sh` checks, for every file in the table above: (a) it exists and can be read, and (b) it carries no bare issue reference (factory#108). It reads the table as every line of this section starting with `|`; a row whose File cell is not backticked repo-relative paths (comma-separated) or whose Used by cell is empty **fails, naming the line**. It checks nothing else.
 
