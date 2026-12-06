@@ -42,6 +42,7 @@ These principles are drafted from the project brief. Where they differ, the [des
 | `adapters/` | Integrations with external systems: the tracker contract and its GitHub Issues and Jira mappings |
 | `scripts/` | `gitleaks-scan.sh` (hook and `make scan`), `public-artifact-check.sh` (the public-boundary check), `adr-amendment-check.sh` (the ADR amendment check), `session-check.sh` (the fresh-session check), `hook-check.sh` (warns on a stale hook); tests in `scripts/tests/` (`make test`) |
 | `docs/design/` | The design doc |
+| `docs/adr/` | Architecture decision records (MADR), published from the source of record |
 | `docs/ADOPTING.md` | How to set the factory up in a new project |
 
 ## Security
