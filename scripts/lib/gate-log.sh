@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # The shared gate-log check (#72 D4; Alexis, 2026-12-05). Sourced by
-# scripts/manifest.sh (advance, closing execute in a direct-push repo) and by
+# scripts/manifest.sh (advance, closing execute in a direct-push repo or one
+# that lists gate targets, #123) and by
 # .githooks/pre-push (a push to main), so the two accept the same logs.
 #
 #   gate_list SLUG              factory.yaml on stdin -> the repo's gate targets, space-separated

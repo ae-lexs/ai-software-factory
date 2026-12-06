@@ -36,7 +36,7 @@ repos:
       issue_template: templates/ticket.md   # RMP has none; the factory's applies
       red_commit: allowed-on-branch     # Q3: squash-only keeps it off main
   ae-lexs/ai-software-factory:
-    merge: direct-push
+    merge: pull-request   # #105: main takes changes through pull requests; gate-check.sh stays execute's evidence (#123)
     gate: [test, lint, scan]   # scripts/gate-check.sh runs these on a clean worktree of the SHA (#71)
     standards:
       sources: [CONTRIBUTING.md, standards/README.md]   # #77: the factory's own CONTRIBUTING.md first

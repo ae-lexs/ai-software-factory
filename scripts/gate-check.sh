@@ -14,7 +14,8 @@
 # the log, because its targets differ from the list); none found: exit 2 (fail
 # closed, D4). The log's last line is `gate-check: PASS <sha>` or
 # `gate-check: FAIL <sha> <target|dirty-before|dirty-after>`; manifest.sh
-# advance accepts only the PASS form as execute evidence in a direct-push repo.
+# advance accepts only the PASS form as execute evidence in a direct-push repo
+# or one that lists gate targets, such as the factory on the pull-request flow (#123).
 # Docker skips reported by the test runner are listed in the log. The log is
 # also copied to factory/gate/ under `git rev-parse --git-common-dir` (#72 D1),
 # where .githooks/pre-push looks for it before a push to main.

@@ -130,6 +130,20 @@ merge_mode() {
   ' "${HERE}/../factory.yaml"
 }
 
+# Whether the repo lists a `gate:` key in factory.yaml `repos.<owner/repo>`
+# (#123, D1 a): such a repo closes execute only on a gate-check.sh log,
+# whatever its merge mode. A present key counts whatever its value: a
+# malformed list is refused later by the log check (targets must match).
+has_gate() {
+  [[ -n "$1" && -r "${HERE}/../factory.yaml" ]] || return 1
+  awk -v r="  $1:" '
+    $0 == r { inrepo = 1; next }
+    inrepo && /^  [^ ]/ { inrepo = 0 }
+    inrepo && /^    gate:/ { found = 1; exit }
+    END { exit !found }
+  ' "${HERE}/../factory.yaml"
+}
+
 set_key() { # key value
   local tmp
   tmp_file tmp "$(dirname "${f}")"
@@ -298,6 +312,9 @@ advance() { # evidence next text
   # #71 (D1, D2): closing execute in a direct-push repo needs a gate-check.sh
   # PASS log as evidence: its first word names gate-<full sha>.log in this
   # manifest's folder, whose last line is `gate-check: PASS <that sha>`.
+  # #123 (D1 a): so does closing execute in any repo that lists `gate` targets,
+  # such as the factory on the pull-request flow; a pull-request repo with no
+  # `gate` (RMP) keeps free-text evidence (CI on the PR head).
   # I1 (review 2, Alexis): closing execute fails closed unless the repo's merge
   # mode reads as exactly direct-push or pull-request (factory.yaml missing or
   # unreadable, the repo not listed, or anything unexpected on its line).
@@ -307,11 +324,14 @@ advance() { # evidence next text
     [[ "${mmode}" == direct-push || "${mmode}" == pull-request ]] \
       || { echo "manifest: can't read the merge mode of '$(get repo)' from factory.yaml (got '${mmode}'); closing execute fails closed (#71); stage not advanced" >&2; exit 2; }
   fi
-  if [[ "${mmode}" == direct-push ]]; then
+  local needlog=0
+  if [[ "${mmode}" == direct-push ]]; then needlog=1
+  elif [[ -n "${mmode}" ]] && has_gate "$(get repo)"; then needlog=1; fi
+  if [[ ${needlog} -eq 1 ]]; then
     local lg="${ev%%[[:space:]]*}" lsha
     lg="${lg%:}"   # "gate-<sha>.log: text" is allowed
     [[ "${lg}" =~ ^gate-[0-9a-f]{40}\.log$ ]] \
-      || { echo "manifest: closing execute in a direct-push repo needs a gate-check.sh log as evidence (gate-<sha>.log; scripts/gate-check.sh, #71); stage not advanced" >&2; exit 2; }
+      || { echo "manifest: closing execute in a direct-push repo, or one that lists gate targets (this one: ${mmode}), needs a gate-check.sh log as evidence (gate-<sha>.log; scripts/gate-check.sh, #71, #123); stage not advanced" >&2; exit 2; }
     lsha="${lg#gate-}"; lsha="${lsha%.log}"
     # F1 (Alexis, 2026-12-05, a): the log names the head of the manifest's
     # branch in the repo's local clone; a missing or unresolvable branch fails closed.

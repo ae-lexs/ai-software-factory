@@ -364,19 +364,19 @@ refused "close-unfinished wont-do without a link" "${f}" "${MS}" close-unfinishe
 refused "close-unfinished duplicate without an item" "${f}" "${MS}" close-unfinished "${f}" duplicate "no item" "x"
 refused "close-unfinished completed (not an unfinished way)" "${f}" "${MS}" close-unfinished "${f}" completed acme/app#55 "x"
 refused "close-unfinished banana"    "${f}" "${MS}" close-unfinished "${f}" banana acme/app#55 "x"
-# By design (#64 D1/D5, #71 item 3), close-unfinished from execute in a
-# direct-push repo needs no gate-check.sh log: its evidence is the superseding
-# item. The same fixture's advance out of execute is refused without one, so
+# By design (#64 D1/D5, #71 item 3), close-unfinished from execute in a repo
+# whose advance needs a gate-check.sh log (the factory: direct-push before,
+# gate targets since #123) needs none: its evidence is the superseding item. The same fixture's advance out of execute is refused without one, so
 # the exemption is close-unfinished's alone, not a missing check.
 w=$((w+1)); m12 "${T}/work/${w}/manifest.md" execute; f="${T}/work/${w}/manifest.md"
 sed -i.b 's|^repo: .*|repo: ae-lexs/ai-software-factory|' "${f}" && rm -f "${f}.b"
 cp "${f}" "${T}/m12.before"
-check "direct-push: advance out of execute without a gate-check log: 2, says so" 2 'needs a gate-check.sh log' -- "${MS}" advance "${f}" ev-execute review "x"
-same "${T}/m12.before" "${f}" "direct-push: the refused advance left the manifest unchanged"
-check "direct-push: close-unfinished merged from execute, no gate-check log: 0" 0 -- "${MS}" close-unfinished "${f}" merged ae-lexs/ai-software-factory#55 "Merged into #55."
-has   "direct-push close-unfinished: closed_as merged" "${f}" '^closed_as: merged$'
-grep -qx '    gate_evidence: ae-lexs/ai-software-factory#55' <<<"$(entry "${f}" execute)"; result $(( $? == 0 )) "direct-push close-unfinished: the execute entry's evidence is the item, not a gate log" "$(cat "${f}")"
-ls "$(dirname "${f}")"/gate-*.log >/dev/null 2>&1; result $(( $? != 0 )) "direct-push close-unfinished: no gate-*.log in the work directory"
+check "factory (gate targets): advance out of execute without a gate-check log: 2, says so" 2 'needs a gate-check.sh log' -- "${MS}" advance "${f}" ev-execute review "x"
+same "${T}/m12.before" "${f}" "factory (gate targets): the refused advance left the manifest unchanged"
+check "factory (gate targets): close-unfinished merged from execute, no gate-check log: 0" 0 -- "${MS}" close-unfinished "${f}" merged ae-lexs/ai-software-factory#55 "Merged into #55."
+has   "factory (gate targets) close-unfinished: closed_as merged" "${f}" '^closed_as: merged$'
+grep -qx '    gate_evidence: ae-lexs/ai-software-factory#55' <<<"$(entry "${f}" execute)"; result $(( $? == 0 )) "factory (gate targets) close-unfinished: the execute entry's evidence is the item, not a gate log" "$(cat "${f}")"
+ls "$(dirname "${f}")"/gate-*.log >/dev/null 2>&1; result $(( $? != 0 )) "factory (gate targets) close-unfinished: no gate-*.log in the work directory"
 
 # Schema fixtures, each refused by the validator.
 bad12() { # name base perl-expression: an edited copy of a base manifest

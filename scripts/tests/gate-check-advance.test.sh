@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # needs: docker
 # Tests for the execute-gate rule in manifest.sh advance (#71; Alexis,
-# 2026-12-05): in a direct-push repo, closing execute needs a gate-check.sh PASS
+# 2026-12-05): in a direct-push repo, or one that lists gate targets (#123),
+# closing execute needs a gate-check.sh PASS
 # log for the head of the manifest's branch, with the repo's gate targets at
 # that commit; the merge mode must read cleanly. advance validates the work
 # directory with artifact-check.sh in Docker, so this suite needs Docker (the

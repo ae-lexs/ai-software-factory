@@ -96,7 +96,7 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 
 ## Gate evidence is bound to a commit
 
-In a direct-push repo, execute's evidence is `scripts/gate-check.sh <sha>`'s log (#71, #69 cause 5). The factory is no longer direct-push (#105), but `gate-check.sh` stays its local check and execute's evidence. The checks run in a clean detached worktree of that SHA, so an untracked file or an edit in the working folder can't make a red commit look green. `manifest.sh advance` accepts only that log's PASS line, through `scripts/lib/gate-log.sh`, which the pre-push hook also uses before a push to `main` (#72).
+In a direct-push repo, or one that lists `gate` targets in `factory.yaml`, execute's evidence is `scripts/gate-check.sh <sha>`'s log (#71, #69 cause 5). The factory is a pull-request repo since #105 (`factory.yaml` says so since #123); it lists `gate` targets, so `gate-check.sh` stays its local check and execute's evidence. The checks run in a clean detached worktree of that SHA, so an untracked file or an edit in the working folder can't make a red commit look green. `manifest.sh advance` accepts only that log's PASS line, through `scripts/lib/gate-log.sh`, which the pre-push hook also uses before a push to `main` (#72).
 
 ## Temp paths: clean up only what the helper created
 
@@ -144,6 +144,7 @@ Every execute run reads this section **before it writes code** (`stages/execute.
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.12.4. Gate evidence: a repo that lists `gate` targets closes execute only on a gate-check log whatever its merge mode; `factory.yaml` says `pull-request` for the factory (#123). |
 | 2026-12-06 | v0.12.3. Shared scripts: `scripts/lib/tmp.sh` in the table; issue references in a source are absolute; `shared-sources.test.sh` checks that each listed file exists and carries no bare issue reference, and fails on a table row it can't read (factory#108). |
 | 2026-12-05 | v0.12.2. K5: the shell variable is written quoted, `"$$VAR"`; the test also checks the "never `$(VAR)`" half (#96 review attempt 2 N1, N2; Alexis). |
 | 2026-12-05 | v0.12.1. K5: an environment value is read in the recipe as `$$VAR`, never `$(VAR)`; the test runs make on a fixture (#96 review F1). |
