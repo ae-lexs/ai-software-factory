@@ -295,14 +295,11 @@ for form in \
   'in-braces:lib/y.sh:{ . "${BASH_SOURCE%/*}/lib/y.sh"; }' \
   'after-and:lib/y.sh:true && source "${BASH_SOURCE%/*}/lib/y.sh"' \
   'in-subshell:lib/y.sh:( . "${BASH_SOURCE%/*}/lib/y.sh" )' \
-  'in-cmdsubst:lib/y.sh:x="$(. "${BASH_SOURCE%/*}/lib/y.sh")"' \
   'quoted-segments:lib/y.sh:. "${BASH_SOURCE%/*}"/lib/"y".sh' \
   'index-form:lib/y.sh:. "${BASH_SOURCE[0]%/*}/lib/y.sh"' \
   'dirname-form:lib/y.sh:source "$(dirname "${BASH_SOURCE[0]}")/lib/y.sh"' \
   'helpers-dir:helpers/y.sh:. "${BASH_SOURCE%/*}/helpers/y.sh"' \
   'sibling:y.sh:. "${BASH_SOURCE%/*}/y.sh"' \
-  'env-prefix:lib/y.sh:X=1 . "${BASH_SOURCE%/*}/lib/y.sh"' \
-  'builtin:lib/y.sh:builtin source "${BASH_SOURCE%/*}/lib/y.sh"' \
   'second-on-line:lib/y.sh:. "${BASH_SOURCE%/*}/lib/x.sh"; . "${BASH_SOURCE%/*}/lib/y.sh"'; do
   name="${form%%:*}"; body="${form#*:}"; target="scripts/${body%%:*}"; body="${body#*:}"
   fixture "load-${name}" "(c) ${target}, loaded at scripts/a.sh:2, is in the table" "${OKROW}"$'\n| `scripts/a.sh` | x |' \
@@ -321,6 +318,40 @@ for form in \
   name="${form%%:*}"; body="${form#*:}"
   fixture "load-${name}" 'cannot resolve the loaded path' '| `scripts/a.sh` | x |' \
     scripts/a.sh $'#!/usr/bin/env bash\n'"${body}"
+done
+# factory#108 attempt 3 (decision on A2-I1): a load in any form the standard
+# doesn't allow fails as a refused form, and so does any eval or coproc, even
+# when the target is listed.
+for form in \
+  'case-arm:case "$1" in a) . "${BASH_SOURCE%/*}/lib/x.sh" ;; esac' \
+  'after-redirect:2>/dev/null . "${BASH_SOURCE%/*}/lib/x.sh"' \
+  'after-spaced-redirect:> /dev/null . "${BASH_SOURCE%/*}/lib/x.sh"' \
+  'env-prefix:X=1 . "${BASH_SOURCE%/*}/lib/x.sh"' \
+  'builtin:builtin source "${BASH_SOURCE%/*}/lib/x.sh"' \
+  'command:command . "${BASH_SOURCE%/*}/lib/x.sh"' \
+  'exec:exec . "${BASH_SOURCE%/*}/lib/x.sh"' \
+  'time:time . "${BASH_SOURCE%/*}/lib/x.sh"' \
+  'pipe:true | . "${BASH_SOURCE%/*}/lib/x.sh"' \
+  'backtick:x=`. "${BASH_SOURCE%/*}/lib/x.sh"`' \
+  'in-cmdsubst:x="$(. "${BASH_SOURCE%/*}/lib/x.sh")"' \
+  'eval-load:eval . "${BASH_SOURCE%/*}/lib/x.sh"' \
+  'eval-string:eval "$code"' \
+  'coproc-load:coproc . "${BASH_SOURCE%/*}/lib/x.sh"' \
+  'coproc-other:coproc cat'; do
+  name="${form%%:*}"; body="${form#*:}"
+  fixture "refuse-${name}" 'refused form' "${OKROW}"$'\n| `scripts/a.sh` | x |' \
+    scripts/a.sh $'#!/usr/bin/env bash\n'"${body}" scripts/lib/x.sh "${LIB}"
+done
+for form in \
+  'after-semicolon:x = 1; import helper' \
+  'try-colon:try: import helper' \
+  'if-colon:if True: import helper' \
+  'mid-line:pass  import helper' \
+  'continued:import re, \' \
+  'eval:x = eval("1")'; do
+  name="${form%%:*}"; body="${form#*:}"
+  fixture "py-refuse-${name}" 'refused form' $'| `scripts/a.py`, `scripts/helper.py` | x |' \
+    scripts/a.py "${body}"$'\nhelper' scripts/helper.py 'X = 1'
 done
 fixture shellcheck-directive '(c) scripts/lib/z.sh, loaded at scripts/a.sh:2 (shellcheck source=)' '| `scripts/a.sh` | x |' \
   scripts/a.sh $'#!/usr/bin/env bash\n# shellcheck source=scripts/lib/z.sh'
