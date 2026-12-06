@@ -394,5 +394,10 @@ bad12 entry-left-both           "${D}" 's/^    gate_evidence: ev-spec$/    gate_
 bad12 open-entry-reopened       "${O}" 's/^    gate_evidence: null$/    gate_evidence: null\n    reopened: why/m'
 bad12 open-entry-evidence       "${O}" 's/^    gate_evidence: null$/    gate_evidence: ev/m'
 
+# factory#114 D8: a config factory-config.sh refuses (exit 3) stops the run; it
+# is not read as "no roots", which would skip untyped files.
+printf 'PUBLIC_ARTIFACT_DENY_FILE=/d\nPUBLIC_ARTIFACT_DENY_FILE=/e\n' >"${T}/refused.config"
+check "a refused config stops the run (factory#114 D8)" 2 'REFUSED' -- env FACTORY_CONFIG="${T}/refused.config" "${CHECK}" "${T}"
+
 echo "artifact-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

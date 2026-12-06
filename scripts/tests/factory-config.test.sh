@@ -21,5 +21,96 @@ ok "env output evals, deny path with spaces intact" \
   'eval "$("${HERE}/factory-config.sh" env)" && [[ "${PUBLIC_ARTIFACT_DENY_FILE}" == "/notes/My Vault/deny list.txt" ]]'
 ok "unknown repo exits 1" '! "${HERE}/factory-config.sh" locate acme/other#7 2>/dev/null; [[ $? -eq 0 ]] && { "${HERE}/factory-config.sh" locate acme/other#7 >/dev/null 2>&1; [[ $? -eq 1 ]]; }'
 ok "no config exits 2" '( FACTORY_CONFIG="${T}/none" "${HERE}/factory-config.sh" roots >/dev/null 2>&1; [[ $? -eq 2 ]] )'
+# --- factory#114: the config is data, never run -------------------------------
+# cfg_case NAME EXPECTED_RC PATTERN CONTENT: write CONTENT as a config, run
+# `roots`, and require the exit code and a stderr line matching PATTERN.
+cfg_case() {
+  local name="$1" want="$2" pat="$3" body="$4" out rc
+  printf '%s' "${body}" >"${T}/case.config"
+  out="$(FACTORY_CONFIG="${T}/case.config" "${HERE}/factory-config.sh" roots 2>&1 >/dev/null)"; rc=$?
+  ok "${name}: exit ${want}, says '${pat}'" '[[ ${rc} -eq ${want} ]] && grep -qE -- "${pat}" <<<"${out}"'
+}
+M="${T}/marker"
+cfg_case "a command line does not run" 3 'case.config:2: not a comment or a KEY=VALUE line' \
+  "PUBLIC_ARTIFACT_DENY_FILE=\"/d\"
+touch \"${M}\"
+"
+ok "a command line does not run: no marker" '[[ ! -e "${M}" ]]'
+cfg_case "\$(...) in a value is not expanded" 3 'case.config:1: .*PUBLIC_ARTIFACT_DENY_FILE' \
+  "PUBLIC_ARTIFACT_DENY_FILE=\"\$(touch ${M})\"
+"
+ok "\$(...) in a value is not expanded: no marker" '[[ ! -e "${M}" ]]'
+cfg_case "\$(...) as a bare value is not expanded" 3 'case.config:1: ' "FACTORY_PROMPTS=\$(touch ${M})
+"
+cfg_case "a backtick in a value" 3 'case.config:1: ' "FACTORY_PROMPTS=\"\`touch ${M}\`\"
+"
+ok "no marker after either" '[[ ! -e "${M}" ]]'
+cfg_case "an empty config" 3 'case.config:0: no key is set' ""
+cfg_case "comments only" 3 'case.config:2: no key is set' "# a comment
+
+"
+cfg_case "an unknown key" 3 'case.config:2: unknown key FACTORY_PROMTPS' "PUBLIC_ARTIFACT_DENY_FILE=/d
+FACTORY_PROMTPS=/p
+"
+cfg_case "a key set twice" 3 'case.config:3: FACTORY_PROMPTS is set twice \(first at line 1\)' "FACTORY_PROMPTS=/p
+PUBLIC_ARTIFACT_DENY_FILE=/d
+FACTORY_PROMPTS=/q
+"
+cfg_case "FACTORY_REPOS set twice" 3 'case.config:2: FACTORY_REPOS is set twice' 'FACTORY_REPOS=()
+FACTORY_REPOS=( "a/b|/w|/c" )
+'
+cfg_case "an unclosed array" 3 'case.config:2: FACTORY_REPOS=\( is never closed' 'FACTORY_REPOS=(
+  "a/b|/w|/c"
+'
+cfg_case "an entry without three fields" 3 'case.config:1: a FACTORY_REPOS entry must be' 'FACTORY_REPOS=( "a/b|/w" )
+'
+cfg_case "a relative path in an entry" 3 'case.config:2: a FACTORY_REPOS entry must be' 'FACTORY_REPOS=(
+  "a/b|w|/c"
+)
+'
+cfg_case "\$ in an entry" 3 'case.config:1: a FACTORY_REPOS entry must be' 'FACTORY_REPOS=( "a/b|/w/$(x)|/c" )
+'
+cfg_case "text after the closing )" 3 'case.config:1: text after the closing' 'FACTORY_REPOS=( "a/b|/w|/c" ) ; touch x
+'
+cfg_case "a single-quoted value" 3 "case.config:1: " "FACTORY_PROMPTS='/p'
+"
+cfg_case "a control character" 3 'case.config:1: a control character' "$(printf 'FACTORY_PROMPTS=/p\r')
+"
+cfg_case "export before a key" 3 'case.config:1: not a comment or a KEY=VALUE line' 'export FACTORY_PROMPTS=/p
+'
+# What keeps working (P5): every form the real configs and the suites write.
+cat >"${T}/forms.config" <<'CFG'
+# a comment
+FACTORY_HOME="/src/factory"   # a trailing comment
+FACTORY_REPOS=(
+  "acme/app|/notes/My Vault/App work|/src/app"   # an entry comment
+  # a comment inside the array
+  "acme/two|/w2|/c2" "acme/three|/w3|/c3"
+)
+PUBLIC_ARTIFACT_DENY_FILE=/notes/My\ Vault/deny\ list.txt
+FACTORY_TRACKER_BUDGET=1000
+FACTORY_SCRATCH_ROOT=""
+CFG
+want_roots="/notes/My Vault/App work
+/w2
+/w3"
+ok "the known forms: roots, in order" \
+  '[[ "$(FACTORY_CONFIG="${T}/forms.config" "${HERE}/factory-config.sh" roots)" == "${want_roots}" ]]'
+ok "the known forms: clones" \
+  '[[ "$(FACTORY_CONFIG="${T}/forms.config" "${HERE}/factory-config.sh" clones | tail -1)" == /c3 ]]'
+ok "the known forms: %q word decoded, FACTORY_HOME printed, empty value" \
+  'eval "$(FACTORY_CONFIG="${T}/forms.config" "${HERE}/factory-config.sh" env)" && [[ "${PUBLIC_ARTIFACT_DENY_FILE}" == "/notes/My Vault/deny list.txt" && "${FACTORY_HOME:-}" == /src/factory && "${FACTORY_TRACKER_BUDGET}" == 1000 && -z "${FACTORY_SCRATCH_ROOT}" ]]'
+printf 'FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=/d\n' >"${T}/norepos.config"
+ok "FACTORY_REPOS=() is no repos: roots prints nothing, exit 0" \
+  '[[ -z "$(FACTORY_CONFIG="${T}/norepos.config" "${HERE}/factory-config.sh" roots)" ]]'
+ok "FACTORY_REPOS=() is no repos: locate exits 1, not a crash" \
+  'e="$(FACTORY_CONFIG="${T}/norepos.config" "${HERE}/factory-config.sh" locate acme/app#1 2>&1 >/dev/null)"; [[ $? -eq 1 && "${e}" == *"is not in FACTORY_REPOS"* ]]'
+printf 'PUBLIC_ARTIFACT_DENY_FILE=/d\n' >"${T}/nokey.config"
+ok "no FACTORY_REPOS line: roots refused with exit 3 (D5 a)" \
+  '( FACTORY_CONFIG="${T}/nokey.config" "${HERE}/factory-config.sh" roots >/dev/null 2>&1; [[ $? -eq 3 ]] )'
+ok "no FACTORY_REPOS line: env still works" \
+  '[[ "$(FACTORY_CONFIG="${T}/nokey.config" "${HERE}/factory-config.sh" env | head -1)" == PUBLIC_ARTIFACT_DENY_FILE=/d ]]'
+ok "an environment value fills a key the config leaves out (D6 a)" \
+  '[[ "$(FACTORY_PROMPTS=/from-env FACTORY_CONFIG="${T}/nokey.config" "${HERE}/factory-config.sh" env | grep ^FACTORY_PROMPTS=)" == FACTORY_PROMPTS=/from-env ]]'
 echo "factory-config: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
