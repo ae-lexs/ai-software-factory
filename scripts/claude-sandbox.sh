@@ -62,12 +62,15 @@ canon() { case "$1" in /private/var/*|/private/var|/private/tmp/*|/private/tmp) 
 wanted() {
   local cfg r roots=() deny=() ut
   cfg="$("${HERE}/factory-config.sh" env 2>/dev/null)" || { echo "no readable local factory config (scripts/factory-config.sh)"; return 1; }
+  # shellcheck disable=SC2034  # FACTORY_DELETE_ROOTS: kept local so the eval below can't leak it; read via delete-roots (factory#130)
   local FACTORY_PROMPTS="" FACTORY_REPORTS="" FACTORY_SCRATCH_ROOT="" FACTORY_DELETE_ROOTS=""
   eval "${cfg}"
   [[ -n "${FACTORY_SCRATCH_ROOT}" ]] || { echo "FACTORY_SCRATCH_ROOT isn't set: TMPDIR has nowhere to go"; return 1; }
   while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done < <("${HERE}/factory-config.sh" roots 2>/dev/null; "${HERE}/factory-config.sh" clones 2>/dev/null)
   for r in "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}" "${FACTORY_SCRATCH_ROOT}"; do [[ -n "${r}" ]] && roots+=("${r}"); done
-  local IFS=:; for r in ${FACTORY_DELETE_ROOTS}; do [[ -n "${r}" ]] && roots+=("${r}"); done; unset IFS
+  # Checked entries, not the eval'd env value: on bash 3.2 its ~ becomes home (factory#130).
+  local drs; drs="$("${HERE}/factory-config.sh" delete-roots 2>&1)" || { echo "${drs#factory-config: }"; return 1; }
+  while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done <<<"${drs}"
   ut="${CLAUDE_SANDBOX_USER_TEMP:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)}"
   [[ -n "${ut}" ]] || { echo "can't tell the per-user temp folder (set CLAUDE_SANDBOX_USER_TEMP)"; return 1; }
   ut="${ut%/}"

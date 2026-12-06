@@ -29,15 +29,17 @@ dr() { # value-line-for-the-config -> runs delete-roots on a config holding it (
   printf 'FACTORY_REPOS=( "acme/app|/w|/c" )\n%s\n' "$1" >"${T}/cfg-dr"
   ( unset FACTORY_DELETE_ROOTS; HOME="${H}" FACTORY_CONFIG="${T}/cfg-dr" "${HERE}/factory-config.sh" delete-roots )
 }
+# shellcheck disable=SC2034  # out, rc and want are read by ok's eval
 refused() { # name config-line value-to-name
-  local out rc; out="$(dr "$2" 2>&1 >/dev/null)"; rc=$?
-  ok "delete-roots refuses $1 (exit 3, names it)" '[[ ${rc} -eq 3 ]] && grep -qF -- "$3" <<<"${out}"'
+  local out rc want="'$3'"; out="$(dr "$2" 2>&1 >/dev/null)"; rc=$?
+  ok "delete-roots refuses $1 (exit 3, names it)" '[[ ${rc} -eq 3 ]] && grep -qF -- "${want}" <<<"${out}"'
 }
 ok "delete-roots prints absolute entries one per line, a space intact" \
   '[[ "$(dr "FACTORY_DELETE_ROOTS=\"${T}/ok one:${T}/ok2\"")" == "${T}/ok one"$'"'"'\n'"'"'"${T}/ok2" ]]'
 ok "delete-roots with no value prints nothing, exit 0" '[[ -z "$(dr "")" ]]'
 ok "delete-roots skips an empty entry" '[[ "$(dr "FACTORY_DELETE_ROOTS=\"${T}/ok2::\"")" == "${T}/ok2" ]]'
 refused "a bare ~"                    'FACTORY_DELETE_ROOTS="~"'                    '~'
+# shellcheck disable=SC2088  # a literal ~ is the input under test
 refused "~/x"                         'FACTORY_DELETE_ROOTS="~/x"'                  '~/x'
 refused "~ after a colon (I2)"        'FACTORY_DELETE_ROOTS="/tmp/x:~"'             '~'
 refused "a ~ inside a path"           'FACTORY_DELETE_ROOTS="/a/~b"'                '/a/~b'
