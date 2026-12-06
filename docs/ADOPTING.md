@@ -211,7 +211,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/factory-new.sh` | `/factory-new`: render a template into the work dir, validated, never overwriting | `scripts/tests/artifact-check.test.sh` |
 | `scripts/artifact-check.sh` | Validate artifacts against `schemas/` (gate, notes hook, by hand) | `scripts/tests/artifact-check.test.sh` |
 | `scripts/notes-hook.sh`, `hooks/notes-pre-commit` | Install and run the notes-repo artifact hook | `scripts/tests/artifact-check.test.sh` |
-| `scripts/run-tests.sh` | `make test`: every suite; a `# needs: docker` suite is skipped without Docker only where `FACTORY_EXPECT_SKIPS` names it | `scripts/tests/run-tests.test.sh` |
+| `scripts/run-tests.sh` | `make test`: every suite; a `# needs: docker` suite is skipped without Docker only where `FACTORY_EXPECT_SKIPS` names it; a folder that is missing, not a folder, unreadable or holds no `*.test.sh` is refused with exit 2 (#113) | `scripts/tests/run-tests.test.sh` |
 | `scripts/shellcheck-baseline.sh`, `.shellcheck-baseline` | `make lint`: ShellCheck v0.11.0 against the committed baseline; `make lint-baseline` rewrites it | `scripts/tests/shellcheck-baseline.test.sh` |
 | `.githooks/pre-push`, `scripts/lib/gate-log.sh`, `.github/workflows/ci.yaml` | a push to `main` needs a `gate-check.sh` PASS log for the pushed SHA; other refs run `make ci-local`; CI runs the same targets on Linux and macOS | `scripts/tests/pre-push.test.sh` |
 | `hooks/claude-delete-guard`, `scripts/claude-hook.sh` | The deletion guard: a Claude Code hook that denies deletes outside the allowed roots; `make install-claude-hook` adds it to the user settings | `scripts/tests/claude-delete-guard.test.sh` |
@@ -232,6 +232,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.12. Checks table: `run-tests.sh` refuses a folder it can't test (#113). |
 | 2026-12-05 | v0.11. §3: declare the repo's standards (`standards:` block, `scripts/repo-standards.sh`, #76). |
 | 2026-12-05 | v0.10. §9: the sandbox install runs from a plain terminal with every Claude Code session closed; it refuses otherwise (#70). |
 | 2026-12-05 | v0.9. §9 and the hooks table: the pre-push hook needs a `gate-check.sh` log for a push to `main` (#72). |
