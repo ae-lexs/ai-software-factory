@@ -84,6 +84,42 @@ cfg_case "a control character" 3 'case.config:1: a control character' "$(printf 
 "
 cfg_case "export before a key" 3 'case.config:1: not a comment or a KEY=VALUE line' "export FACTORY_PROMPTS=/p
 "
+# factory#114 review F1: no control character inside a value, an entry or a
+# word, a tab included; a tab stays allowed as whitespace outside them.
+TB="$(printf '\t')"
+cfg_case "F1: a tab inside a quoted value" 3 'case.config:1: a control character in the value of FACTORY_HOME' "FACTORY_HOME=\"/a${TB}b\"
+"
+cfg_case "F1: a tab inside a word" 3 'case.config:1: .*FACTORY_HOME' "FACTORY_HOME=/a${TB}b
+"
+cfg_case "F1: a tab inside a FACTORY_REPOS entry" 3 'case.config:1: a FACTORY_REPOS entry must be .*control character' "FACTORY_REPOS=( \"a/b|/w${TB}x|/c\" )
+"
+cfg_case "F1: a tab inside an entry on a continuation line" 3 'case.config:2: a FACTORY_REPOS entry must be' "FACTORY_REPOS=(
+  \"a/b|/w|/c${TB}d\"
+)
+"
+cfg_case "F1: an escape character inside a quoted value" 3 'case.config:1: a control character' "$(printf 'FACTORY_HOME="/a\033b"')
+"
+printf 'FACTORY_REPOS=(\n\t"a/b|/w|/c"\t# entry\n)\nFACTORY_HOME="/x"\t# a tab before the comment\n# a\tcomment\n' >"${T}/tabs.config"
+got="$(FACTORY_CONFIG="${T}/tabs.config" "${HERE}/factory-config.sh" env | grep '^FACTORY_HOME=')"; rc=$?
+if [[ ${rc} -eq 0 && "${got}" == FACTORY_HOME=/x ]]; then r=0; else r=1; fi; res "F1: a tab as whitespace outside values and in a comment still reads" "${r}"
+# factory#114 review F2: the bad-value message is reachable, and the message
+# itself is checked, not only file:line.
+for bad in "'/p'" "\$(touch ${M})" "\`touch ${M}\`" "~/p" "\$HOME/p" "\"/p"; do
+  cfg_case "F2: FACTORY_PROMPTS=${bad}" 3 'case.config:1: the value of FACTORY_PROMPTS is neither' "FACTORY_PROMPTS=${bad}
+"
+done
+no_marker "F2: the bad values"
+printf 'FACTORY_PROMPTS=\nPUBLIC_ARTIFACT_DENY_FILE=/d\n' >"${T}/emptyword.config"
+got="$(FACTORY_PROMPTS=/from-env FACTORY_CONFIG="${T}/emptyword.config" "${HERE}/factory-config.sh" env | grep '^FACTORY_PROMPTS=')"; rc=$?
+if [[ ${rc} -eq 0 && "${got}" == "FACTORY_PROMPTS=''" ]]; then r=0; else r=1; fi; res "F2: KEY= (an empty word) still reads as empty" "${r}"
+# factory#114 review F3: a config path that is a directory is refused (exit 3),
+# not a crash with exit 1 (which tracker-gh.sh's owner check reads as "repo
+# not configured").
+mkdir -p "${T}/cfgdir"
+err="$(FACTORY_CONFIG="${T}/cfgdir" "${HERE}/factory-config.sh" locate acme/app#1 2>&1 >/dev/null)"; rc=$?
+if [[ ${rc} -eq 3 && "${err}" == *"REFUSED"*"cfgdir"*"not a regular file"* ]]; then r=0; else r=1; fi; res "F3: a directory as the config: exit 3, says not a regular file (got ${rc})" "${r}"
+FACTORY_CONFIG="${T}/cfgdir" "${HERE}/factory-config.sh" env >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 3 ]]; then r=0; else r=1; fi; res "F3: a directory as the config: env exit 3 too (got ${rc})" "${r}"
 # What keeps working (P5): every form the real configs and the suites write.
 cat >"${T}/forms.config" <<'CFG'
 # a comment
