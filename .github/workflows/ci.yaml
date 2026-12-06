@@ -1,7 +1,7 @@
 # The factory's tests and lint on every PR and every push to main (#57,
 # standards/hooks-and-checks.md). The same targets run locally before a push
 # (make ci-local, from .githooks/pre-push). No third-party action beyond
-# actions/checkout; no token beyond read. Runner labels are pinned, since the
+# actions/checkout; no token beyond read (the test jobs read issues, factory#101). Runner labels are pinned, since the
 # -latest labels move. The job names are required status checks on main.
 name: CI
 
@@ -18,11 +18,16 @@ jobs:
   test-linux:
     name: test-linux
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: read  # fail-closed.test.sh reads a known-failing row's issue state (factory#101 Q1)
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # some tests read history
       - name: make test
+        env:
+          GH_TOKEN: ${{ github.token }}  # the built-in GITHUB_TOKEN, read-only; no personal token (factory#101 Q1)
         run: make test
 
   test-macos:
@@ -31,12 +36,16 @@ jobs:
     # exactly these suites are skipped (Alexis, 2026-11-29, #57 D1).
     name: test-macos
     runs-on: macos-15
+    permissions:
+      contents: read
+      issues: read  # fail-closed.test.sh reads a known-failing row's issue state (factory#101 Q1)
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: make test (bash 3.2, BSD tools)
         env:
+          GH_TOKEN: ${{ github.token }}  # the built-in GITHUB_TOKEN, read-only; no personal token (factory#101 Q1)
           FACTORY_EXPECT_SKIPS: "adr-amendment-check artifact-check claim factory-new-prompts gate-check-advance manifest-mirror"
         run: make test
 

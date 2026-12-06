@@ -9,7 +9,9 @@
 #    command runs there. The row passes only when the command exits with the
 #    row's (non-zero) code, its output matches the row's ERE, and no file in the
 #    folder was added, removed or changed. For each script and input, every
-#    case's output differs from the others' ("its own message").
+#    case's output differs from the others' ("its own message"), except that
+#    missing and unreadable may share one ("could not read"; the exit code is
+#    still non-zero; factory#101 Q2).
 #
 # Table lines, tab-separated; nothing else is accepted (the three silent-pass
 # patterns, applied to this reader: it never skips a line it can't parse, never
@@ -153,7 +155,7 @@ check_table() {
   done
   # Its own message: per script and input, case outputs differ.
   local dup
-  dup="$(printf '%s' "${outs}" | awk -v RS=$'\x1e' -F'\t' 'NF>=4 { k=$1 FS $2 FS $4; if (k in seen) print $1 " " $2 ": " seen[k] " and " $3 " print the same message"; else seen[k]=$3 }')"
+  dup="$(printf '%s' "${outs}" | awk -v RS=$'\x1e' -F'\t' 'NF>=4 { k=$1 FS $2 FS $4; if (k in seen && !((seen[k] == "missing" && $3 == "unreadable") || (seen[k] == "unreadable" && $3 == "missing"))) print $1 " " $2 ": " seen[k] " and " $3 " print the same message"; else if (!(k in seen)) seen[k]=$3 }')"
   if [[ -z "${dup}" ]]; then r=1; else r=0; fi
   result "${r}" "every case of an input has its own message${dup:+: ${dup//$'\n'/; }}"
 }
@@ -207,6 +209,8 @@ fx row-accepts-bad-input 'refuses (exit 0, want 2)' "$(sed '4s/echo bad/echo ok/
 fx row-wrong-message 'output does not match' "$(sed '3s/r: empty/r: nope/' <<<"${GOODR}")" scripts/r.sh
 fx row-writes 'wrote in the fixture folder' "$(sed "4s|sh -c '|sh -c 'touch new; |" <<<"${GOODR}")" scripts/r.sh
 fx same-message 'print the same message' "$(sed "3s|sh -c '.*' _ in|sh -c 'echo \"r: missing in\" >\&2; exit 2'|; 3s/r: empty/r: missing/" <<<"${GOODR}")" scripts/r.sh
+# Q2: missing and unreadable may share a message; empty may not share it.
+fx missing-unreadable-share pass "$(sed "2s|sh -c '.*' _ in|sh -c 'echo \"r: missing in\" >\&2; exit 2'|; 2s/r: unreadable/r: missing/" <<<"${GOODR}")" scripts/r.sh
 # The three silent-pass patterns, applied to this reader.
 fx skips-row 'table line 5: a row has 8 or 9' "${GOODR}"$'\n'"row${T}scripts/r.sh${T}file:in" scripts/r.sh
 fx stops-early 'table line 2: not a comment, a blank, a row or an exemption' "$(head -n 1 <<<"${GOODR}")"$'\n'"garbage line"$'\n'"$(tail -n 3 <<<"${GOODR}")" scripts/r.sh
