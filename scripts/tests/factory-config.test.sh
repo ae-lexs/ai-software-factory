@@ -57,6 +57,14 @@ refused "home spelled with /./"       "FACTORY_DELETE_ROOTS=\"${T}/./home\""    
 refused "a parent of home"            "FACTORY_DELETE_ROOTS=\"${T}\""               "${T}"
 refused "a link to home"              "FACTORY_DELETE_ROOTS=\"${T}/to-home\""       "${T}/to-home"
 refused "a link to a parent of home"  "FACTORY_DELETE_ROOTS=\"${T}/to-parent\""     "${T}/to-parent"
+# Review attempt 1 (PR #131): another spelling of the same folder, judged by inode.
+# A case-insensitive file system (APFS) and the macOS firmlink each name home by a
+# path the string compare missed; each case runs only where the spelling names it.
+UH="${T}/HOME"; UP="$(tr '[:lower:]' '[:upper:]' <<<"${T}")"; FL="/System/Volumes/Data$(cd "${H}" && pwd -P)"
+if [[ "${UH}" -ef "${H}" ]]; then refused "home in other letter case" "FACTORY_DELETE_ROOTS=\"${UH}\"" "${UH}"; fi
+if [[ "${UP}" -ef "${T}" ]]; then refused "a parent of home in other letter case" "FACTORY_DELETE_ROOTS=\"${UP}\"" "${UP}"; fi
+if [[ "${FL}" -ef "${H}" ]]; then refused "home through the firmlink" "FACTORY_DELETE_ROOTS=\"${FL}\"" "${FL}"; fi
+if [[ "${FL%/home}" -ef "${T}" ]]; then refused "a parent of home through the firmlink" "FACTORY_DELETE_ROOTS=\"${FL%/home}\"" "${FL%/home}"; fi
 ok "a folder inside home is allowed" '[[ "$(dr "FACTORY_DELETE_ROOTS=\"${H}/x\"")" == "${H}/x" ]]'
 ok "delete-roots refuses a ~ seeded from the environment (exit 3)" \
   '( printf "FACTORY_REPOS=()\n" >"${T}/cfg-env"; HOME="${H}" FACTORY_DELETE_ROOTS="~" FACTORY_CONFIG="${T}/cfg-env" "${HERE}/factory-config.sh" delete-roots >/dev/null 2>&1; [[ $? -eq 3 ]] )'

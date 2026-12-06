@@ -195,6 +195,15 @@ FACTORY_CONFIG="${T}/config.tilde" case_ "#130 a delete root of ~: home stays de
 printf 'FACTORY_DELETE_ROOTS="%s"\n' "${H}" | cat "${T}/config" - >"${T}/config.xhome"
 FACTORY_CONFIG="${T}/config.xhome" case_ "#130 a delete root of home itself: denied, the value named" 2 "${H}" -- "rm ${H}/docs/cv.pdf" "${H}"
 
+# Review attempt 1 (PR #131): the config's stderr is never read as a root.
+printf 'FACTORY_DELETE_ROOTS="%s"\necho "%s" >&2\n' "${T}/extra" "${H}" | cat "${T}/config" - >"${T}/config.stderr"
+FACTORY_CONFIG="${T}/config.stderr" case_ "#130 a line the config prints on stderr is not a root: home stays denied" 2 -- "rm ${H}/docs/cv.pdf" "${H}"
+FACTORY_CONFIG="${T}/config.stderr" case_ "#130 with stderr from the config, a valid extra root still works" 0 -- "rm ${T}/extra/a" "${SC}"
+if [[ "${T}/HOME" -ef "${H}" ]]; then
+  printf 'FACTORY_DELETE_ROOTS="%s"\n' "${T}/HOME" | cat "${T}/config" - >"${T}/config.case"
+  FACTORY_CONFIG="${T}/config.case" case_ "#130 home in other letter case as a delete root: denied" 2 -- "rm ${T}/HOME/docs/cv.pdf" "${H}"
+fi
+
 # Install: a fixture settings file.
 I="${HERE}/claude-hook.sh"; SF="${T}/settings.json"
 printf '{"model":"x","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo bye"}]}]}}\n' >"${SF}"
