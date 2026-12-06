@@ -38,8 +38,8 @@ done
 # The table's File column: backticked paths in rows of the section.
 files=()
 while IFS= read -r f; do files+=("${f}"); done < <(
-  awk '/^## Shared scripts/ {s=1; next} s && /^## / {s=0} s && /^\| `/' "${STD}" \
-    | cut -d'|' -f2 | grep -oE '`[^`]+`' | tr -d '`'
+  awk '/^## Shared scripts/ {s=1; next} s && /^## / {s=0} s && /^\| /' "${STD}" \
+    | cut -d'|' -f2 | grep -oE "\`[^\`]+\`" | tr -d "\`"
 )
 result "$(( ${#files[@]} > 0 ))" "the shared-scripts table lists files (${#files[@]})"
 [[ ${#files[@]} -gt 0 ]] || { printf 'shared-sources: %d passed, %d failed\n' "${pass}" "${fail}"; exit 1; }
