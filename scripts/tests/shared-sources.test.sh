@@ -13,22 +13,33 @@
 #       into another repo, #68 names that repo's issue). '${#1}' or '#336699'
 #       also match: the check fails safe, so reword such a line;
 #   (c) every file it loads is in the table too, so a consuming repo knows to
-#       keep it as a pinned copy (factory#108 review I2). Loads it finds:
-#       - shell: '.' or 'source' as a command word anywhere on a line (at its
-#         start, or after ; & | ( { ! a backtick, '$(', a keyword such as if,
-#         then, do, else, or command/builtin/exec, or VAR=value prefixes), with
-#         continuation lines joined. The argument must be written
-#         "${BASH_SOURCE%/*}/<path>", "${BASH_SOURCE[0]%/*}/<path>" or
-#         "$(dirname "${BASH_SOURCE[0]}")/<path>" (quotes anywhere); it is
-#         resolved against the file's own folder. Any other argument (${HERE}/x,
-#         a bare or absolute path, a variable) FAILS as unresolvable;
+#       keep it as a pinned copy. Shared scripts load files only in the forms the
+#       standard allows, and this test checks exactly those forms (factory#108,
+#       decision on review A2-I1: narrow the standard, limit the forms):
+#       - shell: '.' or 'source' at the start of a statement: at the start of a
+#         line (after indentation; continuation lines joined), or right after
+#         ; & && || { ( ! or the keyword if, then, do, else, elif, while or
+#         until. The argument must be written "${BASH_SOURCE%/*}/<path>",
+#         "${BASH_SOURCE[0]%/*}/<path>" or "$(dirname "${BASH_SOURCE[0]}")/<path>"
+#         (quotes anywhere); it is resolved against the file's own folder. Any
+#         other argument (${HERE}/x, a bare or absolute path, a variable) FAILS
+#         as unresolvable;
+#       - refused: '.' or 'source' right after ')' (a case arm), '|', a backtick,
+#         '$(', a redirect, a VAR=value prefix, or command, builtin, exec, time,
+#         eval or coproc; and any use of the word eval or coproc. Each FAILS as
+#         a refused form, even when the target is listed;
 #       - a '# shellcheck source=<path>' directive: the path must be listed;
-#       - Python: 'import a, b' and 'from a import ...' whose first module names
-#         a sibling a.py or package a/: a.py must be listed, a package FAILS; a
-#         relative import ('from . import', 'from .a import') and a dynamic load
-#         (__import__, importlib, runpy, exec(open) FAIL as unresolvable.
-#       Running another script (bash x.sh, python3 x.py) is not a load and is not
-#       checked here.
+#       - Python: 'import a, b' and 'from a import ...' at the start of a line
+#         (after indentation) whose first module names a sibling a.py or
+#         package a/: a.py must be listed, a package FAILS; a relative import
+#         and a dynamic load (__import__, importlib, runpy, exec(open) FAIL as
+#         unresolvable; an import after ';' or ':', the word import anywhere
+#         else on a line, a line-start import continued with a backslash, and
+#         eval FAIL as a refused form.
+#       The test claims nothing beyond these forms: a load written some other
+#       way is outside the standard, and this test does not prove there is none.
+#       Running another script (bash x.sh, python3 x.py) is not a load.
+#       Comments (from a '#' that starts a word, outside quotes) are not read.
 # An unreadable standard, a missing section or a table with no rows fails (K1).
 # Fixtures pin the pattern, the table reader and each load form.
 # Usage: scripts/tests/shared-sources.test.sh
@@ -120,9 +131,61 @@ shell_word() {
   printf '%s\n' "${acc}"
 }
 
-KW='(if|then|do|else|elif|while|until|command|builtin|exec|time|!)'
+# A '.' or 'source' word and what stands right before it. Group 1 is that
+# prefix; accepted() decides whether it starts a statement.
+KW='if|then|do|else|elif|while|until|command|builtin|exec|time|eval|coproc'
 ASSIGN='[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*'
-LOAD_RE="(^|[;&|({!${BT}]|\\\$\\()[[:space:]]*((${KW}|${ASSIGN})[[:space:]]+)*(\\.|source)[[:space:]]+"
+REDIR='[0-9]*[<>]+&?[[:space:]]*[^[:space:]<>;&|()]*'
+LOAD_RE="(^|&&|\\|\\||\\\$\\(|[;&|({!)${BT}]|${REDIR}|${ASSIGN}|(^|[[:space:]])(${KW}))[[:space:]]*(\\.|source)([[:space:]]+|\$)"
+EVAL_RE='(^|[^A-Za-z0-9_-])(eval|coproc)([^A-Za-z0-9_=-]|$)'
+PY_START_RE='^[[:space:]]*(import|from)[[:space:]]+(.*)$'
+PY_AFTER_RE='[;:][[:space:]]*(import|from)[[:space:]]'
+PY_ANY_RE='(^|[^A-Za-z0-9_.])import[[:space:]]+[A-Za-z_.]'
+PY_CONT_RE='\\[[:space:]]*$'
+# accepted PREFIX: true when the prefix starts a statement.
+accepted() {
+  local p="${1#"${1%%[![:space:]]*}"}"
+  case "${p}" in
+    ''|';'|'&'|'&&'|'||'|'{'|'('|'!'|if|then|do|else|elif|while|until) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+# mask_quotes TEXT: TEXT with the inside of each quoted segment replaced by '_',
+# same length, so offsets still match TEXT. A double-quoted segment holding '$('
+# or a backtick is kept: a load inside it runs.
+mask_quotes() {
+  local s="$1" out="" c i j seg
+  for (( i=0; i<${#s}; i++ )); do
+    c="${s:i:1}"
+    if [[ "${c}" == \" || "${c}" == "'" ]]; then
+      for (( j=i+1; j<${#s}; j++ )); do [[ "${s:j:1}" == "${c}" ]] && break; done
+      seg="${s:i+1:j-i-1}"
+      if [[ "${c}" == \" && ( "${seg}" == *'$('* || "${seg}" == *"${BT}"* ) ]]; then
+        out+="${c}${seg}"
+      else
+        out+="${c}${seg//?/_}"
+      fi
+      [[ ${j} -lt ${#s} ]] && out+="${c}"
+      i=${j}
+    else
+      out+="${c}"
+    fi
+  done
+  printf '%s\n' "${out}"
+}
+# code_part LINE: LINE up to a comment ('#' starting a word, outside quotes).
+code_part() {
+  local s="$1" c q="" i prev=" "
+  for (( i=0; i<${#s}; i++ )); do
+    c="${s:i:1}"
+    if [[ -n "${q}" ]]; then [[ "${c}" == "${q}" ]] && q=""
+    elif [[ "${c}" == \" || "${c}" == "'" ]]; then q="${c}"
+    elif [[ "${c}" == '#' && "${prev}" =~ [[:space:]] ]]; then printf '%s\n' "${s:0:i}"; return
+    fi
+    prev="${c}"
+  done
+  printf '%s\n' "${s}"
+}
 
 # resolve_shell_arg FILE WORD: prints the repo-relative path, or fails.
 resolve_shell_arg() {
@@ -144,13 +207,26 @@ resolve_shell_arg() {
 # loads ROOT FILE: prints "OK<TAB>path<TAB>where" per load it resolves and
 # "BAD<TAB>message" per load it can't.
 loads() {
-  local root="$1" f="$2" p="$1/$2" n line rest word target mod m
+  local root="$1" f="$2" p="$1/$2" n line rest word target mod m pre code scan pos start head
   if [[ "${f}" == *.py ]]; then
     while IFS=: read -r n line; do
       if [[ "${line}" =~ (__import__|importlib|runpy|exec\(open) ]]; then
         printf 'BAD\t%s:%s: dynamic load, cannot resolve: %s\n' "${f}" "${n}" "${line}"; continue
       fi
-      [[ "${line}" =~ ^[[:space:]]*(import|from)[[:space:]]+(.*)$ ]] || continue
+      if [[ "${line}" =~ ^[[:space:]]*# ]]; then continue; fi
+      if [[ "${line}" =~ ${EVAL_RE} ]]; then
+        printf 'BAD\t%s:%s: refused form (eval): %s\n' "${f}" "${n}" "${line}"; continue
+      fi
+      if [[ "${line}" =~ ${PY_AFTER_RE} ]]; then
+        printf 'BAD\t%s:%s: refused form (import after ; or :; import at the start of a line): %s\n' "${f}" "${n}" "${line}"; continue
+      fi
+      if [[ ! "${line}" =~ ${PY_START_RE} && "${line}" =~ ${PY_ANY_RE} ]]; then
+        printf 'BAD\t%s:%s: refused form (import not at the start of a line): %s\n' "${f}" "${n}" "${line}"; continue
+      fi
+      if [[ "${line}" =~ ${PY_CONT_RE} && "${line}" =~ ${PY_START_RE} ]]; then
+        printf 'BAD\t%s:%s: refused form (import continued with a backslash; one line per import): %s\n' "${f}" "${n}" "${line}"; continue
+      fi
+      [[ "${line}" =~ ${PY_START_RE} ]] || continue
       rest="${BASH_REMATCH[2]}"
       if [[ "${BASH_REMATCH[1]}" == from ]]; then rest="${rest%%[[:space:]]import*}"; else rest="${rest%%#*}"; fi
       while IFS= read -r mod; do
@@ -164,7 +240,7 @@ loads() {
           printf 'OK\t%s\t%s:%s\n' "${target}" "${f}" "${n}"
         fi
       done < <(printf '%s\n' "${rest}" | tr ',' '\n')
-    done < <(grep -nE '^[[:space:]]*(import|from)[[:space:]]|__import__|importlib|runpy|exec\(open' "${p}")
+    done < <(grep -nE '(^|[^A-Za-z0-9_.])(import|from)[[:space:]]|__import__|importlib|runpy|exec\(open|eval|coproc' "${p}")
     return 0
   fi
   # Shell: join continuation lines, keep the first line number of each.
@@ -174,17 +250,30 @@ loads() {
       continue
     fi
     [[ "${line}" =~ ^[[:space:]]*# ]] && continue
-    rest="${line}"
-    while [[ "${rest}" =~ ${LOAD_RE} ]]; do
-      rest="${rest#*"${BASH_REMATCH[0]}"}"
-      word="$(shell_word "${rest}")"
+    code="$(code_part "${line}")"
+    scan="$(mask_quotes "${code}")"
+    if [[ "${scan}" =~ ${EVAL_RE} ]]; then
+      printf 'BAD\t%s:%s: refused form (%s): %s\n' "${f}" "${n}" "${BASH_REMATCH[2]}" "${line}"
+    fi
+    pos=0
+    while [[ "${scan:pos}" =~ ${LOAD_RE} ]]; do
+      m="${BASH_REMATCH[0]}"; pre="${BASH_REMATCH[1]}"
+      head="${scan:pos}"; head="${head%%"${m}"*}"
+      start=$(( pos + ${#head} )); pos=$(( start + ${#m} ))
+      # '^' matches where the last scan stopped: a word there is an argument.
+      [[ -z "${pre//[[:space:]]/}" && ${start} -gt 0 && "${pre}" != *[[:space:]]* ]] && continue
+      if ! accepted "${pre}"; then
+        printf 'BAD\t%s:%s: refused form (a load after "%s"; load only at the start of a statement): %s\n' "${f}" "${n}" "${pre#"${pre%%[![:space:]]*}"}" "${line}"
+        continue
+      fi
+      word="$(shell_word "${code:pos}")"
       if target="$(resolve_shell_arg "${f}" "${word}")"; then
         printf 'OK\t%s\t%s:%s\n' "${target}" "${f}" "${n}"
       else
         # shellcheck disable=SC2016  # the advice names the form literally
         printf 'BAD\t%s:%s: cannot resolve the loaded path %s (write "${BASH_SOURCE%%/*}/<path>"): %s\n' "${f}" "${n}" "${word}" "${line}"
       fi
-      rest="${rest#"${word}"}"
+      pos=$(( pos + ${#word} ))
     done
   done < <(awk '{ if (cont) { buf = buf " " $0 } else { buf = $0; start = NR }
                   if (sub(/\\$/, "", buf)) { cont = 1 } else { cont = 0; print start "\t" buf } }
@@ -342,6 +431,9 @@ for form in \
   fixture "refuse-${name}" 'refused form' "${OKROW}"$'\n| `scripts/a.sh` | x |' \
     scripts/a.sh $'#!/usr/bin/env bash\n'"${body}" scripts/lib/x.sh "${LIB}"
 done
+# Not loads: a '.' that is an argument, prose in a quoted string or a comment.
+fixture not-a-load pass '| `scripts/a.sh` | x |' \
+  scripts/a.sh $'#!/usr/bin/env bash\nfind . -name x\nwarn "not enabled (a=\'b\'). Run: make hooks; then source it"\nrm -f x  # the previous file\'s source (F5)\n[[ "$n" != . ]] || exit 1'
 for form in \
   'after-semicolon:x = 1; import helper' \
   'try-colon:try: import helper' \
