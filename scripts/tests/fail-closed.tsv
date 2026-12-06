@@ -22,6 +22,13 @@ row	scripts/session-check.sh	file:prompt	missing	:	FACTORY_SESSION_ID=fx-session
 row	scripts/session-check.sh	file:prompt	unreadable	echo x > in.md; chmod 000 in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" in.md	2	cannot read .*in.md
 row	scripts/session-check.sh	file:prompt	empty	: > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" in.md	1	records no session
 row	scripts/session-check.sh	file:prompt	unexpected	printf 'hello world\n' > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" in.md	1	records no session	known-failing factory#116
+row	scripts/session-check.sh	file:prompt	unexpected	printf -- '**Previous:** `none` · **Ran in session:** abc-123\n**Stage entered:** `2026-01-01T00:00:00Z`\n' > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" in.md	1	records no session
+row	scripts/session-check.sh	file:prompt	unexpected	printf -- '**Previous:** `none` · **Ran in session:** abc-123 · **Stage entered:** `2026-01-01T00:00:00Z`\n' > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" in.md	1	records no session	known-failing factory#102
+row	scripts/session-check.sh	file:prompt	unexpected	printf -- '**Previous:** `none` · **Ran in session:** \n**Stage entered:** `2026-01-01T00:00:00Z`\n' > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" in.md	1	records no session
+row	scripts/session-check.sh	file:manifest	missing	:	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" --attempt in.md	2	cannot read .*in.md
+row	scripts/session-check.sh	file:manifest	unreadable	echo x > in.md; chmod 000 in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" --attempt in.md	2	cannot read .*in.md
+row	scripts/session-check.sh	file:manifest	empty	: > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" --attempt in.md	2	in.md .*empty	known-failing factory#116
+row	scripts/session-check.sh	file:manifest	unexpected	printf 'hello world\n' > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" --attempt in.md	2	has no execute entry
 
 row	scripts/resume.sh	file:manifest	missing	:	bash "$ROOT/scripts/resume.sh" in.md	2	cannot read .*in.md
 row	scripts/resume.sh	file:manifest	unreadable	echo x > in.md; chmod 000 in.md	bash "$ROOT/scripts/resume.sh" in.md	2	cannot read .*in.md
@@ -37,6 +44,10 @@ row	scripts/artifact-check.sh	file:artifact	missing	:	bash "$ROOT/scripts/artifa
 row	scripts/artifact-check.sh	file:artifact	unreadable	echo x > in.md; chmod 000 in.md	bash "$ROOT/scripts/artifact-check.sh" in.md	2	cannot read|Permission denied	known-failing factory#111
 row	scripts/artifact-check.sh	file:artifact	empty	: > in.md	bash "$ROOT/scripts/artifact-check.sh" in.md	1	empty	known-failing factory#111
 row	scripts/artifact-check.sh	file:artifact	unexpected	printf 'hello world\n' > in.md	bash "$ROOT/scripts/artifact-check.sh" in.md	1	no frontmatter	known-failing factory#111
+row	scripts/artifact-check.sh	file:required	missing	:	bash "$ROOT/scripts/artifact-check.sh" --require-type in.txt	2	no such file
+row	scripts/artifact-check.sh	file:required	unreadable	echo x > in.txt; chmod 000 in.txt	bash "$ROOT/scripts/artifact-check.sh" --require-type in.txt	2	cannot read	known-failing factory#100
+row	scripts/artifact-check.sh	file:required	empty	: > in.txt	bash "$ROOT/scripts/artifact-check.sh" --require-type in.txt	1	in.txt.*empty	known-failing factory#100
+row	scripts/artifact-check.sh	file:required	unexpected	printf 'hello world\n' > in.txt	bash "$ROOT/scripts/artifact-check.sh" --require-type in.txt	1	in.txt.*not a Markdown	known-failing factory#100
 
 row	scripts/public-artifact-check.sh	file:text	missing	printf 'zzdenyzz\n' > deny; :	PUBLIC_ARTIFACT_DENY_FILE="$FX/deny" bash "$ROOT/scripts/public-artifact-check.sh" in.md	2	not a readable file
 row	scripts/public-artifact-check.sh	file:text	unreadable	printf 'zzdenyzz\n' > deny; echo x > in.md; chmod 000 in.md	PUBLIC_ARTIFACT_DENY_FILE="$FX/deny" bash "$ROOT/scripts/public-artifact-check.sh" in.md	2	not a readable file
@@ -77,6 +88,11 @@ row	scripts/mktemp-check.sh	arg:root	unexpected	:	bash "$ROOT/scripts/mktemp-che
 row	scripts/tracker-gh.sh	arg:repo	missing	:	bash "$ROOT/scripts/tracker-gh.sh" issue-state	2	Usage
 row	scripts/tracker-gh.sh	arg:repo	empty	:	bash "$ROOT/scripts/tracker-gh.sh" issue-state '' 1	2	got ''
 row	scripts/tracker-gh.sh	arg:repo	unexpected	:	bash "$ROOT/scripts/tracker-gh.sh" issue-state 'bad repo!' 1	2	got 'bad repo!'
+row	scripts/tracker-gh.sh	file:manifest	missing	mkdir -p bin work/1; printf '#!/bin/sh\ncase "$*" in *view*) echo CLOSED;; *) echo SENT;; esac\n' > bin/gh; chmod +x bin/gh; printf 'FACTORY_REPOS=( "o/r|%s/work|/c" )\n' "$FX" > cfg; ln -s nowhere work/1/manifest.md	PATH="$FX/bin:$PATH" FACTORY_CONFIG="$FX/cfg" FACTORY_SESSION_ID=fx-session TRACKER_CACHE_DIR="$FX/cache" bash "$ROOT/scripts/tracker-gh.sh" close o/r 1	1	REFUSED.*cannot check the owner	known-failing factory#100
+row	scripts/tracker-gh.sh	file:manifest	unreadable	mkdir -p bin work/1; printf '#!/bin/sh\ncase "$*" in *view*) echo CLOSED;; *) echo SENT;; esac\n' > bin/gh; chmod +x bin/gh; printf 'FACTORY_REPOS=( "o/r|%s/work|/c" )\n' "$FX" > cfg; echo x > work/1/manifest.md; chmod 000 work/1	PATH="$FX/bin:$PATH" FACTORY_CONFIG="$FX/cfg" FACTORY_SESSION_ID=fx-session TRACKER_CACHE_DIR="$FX/cache" bash "$ROOT/scripts/tracker-gh.sh" close o/r 1	1	REFUSED.*cannot check the owner	known-failing factory#100
+row	scripts/tracker-gh.sh	file:manifest	unreadable	mkdir -p bin work/1; printf '#!/bin/sh\ncase "$*" in *view*) echo CLOSED;; *) echo SENT;; esac\n' > bin/gh; chmod +x bin/gh; printf 'FACTORY_REPOS=( "o/r|%s/work|/c" )\n' "$FX" > cfg; printf -- '---\nowner: other\n---\n' > work/1/manifest.md; chmod 000 work/1/manifest.md	PATH="$FX/bin:$PATH" FACTORY_CONFIG="$FX/cfg" FACTORY_SESSION_ID=fx-session TRACKER_CACHE_DIR="$FX/cache" bash "$ROOT/scripts/tracker-gh.sh" close o/r 1	1	cannot read the owner
+row	scripts/tracker-gh.sh	file:manifest	empty	mkdir -p bin work/1; printf '#!/bin/sh\ncase "$*" in *view*) echo CLOSED;; *) echo SENT;; esac\n' > bin/gh; chmod +x bin/gh; printf 'FACTORY_REPOS=( "o/r|%s/work|/c" )\n' "$FX" > cfg; : > work/1/manifest.md	PATH="$FX/bin:$PATH" FACTORY_CONFIG="$FX/cfg" FACTORY_SESSION_ID=fx-session TRACKER_CACHE_DIR="$FX/cache" bash "$ROOT/scripts/tracker-gh.sh" close o/r 1	1	REFUSED.*empty	known-failing factory#110
+row	scripts/tracker-gh.sh	file:manifest	unexpected	mkdir -p bin work/1; printf '#!/bin/sh\ncase "$*" in *view*) echo CLOSED;; *) echo SENT;; esac\n' > bin/gh; chmod +x bin/gh; printf 'FACTORY_REPOS=( "o/r|%s/work|/c" )\n' "$FX" > cfg; printf 'hello world\n' > work/1/manifest.md	PATH="$FX/bin:$PATH" FACTORY_CONFIG="$FX/cfg" FACTORY_SESSION_ID=fx-session TRACKER_CACHE_DIR="$FX/cache" bash "$ROOT/scripts/tracker-gh.sh" close o/r 1	1	no frontmatter	known-failing factory#110
 
 row	scripts/merge-checks.sh	arg:repo	missing	:	bash "$ROOT/scripts/merge-checks.sh"	2	Usage
 row	scripts/merge-checks.sh	arg:repo	empty	:	bash "$ROOT/scripts/merge-checks.sh" '' ''	2	not OWNER/REPO: $
@@ -85,6 +101,10 @@ row	scripts/merge-checks.sh	arg:repo	unexpected	:	bash "$ROOT/scripts/merge-chec
 row	scripts/factory-new.sh	arg:work-item	missing	:	bash "$ROOT/scripts/factory-new.sh"	2	Usage
 row	scripts/factory-new.sh	arg:work-item	empty	:	bash "$ROOT/scripts/factory-new.sh" spec ''	2	not OWNER/REPO#N: $
 row	scripts/factory-new.sh	arg:work-item	unexpected	:	bash "$ROOT/scripts/factory-new.sh" spec zz	2	not OWNER/REPO#N: zz
+row	scripts/factory-new.sh	file:manifest	missing	mkdir -p work/1; printf 'FACTORY_REPOS=( "o/r|%s/work|/c" )\n' "$FX" > cfg	FACTORY_CONFIG="$FX/cfg" FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/factory-new.sh" compiled-prompt 'o/r#1'	2	cannot read .*manifest	known-failing factory#102
+row	scripts/factory-new.sh	file:manifest	unreadable	mkdir -p work/1; printf 'FACTORY_REPOS=( "o/r|%s/work|/c" )\n' "$FX" > cfg; echo x > work/1/manifest.md; chmod 000 work/1/manifest.md	FACTORY_CONFIG="$FX/cfg" FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/factory-new.sh" compiled-prompt 'o/r#1'	2	factory-new: .*cannot read .*manifest	known-failing factory#102
+row	scripts/factory-new.sh	file:manifest	empty	mkdir -p work/1; printf 'FACTORY_REPOS=( "o/r|%s/work|/c" )\n' "$FX" > cfg; : > work/1/manifest.md	FACTORY_CONFIG="$FX/cfg" FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/factory-new.sh" compiled-prompt 'o/r#1'	2	factory-new: .*empty	known-failing factory#102
+row	scripts/factory-new.sh	file:manifest	unexpected	mkdir -p work/1; printf 'FACTORY_REPOS=( "o/r|%s/work|/c" )\n' "$FX" > cfg; printf 'hello world\n' > work/1/manifest.md	FACTORY_CONFIG="$FX/cfg" FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/factory-new.sh" compiled-prompt 'o/r#1'	2	factory-new: REFUSED.*execute entry	known-failing factory#102
 
 row	scripts/gate-check.sh	arg:sha	missing	mkdir o	bash "$ROOT/scripts/gate-check.sh" --out "$FX/o" --repo "$ROOT"	2	Usage
 row	scripts/gate-check.sh	arg:sha	empty	mkdir o	bash "$ROOT/scripts/gate-check.sh" --out "$FX/o" --repo "$ROOT" ''	2	SHA .*empty	known-failing factory#116
@@ -100,11 +120,20 @@ row	hooks/claude-delete-guard	stdin	unexpected	:	echo garbage | bash "$ROOT/hook
 row	hooks/claude-delete-guard	stdin	one-form	:	printf '%s' '{"tool_name":"Bash","tool_input":{"command":"/bin/rm -rf /etc/zz"},"cwd":"/tmp"}' | bash "$ROOT/hooks/claude-delete-guard"	2	denied
 row	hooks/claude-delete-guard	stdin	one-form	:	printf '%s' '{"tool_name":"Bash","tool_input":{"command":"env rm -rf /etc/zz"},"cwd":"/tmp"}' | bash "$ROOT/hooks/claude-delete-guard"	2	denied
 
+row	.githooks/pre-push	stdin	missing	git init -q .	bash "$ROOT/.githooks/pre-push" origin u < "$FX"	1	pre-push: .*stdin	known-failing factory#119
+row	.githooks/pre-push	stdin	empty	git init -q .	printf '' | bash "$ROOT/.githooks/pre-push" origin u	1	pre-push: .*empty	known-failing factory#119
+row	.githooks/pre-push	stdin	unexpected	git init -q .	echo garbage | bash "$ROOT/.githooks/pre-push" origin u	1	pre-push: .*not a ref line	known-failing factory#119
+
+row	scripts/adr-amendment-check.sh	arg:base	missing	git init -q . && git -c user.email=f@x -c user.name=f -c commit.gpgsign=false commit -q --allow-empty -m x	bash "$ROOT/scripts/adr-amendment-check.sh"	128	origin/main
+row	scripts/adr-amendment-check.sh	arg:base	empty	git init -q . && git -c user.email=f@x -c user.name=f -c commit.gpgsign=false commit -q --allow-empty -m x && git update-ref refs/remotes/origin/main HEAD	bash "$ROOT/scripts/adr-amendment-check.sh" ''	2	BASE .*empty	known-failing factory#119
+row	scripts/adr-amendment-check.sh	arg:base	unexpected	git init -q . && git -c user.email=f@x -c user.name=f -c commit.gpgsign=false commit -q --allow-empty -m x	bash "$ROOT/scripts/adr-amendment-check.sh" notaref	128	notaref
+
+row	hooks/claude-session-tmpdir	stdin	missing	:	CLAUDE_ENV_FILE="$FX/env" bash "$ROOT/hooks/claude-session-tmpdir" < "$FX"	1	claude-session-tmpdir: .*payload	known-failing factory#119
+row	hooks/claude-session-tmpdir	stdin	empty	:	printf '' | CLAUDE_ENV_FILE="$FX/env" bash "$ROOT/hooks/claude-session-tmpdir"	1	payload .*empty	known-failing factory#119
+row	hooks/claude-session-tmpdir	stdin	unexpected	:	echo garbage | CLAUDE_ENV_FILE="$FX/env" bash "$ROOT/hooks/claude-session-tmpdir"	1	isn't JSON	known-failing factory#119
+
 exempt	.githooks/pre-commit	reads no input of its own: runs the scan-staged make target (factory#77)
-exempt	.githooks/pre-push	reads git's ref lines on stdin; its refusals are tested in pre-push.test.sh (factory#72)
-exempt	hooks/claude-session-tmpdir	a SessionStart hook: on missing or unexpected input it leaves TMPDIR unchanged, says so and exits 0 by design, so the session still starts (factory#51)
 exempt	hooks/notes-pre-commit	reads no input of its own: runs artifact-check.sh on the staged files, whose rows are here
-exempt	scripts/adr-amendment-check.sh	its inputs are two git refs, refused by git; tested in adr-amendment-check.test.sh (needs Docker)
 exempt	scripts/adr_amendment_check.py	run only by adr-amendment-check.sh, in Docker, on the snapshots that script extracts
 exempt	scripts/artifact_check.py	run only by artifact-check.sh, in Docker; its inputs are that script's, whose rows are here
 exempt	scripts/artifact-migrate.sh	a one-off migration (factory#21), already run; not run again
