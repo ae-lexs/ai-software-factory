@@ -46,6 +46,26 @@ is "a failing suite: exit 1" "$(run up)" 1
 grep -q '^two$' "${T}/out"; is "a failing suite: the later suites still run" "$?" 0
 rm -f "${S}/bad.test.sh"
 
+# #113 (D1 a, D2 a): a folder that is missing, not a folder, unreadable or
+# empty is refused with its own message and exit 2, never a pass on nothing.
+bad_dir() { # name path message
+  local r; env -u FACTORY_EXPECT_SKIPS PATH="${T}/up:${PATH}" "${RT}" "$2" >"${T}/out" 2>&1; r=$?
+  is "#113 $1: exit 2" "${r}" 2
+  grep -qF -- "$3" "${T}/out"; is "#113 $1: says '$3'" "$?" 0
+}
+bad_dir "a missing folder" "${T}/no-such-folder" "no such folder"
+ln -s "${T}/gone" "${T}/dangling"
+bad_dir "a dangling link" "${T}/dangling" "no such folder"
+printf 'x\n' >"${T}/a-file"
+bad_dir "a file" "${T}/a-file" "not a folder"
+mkdir -p "${T}/empty"
+bad_dir "an empty folder" "${T}/empty" "no test suites"
+mkdir -p "${T}/other"; printf 'x\n' >"${T}/other/notes.txt"
+bad_dir "a folder with no *.test.sh" "${T}/other" "no test suites"
+mkdir -p "${T}/locked"; cp "${S}/one.test.sh" "${T}/locked/"; chmod 000 "${T}/locked"
+bad_dir "an unreadable folder" "${T}/locked" "can't be read"
+chmod 755 "${T}/locked"
+
 # The markers in this repo match the macOS job's expected skips (D1: exactly the known set).
 marked="$(grep -l '^# needs: docker$' "${HERE}/tests/"*.test.sh | sed 's#.*/##; s#\.test\.sh$##' | sort | tr '\n' ' ')"
 want="$(sed -n 's/^ *FACTORY_EXPECT_SKIPS: *"\(.*\)"$/\1/p' "${HERE}/../.github/workflows/ci.yaml" | tr ' ' '\n' | sort | tr '\n' ' ')"
