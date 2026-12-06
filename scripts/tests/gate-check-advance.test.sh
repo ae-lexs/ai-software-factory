@@ -153,6 +153,23 @@ PD="${T}/w/prgate"; mk_manifest "${PD}" ae-lexs/ai-software-factory work/9
 FACTORY_CONFIG="${T}/cfg" "${PRG}/scripts/manifest.sh" advance "${PD}/manifest.md" "CI green on the PR head" review "gate" >"${T}/stdout" 2>&1; rc=$?
 if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${PD}/manifest.md" && grep -q 'needs a gate-check.sh log' "${T}/stdout"; then ok; else bad "#123: a pull-request repo with gate targets closed execute on prose (rc=${rc}): $(cat "${T}/stdout")"; fi
 
+# #123 review attempt 1, F1 (K1): a `gate` key the reader doesn't know the shape
+# of is a refusal, never "no gate" (which would let prose close execute). Each
+# variant is valid YAML naming the same key.
+gate_shape() { # name sed-expression
+  local d="${T}/fx-gs-$1" w="${T}/w/gs-$1"
+  mkdir -p "${d}"; cp -R "${PRG}/scripts" "${d}/scripts"; cp -R "${PRG}/schemas" "${d}/schemas"
+  sed "$2" "${PRG}/factory.yaml" >"${d}/factory.yaml"
+  if ! grep -q '^    gate: ' "${d}/factory.yaml"; then :; else bad "#123 F1 $1: the fixture still has a plain gate line"; return; fi
+  mk_manifest "${w}" ae-lexs/ai-software-factory work/9
+  FACTORY_CONFIG="${T}/cfg" "${d}/scripts/manifest.sh" advance "${w}/manifest.md" "CI green on the PR head" review "gate" >"${T}/stdout" 2>&1; rc=$?
+  if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${w}/manifest.md" && grep -q 'gate' "${T}/stdout"; then ok; else bad "#123 F1 $1: an unknown gate shape closed execute or wasn't refused (rc=${rc}): $(cat "${T}/stdout")"; fi
+}
+gate_shape double-quoted 's|^    gate: |    "gate": |'
+gate_shape single-quoted "s|^    gate: |    'gate': |"
+gate_shape spaced        's|^    gate: |    gate : |'
+gate_shape nested        's|^    gate: |      gate: |'
+
 # #123: the factory itself is on the pull-request flow (#105).
 fm="$(awk '$0=="  ae-lexs/ai-software-factory:"{inr=1; next} inr && /^  [^ ]/{inr=0} inr && /^    merge:/{v=$0; sub(/^    merge:[[:space:]]*/, "", v); sub(/[[:space:]]+#.*$/, "", v); print v; exit}' "${HERE}/../factory.yaml")"
 if [[ "${fm}" == pull-request ]]; then ok; else bad "#123: factory.yaml sets the factory's merge to '${fm}', want pull-request"; fi
