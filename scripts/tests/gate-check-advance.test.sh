@@ -170,6 +170,37 @@ gate_shape single-quoted "s|^    gate: |    'gate': |"
 gate_shape spaced        's|^    gate: |    gate : |'
 gate_shape nested        's|^    gate: |      gate: |'
 
+# #123 review attempt 2, F1' (K1; orchestrator decision, 2026-12-06): has_gate
+# accepts only the canonical form of a repo entry. A comment line inside the
+# entry (at any indent), a tagged, anchored or explicit key, or an alias value
+# exits 2 and names the line (factory.yaml:<n>), so prose never closes execute
+# and the reader never guesses. Each case is valid YAML naming the same gate.
+entry_refused() { # name awk-program want-text
+  local d="${T}/fx-en-$1" w="${T}/w/en-$1"
+  mkdir -p "${d}"; cp -R "${PRG}/scripts" "${d}/scripts"; cp -R "${PRG}/schemas" "${d}/schemas"
+  awk "$2" "${PRG}/factory.yaml" >"${d}/factory.yaml"
+  if cmp -s "${PRG}/factory.yaml" "${d}/factory.yaml"; then bad "#123 F1' $1: the fixture didn't change factory.yaml"; return; fi
+  mk_manifest "${w}" ae-lexs/ai-software-factory work/9
+  FACTORY_CONFIG="${T}/cfg" "${d}/scripts/manifest.sh" advance "${w}/manifest.md" "CI green on the PR head" review "gate" >"${T}/stdout" 2>&1; rc=$?
+  if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${w}/manifest.md" \
+    && grep -Eq "factory\.yaml:[0-9]+: .*$3" "${T}/stdout"; then ok
+  else bad "#123 F1' $1: not refused with the line named (rc=${rc}): $(cat "${T}/stdout")"; fi
+}
+G4='$0 ~ /^    gate: /'
+entry_refused comment-2 "${G4} { print \"  # gate targets\" } { print }" '# gate targets'
+entry_refused comment-4 "${G4} { print \"    # gate targets\" } { print }" '# gate targets'
+entry_refused comment-0 "${G4} { print \"# gate targets\" } { print }" '# gate targets'
+entry_refused comment-6 "\$0 ~ /^      commit: / { print \"      # commit style\" } { print }" '# commit style'
+entry_refused tag       "${G4} { sub(/^    gate:/, \"    !!str gate:\") } { print }" '!!str gate'
+entry_refused anchor    "${G4} { sub(/^    gate:/, \"    \\&k gate:\") } { print }" '&k gate'
+entry_refused explicit  "${G4} { print \"    ? gate\"; sub(/^    gate:/, \"    :\") } { print }" '\? gate'
+entry_refused alias     "${G4} { \$0 = \"    gate: *g\" } { print }" 'gate: \*g'
+entry_refused anchored-value "${G4} { sub(/^    gate: /, \"    gate: \\&g \") } { print }" 'gate: &g'
+# A tagged merge value is refused before has_gate runs, by I1 (merge mode
+# unreadable). The real file's shape (a column-0 comment past a blank line
+# after the entry, trailing comments on value lines) still reads: the
+# pull-request copy above was refused for the log, not for its form.
+
 # #123: the factory itself is on the pull-request flow (#105).
 fm="$(awk '$0=="  ae-lexs/ai-software-factory:"{inr=1; next} inr && /^  [^ ]/{inr=0} inr && /^    merge:/{v=$0; sub(/^    merge:[[:space:]]*/, "", v); sub(/[[:space:]]+#.*$/, "", v); print v; exit}' "${HERE}/../factory.yaml")"
 if [[ "${fm}" == pull-request ]]; then ok; else bad "#123: factory.yaml sets the factory's merge to '${fm}', want pull-request"; fi
