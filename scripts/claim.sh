@@ -44,7 +44,15 @@ case "${op}" in
       echo "claim: REFUSED. ${f} is held by session ${owner} since ${since:-unknown}. Stop and report; don't take it over." >&2; exit 1
     fi
     if [[ -n "${owner}" ]]; then echo "claim: already held by this session (${sid}) since ${since}"; exit 0; fi
-    if roots="$("${HERE}/factory-config.sh" roots 2>/dev/null)"; then
+    # No local config (exit 2): no roots to search, as before. Any other failure,
+    # a refused config (exit 3) above all, refuses the claim: read as "no roots"
+    # it would skip the one-item-held check (factory#114 D8).
+    cfg_rc=0; roots="$("${HERE}/factory-config.sh" roots 2>/dev/null)" || cfg_rc=$?
+    if [[ ${cfg_rc} -ne 0 && ${cfg_rc} -ne 2 ]]; then
+      "${HERE}/factory-config.sh" roots >/dev/null || true   # its own message, naming the line
+      echo "claim: REFUSED. The local config is refused (factory-config.sh exit ${cfg_rc}); fix it, then claim." >&2; exit 1
+    fi
+    if [[ ${cfg_rc} -eq 0 ]]; then
       while IFS= read -r root; do
         [[ -d "${root}" ]] || continue
         while IFS= read -r other; do

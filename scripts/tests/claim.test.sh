@@ -106,10 +106,12 @@ has   "transition logged"                              "${m2}" '\| execute → r
 # factory#114 D8: a config factory-config.sh refuses (exit 3) stops the claim;
 # it is not read as "no roots", which would skip the one-item-held check.
 printf 'FACTORY_REPOS=( "acme/app|%s/work|/nowhere" )\nFACTORY_PROMTPS=/typo\n' "${T}" >"${T}/bad.config"
-check "a refused config refuses the claim (factory#114 D8)"   1 env FACTORY_CONFIG="${T}/bad.config" "${HERE}/claim.sh" claim "${m3}" sess-C
-has   "the refused claim wrote no owner"                 "${m3}" '^owner: null$'
-check "no config at all is still tolerated"               0 env FACTORY_CONFIG="${T}/none" "${HERE}/claim.sh" claim "${m3}" sess-C
-check "release after the tolerated claim"                 0 "${HERE}/claim.sh" release "${m3}" sess-C
+mkdir -p "${T}/work/4"; m4="${T}/work/4/manifest.md"   # an unclaimed item (m3 is held after the race above)
+sed -e 's/^owner: .*/owner: null/' -e 's/^claimed_at: .*/claimed_at: null/' -e 's/^id: 3$/id: 4/' "${m3}" >"${m4}"
+check "a refused config refuses the claim (factory#114 D8)"   1 env FACTORY_CONFIG="${T}/bad.config" "${HERE}/claim.sh" claim "${m4}" sess-C
+has   "the refused claim wrote no owner"                 "${m4}" '^owner: null$'
+check "no config at all is still tolerated"               0 env FACTORY_CONFIG="${T}/none" "${HERE}/claim.sh" claim "${m4}" sess-C
+check "release after the tolerated claim"                 0 "${HERE}/claim.sh" release "${m4}" sess-C
 
 echo "claim: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

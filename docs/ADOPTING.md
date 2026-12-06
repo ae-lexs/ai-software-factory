@@ -165,7 +165,7 @@ Each phase or run ends with a report that someone who wasn't in the session can 
 
 ## 9. Running work items: local config and /factory-run
 
-**Local config.** Nothing in this repo names a path on the operator's machine. Each machine has one file, `${XDG_CONFIG_HOME:-~/.config}/ai-software-factory/config` (override with `FACTORY_CONFIG`), a shell file read by [`scripts/factory-config.sh`](../scripts/factory-config.sh):
+**Local config.** Nothing in this repo names a path on the operator's machine. Each machine has one file, `${XDG_CONFIG_HOME:-~/.config}/ai-software-factory/config` (override with `FACTORY_CONFIG`), read by [`scripts/factory-config.sh`](../scripts/factory-config.sh) **as data, never run** (#114):
 
 ```sh
 FACTORY_HOME="<this repo's clone>"
@@ -183,6 +183,14 @@ FACTORY_DELETE_ROOTS="<dir>:<dir>"                               # optional: mor
 ```
 
 The work root can be the repo's own `docs/work/` or a private notes folder; the scripts only need the path.
+
+**What the reader accepts** (#114). Nothing in the file is executed or expanded; each line is one of:
+
+- a blank line, or a comment (`#` after optional spaces);
+- `KEY="value"`, the value holding no `"`, `$`, backtick, backslash or control character; or `KEY=word`, a word of `[A-Za-z0-9_./:@%+,=-]` and backslash-escaped characters (the `printf %q` form, decoded literally); optionally followed by spaces and a `# comment`. `KEY` is one of the keys above;
+- `FACTORY_REPOS=( "owner/repo|<absolute path>|<absolute path>" … )`, on one line or several, with comments after an entry or on their own line. `FACTORY_REPOS=()` means no repos; a file without the line refuses `locate`, `roots` and `clones`, while `env` still works.
+
+Anything else is refused with exit 3 and `<file>:<line>: why`: a command, `$(…)`, `~` or `$HOME`, a single-quoted value, `export`, an unknown key, a key set twice, an entry without three fields or with a relative path, an unclosed array, and a file that sets no key. Write paths literally. A key the file leaves out keeps the value from the caller's environment. Exit 2 stays "no config, or unreadable"; `artifact-check.sh` and `claim.sh` tolerate it and refuse exit 3.
 
 **The deletion guard.** Set `FACTORY_SCRATCH_ROOT` and `FACTORY_PROJECTS_ROOT`, then run `make install-claude-hook` once per machine: it adds `hooks/claude-delete-guard` as a PreToolUse hook to the user's Claude Code settings, covering every project and subagent ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-code-hooks-the-deletion-guard)). `resume.sh` warns while it isn't installed.
 
