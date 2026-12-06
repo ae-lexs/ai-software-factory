@@ -66,6 +66,7 @@ if [[ "${UP}" -ef "${T}" ]]; then refused "a parent of home in other letter case
 if [[ "${FL}" -ef "${H}" ]]; then refused "home through the firmlink" "FACTORY_DELETE_ROOTS=\"${FL}\"" "${FL}"; fi
 if [[ "${FL%/home}" -ef "${T}" ]]; then refused "a parent of home through the firmlink" "FACTORY_DELETE_ROOTS=\"${FL%/home}\"" "${FL%/home}"; fi
 if [[ "${FL}" -ef "${H}" ]]; then refused "the data volume's root, which holds home through the firmlink" 'FACTORY_DELETE_ROOTS="/System/Volumes/Data"' "/System/Volumes/Data"; fi
+if [[ "${FL}" -ef "${H}" ]]; then refused "/System/Volumes, above the firmlink's target" 'FACTORY_DELETE_ROOTS="/System/Volumes"' "/System/Volumes"; fi
 ok "a folder inside home is allowed" '[[ "$(dr "FACTORY_DELETE_ROOTS=\"${H}/x\"")" == "${H}/x" ]]'
 ok "delete-roots refuses a ~ seeded from the environment (exit 3)" \
   '( printf "FACTORY_REPOS=()\n" >"${T}/cfg-env"; HOME="${H}" FACTORY_DELETE_ROOTS="~" FACTORY_CONFIG="${T}/cfg-env" "${HERE}/factory-config.sh" delete-roots >/dev/null 2>&1; [[ $? -eq 3 ]] )'
