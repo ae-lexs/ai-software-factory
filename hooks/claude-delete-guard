@@ -175,7 +175,8 @@ load_roots() {
   for r in "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}"; do [[ -n "${r}" ]] && { addr "${r}"; NOTE_ROOTS+=("$(real "${r}")"); }; done
   # The extra roots come checked from delete-roots, never split from the eval'd
   # env value: on bash 3.2 that eval turns a ~ into home (factory#130).
-  local drs; drs="$("${FACTORY}/scripts/factory-config.sh" delete-roots 2>&1)" || deny "${drs#factory-config: }"
+  # stdout only: a line the config prints on stderr is never a root (PR #131 review).
+  local drs; drs="$("${FACTORY}/scripts/factory-config.sh" delete-roots 2>/dev/null)" || deny "$("${FACTORY}/scripts/factory-config.sh" delete-roots 2>&1 >/dev/null | sed 's/^factory-config: //')"
   while IFS= read -r r; do addr "${r}"; done <<<"${drs}"
   if [[ -n "${FACTORY_SCRATCH_ROOT}" ]]; then
     for s in "${sid}" "${CLAUDE_CODE_SESSION_ID:-}"; do

@@ -69,7 +69,8 @@ wanted() {
   while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done < <("${HERE}/factory-config.sh" roots 2>/dev/null; "${HERE}/factory-config.sh" clones 2>/dev/null)
   for r in "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}" "${FACTORY_SCRATCH_ROOT}"; do [[ -n "${r}" ]] && roots+=("${r}"); done
   # Checked entries, not the eval'd env value: on bash 3.2 its ~ becomes home (factory#130).
-  local drs; drs="$("${HERE}/factory-config.sh" delete-roots 2>&1)" || { echo "${drs#factory-config: }"; return 1; }
+  # stdout only: a line the config prints on stderr is never a root (PR #131 review).
+  local drs; drs="$("${HERE}/factory-config.sh" delete-roots 2>/dev/null)" || { "${HERE}/factory-config.sh" delete-roots 2>&1 >/dev/null | sed 's/^factory-config: //'; return 1; }
   while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done <<<"${drs}"
   ut="${CLAUDE_SANDBOX_USER_TEMP:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)}"
   [[ -n "${ut}" ]] || { echo "can't tell the per-user temp folder (set CLAUDE_SANDBOX_USER_TEMP)"; return 1; }

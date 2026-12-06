@@ -81,9 +81,21 @@ case "${1:-}" in
       if [[ -z "${bad}" ]]; then
         n="$(norm "${r}")"
         if covers "${n}" "${hn}" || covers "${n}" "${hp}"; then bad="is /, home (${h}) or a parent of home"
-        elif [[ -d "${r}" ]]; then
-          rp="$(cd "${r}" 2>/dev/null && pwd -P)" || rp=""
-          [[ -n "${rp}" ]] && { covers "${rp}" "${hp}" || covers "${rp}" "${hn}"; } && bad="resolves to ${rp}: /, home (${h}) or a parent of home"
+        elif [[ -e "${r}" ]]; then
+          # By inode, not by string (PR #131 review attempt 1): on macOS a path in
+          # other letter case, or through the /System/Volumes/Data firmlink, names
+          # home or a parent without matching it. Every folder on home's chain of
+          # parents is compared with -ef (links, case and firmlinks alike); on
+          # macOS the firmlinks lead from / into /System/Volumes/Data, so home's
+          # chain there is walked too. Known limit: a parent of a Linux bind mount.
+          for a in "${hp}" "/System/Volumes/Data${hp}"; do
+            [[ "${a}" -ef "${hp}" ]] || continue
+            while :; do
+              [[ "${r}" -ef "${a}" ]] && { bad="is the same folder as ${a}: /, home (${h}) or a parent of home"; break 2; }
+              [[ "${a}" == / ]] && break
+              a="${a%/*}"; a="${a:-/}"
+            done
+          done
         fi
       fi
       [[ -z "${bad}" ]] || { echo "factory-config: the FACTORY_DELETE_ROOTS entry '${r}' ${bad}; refused. Write each entry as a literal absolute path (${cfg})" >&2; exit 3; }
