@@ -29,7 +29,11 @@
 #   one-form      a form of the pattern other than the common one: the check must
 #                 catch it, as its standard claims (factory#108 review I2)
 # A file: input needs all four K1 cases; arg:, env: and stdin need missing,
-# empty and unexpected (they can't be unreadable).
+# empty and unexpected (they can't be unreadable). In the real table every
+# case above is used by at least one row, so no case is vocabulary only
+# (factory#101 review F2). "Its own message" compares the K1 cases only: a
+# silent-pass row, or a second row of the same case, may print the message
+# another row prints, since what it proves is that the reader refuses.
 # Unreadable rows SKIP, visibly, when run as root: chmod 000 doesn't stop root
 # (D4 a). A row marked known-failing factory#N runs; if it fails it is reported
 # KNOWN, not counted, and the issue must be open (read with
@@ -52,10 +56,11 @@ result() { if [[ "$1" -eq 1 ]]; then pass=$((pass+1)); printf 'PASS %s\n' "$2"; 
 
 is_case() { local c; for c in "${CASES[@]}"; do [[ "$c" == "$1" ]] && return 0; done; return 1; }
 
-# check_table ROOT TSV WORK: everything above, through result(). WORK is a folder
-# for the rows' temp folders.
+# check_table ROOT TSV WORK [all-cases]: everything above, through result().
+# WORK is a folder for the rows' temp folders; all-cases (the real table) also
+# fails a case no row uses.
 check_table() {
-  local root="$1" tsv="$2" work="$3" n=0 lines line kind f1 f2 f3 f4 f5 f6 f7 extra
+  local root="$1" tsv="$2" work="$3" all="${4:-}" n=0 lines line kind f1 f2 f3 f4 f5 f6 f7 extra
   local -a fields
   local registered="" exempted="" keys=""
   if ! [[ -f "${tsv}" && -r "${tsv}" ]]; then result 0 "the table ${tsv##*/} can be read"; return; fi
@@ -122,6 +127,13 @@ check_table() {
       result "${r}" "${f1} ${f2} has a ${c} row"
     done
   done < <(printf '%s' "${keys}" | cut -f1,2 | sort -u)
+  # Every defined case is used by a row (review F2).
+  if [[ "${all}" == all-cases ]]; then
+    for c in "${CASES[@]}"; do
+      if cut -f3 <<<"${keys}" | grep -qxF -- "${c}"; then r=1; else r=0; fi
+      result "${r}" "the case '${c}' is used by at least one row"
+    done
+  fi
 
   # 2. The rows.
   local d out rc before after outs="" row ln state pending="" kfall=""
@@ -199,7 +211,7 @@ fx() {
   done
   [[ $# -eq 0 ]] || git -C "${d}/repo" add -- "$@" || { result 0 "fixture ${name}: git add"; return; }
   printf '%s' "${tsv}" >"${d}/t.tsv"
-  out="$(check_table "${d}/repo" "${d}/t.tsv" "${d}/work")"
+  out="$(check_table "${d}/repo" "${d}/t.tsv" "${d}/work" "${FX_ALL_CASES:+all-cases}")"
   if grep -q '^FAIL' <<<"${out}"; then rc=1; else rc=0; fi
   if [[ "${expect}" == pass ]]; then
     if [[ ${rc} -eq 0 ]]; then r=1; else r=0; grep '^FAIL' <<<"${out}" | sed 's/^/  /'; fi
@@ -213,7 +225,7 @@ fx() {
 # 'bad' file, each with its own message. GOODR rows for it pass.
 # shellcheck disable=SC2016  # the fixture commands expand in the row's shell
 {
-R='f="$1"; [ -e "$f" ] || { echo "r: missing $f" >&2; exit 2; }; [ -r "$f" ] || { echo "r: unreadable $f" >&2; exit 2; }; [ -s "$f" ] || { echo "r: empty $f" >&2; exit 2; }; grep -qx ok "$f" || { echo "r: unexpected $f" >&2; exit 2; }'
+R='f="$1"; [ -e "$f" ] || { echo "r: missing $f" >&2; exit 2; }; [ -r "$f" ] || { echo "r: unreadable $f" >&2; exit 2; }; [ -s "$f" ] || { echo "r: empty $f" >&2; exit 2; }; ! grep -vqx ok "$f" || { echo "r: unexpected $f" >&2; exit 2; }'
 row() { printf 'row\t%s\t%s\t%s\t%s\t%s\t%s\t%s%s\n' "$1" "$2" "$3" "$4" "$5" "$6" "$7" "${8:+${T}$8}"; }
 GOODR="$(row scripts/r.sh file:in missing ':' "sh -c '${R}' _ in" 2 'r: missing'
 row scripts/r.sh file:in unreadable 'echo ok > in; chmod 000 in' "sh -c '${R}' _ in" 2 'r: unreadable'
@@ -251,6 +263,13 @@ FAIL_CLOSED_ISSUE_STATE="${W}/broken" fx known-failing-unreadable 'cannot read t
 FAIL_CLOSED_ISSUE_STATE="${W}/open" fx known-failing-shared-message pass "$(sed "3s|sh -c '.*' _ in|sh -c 'echo \"r: unexpected in\" >\&2; exit 2'|; 3s/r: empty/r: unexpected/; 3s/$/\tknown-failing factory#7/" <<<"${GOODR}")" scripts/r.sh
 FAIL_CLOSED_ISSUE_STATE="${W}/open" fx known-failing-shared-and-failing pass "$(sed "3s|sh -c '.*' _ in|sh -c 'echo \"r: unexpected in\" >\&2; exit 2'|; 3s/r: empty/r: nope/; 3s/$/\tknown-failing factory#7/" <<<"${GOODR}")" scripts/r.sh
 FAIL_CLOSED_ISSUE_STATE="${W}/open" fx known-failing-stale 'remove its stale' "$(sed '4s/$/\tknown-failing factory#7/' <<<"${GOODR}")" scripts/r.sh
+# Every defined case is used by a row (review F2): the K1 rows alone leave the
+# three silent-pass cases unused; one row for each of them passes.
+FX_ALL_CASES=1 fx case-unused "the case 'stops-early' is used by at least one row" "${GOODR}" scripts/r.sh
+SP="$(row scripts/r.sh file:in stops-early 'printf "ok\nbad\n" > in' "sh -c '${R}' _ in" 2 'r: unexpected'
+row scripts/r.sh file:in skips-row 'echo bad > in' "sh -c '${R}' _ in" 2 'r: unexpected'
+row scripts/r.sh file:in one-form ': > in' "sh -c '${R}' _ in" 2 'r: empty')"
+FX_ALL_CASES=1 fx every-case-used pass "${GOODR}"$'\n'"${SP}" scripts/r.sh
 }
 fx no-table-rows 'population is not empty' ''
 out="$(check_table "${W}" "${W}/absent.tsv" "${W}")"
@@ -260,7 +279,7 @@ result "${r}" "fixture no-table: fails with 'can be read'"
 # --- The real table -----------------------------------------------------------
 ROOT_DIR="${FAIL_CLOSED_ROOT:-${HERE}/..}"
 mkdir -p "${W}/real" || exit 2
-check_table "${ROOT_DIR}" "${FAIL_CLOSED_TSV:-${HERE}/tests/fail-closed.tsv}" "${W}/real"
+check_table "${ROOT_DIR}" "${FAIL_CLOSED_TSV:-${HERE}/tests/fail-closed.tsv}" "${W}/real" all-cases
 
 printf 'fail-closed: %d passed, %d failed, %d skipped (root), %d known-failing\n' "${pass}" "${fail}" "${skip}" "${known}"
 [[ "${fail}" -eq 0 ]]
