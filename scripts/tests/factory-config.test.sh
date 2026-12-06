@@ -217,5 +217,16 @@ got="$(FACTORY_CONFIG="${T}/nokey.config" "${HERE}/factory-config.sh" env | head
 if [[ "${got}" == PUBLIC_ARTIFACT_DENY_FILE=/d ]]; then r=0; else r=1; fi; res "no FACTORY_REPOS line: env still works" "${r}"
 got="$(FACTORY_PROMPTS=/from-env FACTORY_CONFIG="${T}/nokey.config" "${HERE}/factory-config.sh" env | grep '^FACTORY_PROMPTS=')"
 if [[ "${got}" == FACTORY_PROMPTS=/from-env ]]; then r=0; else r=1; fi; res "an environment value fills a key the config leaves out (D6 a)" "${r}"
+# factory#134 Q2, Q3: the wrapper finds bin/factory relative to the clone,
+# whatever PATH holds, and through a symlink or a bare `bash factory-config.sh`
+# call from scripts/. `env` prints FACTORY_HOME only from the Go reader (#114 D7).
+ln -s "${HERE}/factory-config.sh" "${T}/fc-link"
+got="$(PATH=/usr/bin:/bin "${T}/fc-link" env | grep -c '^FACTORY_HOME=')"
+if [[ "${got}" == 1 ]]; then r=0; else r=1; fi; res "Q3: a symlink to the wrapper reaches bin/factory (PATH without it)" "${r}"
+got="$(cd "${HERE}" && PATH=/usr/bin:/bin bash factory-config.sh env | grep -c '^FACTORY_HOME=')"
+if [[ "${got}" == 1 ]]; then r=0; else r=1; fi; res "Q3: bash factory-config.sh from scripts/ reaches bin/factory" "${r}"
+mkdir -p "${T}/nobin/scripts"; cp "${HERE}/factory-config.sh" "${T}/nobin/scripts/"
+"${T}/nobin/scripts/factory-config.sh" env >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 127 ]]; then r=0; else r=1; fi; res "Q2: no bin/factory next to the clone exits 127 (got ${rc})" "${r}"
 echo "factory-config: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

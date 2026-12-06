@@ -1,7 +1,7 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
+.PHONY: install help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
 	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
@@ -53,6 +53,25 @@ lint-baseline:
 
 ## What CI runs, locally; the pre-push hook runs this for refs other than main (#72)
 ci-local: test lint
+
+## Build `factory` into bin/factory, next to the wrapper scripts that call it
+## (factory#134 Q2: found relative to the clone, never by PATH). In the pinned
+## golang container; FACTORY_BUILD=host builds with the host's Go and refuses
+## any version but $(GO_VERSION) (Q1: CI's macOS runner has no Docker).
+GO_VERSION := go1.26.11
+GO_IMAGE := golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62
+install:
+	@if [ "$$FACTORY_BUILD" = host ]; then \
+	  v="$$(go version 2>/dev/null | awk '{print $$3}')"; \
+	  [ "$$v" = "$(GO_VERSION)" ] || { echo "make install: host Go is '$$v', want $(GO_VERSION); refused" >&2; exit 2; }; \
+	  CGO_ENABLED=0 go build -trimpath -o bin/factory ./cmd/factory; \
+	else \
+	  docker run --rm -v "$$PWD":/src -w /src -e CGO_ENABLED=0 \
+	    -e GOOS="$$(uname -s | tr '[:upper:]' '[:lower:]')" \
+	    -e GOARCH="$$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" \
+	    $(GO_IMAGE) go build -trimpath -buildvcs=false -o bin/factory ./cmd/factory; \
+	fi
+	@echo "built bin/factory"
 
 ## Install the entry command for Claude Code on this machine (a symlink, once)
 install-skill:

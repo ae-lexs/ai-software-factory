@@ -35,91 +35,13 @@
 #                                                      FACTORY_PROJECTS_ROOT, FACTORY_DELETE_ROOTS
 # Exit 0: ok. Exit 1: the repo is not configured. Exit 2: usage or no config.
 # Exit 3: the config is present but a value in it is refused (delete-roots).
-set -euo pipefail
-
-cfg="${FACTORY_CONFIG:-${XDG_CONFIG_HOME:-${HOME}/.config}/ai-software-factory/config}"
-[[ -r "${cfg}" ]] || { echo "factory-config: no local config at ${cfg} (see docs/ADOPTING.md §6)" >&2; exit 2; }
-FACTORY_REPOS=(); PUBLIC_ARTIFACT_DENY_FILE="${PUBLIC_ARTIFACT_DENY_FILE:-}"; FACTORY_PROMPTS="${FACTORY_PROMPTS:-}"
-FACTORY_REPORTS="${FACTORY_REPORTS:-}"; FACTORY_NOTES_REPO="${FACTORY_NOTES_REPO:-}"; FACTORY_TRACKER_BUDGET="${FACTORY_TRACKER_BUDGET:-}"
-FACTORY_SCRATCH_ROOT="${FACTORY_SCRATCH_ROOT:-}"; FACTORY_PROJECTS_ROOT="${FACTORY_PROJECTS_ROOT:-}"; FACTORY_DELETE_ROOTS="${FACTORY_DELETE_ROOTS:-}"
-# shellcheck source=/dev/null
-source "${cfg}"
-
-# A path with // collapsed, /./ dropped and no trailing / ("/" stays "/").
-norm() {
-  local p="$1" s=/ d=// dd=/./   # variables: bash 3.2 keeps the \ of a \/ replacement
-  while [[ "${p}" == *//* ]]; do p="${p//"${d}"/${s}}"; done
-  while [[ "${p}" == */./* ]]; do p="${p//"${dd}"/${s}}"; done
-  [[ "${p}" == */. ]] && p="${p%/.}"
-  p="${p%/}"; printf '%s\n' "${p:-/}"
-}
-# 0 when $1 is / or is $2 or a parent of it (both normalized).
-covers() { [[ "$1" == / || "$1" == "$2" || "$2" == "$1/"* ]]; }
-
-case "${1:-}" in
-  delete-roots)
-    # factory#130 (factory#114 review I2): a delete root makes everything under it
-    # deletable. On bash 3.2, printf %q leaves a leading ~ (and one after :)
-    # unescaped, so a caller that evals `env` turns "/tmp/x:~" into home. Every
-    # entry is checked here, and nothing is printed unless all of them pass.
-    h="${HOME:-}"
-    [[ "${h}" == /* ]] || { echo "factory-config: HOME ('${h}') isn't an absolute path, so FACTORY_DELETE_ROOTS can't be checked against it; refused (${cfg})" >&2; exit 3; }
-    hn="$(norm "${h}")"; hp="$(cd "${h}" 2>/dev/null && pwd -P)" || hp=""
-    # With no home folder there is nothing to compare by inode, so no entry can be shown safe.
-    [[ -n "${hp}" || -z "${FACTORY_DELETE_ROOTS//:/}" ]] || { echo "factory-config: HOME (${h}) isn't a folder, so the FACTORY_DELETE_ROOTS entries can't be checked against it; refused (${cfg})" >&2; exit 3; }
-    out=(); rest="${FACTORY_DELETE_ROOTS}:"
-    while [[ -n "${rest}" ]]; do
-      r="${rest%%:*}"; rest="${rest#*:}"
-      [[ -n "${r}" ]] || continue
-      bad=""
-      case "${r}" in
-        *[[:cntrl:]]*) bad="holds a control character" ;;
-        *'~'*) bad="holds ~, which a caller that evals the config may expand to home" ;;
-        *'$'*) bad="holds \$, an unexpanded variable" ;;
-        /.*) bad="is under a top-level dot folder: macOS's /.nofollow, /.resolve and /.vol reach home by another path (PR #131 review attempt 2)" ;;
-        /*) ;;
-        *) bad="isn't an absolute path" ;;
-      esac
-      [[ -z "${bad}" ]] && case "${r}/" in */../*) bad="has a .. component" ;; esac
-      if [[ -z "${bad}" ]]; then
-        n="$(norm "${r}")"
-        if covers "${n}" "${hn}" || covers "${n}" "${hp}"; then bad="is /, home (${h}) or a parent of home"
-        elif [[ -e "${r}" ]]; then
-          # By inode, not by string (PR #131 review attempt 1): on macOS a path in
-          # other letter case, or through the /System/Volumes/Data firmlink, names
-          # home or a parent without matching it. Every folder on home's chain of
-          # parents is compared with -ef (links, case and firmlinks alike); on
-          # macOS the firmlinks lead from / into /System/Volumes/Data, so home's
-          # chain there is walked too. Known limit: a parent of a Linux bind mount.
-          for a in "${hp}" "/System/Volumes/Data${hp}"; do
-            [[ "${a}" -ef "${hp}" ]] || continue
-            while :; do
-              [[ "${r}" -ef "${a}" ]] && { bad="is the same folder as ${a}: /, home (${h}) or a parent of home"; break 2; }
-              [[ "${a}" == / ]] && break
-              a="${a%/*}"; a="${a:-/}"
-            done
-          done
-        fi
-      fi
-      [[ -z "${bad}" ]] || { echo "factory-config: the FACTORY_DELETE_ROOTS entry '${r}' ${bad}; refused. Write each entry as a literal absolute path (${cfg})" >&2; exit 3; }
-      out+=("${r}")
-    done
-    [[ ${#out[@]} -eq 0 ]] || printf '%s\n' "${out[@]}" ;;
-  locate)
-    [[ "${2:-}" =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([0-9]+)$ ]] || { echo "usage: factory-config.sh locate OWNER/REPO#N" >&2; exit 2; }
-    repo="${BASH_REMATCH[1]}"; n="${BASH_REMATCH[2]}"
-    for e in "${FACTORY_REPOS[@]}"; do
-      IFS='|' read -r r root clone <<<"${e}"
-      if [[ "$(tr '[:upper:]' '[:lower:]' <<<"${r}")" == "$(tr '[:upper:]' '[:lower:]' <<<"${repo}")" ]]; then
-        printf 'repo=%q\nnumber=%q\nwork_dir=%q\nmanifest=%q\nclone=%q\n' "${r}" "${n}" "${root}/${n}" "${root}/${n}/manifest.md" "${clone}"
-        exit 0
-      fi
-    done
-    echo "factory-config: ${repo} is not in FACTORY_REPOS (${cfg})" >&2; exit 1 ;;
-  roots) for e in "${FACTORY_REPOS[@]}"; do IFS='|' read -r _ root _ <<<"${e}"; echo "${root}"; done ;;
-  clones) for e in "${FACTORY_REPOS[@]}"; do IFS='|' read -r _ _ clone <<<"${e}"; echo "${clone}"; done ;;
-  env)   printf 'PUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_PROMPTS=%q\nFACTORY_REPORTS=%q\nFACTORY_NOTES_REPO=%q\nFACTORY_TRACKER_BUDGET=%q\nFACTORY_SCRATCH_ROOT=%q\nFACTORY_PROJECTS_ROOT=%q\nFACTORY_DELETE_ROOTS=%q\n' \
-           "${PUBLIC_ARTIFACT_DENY_FILE}" "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}" "${FACTORY_NOTES_REPO}" "${FACTORY_TRACKER_BUDGET}" \
-           "${FACTORY_SCRATCH_ROOT}" "${FACTORY_PROJECTS_ROOT}" "${FACTORY_DELETE_ROOTS}" ;;
-  *) echo "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env" >&2; exit 2 ;;
-esac
+# The reader is `factory config` (Go, internal/config; factory#134, ADR-001
+# slice 1): the config is read as data, never run. This wrapper finds the binary
+# relative to the factory clone, bin/factory as built by `make install`, never
+# by PATH (Q2). It resolves its own real path first, so a symlink to it or
+# `bash factory-config.sh` from scripts/ still finds the clone (Q3). A missing
+# binary exits 127.
+s="${BASH_SOURCE[0]}"
+while [[ -L "${s}" ]]; do t="$(readlink "${s}")"; [[ "${t}" == /* ]] || t="$(dirname "${s}")/${t}"; s="${t}"; done
+clone="$(cd "$(dirname "${s}")/.." && pwd -P)" || { echo "factory-config: can't find the factory clone from ${BASH_SOURCE[0]}" >&2; exit 2; }
+exec env FACTORY_CLONE="${clone}" "${clone}/bin/factory" config "$@"
