@@ -78,6 +78,8 @@ Rules:
 |---|---|---|---|---|
 | F1 | | | | |
 
+<Every instance of each kind of finding, in this one pass: a kind found in several places lists each place (stages/review.md, #125).>
+
 <If none: "No critical or important findings.">
 
 ## Raise the bar (not blocking)

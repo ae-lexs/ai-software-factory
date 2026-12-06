@@ -20,7 +20,8 @@
 #       content (exit 1). EVIDENCE is written double-quoted when it is not a
 #       plain YAML scalar. NEXT must be later than the current stage (exit 2:
 #       going back is `reopen`). From spec to execute it needs `appetite`
-#       (exit 2: record the appetite Alexis confirmed, or go to split). To
+#       (exit 2: record the appetite, up to 2 days with no approval, or go
+#       to split, #125). To
 #       done it also writes `closed_as: completed`. After the write it mirrors
 #       NEXT to the tracker (set-stage, then close at done), the steps in order,
 #       each one's status tested: exit 4 when the tracker is deferred (logged
@@ -290,7 +291,7 @@ advance() { # evidence next text
   [[ -n "${pc}" ]] || { echo "manifest: current stage '${cur}' is not a stage; stage not advanced" >&2; exit 2; }
   [[ ${np} -gt ${pc} ]] || { echo "manifest: advance moves forward only (${cur} → ${next}); to go back, use: manifest.sh reopen MANIFEST ${next} REASON" >&2; exit 2; }
   if [[ "${cur}" == spec && "${next}" == execute && -z "$(get appetite)" ]]; then
-    echo "manifest: spec → execute needs an appetite of 2 days or less (stages/spec.md): record the appetite Alexis confirmed at the spec gate (manifest.sh set MANIFEST appetite '1 day'), or go to split; stage not advanced" >&2; exit 2
+    echo "manifest: spec → execute needs an appetite of 2 days or less (stages/spec.md): record the appetite (up to 2 days needs no approval, #125: manifest.sh set MANIFEST appetite '1 day'), or go to split; stage not advanced" >&2; exit 2
   fi
   local rc=0
   "${HERE}/artifact-check.sh" --require-type "$(dirname "${f}")" >&2 || rc=$?

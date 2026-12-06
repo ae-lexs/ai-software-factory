@@ -34,7 +34,7 @@
 - Stay in spec when sections are incomplete.
 
 ## Next stage
-split, or execute when the ticket is already one to two days of work. The size check is the item's `appetite` (`half day`, `1 day` or `2 days`): a budget the agent proposes and Alexis confirms at this gate, not an estimate (Alexis, 2026-11-29, #64 D3). `scripts/manifest.sh advance` refuses spec → execute without one: record the confirmed appetite, or go to split.
+split, or execute when the ticket is already one to two days of work. The size check is the item's `appetite` (`half day`, `1 day` or `2 days`): a budget, not an estimate (Alexis, 2026-11-29, #64 D3). **An appetite of up to 2 days needs no approval:** the agent records it; anything bigger is split (Alexis, 2026-12-05, #125). `scripts/manifest.sh advance` refuses spec → execute without one: record the confirmed appetite, or go to split.
 
 ## Open questions
 - The ADR threshold, written precisely (DESIGN.md §11).
