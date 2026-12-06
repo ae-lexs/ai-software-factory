@@ -136,8 +136,6 @@ exempt	.githooks/pre-commit	reads no input of its own: runs the scan-staged make
 exempt	hooks/notes-pre-commit	reads no input of its own: runs artifact-check.sh on the staged files, whose rows are here
 exempt	scripts/adr_amendment_check.py	run only by adr-amendment-check.sh, in Docker, on the snapshots that script extracts
 exempt	scripts/artifact_check.py	run only by artifact-check.sh, in Docker; its inputs are that script's, whose rows are here
-exempt	scripts/artifact-migrate.sh	a one-off migration (factory#21), already run; not run again
-exempt	scripts/artifact_migrate.py	run only by artifact-migrate.sh, a one-off migration (factory#21), already run
 exempt	scripts/claude-hook.sh	edits the user's Claude Code settings; its refusals are tested in claude-delete-guard.test.sh (factory#46)
 exempt	scripts/claude-sandbox.sh	edits the user's Claude Code settings; its refusals are tested in claude-sandbox.test.sh (factory#51, factory#70)
 exempt	scripts/notes-hook.sh	links one hook in the notes repo; reads only its own config through factory-config.sh, whose rows are here

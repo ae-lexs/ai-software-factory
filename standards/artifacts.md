@@ -58,13 +58,9 @@
 | By hand | `scripts/artifact-check.sh <path>` |
 | Writing a value | `manifest.sh advance` double-quotes gate evidence that would not be a plain YAML scalar (a `: ` or ` #` inside it, for example) |
 
-## Migration (once)
+## Migration (once, done)
 
-`scripts/artifact-migrate.sh` gives the existing artifacts in the local config's locations (the work roots, `FACTORY_PROMPTS` and `FACTORY_REPORTS`) the frontmatter their schemas need:
-
-- **Manifests** get `type`, `schema_version`, a missing `claimed_at: null`, `blocked_by` rewritten as `OWNER/REPO#N`, and, when `done` with no `closed_as`, `closed_as: completed` (#64). A value whose line is not valid YAML is double-quoted.
-- **Prose** gets its block, with the type taken from the file name. A name that maps to no type stops the run before anything is written.
-- It is idempotent. Run it once, then commit the notes repo on its own.
+`scripts/artifact-migrate.sh` gave the artifacts that existed before the schemas their frontmatter (factory#21, factory#64). It ran once; a dry run on 2026-12-06 over every work root, `FACTORY_PROMPTS` and `FACTORY_REPORTS` changed nothing, so it and `scripts/artifact_migrate.py` were deleted as a finished one-off (factory#101). New artifacts get their frontmatter from `/factory-new`.
 
 ## References
 
@@ -83,3 +79,4 @@
 | 2026-11-29 | v0.1. Created (factory#21): eight types, schemas, `/factory-new`, the validator, the gate and the notes-repo hook, the one-off migration. |
 | 2026-11-29 | v0.2. Review fixes (factory#21): `FACTORY_PROMPTS` and `FACTORY_REPORTS` are validator roots; `advance` refuses an unknown stage and checks the manifest it writes; `/factory-new` passes the check's exit 2 through; `claimed_at` is a timestamp or null. |
 | 2026-12-05 | v0.3. The manifest's `closed_as`, `superseded_by` and an entry's `reopened`; the migration adds `closed_as: completed` (#64). |
+| 2026-12-06 | v0.4. The one-off migration is deleted: a dry run over every artifact changed nothing (factory#101). |

@@ -4,7 +4,8 @@
 # (artifact-check.sh), /factory-new (factory-new.sh), the writer and gate guards
 # in manifest.sh (advance, forward only, with the spec → execute appetite check
 # and closed_as on done; reopen; close-unfinished: section 12), the notes-repo hook (hooks/notes-pre-commit, notes-hook.sh),
-# the resume warning and the one-off migration (artifact-migrate.sh).
+# and the resume warning. (The one-off migration, artifact-migrate.sh, is
+# deleted: a dry run over every manifest changed nothing, factory#101.)
 # Fixture files and throwaway git repos only, hooks on; the validator runs in
 # its pinned uv container. Usage: scripts/tests/artifact-check.test.sh
 set -uo pipefail
@@ -206,63 +207,6 @@ g -C "${N}" checkout -q -- work/1/manifest.md
 rm "${N}/.git/hooks/pre-commit"; printf '#!/bin/sh\nexit 0\n' >"${N}/.git/hooks/pre-commit"; chmod +x "${N}/.git/hooks/pre-commit"
 check "install refuses over another pre-commit hook"  1 'pre-commit' -- "${HERE}/notes-hook.sh" install
 export FACTORY_CONFIG="${T}/config"
-
-# 11. The one-off migration.
-M="${T}/mig"; mkdir -p "${M}/work/3" "${M}/work/4" "${M}/prompts" "${M}/reports"
-printf 'FACTORY_REPOS=( "acme/app|%s/work|/nowhere" )\nFACTORY_PROMPTS=%q\nFACTORY_REPORTS=%q\n' "${M}" "${M}/prompts" "${M}/reports" >"${T}/mig.config"
-cat >"${M}/work/3/manifest.md" <<'MD'
----
-id: 3
-title: Old item
-stage: done
-issue: https://github.com/acme/app/issues/3
-pr: null
-branch: work/3
-repo: acme/app
-owner: null
-backlog_order: 1
-appetite: half day
-blocked_by: [21]
-artifacts:
-  - https://github.com/acme/app/issues/3
-stages:
-  - name: context
-    entered: 2000-01-01T00:00:00Z
-    left: 2000-01-01T01:00:00Z
-    gate_evidence: context.md: E1-E3; see issue #3
-updated: 2000-01-01T00:00:00Z
-external_updated: 2000-01-01T00:00:00Z
----
-
-# Work item 3
-
-## Log
-
-| When (UTC) | Stage | Change |
-|---|---|---|
-MD
-for f in context spec review review-1 review-2 verify prompt-execute-1 gate-decision-pending; do printf '# %s\n\nBody.\n' "${f}" >"${M}/work/3/${f}.md"; done
-echo "a log" >"${M}/work/3/red-1.log"
-printf '# Prompt\n' >"${M}/prompts/factory-phase-9-1 — something.md"
-printf '# Report\n' >"${M}/reports/2026-11-29 Phase 9 — something.md"
-check "migration: before, the validator fails"        1 -- env FACTORY_CONFIG="${T}/mig.config" "${CHECK}" "${M}/work" "${M}/prompts" "${M}/reports"
-check "migration runs"                                0 -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
-check "migration: after, every artifact validates"    0 '11 checked, 0 skipped, 0 violations' -- env FACTORY_CONFIG="${T}/mig.config" "${CHECK}" --require-type "${M}/work" "${M}/prompts" "${M}/reports"
-has   "migration: blocked_by rewritten to OWNER/REPO#N" "${M}/work/3/manifest.md" '^blocked_by: \[acme/app#21\]$'
-has   "migration: claimed_at filled"                  "${M}/work/3/manifest.md" '^claimed_at: null$'
-has   "migration: prose type from the file name"      "${M}/work/3/gate-decision-pending.md" '^type: escalation$'
-has   "migration: review-N (a review attempt) is a review" "${M}/work/3/review-2.md" '^type: review$'
-has   "migration: report phase from the file name"    "${M}/reports/2026-11-29 Phase 9 — something.md" '^phase: '
-has   "migration: body kept"                          "${M}/work/3/spec.md" '^# spec$'
-has   "migration: a done manifest gets closed_as: completed (#64)" "${M}/work/3/manifest.md" '^closed_as: completed$'
-( cd "${M}" && find . -type f -exec cksum {} + | sort ) >"${T}/mig.1"
-check "migration: second run"                         0 -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
-( cd "${M}" && find . -type f -exec cksum {} + | sort ) >"${T}/mig.2"
-cmp -s "${T}/mig.1" "${T}/mig.2"; result $(( $? == 0 )) "migration is idempotent"
-printf '# what\n' >"${M}/work/3/unknown-thing.md"
-check "migration: an unmapped file name stops it"    1 'unknown-thing' -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
-rm "${M}/work/3/unknown-thing.md"; printf '# orphan\n' >"${M}/work/4/spec.md"
-check "migration: a work dir without a manifest stops it" 1 'work/4/spec.md' -- env FACTORY_CONFIG="${T}/mig.config" "${HERE}/artifact-migrate.sh"
 
 # 12. Going back a stage, the size check, and how a done item ended (#64).
 # m12 FILE CUR [STAGES...]: a manifest at CUR whose entries are STAGES (default:

@@ -154,7 +154,6 @@ target "${S}/artifact-check.sh"        -- "${S}/artifact-check.sh" "${T}/m/ok.md
 # adr-amendment-check reaches its temp folder only when a .md changed under ADR_DIR in the range.
 GD="$(git -C "${HERE}" rev-parse --absolute-git-dir)"; C="$(git -C "${HERE}" log -1 --format=%H -- ":(top)standards")"
 target "${S}/adr-amendment-check.sh"   -- env GIT_DIR="${GD}" ADR_DIR=standards "${S}/adr-amendment-check.sh" "${C}^" "${C}"
-target "${S}/artifact-migrate.sh"      -- "${S}/artifact-migrate.sh"
 target "${S}/factory-new.sh"           -- "${S}/factory-new.sh" context-packet o/r#1
 git init -q "${T}/g"
 target "${S}/gitleaks-scan.sh"         -- env GIT_DIR="${T}/g/.git" GIT_WORK_TREE=. "${S}/gitleaks-scan.sh" staged
