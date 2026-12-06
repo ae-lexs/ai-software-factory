@@ -34,6 +34,8 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 
 **The factory is no longer direct-push** (Alexis, 2026-12-05, #105). Branch protection on `main` requires a pull request and the four CI checks (`gitleaks`, `test-linux`, `test-macos`, `lint`), and blocks force pushes and deletions. Admin enforcement is off, so Alexis (admin) keeps bypass; a write collaborator, such as the agent account `aelexs-aiagents`, can't push to `main`. `factory.yaml` still says `merge: direct-push` for this repo, and the scripts that read it still treat it that way, until a follow-up switches it.
 
+**The notes repo (the vault) is not shared with the agent account** (Alexis, 2026-12-05, #105). An agent session commits work-item notes there locally and doesn't push; Alexis pushes them. The vault's `main` has no server-side protection (the repo is private on a free plan).
+
 1. Work in a worktree on the branch: `git worktree add -b <branch> <dir> origin/main`, never in the clone's own checkout.
 2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`test`, `lint`, `scan`) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
 3. Push the branch and open a pull request. CI on its head runs the four required checks.
@@ -41,7 +43,7 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 5. If `main` moved, rebase onto `origin/main`, then run `scripts/gate-check.sh` again on the rebased commit. Re-running `make test` alone is not enough.
 6. Alexis merges, without squash, so the branch's commits (the red commit included, §4) land on `main` as written.
 
-**Enforced by:** branch protection on `main` (a pull request and the four checks, for everyone but an admin), and `.githooks/pre-push`, which refuses a push to `main` unless `scripts/lib/gate-log.sh` accepts a PASS log for the exact SHA. The hook is still the gate for an admin push, which bypasses branch protection. **Nothing enforces** "without squash": the repo allows squash merges.
+**Enforced by:** branch protection on `main` (a pull request and the four checks, for everyone but an admin), and `.githooks/pre-push`, which refuses a push to `main` unless `scripts/lib/gate-log.sh` accepts a PASS log for the exact SHA. The hook is still the gate for an admin push, which bypasses branch protection. **Enforced by:** the repo settings, which turn squash merging off (merge commits stay on).
 
 ## 4. Red commits
 
@@ -88,5 +90,5 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
-| 2026-12-05 | v1.1. §3: `main` moves to the pull-request flow (#105): branch protection requires a PR and the four checks, Alexis keeps bypass, `gate-check.sh` stays a local check, merges don't squash. `factory.yaml` still says `direct-push` until a follow-up. |
+| 2026-12-05 | v1.1. §3: `main` moves to the pull-request flow (#105): branch protection requires a PR and the four checks, Alexis keeps bypass, `gate-check.sh` stays a local check, merges don't squash (squash merging is off in the repo settings). Agents commit the vault notes locally and don't push; Alexis pushes them. `factory.yaml` still says `direct-push` until a follow-up. |
 | 2026-12-05 | v1.0. Created (#77): commits (the seven types, D4; enforced by nothing, D1), branches, the direct-push flow, red commits, checks as make targets (D2), each caller clearing MAKEFLAGS (K2, review F1), hooks. |
