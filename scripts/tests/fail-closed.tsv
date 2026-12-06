@@ -132,16 +132,43 @@ row	hooks/claude-session-tmpdir	stdin	missing	:	CLAUDE_ENV_FILE="$FX/env" bash "
 row	hooks/claude-session-tmpdir	stdin	empty	:	printf '' | CLAUDE_ENV_FILE="$FX/env" bash "$ROOT/hooks/claude-session-tmpdir"	1	payload .*empty	known-failing factory#119
 row	hooks/claude-session-tmpdir	stdin	unexpected	:	echo garbage | CLAUDE_ENV_FILE="$FX/env" bash "$ROOT/hooks/claude-session-tmpdir"	1	isn't JSON	known-failing factory#119
 
-exempt	.githooks/pre-commit	reads no input of its own: runs the scan-staged make target (factory#77)
+
+row	scripts/claude-hook.sh	file:settings	missing	:	CLAUDE_SETTINGS_FILE="$FX/in.md" bash "$ROOT/scripts/claude-hook.sh" install	1	cannot read .*in.md	known-failing factory#120
+row	scripts/claude-hook.sh	file:settings	unreadable	echo '{}' > in.md; chmod 000 in.md	CLAUDE_SETTINGS_FILE="$FX/in.md" bash "$ROOT/scripts/claude-hook.sh" install	1	cannot read .*in.md	known-failing factory#120
+row	scripts/claude-hook.sh	file:settings	empty	: > in.md	CLAUDE_SETTINGS_FILE="$FX/in.md" bash "$ROOT/scripts/claude-hook.sh" install	1	in.md .*empty	known-failing factory#120
+row	scripts/claude-hook.sh	file:settings	unexpected	printf 'hello world\n' > in.md	CLAUDE_SETTINGS_FILE="$FX/in.md" bash "$ROOT/scripts/claude-hook.sh" install	1	isn't valid JSON
+
+row	scripts/claude-sandbox.sh	file:settings	missing	printf 'FACTORY_REPOS=()\n' > cfg; printf '#!/bin/sh\nprintf "1 0 launchd\\n100 1 bash\\n"\n' > ps; chmod +x ps; mkdir sd	FACTORY_CONFIG="$FX/cfg" FACTORY_SCRATCH_ROOT=/usr TMPDIR=/usr/share CLAUDE_SANDBOX_PS="$FX/ps" CLAUDE_SANDBOX_START_PID=100 CLAUDE_SANDBOX_SESSIONS_DIR="$FX/sd" CLAUDE_SANDBOX_USER_TEMP=/nonexistent-temp CLAUDE_SETTINGS_FILE="$FX/in.md" bash "$ROOT/scripts/claude-sandbox.sh" install	1	cannot read .*in.md	known-failing factory#120
+row	scripts/claude-sandbox.sh	file:settings	unreadable	printf 'FACTORY_REPOS=()\n' > cfg; printf '#!/bin/sh\nprintf "1 0 launchd\\n100 1 bash\\n"\n' > ps; chmod +x ps; mkdir sd; echo '{}' > in.md; chmod 000 in.md	FACTORY_CONFIG="$FX/cfg" FACTORY_SCRATCH_ROOT=/usr TMPDIR=/usr/share CLAUDE_SANDBOX_PS="$FX/ps" CLAUDE_SANDBOX_START_PID=100 CLAUDE_SANDBOX_SESSIONS_DIR="$FX/sd" CLAUDE_SANDBOX_USER_TEMP=/nonexistent-temp CLAUDE_SETTINGS_FILE="$FX/in.md" bash "$ROOT/scripts/claude-sandbox.sh" install	1	cannot read .*in.md	known-failing factory#120
+row	scripts/claude-sandbox.sh	file:settings	empty	printf 'FACTORY_REPOS=()\n' > cfg; printf '#!/bin/sh\nprintf "1 0 launchd\\n100 1 bash\\n"\n' > ps; chmod +x ps; mkdir sd; : > in.md	FACTORY_CONFIG="$FX/cfg" FACTORY_SCRATCH_ROOT=/usr TMPDIR=/usr/share CLAUDE_SANDBOX_PS="$FX/ps" CLAUDE_SANDBOX_START_PID=100 CLAUDE_SANDBOX_SESSIONS_DIR="$FX/sd" CLAUDE_SANDBOX_USER_TEMP=/nonexistent-temp CLAUDE_SETTINGS_FILE="$FX/in.md" bash "$ROOT/scripts/claude-sandbox.sh" install	1	in.md .*empty	known-failing factory#120
+row	scripts/claude-sandbox.sh	file:settings	unexpected	printf 'FACTORY_REPOS=()\n' > cfg; printf '#!/bin/sh\nprintf "1 0 launchd\\n100 1 bash\\n"\n' > ps; chmod +x ps; mkdir sd; printf 'hello world\n' > in.md	FACTORY_CONFIG="$FX/cfg" FACTORY_SCRATCH_ROOT=/usr TMPDIR=/usr/share CLAUDE_SANDBOX_PS="$FX/ps" CLAUDE_SANDBOX_START_PID=100 CLAUDE_SANDBOX_SESSIONS_DIR="$FX/sd" CLAUDE_SANDBOX_USER_TEMP=/nonexistent-temp CLAUDE_SETTINGS_FILE="$FX/in.md" bash "$ROOT/scripts/claude-sandbox.sh" install	1	isn't valid JSON
+
+row	scripts/hook-check.sh	arg:main-ref	missing	git init -q .	bash "$ROOT/scripts/hook-check.sh" --strict	1	origin/main
+row	scripts/hook-check.sh	arg:main-ref	empty	git init -q .	bash "$ROOT/scripts/hook-check.sh" --strict ''	2	MAIN_REF .*empty	known-failing factory#120
+row	scripts/hook-check.sh	arg:main-ref	unexpected	git init -q .	bash "$ROOT/scripts/hook-check.sh" --strict notaref	1	notaref
+
+row	scripts/notes-hook.sh	env:FACTORY_NOTES_REPO	missing	printf 'FACTORY_REPOS=()\n' > cfg	FACTORY_CONFIG="$FX/cfg" bash "$ROOT/scripts/notes-hook.sh" install	2	FACTORY_NOTES_REPO is not set
+row	scripts/notes-hook.sh	env:FACTORY_NOTES_REPO	empty	printf 'FACTORY_REPOS=()\nFACTORY_NOTES_REPO=""\n' > cfg	FACTORY_CONFIG="$FX/cfg" bash "$ROOT/scripts/notes-hook.sh" install	2	FACTORY_NOTES_REPO .*empty	known-failing factory#120
+row	scripts/notes-hook.sh	env:FACTORY_NOTES_REPO	unexpected	mkdir n; printf 'FACTORY_REPOS=()\nFACTORY_NOTES_REPO="%s/n"\n' "$FX" > cfg	FACTORY_CONFIG="$FX/cfg" bash "$ROOT/scripts/notes-hook.sh" install	2	is not a git repo
+
+row	scripts/lib/gate-log.sh	file:log	missing	:	bash -c '. "$1/scripts/lib/gate-log.sh"; gate_log_check "$2/gate-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.log" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "$1" ae-lexs/ai-software-factory' _ "$ROOT" "$FX"	1	gate-a+\.log is not in
+row	scripts/lib/gate-log.sh	file:log	unreadable	echo x > gate-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.log; chmod 000 gate-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.log	bash -c '. "$1/scripts/lib/gate-log.sh"; gate_log_check "$2/gate-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.log" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "$1" ae-lexs/ai-software-factory' _ "$ROOT" "$FX"	1	cannot read .*gate-	known-failing factory#120
+row	scripts/lib/gate-log.sh	file:log	empty	: > gate-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.log	bash -c '. "$1/scripts/lib/gate-log.sh"; gate_log_check "$2/gate-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.log" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "$1" ae-lexs/ai-software-factory' _ "$ROOT" "$FX"	1	empty	known-failing factory#120
+row	scripts/lib/gate-log.sh	file:log	unexpected	printf 'hello world\n' > gate-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.log	bash -c '. "$1/scripts/lib/gate-log.sh"; gate_log_check "$2/gate-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.log" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "$1" ae-lexs/ai-software-factory' _ "$ROOT" "$FX"	1	does not end in 'gate-check: PASS
+
+row	scripts/lib/prompts.sh	file:folder	missing	:	bash -c '. "$1/scripts/lib/prompts.sh"; prompt_list "$2/p" execute' _ "$ROOT" "$FX"	1	not a readable folder
+row	scripts/lib/prompts.sh	file:folder	unreadable	mkdir p; chmod 000 p	bash -c '. "$1/scripts/lib/prompts.sh"; prompt_list "$2/p" execute' _ "$ROOT" "$FX"	1	not a readable folder
+row	scripts/lib/prompts.sh	file:folder	empty	mkdir p	bash -c '. "$1/scripts/lib/prompts.sh"; prompt_list "$2/p" execute' _ "$ROOT" "$FX"	1	p .*no prompt	known-failing factory#120
+row	scripts/lib/prompts.sh	file:folder	unexpected	mkdir p; : > p/prompt-execute-x.md	bash -c '. "$1/scripts/lib/prompts.sh"; prompt_list "$2/p" execute' _ "$ROOT" "$FX"	1	not a numbered prompt
+
+row	scripts/shellcheck-baseline.sh	file:baseline	missing	git init -q . && printf '#!/bin/sh\n' > a.sh && printf '{"comments":[]}' > r.json && printf '#!/bin/sh\ncat "$(dirname "$0")/r.json"\n' > sc && chmod +x sc && git add a.sh && git -c user.email=f@x -c user.name=f -c commit.gpgsign=false commit -q -m x	FACTORY_SHELLCHECK="$FX/sc" bash "$ROOT/scripts/shellcheck-baseline.sh" check --root "$FX"	2	cannot read .*shellcheck-baseline	known-failing factory#120
+row	scripts/shellcheck-baseline.sh	file:baseline	unreadable	git init -q . && printf '#!/bin/sh\n' > a.sh && printf '{"comments":[]}' > r.json && printf '#!/bin/sh\ncat "$(dirname "$0")/r.json"\n' > sc && chmod +x sc && git add a.sh && git -c user.email=f@x -c user.name=f -c commit.gpgsign=false commit -q -m x && echo '1 SC2016 a.sh' > .shellcheck-baseline && chmod 000 .shellcheck-baseline	FACTORY_SHELLCHECK="$FX/sc" bash "$ROOT/scripts/shellcheck-baseline.sh" check --root "$FX"	2	cannot read .*shellcheck-baseline	known-failing factory#120
+row	scripts/shellcheck-baseline.sh	file:baseline	empty	git init -q . && printf '#!/bin/sh\n' > a.sh && printf '{"comments":[]}' > r.json && printf '#!/bin/sh\ncat "$(dirname "$0")/r.json"\n' > sc && chmod +x sc && git add a.sh && git -c user.email=f@x -c user.name=f -c commit.gpgsign=false commit -q -m x && : > .shellcheck-baseline	FACTORY_SHELLCHECK="$FX/sc" bash "$ROOT/scripts/shellcheck-baseline.sh" check --root "$FX"	2	shellcheck-baseline .*empty	known-failing factory#120
+row	scripts/shellcheck-baseline.sh	file:baseline	unexpected	git init -q . && printf '#!/bin/sh\n' > a.sh && printf '{"comments":[]}' > r.json && printf '#!/bin/sh\ncat "$(dirname "$0")/r.json"\n' > sc && chmod +x sc && git add a.sh && git -c user.email=f@x -c user.name=f -c commit.gpgsign=false commit -q -m x && printf 'hello world\n' > .shellcheck-baseline	FACTORY_SHELLCHECK="$FX/sc" bash "$ROOT/scripts/shellcheck-baseline.sh" check --root "$FX"	2	not a .*count.* line	known-failing factory#120
+
+exempt	.githooks/pre-commit	reads no input of its own: runs hook-check.sh (a warning, registered here) and the scan-staged make target (factory#77)
 exempt	hooks/notes-pre-commit	reads no input of its own: runs artifact-check.sh on the staged files, whose rows are here
 exempt	scripts/adr_amendment_check.py	run only by adr-amendment-check.sh, in Docker, on the snapshots that script extracts
 exempt	scripts/artifact_check.py	run only by artifact-check.sh, in Docker; its inputs are that script's, whose rows are here
-exempt	scripts/claude-hook.sh	edits the user's Claude Code settings; its refusals are tested in claude-delete-guard.test.sh (factory#46)
-exempt	scripts/claude-sandbox.sh	edits the user's Claude Code settings; its refusals are tested in claude-sandbox.test.sh (factory#51, factory#70)
-exempt	scripts/notes-hook.sh	links one hook in the notes repo; reads only its own config through factory-config.sh, whose rows are here
-exempt	scripts/hook-check.sh	a warning, exit 0 by design unless --strict; its cases are in hook-check.test.sh
-exempt	scripts/shellcheck-baseline.sh	needs ShellCheck in Docker; its baseline input is tested in shellcheck-baseline.test.sh
 exempt	scripts/lib/tmp.sh	a sourced library; its inputs are its callers' arguments, refused in tmp.test.sh (factory#68)
-exempt	scripts/lib/gate-log.sh	a sourced library; its log input is refused in gate-check-advance.test.sh and pre-push.test.sh (factory#72)
-exempt	scripts/lib/prompts.sh	a sourced library; its folder input is refused in session-check.test.sh (factory#41)
 
