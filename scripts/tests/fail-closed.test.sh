@@ -55,9 +55,9 @@ is_case() { local c; for c in "${CASES[@]}"; do [[ "$c" == "$1" ]] && return 0; 
 # check_table ROOT TSV WORK: everything above, through result(). WORK is a folder
 # for the rows' temp folders.
 check_table() {
-  local root="$1" tsv="$2" work="$3" n=0 lines line kind f1 f2 f3 f4 f5 f6 f7 f8 extra
+  local root="$1" tsv="$2" work="$3" n=0 lines line kind f1 f2 f3 f4 f5 f6 f7 extra
   local -a fields
-  local registered="" exempted="" keys="" i
+  local registered="" exempted="" keys=""
   if ! [[ -f "${tsv}" && -r "${tsv}" ]]; then result 0 "the table ${tsv##*/} can be read"; return; fi
   lines="$(awk 'END{print NR}' "${tsv}")" || { result 0 "the table can be counted"; return; }
   local rows=()
@@ -194,16 +194,18 @@ fx() {
   local name="$1" expect="$2" tsv="$3" d out rc f; shift 3
   d="${W}/fx-${name}"; mkdir -p "${d}/repo" "${d}/work" || { result 0 "fixture ${name}: setup"; return; }
   git -C "${d}/repo" init -q || { result 0 "fixture ${name}: git init"; return; }
-  for f in "$@"; do mkdir -p "${d}/repo/$(dirname "${f}")" && printf '#!/bin/sh\n' >"${d}/repo/${f}" || { result 0 "fixture ${name}: setup"; return; }; done
+  for f in "$@"; do
+    if ! { mkdir -p "${d}/repo/$(dirname "${f}")" && printf '#!/bin/sh\n' >"${d}/repo/${f}"; }; then result 0 "fixture ${name}: setup"; return; fi
+  done
   [[ $# -eq 0 ]] || git -C "${d}/repo" add -- "$@" || { result 0 "fixture ${name}: git add"; return; }
   printf '%s' "${tsv}" >"${d}/t.tsv"
   out="$(check_table "${d}/repo" "${d}/t.tsv" "${d}/work")"
   if grep -q '^FAIL' <<<"${out}"; then rc=1; else rc=0; fi
   if [[ "${expect}" == pass ]]; then
-    [[ ${rc} -eq 0 ]] && r=1 || { r=0; grep '^FAIL' <<<"${out}" | sed 's/^/  /'; }
+    if [[ ${rc} -eq 0 ]]; then r=1; else r=0; grep '^FAIL' <<<"${out}" | sed 's/^/  /'; fi
     result "${r}" "fixture ${name}: passes"
   else
-    { [[ ${rc} -ne 0 ]] && grep '^FAIL' <<<"${out}" | grep -qF -- "${expect}"; } && r=1 || { r=0; sed 's/^/  /' <<<"${out}"; }
+    if [[ ${rc} -ne 0 ]] && grep '^FAIL' <<<"${out}" | grep -qF -- "${expect}"; then r=1; else r=0; printf '  %s\n' "${out//$'\n'/$'\n'  }"; fi
     result "${r}" "fixture ${name}: fails with '${expect}'"
   fi
 }
