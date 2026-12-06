@@ -38,6 +38,9 @@
 #
 # Usage: scripts/tests/fail-closed.test.sh            the real table
 #        FAIL_CLOSED_ROOT=<repo> FAIL_CLOSED_TSV=<file> (fixtures)
+# Some rows run scripts that use Docker (artifact-check.sh, and claim.sh through it),
+# so the suite needs Docker; the macOS CI job expects it skipped (factory#101).
+# needs: docker
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
@@ -121,7 +124,7 @@ check_table() {
   done < <(printf '%s' "${keys}" | cut -f1,2 | sort -u)
 
   # 2. The rows.
-  local d out rc before after outs="" row ln state pending=
+  local d out rc before after outs="" row ln state pending="" kfall=""
   for row in "${rows[@]+"${rows[@]}"}"; do
     ln="${row%%$'\t'*}"; IFS=$'\t' read -r -a fields <<<"${row#*$'\t'}"
     f1="${fields[1]}"; f2="${fields[2]}"; f3="${fields[3]}"; f4="${fields[4]}"; f5="${fields[5]}"; f6="${fields[6]}"; f7="${fields[7]}"; extra="${fields[8]:-}"
@@ -144,6 +147,7 @@ check_table() {
     if [[ -n "${extra}" ]]; then
       local issue="${extra##*#}"
       state="$(${FAIL_CLOSED_ISSUE_STATE:-"${HERE}/tracker-gh.sh" issue-state} ae-lexs/ai-software-factory "${issue}" 2>/dev/null)" || state=""
+      [[ "${state}" == OPEN ]] && kfall+="${f1}"$'\t'"${f2}"$'\t'"${f3}"$'\n'
       if [[ ${ok} -eq 1 ]]; then
         # Refuses: stale, unless its message is shared with another case (checked below).
         if [[ "${state}" == OPEN ]]; then pending+="${ln}"$'\t'"${f1}"$'\t'"${f2}"$'\t'"${f3}"$'\t'"${extra}"$'\n'
@@ -164,8 +168,8 @@ check_table() {
   local ds di da db used="" rest_dup="" pl pk px
   while IFS=$'\t' read -r ds di da db; do
     [[ -n "${ds}" ]] || continue
-    if grep -qxF -- "${ds}"$'\t'"${di}"$'\t'"${da}" <<<"$(cut -f2- <<<"${pending}" | cut -f1-3)" \
-      || grep -qxF -- "${ds}"$'\t'"${di}"$'\t'"${db}" <<<"$(cut -f2- <<<"${pending}" | cut -f1-3)"; then
+    if grep -qxF -- "${ds}"$'\t'"${di}"$'\t'"${da}" <<<"${kfall}" \
+      || grep -qxF -- "${ds}"$'\t'"${di}"$'\t'"${db}" <<<"${kfall}"; then
       known=$((known+1)); printf 'KNOWN %s %s: %s and %s print the same message\n' "${ds}" "${di}" "${da}" "${db}"
       used+="${ds}"$'\t'"${di}"$'\t'"${da}"$'\n'"${ds}"$'\t'"${di}"$'\t'"${db}"$'\n'
     else rest_dup+="${ds} ${di}: ${da} and ${db} print the same message"$'\n'; fi
@@ -243,6 +247,7 @@ FAIL_CLOSED_ISSUE_STATE="${W}/open" fx known-failing-open pass "${KF}" scripts/r
 FAIL_CLOSED_ISSUE_STATE="${W}/closed" fx known-failing-closed 'names an issue that is CLOSED' "${KF}" scripts/r.sh
 FAIL_CLOSED_ISSUE_STATE="${W}/broken" fx known-failing-unreadable 'cannot read the state of factory#7' "${KF}" scripts/r.sh
 FAIL_CLOSED_ISSUE_STATE="${W}/open" fx known-failing-shared-message pass "$(sed "3s|sh -c '.*' _ in|sh -c 'echo \"r: unexpected in\" >\&2; exit 2'|; 3s/r: empty/r: unexpected/; 3s/$/\tknown-failing factory#7/" <<<"${GOODR}")" scripts/r.sh
+FAIL_CLOSED_ISSUE_STATE="${W}/open" fx known-failing-shared-and-failing pass "$(sed "3s|sh -c '.*' _ in|sh -c 'echo \"r: unexpected in\" >\&2; exit 2'|; 3s/r: empty/r: nope/; 3s/$/\tknown-failing factory#7/" <<<"${GOODR}")" scripts/r.sh
 FAIL_CLOSED_ISSUE_STATE="${W}/open" fx known-failing-stale 'remove its stale' "$(sed '4s/$/\tknown-failing factory#7/' <<<"${GOODR}")" scripts/r.sh
 }
 fx no-table-rows 'population is not empty' ''

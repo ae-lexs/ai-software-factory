@@ -75,7 +75,8 @@ Changes to the project go through pull requests. Only the owner merges (see `sta
 1. Add a gitleaks workflow that runs on every pull request and push to `main`, and make it a required check. The factory's own `.github/workflows/gitleaks.yaml` is a working example.
 2. Add a local pre-commit hook that runs the same pinned gitleaks container on staged changes (the factory's `make hooks`, `.githooks/pre-commit` and `scripts/gitleaks-scan.sh`). The factory's `make hooks` also enables `.githooks/pre-push`: a push to `main` needs a `scripts/gate-check.sh` PASS log for the pushed SHA, found in `factory/gate/` under `git rev-parse --git-common-dir` and checked by `scripts/lib/gate-log.sh`; any other ref runs `make ci-local` (#72). Copy `scripts/lib/gate-log.sh` and `scripts/gate-check.sh` with the hook. Copy the script, not just the hook: it mounts the common git directory, so the hook works from a worktree, and it fails when the scan read nothing. Copies carry a `# shared-from:` header and are checked in CI by `scripts/shared-drift-check.sh` ([shared scripts](../standards/hooks-and-checks.md#shared-scripts)).
 3. Enable GitHub secret scanning and push protection on the repo.
-4. Never add an allowlist entry to make a check pass. That counts as weakening a check and needs the owner's approval (`stages/execute.md`). In the pilot, test constants that tripped the hook were renamed instead.
+4. **A new script is registered or exempted.** Every tracked file under `scripts/` (outside `scripts/tests/`), `hooks/` and `.githooks/` has rows in `scripts/tests/fail-closed.tsv` (missing, unreadable, empty and unexpected input, each refused with its own message) or an `exempt` line with a reason. `scripts/tests/fail-closed.test.sh`, in `make test`, fails on one that is neither. A row the script fails today is marked `known-failing factory#N`, naming an open issue; CI reads the issue state with the built-in `GITHUB_TOKEN` (`issues: read`) (factory#101).
+5. Never add an allowlist entry to make a check pass. That counts as weakening a check and needs the owner's approval (`stages/execute.md`). In the pilot, test constants that tripped the hook were renamed instead.
 
 ## 4. Read-only cloud identity
 
@@ -232,6 +233,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.12. §3: a new script is registered in or exempted from the fail-closed table (factory#101). |
 | 2026-12-05 | v0.11. §3: declare the repo's standards (`standards:` block, `scripts/repo-standards.sh`, #76). |
 | 2026-12-05 | v0.10. §9: the sandbox install runs from a plain terminal with every Claude Code session closed; it refuses otherwise (#70). |
 | 2026-12-05 | v0.9. §9 and the hooks table: the pre-push hook needs a `gate-check.sh` log for a push to `main` (#72). |

@@ -1,1 +1,116 @@
-# fail-closed table (factory#101)
+# The fail-closed table (factory#101; scripts/tests/fail-closed.test.sh reads it).
+# row <script> <input> <case> <setup> <command> <exit> <ERE> [known-failing factory#N]
+# exempt <script> <reason>
+# Setups run in a new temp folder (FX); ROOT is the repo. Bad input file: in.md.
+
+row	scripts/checkpoint.sh	file:manifest	missing	:	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/checkpoint.sh" in.md note	2	cannot read .*in.md
+row	scripts/checkpoint.sh	file:manifest	unreadable	echo x > in.md; chmod 000 in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/checkpoint.sh" in.md note	2	cannot read .*in.md
+row	scripts/checkpoint.sh	file:manifest	empty	: > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/checkpoint.sh" in.md note	1	REFUSED
+row	scripts/checkpoint.sh	file:manifest	unexpected	printf 'hello world\n' > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/checkpoint.sh" in.md note	1	REFUSED	known-failing factory#110
+
+row	scripts/claim.sh	file:manifest	missing	:	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/claim.sh" claim in.md	2	cannot read .*in.md
+row	scripts/claim.sh	file:manifest	unreadable	echo x > in.md; chmod 000 in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/claim.sh" claim in.md	2	cannot read .*in.md
+row	scripts/claim.sh	file:manifest	empty	: > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/claim.sh" claim in.md	1	no frontmatter; create artifacts	known-failing factory#112
+row	scripts/claim.sh	file:manifest	unexpected	printf 'hello world\n' > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/claim.sh" claim in.md	2	has no frontmatter
+
+row	scripts/manifest.sh	file:manifest	missing	:	bash "$ROOT/scripts/manifest.sh" get in.md stage	2	cannot read .*in.md
+row	scripts/manifest.sh	file:manifest	unreadable	echo x > in.md; chmod 000 in.md	bash "$ROOT/scripts/manifest.sh" get in.md stage	2	cannot read .*in.md
+row	scripts/manifest.sh	file:manifest	empty	: > in.md	bash "$ROOT/scripts/manifest.sh" get in.md stage	2	empty	known-failing factory#110
+row	scripts/manifest.sh	file:manifest	unexpected	printf 'hello world\n' > in.md	bash "$ROOT/scripts/manifest.sh" get in.md stage	2	no frontmatter	known-failing factory#110
+
+row	scripts/session-check.sh	file:prompt	missing	:	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" in.md	2	cannot read .*in.md
+row	scripts/session-check.sh	file:prompt	unreadable	echo x > in.md; chmod 000 in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" in.md	2	cannot read .*in.md
+row	scripts/session-check.sh	file:prompt	empty	: > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" in.md	1	records no session
+row	scripts/session-check.sh	file:prompt	unexpected	printf 'hello world\n' > in.md	FACTORY_SESSION_ID=fx-session bash "$ROOT/scripts/session-check.sh" in.md	1	records no session	known-failing factory#116
+
+row	scripts/resume.sh	file:manifest	missing	:	bash "$ROOT/scripts/resume.sh" in.md	2	cannot read .*in.md
+row	scripts/resume.sh	file:manifest	unreadable	echo x > in.md; chmod 000 in.md	bash "$ROOT/scripts/resume.sh" in.md	2	cannot read .*in.md
+row	scripts/resume.sh	file:manifest	empty	: > in.md	bash "$ROOT/scripts/resume.sh" in.md	2	empty	known-failing factory#110
+row	scripts/resume.sh	file:manifest	unexpected	printf 'hello world\n' > in.md	bash "$ROOT/scripts/resume.sh" in.md	2	no frontmatter	known-failing factory#110
+
+row	scripts/sync-check.sh	file:manifest	missing	:	bash "$ROOT/scripts/sync-check.sh" in.md	2	cannot read .*in.md
+row	scripts/sync-check.sh	file:manifest	unreadable	echo x > in.md; chmod 000 in.md	bash "$ROOT/scripts/sync-check.sh" in.md	2	cannot read .*in.md
+row	scripts/sync-check.sh	file:manifest	empty	: > in.md	bash "$ROOT/scripts/sync-check.sh" in.md	2	needs repo, id and stage
+row	scripts/sync-check.sh	file:manifest	unexpected	printf 'hello world\n' > in.md	bash "$ROOT/scripts/sync-check.sh" in.md	2	needs repo, id and stage	known-failing factory#110
+
+row	scripts/artifact-check.sh	file:artifact	missing	:	bash "$ROOT/scripts/artifact-check.sh" in.md	2	no such file
+row	scripts/artifact-check.sh	file:artifact	unreadable	echo x > in.md; chmod 000 in.md	bash "$ROOT/scripts/artifact-check.sh" in.md	2	cannot read|Permission denied	known-failing factory#111
+row	scripts/artifact-check.sh	file:artifact	empty	: > in.md	bash "$ROOT/scripts/artifact-check.sh" in.md	1	empty	known-failing factory#111
+row	scripts/artifact-check.sh	file:artifact	unexpected	printf 'hello world\n' > in.md	bash "$ROOT/scripts/artifact-check.sh" in.md	1	no frontmatter	known-failing factory#111
+
+row	scripts/public-artifact-check.sh	file:text	missing	printf 'zzdenyzz\n' > deny; :	PUBLIC_ARTIFACT_DENY_FILE="$FX/deny" bash "$ROOT/scripts/public-artifact-check.sh" in.md	2	not a readable file
+row	scripts/public-artifact-check.sh	file:text	unreadable	printf 'zzdenyzz\n' > deny; echo x > in.md; chmod 000 in.md	PUBLIC_ARTIFACT_DENY_FILE="$FX/deny" bash "$ROOT/scripts/public-artifact-check.sh" in.md	2	not a readable file
+row	scripts/public-artifact-check.sh	file:text	empty	printf 'zzdenyzz\n' > deny; : > in.md	PUBLIC_ARTIFACT_DENY_FILE="$FX/deny" bash "$ROOT/scripts/public-artifact-check.sh" in.md	2	input .*empty	known-failing factory#115
+row	scripts/public-artifact-check.sh	file:text	unexpected	printf 'zzdenyzz\n' > deny; printf 'x\0y\n' > in.md	PUBLIC_ARTIFACT_DENY_FILE="$FX/deny" bash "$ROOT/scripts/public-artifact-check.sh" in.md	2	input .*not text	known-failing factory#115
+
+row	scripts/shared-drift-check.sh	file:copy	missing	:	bash "$ROOT/scripts/shared-drift-check.sh" in.md	2	FAILED CLOSED.*in.md
+row	scripts/shared-drift-check.sh	file:copy	unreadable	echo x > in.md; chmod 000 in.md	bash "$ROOT/scripts/shared-drift-check.sh" in.md	2	FAILED CLOSED.*in.md
+row	scripts/shared-drift-check.sh	file:copy	empty	: > in.md	bash "$ROOT/scripts/shared-drift-check.sh" in.md	2	FAILED CLOSED.*in.md
+row	scripts/shared-drift-check.sh	file:copy	unexpected	printf 'hello world\n' > in.md	bash "$ROOT/scripts/shared-drift-check.sh" in.md	2	FAILED CLOSED.*in.md	known-failing factory#116
+
+row	scripts/public-artifact-check.sh	file:deny	missing	echo ok > text.md; :	bash "$ROOT/scripts/public-artifact-check.sh" text.md	2	PUBLIC_ARTIFACT_DENY_FILE
+row	scripts/public-artifact-check.sh	file:deny	unreadable	echo ok > text.md; echo x > deny; chmod 000 deny	bash "$ROOT/scripts/public-artifact-check.sh" text.md	2	PUBLIC_ARTIFACT_DENY_FILE
+row	scripts/public-artifact-check.sh	file:deny	empty	echo ok > text.md; : > deny	bash "$ROOT/scripts/public-artifact-check.sh" text.md	2	deny file .*empty	known-failing factory#115
+row	scripts/public-artifact-check.sh	file:deny	unexpected	echo ok > text.md; printf 'x\0y\n' > deny	bash "$ROOT/scripts/public-artifact-check.sh" text.md	2	deny file .*not text	known-failing factory#115
+
+row	scripts/repo-standards.sh	file:factory-yaml	missing	:	bash "$ROOT/scripts/repo-standards.sh" --file in.md ae-lexs/ai-software-factory pr_template	1	cannot read .*in.md
+row	scripts/repo-standards.sh	file:factory-yaml	unreadable	echo x > in.md; chmod 000 in.md	bash "$ROOT/scripts/repo-standards.sh" --file in.md ae-lexs/ai-software-factory pr_template	1	cannot read .*in.md
+row	scripts/repo-standards.sh	file:factory-yaml	empty	: > in.md	bash "$ROOT/scripts/repo-standards.sh" --file in.md ae-lexs/ai-software-factory pr_template	1	add a standards: block
+row	scripts/repo-standards.sh	file:factory-yaml	unexpected	printf 'hello world\n' > in.md	bash "$ROOT/scripts/repo-standards.sh" --file in.md ae-lexs/ai-software-factory pr_template	1	add a standards: block	known-failing factory#116
+
+row	scripts/run-tests.sh	file:dir	missing	:	bash "$ROOT/scripts/run-tests.sh" "$FX/d"	2	no such folder	known-failing factory#113
+row	scripts/run-tests.sh	file:dir	unreadable	mkdir d; chmod 000 d	bash "$ROOT/scripts/run-tests.sh" "$FX/d"	2	cannot read	known-failing factory#113
+row	scripts/run-tests.sh	file:dir	empty	mkdir d	bash "$ROOT/scripts/run-tests.sh" "$FX/d"	2	no suites	known-failing factory#113
+row	scripts/run-tests.sh	file:dir	unexpected	echo x > d	bash "$ROOT/scripts/run-tests.sh" "$FX/d"	2	not a folder	known-failing factory#113
+
+row	scripts/factory-config.sh	file:config	missing	:	FACTORY_CONFIG="$FX/in.md" bash "$ROOT/scripts/factory-config.sh" roots	2	no local config
+row	scripts/factory-config.sh	file:config	unreadable	echo x > in.md; chmod 000 in.md	FACTORY_CONFIG="$FX/in.md" bash "$ROOT/scripts/factory-config.sh" roots	2	no local config
+row	scripts/factory-config.sh	file:config	empty	: > in.md	FACTORY_CONFIG="$FX/in.md" bash "$ROOT/scripts/factory-config.sh" roots	2	config .*empty	known-failing factory#114
+row	scripts/factory-config.sh	file:config	unexpected	printf 'hello world\n' > in.md	FACTORY_CONFIG="$FX/in.md" bash "$ROOT/scripts/factory-config.sh" roots	2	unexpected line	known-failing factory#114
+
+row	scripts/mktemp-check.sh	arg:root	missing	:	bash "$ROOT/scripts/mktemp-check.sh" --root	2	Usage
+row	scripts/mktemp-check.sh	arg:root	empty	:	bash "$ROOT/scripts/mktemp-check.sh" --root ''	2	root .*empty	known-failing factory#116
+row	scripts/mktemp-check.sh	arg:root	unexpected	:	bash "$ROOT/scripts/mktemp-check.sh" --root "$FX"	2	not a git work tree
+
+row	scripts/tracker-gh.sh	arg:repo	missing	:	bash "$ROOT/scripts/tracker-gh.sh" issue-state	2	Usage
+row	scripts/tracker-gh.sh	arg:repo	empty	:	bash "$ROOT/scripts/tracker-gh.sh" issue-state '' 1	2	got ''
+row	scripts/tracker-gh.sh	arg:repo	unexpected	:	bash "$ROOT/scripts/tracker-gh.sh" issue-state 'bad repo!' 1	2	got 'bad repo!'
+
+row	scripts/merge-checks.sh	arg:repo	missing	:	bash "$ROOT/scripts/merge-checks.sh"	2	Usage
+row	scripts/merge-checks.sh	arg:repo	empty	:	bash "$ROOT/scripts/merge-checks.sh" '' ''	2	not OWNER/REPO: $
+row	scripts/merge-checks.sh	arg:repo	unexpected	:	bash "$ROOT/scripts/merge-checks.sh" 'bad!' zz	2	not OWNER/REPO: bad!
+
+row	scripts/factory-new.sh	arg:work-item	missing	:	bash "$ROOT/scripts/factory-new.sh"	2	Usage
+row	scripts/factory-new.sh	arg:work-item	empty	:	bash "$ROOT/scripts/factory-new.sh" spec ''	2	not OWNER/REPO#N: $
+row	scripts/factory-new.sh	arg:work-item	unexpected	:	bash "$ROOT/scripts/factory-new.sh" spec zz	2	not OWNER/REPO#N: zz
+
+row	scripts/gate-check.sh	arg:sha	missing	mkdir o	bash "$ROOT/scripts/gate-check.sh" --out "$FX/o" --repo "$ROOT"	2	Usage
+row	scripts/gate-check.sh	arg:sha	empty	mkdir o	bash "$ROOT/scripts/gate-check.sh" --out "$FX/o" --repo "$ROOT" ''	2	SHA .*empty	known-failing factory#116
+row	scripts/gate-check.sh	arg:sha	unexpected	mkdir o	bash "$ROOT/scripts/gate-check.sh" --out "$FX/o" --repo "$ROOT" notasha	2	unknown SHA 'notasha'
+
+row	scripts/gitleaks-scan.sh	arg:mode	missing	:	bash "$ROOT/scripts/gitleaks-scan.sh"	1	usage
+row	scripts/gitleaks-scan.sh	arg:mode	empty	:	bash "$ROOT/scripts/gitleaks-scan.sh" ''	2	mode .*empty	known-failing factory#116
+row	scripts/gitleaks-scan.sh	arg:mode	unexpected	:	bash "$ROOT/scripts/gitleaks-scan.sh" bogus	2	unknown mode 'bogus'
+
+row	hooks/claude-delete-guard	stdin	missing	:	bash "$ROOT/hooks/claude-delete-guard" < "$FX"	2	denied
+row	hooks/claude-delete-guard	stdin	empty	:	printf '' | bash "$ROOT/hooks/claude-delete-guard"	2	denied: empty	known-failing factory#116
+row	hooks/claude-delete-guard	stdin	unexpected	:	echo garbage | bash "$ROOT/hooks/claude-delete-guard"	2	denied: .*not JSON	known-failing factory#116
+
+exempt	.githooks/pre-commit	reads no input of its own: runs the scan-staged make target (factory#77)
+exempt	.githooks/pre-push	reads git's ref lines on stdin; its refusals are tested in pre-push.test.sh (factory#72)
+exempt	hooks/claude-session-tmpdir	a SessionStart hook: on missing or unexpected input it leaves TMPDIR unchanged, says so and exits 0 by design, so the session still starts (factory#51)
+exempt	hooks/notes-pre-commit	reads no input of its own: runs artifact-check.sh on the staged files, whose rows are here
+exempt	scripts/adr-amendment-check.sh	its inputs are two git refs, refused by git; tested in adr-amendment-check.test.sh (needs Docker)
+exempt	scripts/adr_amendment_check.py	run only by adr-amendment-check.sh, in Docker, on the snapshots that script extracts
+exempt	scripts/artifact_check.py	run only by artifact-check.sh, in Docker; its inputs are that script's, whose rows are here
+exempt	scripts/artifact-migrate.sh	a one-off migration (factory#21), already run; not run again
+exempt	scripts/artifact_migrate.py	run only by artifact-migrate.sh, a one-off migration (factory#21), already run
+exempt	scripts/claude-hook.sh	edits the user's Claude Code settings; its refusals are tested in claude-delete-guard.test.sh (factory#46)
+exempt	scripts/claude-sandbox.sh	edits the user's Claude Code settings; its refusals are tested in claude-sandbox.test.sh (factory#51, factory#70)
+exempt	scripts/notes-hook.sh	links one hook in the notes repo; reads only its own config through factory-config.sh, whose rows are here
+exempt	scripts/hook-check.sh	a warning, exit 0 by design unless --strict; its cases are in hook-check.test.sh
+exempt	scripts/shellcheck-baseline.sh	needs ShellCheck in Docker; its baseline input is tested in shellcheck-baseline.test.sh
+exempt	scripts/lib/tmp.sh	a sourced library; its inputs are its callers' arguments, refused in tmp.test.sh (factory#68)
+exempt	scripts/lib/gate-log.sh	a sourced library; its log input is refused in gate-check-advance.test.sh and pre-push.test.sh (factory#72)
+exempt	scripts/lib/prompts.sh	a sourced library; its folder input is refused in session-check.test.sh (factory#41)
+

@@ -46,7 +46,7 @@ jobs:
       - name: make test (bash 3.2, BSD tools)
         env:
           GH_TOKEN: ${{ github.token }}  # the built-in GITHUB_TOKEN, read-only; no personal token (factory#101 Q1)
-          FACTORY_EXPECT_SKIPS: "adr-amendment-check artifact-check claim factory-new-prompts gate-check-advance manifest-mirror"
+          FACTORY_EXPECT_SKIPS: "adr-amendment-check artifact-check claim factory-new-prompts fail-closed gate-check-advance manifest-mirror"
         run: make test
 
   lint:
