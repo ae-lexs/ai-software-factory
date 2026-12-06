@@ -185,6 +185,16 @@ TMPDIR="${T}/sysparent/tmp" FACTORY_CONFIG="${T}/config.sys" case_ "N3 projects 
 sed "s|^FACTORY_PROJECTS_ROOT=.*|FACTORY_PROJECTS_ROOT=\"/private/var/folders/cdg-guardtest\"|" "${T}/config" >"${T}/config.vf"
 FACTORY_CONFIG="${T}/config.vf" case_ "Q3 a projects root under /var/folders: refused" 2 -- "rm /private/var/folders/cdg-guardtest/a" "${SC}"
 
+# factory#130 (factory#114 review I2): a delete root of ~ never makes home
+# deletable; the guard reads checked roots from factory-config.sh delete-roots.
+mkdir -p "${T}/extra"
+printf 'FACTORY_DELETE_ROOTS="%s"\n' "${T}/extra" | cat "${T}/config" - >"${T}/config.xr"
+FACTORY_CONFIG="${T}/config.xr" case_ "#130 a valid extra delete root: a file in it allowed" 0 -- "rm ${T}/extra/a" "${SC}"
+printf 'FACTORY_DELETE_ROOTS="%s:~"\n' "${T}/extra" | cat "${T}/config" - >"${T}/config.tilde"
+FACTORY_CONFIG="${T}/config.tilde" case_ "#130 a delete root of ~: home stays denied, the value named" 2 "'~'" -- "rm ${H}/docs/cv.pdf" "${H}"
+printf 'FACTORY_DELETE_ROOTS="%s"\n' "${H}" | cat "${T}/config" - >"${T}/config.xhome"
+FACTORY_CONFIG="${T}/config.xhome" case_ "#130 a delete root of home itself: denied, the value named" 2 "${H}" -- "rm ${H}/docs/cv.pdf" "${H}"
+
 # Install: a fixture settings file.
 I="${HERE}/claude-hook.sh"; SF="${T}/settings.json"
 printf '{"model":"x","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo bye"}]}]}}\n' >"${SF}"

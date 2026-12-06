@@ -21,5 +21,42 @@ ok "env output evals, deny path with spaces intact" \
   'eval "$("${HERE}/factory-config.sh" env)" && [[ "${PUBLIC_ARTIFACT_DENY_FILE}" == "/notes/My Vault/deny list.txt" ]]'
 ok "unknown repo exits 1" '! "${HERE}/factory-config.sh" locate acme/other#7 2>/dev/null; [[ $? -eq 0 ]] && { "${HERE}/factory-config.sh" locate acme/other#7 >/dev/null 2>&1; [[ $? -eq 1 ]]; }'
 ok "no config exits 2" '( FACTORY_CONFIG="${T}/none" "${HERE}/factory-config.sh" roots >/dev/null 2>&1; [[ $? -eq 2 ]] )'
+# factory#130 (factory#114 review I2): every delete-root entry is an absolute path,
+# never ~, $HOME or any unexpanded variable, never relative or with .., never /,
+# home itself or a parent of home. A refusal exits 3 and names the value.
+H="${T}/home"; mkdir -p "${H}/x" "${T}/ok one" "${T}/ok2"; ln -s "${H}" "${T}/to-home"; ln -s "${T}" "${T}/to-parent"
+dr() { # value-line-for-the-config -> runs delete-roots on a config holding it (HOME=${H})
+  printf 'FACTORY_REPOS=( "acme/app|/w|/c" )\n%s\n' "$1" >"${T}/cfg-dr"
+  ( unset FACTORY_DELETE_ROOTS; HOME="${H}" FACTORY_CONFIG="${T}/cfg-dr" "${HERE}/factory-config.sh" delete-roots )
+}
+refused() { # name config-line value-to-name
+  local out rc; out="$(dr "$2" 2>&1 >/dev/null)"; rc=$?
+  ok "delete-roots refuses $1 (exit 3, names it)" '[[ ${rc} -eq 3 ]] && grep -qF -- "$3" <<<"${out}"'
+}
+ok "delete-roots prints absolute entries one per line, a space intact" \
+  '[[ "$(dr "FACTORY_DELETE_ROOTS=\"${T}/ok one:${T}/ok2\"")" == "${T}/ok one"$'"'"'\n'"'"'"${T}/ok2" ]]'
+ok "delete-roots with no value prints nothing, exit 0" '[[ -z "$(dr "")" ]]'
+ok "delete-roots skips an empty entry" '[[ "$(dr "FACTORY_DELETE_ROOTS=\"${T}/ok2::\"")" == "${T}/ok2" ]]'
+refused "a bare ~"                    'FACTORY_DELETE_ROOTS="~"'                    '~'
+refused "~/x"                         'FACTORY_DELETE_ROOTS="~/x"'                  '~/x'
+refused "~ after a colon (I2)"        'FACTORY_DELETE_ROOTS="/tmp/x:~"'             '~'
+refused "a ~ inside a path"           'FACTORY_DELETE_ROOTS="/a/~b"'                '/a/~b'
+refused "a literal \$HOME"            "FACTORY_DELETE_ROOTS='\$HOME/x'"             '$HOME/x'
+refused "a literal \${HOME}"          "FACTORY_DELETE_ROOTS='\${HOME}'"             '${HOME}'
+refused "any unexpanded variable"     "FACTORY_DELETE_ROOTS='/a/\$FOO'"             '/a/$FOO'
+refused "a relative path"             'FACTORY_DELETE_ROOTS="rel/x"'                'rel/x'
+refused "a ./ path"                   'FACTORY_DELETE_ROOTS="./x"'                  './x'
+refused "a .. component"              'FACTORY_DELETE_ROOTS="/tmp/.."'              '/tmp/..'
+refused "/"                           'FACTORY_DELETE_ROOTS="/"'                    '/'
+refused "//"                          'FACTORY_DELETE_ROOTS="//"'                   '//'
+refused "home itself"                 "FACTORY_DELETE_ROOTS=\"${H}\""               "${H}"
+refused "home with a trailing /"      "FACTORY_DELETE_ROOTS=\"${H}/\""              "${H}/"
+refused "home spelled with /./"       "FACTORY_DELETE_ROOTS=\"${T}/./home\""        "${T}/./home"
+refused "a parent of home"            "FACTORY_DELETE_ROOTS=\"${T}\""               "${T}"
+refused "a link to home"              "FACTORY_DELETE_ROOTS=\"${T}/to-home\""       "${T}/to-home"
+refused "a link to a parent of home"  "FACTORY_DELETE_ROOTS=\"${T}/to-parent\""     "${T}/to-parent"
+ok "a folder inside home is allowed" '[[ "$(dr "FACTORY_DELETE_ROOTS=\"${H}/x\"")" == "${H}/x" ]]'
+ok "delete-roots refuses a ~ seeded from the environment (exit 3)" \
+  '( printf "FACTORY_REPOS=()\n" >"${T}/cfg-env"; HOME="${H}" FACTORY_DELETE_ROOTS="~" FACTORY_CONFIG="${T}/cfg-env" "${HERE}/factory-config.sh" delete-roots >/dev/null 2>&1; [[ $? -eq 3 ]] )'
 echo "factory-config: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

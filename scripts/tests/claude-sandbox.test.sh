@@ -102,6 +102,12 @@ c="$(mkr /var/folders/yy/C/scratch edit)"
 FACTORY_CONFIG="${c}" CLAUDE_SETTINGS_FILE="${T}/f1c.json" "${I}" install >/dev/null 2>&1; is "F1: a root under /var/folders (the Edit deny covers it): refused (1)" "$?" 1
 sed "s#^FACTORY_DELETE_ROOTS=.*#FACTORY_DELETE_ROOTS=\"${UT}/sub\"#" "${T}/config" >"${T}/cfg-xr"
 FACTORY_CONFIG="${T}/cfg-xr" CLAUDE_SETTINGS_FILE="${T}/f1d.json" "${I}" install >/dev/null 2>&1; is "F1: an extra root inside the temp folder: refused (1)" "$?" 1
+# factory#130: a delete root of ~ is refused, the value named, not widened to home.
+sed "s#^FACTORY_DELETE_ROOTS=.*#FACTORY_DELETE_ROOTS=\"${X1}:~\"#" "${T}/config" >"${T}/cfg-tilde"
+out="$(FACTORY_CONFIG="${T}/cfg-tilde" CLAUDE_SETTINGS_FILE="${T}/f130.json" "${I}" install 2>&1)"; rc=$?
+is "#130 a delete root of ~: install refused (1)" "${rc}" 1
+grep -qF "'~'" <<<"${out}"; is "#130 the refusal names the value" "$?" 0
+is "#130 nothing written" "$([[ -e "${T}/f130.json" ]] && echo written || echo none)" none
 c="$(mkr "${UT}/sr" rev)"
 FACTORY_CONFIG="${c}" CLAUDE_SETTINGS_FILE="${T}/f1e.json" "${I}" install >/dev/null 2>&1; is "F1: the scratch root inside the temp folder: refused (1)" "$?" 1
 CLAUDE_SANDBOX_USER_TEMP=/var/folders/qq/T CLAUDE_SETTINGS_FILE="${T}/f1f.json" "${I}" install >/dev/null 2>&1
