@@ -134,13 +134,18 @@ merge_mode() {
 # (#123, D1 a): such a repo closes execute only on a gate-check.sh log,
 # whatever its merge mode. A present key counts whatever its value: a
 # malformed list is refused later by the log check (targets must match).
-has_gate() {
-  [[ -n "$1" && -r "${HERE}/../factory.yaml" ]] || return 1
+has_gate() { # repo -> 0: the entry has a `gate` key (whatever its value); 1: it has none;
+  # 2: factory.yaml can't be read, or a line in the entry names `gate` in a shape this
+  # reader doesn't know (quoted, spaced, nested). Exit 2 is a refusal, never "no gate"
+  # (#123 review attempt 1, F1; K1).
+  [[ -n "$1" ]] || return 2
+  [[ -f "${HERE}/../factory.yaml" && -r "${HERE}/../factory.yaml" ]] || return 2
   awk -v r="  $1:" '
     $0 == r { inrepo = 1; next }
     inrepo && /^  [^ ]/ { inrepo = 0 }
-    inrepo && /^    gate:/ { found = 1; exit }
-    END { exit !found }
+    inrepo && /^    gate:/ { found = 1; next }
+    inrepo { k = $0; sub(/^[[:space:]]+/, "", k); if (k ~ /^["\047]?gate["\047]?[[:space:]]*:/) { bad = 1; exit } }
+    END { if (bad) exit 2; exit !found }
   ' "${HERE}/../factory.yaml"
 }
 
@@ -326,7 +331,14 @@ advance() { # evidence next text
   fi
   local needlog=0
   if [[ "${mmode}" == direct-push ]]; then needlog=1
-  elif [[ -n "${mmode}" ]] && has_gate "$(get repo)"; then needlog=1; fi
+  elif [[ -n "${mmode}" ]]; then
+    local hg=0; has_gate "$(get repo)" || hg=$?
+    case "${hg}" in
+      0) needlog=1 ;;
+      1) ;;
+      *) echo "manifest: can't read whether '$(get repo)' lists gate targets in factory.yaml (an unreadable file, or a gate key in a shape the reader doesn't know); closing execute fails closed (#123); stage not advanced" >&2; exit 2 ;;
+    esac
+  fi
   if [[ ${needlog} -eq 1 ]]; then
     local lg="${ev%%[[:space:]]*}" lsha
     lg="${lg%:}"   # "gate-<sha>.log: text" is allowed
