@@ -9,5 +9,5 @@ set -euo pipefail
 top="$(git rev-parse --show-toplevel)"
 "${top}/scripts/hook-check.sh" >/dev/null || true
 # The caller's MAKEFLAGS would reach make: n skips the scan, i hides its
-# failure (K2, standards/hooks-and-checks.md; #77 review F1).
-exec env -u MAKEFLAGS -u MFLAGS -u GNUMAKEFLAGS make -C "${top}" --no-print-directory scan-staged   # every check is a make target (#77)
+# failure (K2, standards/hooks-and-checks.md; factory#77 review F1).
+exec env -u MAKEFLAGS -u MFLAGS -u GNUMAKEFLAGS make -C "${top}" --no-print-directory scan-staged   # every check is a make target (factory#77)

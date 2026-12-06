@@ -85,8 +85,9 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 | `scripts/adr-amendment-check.sh`, `scripts/adr_amendment_check.py` | CI on every pull request |
 | `scripts/tests/gitleaks-scan.test.sh`, `scripts/tests/hook-check.test.sh` | the repo's script tests |
 | `scripts/shared-drift-check.sh` | CI: the check below |
+| `scripts/lib/tmp.sh` | the shared scripts and suites above that source it (factory#68, factory#108) |
 
-**The header.** Each copy carries one line naming its source: `# shared-from: ae-lexs/ai-software-factory@<40-hex commit> <path>`, on line 2 after a shebang, otherwise on line 1. With that line removed, the copy is byte-identical to the source at that commit. Sources are written to read correctly in any repo: absolute URLs, no repo-relative paths or targets.
+**The header.** Each copy carries one line naming its source: `# shared-from: ae-lexs/ai-software-factory@<40-hex commit> <path>`, on line 2 after a shebang, otherwise on line 1. With that line removed, the copy is byte-identical to the source at that commit. Sources are written to read correctly in any repo: absolute URLs, no repo-relative paths or targets. An issue reference names its repo (`factory#68`, never `#68`), and a file a shared script sources is in the table too; `scripts/tests/shared-sources.test.sh` checks both (factory#108).
 
 **The check.** `scripts/shared-drift-check.sh` compares every file that carries a header with its source at the pinned commit (fetched from `raw.githubusercontent.com`), and fails on any difference. It fails closed on a header that is malformed, misplaced (above a shebang, or on line 2 without one) or names any repo but this one; on a source it can't fetch; and on a run that finds no header at all. A header quoted further down a document is not a copy. Run it in the consuming repo's CI on every pull request and push to `main`. Tests: `scripts/tests/shared-drift-check.test.sh`.
 
@@ -142,6 +143,7 @@ Every execute run reads this section **before it writes code** (`stages/execute.
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.12.3. Shared scripts: `scripts/lib/tmp.sh` in the table; issue references in a source are absolute; `shared-sources.test.sh` checks both (factory#108). |
 | 2026-12-05 | v0.12.2. K5: the shell variable is written quoted, `"$$VAR"`; the test also checks the "never `$(VAR)`" half (#96 review attempt 2 N1, N2; Alexis). |
 | 2026-12-05 | v0.12.1. K5: an environment value is read in the recipe as `$$VAR`, never `$(VAR)`; the test runs make on a fixture (#96 review F1). |
 | 2026-12-05 | v0.12. Known failure classes K1-K5, read by every execute before it writes code (#96). |

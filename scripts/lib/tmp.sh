@@ -1,27 +1,27 @@
 # shellcheck shell=bash
-# Temp paths for every factory script and suite (#68, standards/hooks-and-checks.md).
+# Temp paths for every factory script and suite (factory#68, standards/hooks-and-checks.md).
 # The only file that may name the system temp command (scripts/mktemp-check.sh).
 #
 #   . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2      (../lib/tmp.sh from scripts/tests/)
 #   tmp_dir  VAR [PARENT]   a new empty folder; PARENT defaults to ${TMPDIR:-/tmp}
 #                           and must be under it or under /tmp
 #   tmp_file VAR [PARENT]   a new empty regular file; PARENT defaults to the temp
-#                           root, and may be any existing folder (D3: manifest.sh
+#                           root, and may be any existing folder (factory#68 D3: manifest.sh
 #                           writes beside the manifest, so its mv is a rename)
 #
 # Each call stands alone on its own line, as a plain command: never inside
-# $( ), backticks or a pipeline (Alexis, 2026-11-29, D1). Set the cleanup trap
+# $( ), backticks or a pipeline (Alexis, 2026-11-29, factory#68 D1). Set the cleanup trap
 # on the next line, after it returns.
 #
-# New by construction (F2): mktemp -u only proposes a name; the helper creates
+# New by construction (factory#68 F2): mktemp -u only proposes a name; the helper creates
 # the path itself, with mkdir (fails if it exists) or under set -C (noclobber),
 # so it never accepts a path that was already there. The returned path is the
 # resolved parent plus that name, so Docker can mount it (macOS /var).
 #
 # On any failure it prints "tmp: FAILED CLOSED. <why>" and runs exit 2, which
 # ends a subshell too, so a caller under || or if never goes on with an empty
-# or wrong path. A path it created before failing is removed first (D3, F3).
-# It sets VAR with printf -v and reads it back (F1); its own names start with
+# or wrong path. A path it created before failing is removed first (factory#68 D3, F3).
+# It sets VAR with printf -v and reads it back (factory#68 F1); its own names start with
 # __tmp_, and a VAR with that prefix is refused.
 
 __tmp_fail() { echo "tmp: FAILED CLOSED. $*" >&2; exit 2; }
@@ -52,7 +52,7 @@ __tmp_make() { # dir|file VAR [PARENT]
   if [[ "${__tmp_mode}" == dir ]]; then
     mkdir -m 700 "${__tmp_path}" 2>/dev/null || __tmp_fail "'${__tmp_path}' already exists or can't be created"
   else
-    # I1: set -C refuses only an existing regular file, and opening an existing
+    # factory#68 I1: set -C refuses only an existing regular file, and opening an existing
     # FIFO for writing blocks. So refuse any existing name first (symlink, FIFO,
     # device), then create, then accept only a regular, non-symlink, empty file.
     # The threat model is our own bugs, not an attacker (standards/hooks-and-checks.md).
@@ -67,7 +67,7 @@ __tmp_make() { # dir|file VAR [PARENT]
       __tmp_fail "'${__tmp_path}' is not a new regular empty file"
     fi
   fi
-  # From here on the path is ours: remove it before failing (D3).
+  # From here on the path is ours: remove it before failing (factory#68 D3).
   if ! printf -v "${__tmp_var}" '%s' "${__tmp_path}" 2>/dev/null || [[ "${!__tmp_var}" != "${__tmp_path}" ]]; then
     if [[ "${__tmp_mode}" == dir ]]; then rmdir "${__tmp_path}"; else rm -f "${__tmp_path}"; fi
     __tmp_fail "could not set ${__tmp_var} (readonly?); '${__tmp_path}' removed"
