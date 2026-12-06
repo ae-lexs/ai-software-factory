@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# A coarse lint check for temp paths (#68, standards/hooks-and-checks.md;
-# Alexis, 2026-11-29, D2 and F4). It is a heuristic: the guarantee is
+# A coarse lint check for temp paths (factory#68, the factory's
+# standards/hooks-and-checks.md; Alexis, 2026-11-29, factory#68 D2 and F4). It is a heuristic: the guarantee is
 # scripts/tests/tmp.test.sh, which runs every caller with a failing temp command.
 # In every tracked shell file other than scripts/lib/tmp.sh:
 #   - the system temp command's name fails anywhere on a line: code, strings,
@@ -11,8 +11,8 @@
 #     backtick, not continued with a trailing backslash, and not continuing one.
 #     So $(tmp_, `tmp_, | tmp_ and continued lines all fail.
 # Shell files are the tracked files whose first line is a sh or bash shebang,
-# as in scripts/shellcheck-baseline.sh. No baseline: zero findings allowed.
-# Run by `make lint` after ShellCheck.
+# as in the factory's scripts/shellcheck-baseline.sh. No baseline: zero findings allowed.
+# Run by the repo's lint target (or its CI job) after ShellCheck.
 # Exit 0: clean. Exit 1: findings, one `file:line: why` each. Exit 2: usage, or
 # the root is not a git work tree.
 #
@@ -53,7 +53,7 @@ while IFS= read -r -d '' f; do
 done < <(git -C "${root}" ls-files -z)
 
 if [[ ${found} -ne 0 ]]; then
-  echo "mktemp-check: FAILED. Create temp paths only through the helper ${HELPER}, one plain call per line (#68)" >&2
+  echo "mktemp-check: FAILED. Create temp paths only through the helper ${HELPER}, one plain call per line (factory#68)" >&2
   exit 1
 fi
 echo "mktemp-check: clean"
