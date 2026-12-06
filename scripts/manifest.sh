@@ -317,8 +317,10 @@ advance() { # evidence next text
   # #71 (D1, D2): closing execute in a direct-push repo needs a gate-check.sh
   # PASS log as evidence: its first word names gate-<full sha>.log in this
   # manifest's folder, whose last line is `gate-check: PASS <that sha>`.
-  # #123 (D1 a): so does closing execute in any repo that lists `gate` targets,
-  # such as the factory on the pull-request flow; a pull-request repo with no
+  # #123 (D1 a): so does closing execute in any repo whose entry has a `gate`
+  # key, whatever its value (gate-check.sh then needs real targets to PASS),
+  # such as the factory on the pull-request flow; a gate key it can't read is
+  # a refusal (has_gate exit 2); a pull-request repo with no
   # `gate` (RMP) keeps free-text evidence (CI on the PR head).
   # I1 (review 2, Alexis): closing execute fails closed unless the repo's merge
   # mode reads as exactly direct-push or pull-request (factory.yaml missing or

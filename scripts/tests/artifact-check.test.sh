@@ -366,8 +366,9 @@ refused "close-unfinished completed (not an unfinished way)" "${f}" "${MS}" clos
 refused "close-unfinished banana"    "${f}" "${MS}" close-unfinished "${f}" banana acme/app#55 "x"
 # By design (#64 D1/D5, #71 item 3), close-unfinished from execute in a repo
 # whose advance needs a gate-check.sh log (the factory: direct-push before,
-# gate targets since #123) needs none: its evidence is the superseding item. The same fixture's advance out of execute is refused without one, so
-# the exemption is close-unfinished's alone, not a missing check.
+# gate targets since #123) needs none: its evidence is the superseding item.
+# The same fixture's advance out of execute is refused without one, so the
+# exemption is close-unfinished's alone, not a missing check.
 w=$((w+1)); m12 "${T}/work/${w}/manifest.md" execute; f="${T}/work/${w}/manifest.md"
 sed -i.b 's|^repo: .*|repo: ae-lexs/ai-software-factory|' "${f}" && rm -f "${f}.b"
 cp "${f}" "${T}/m12.before"
