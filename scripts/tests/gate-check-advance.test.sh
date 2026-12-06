@@ -192,10 +192,10 @@ entry_refused comment-4 "${G4} { print \"    # gate targets\" } { print }" '# ga
 entry_refused comment-0 "${G4} { print \"# gate targets\" } { print }" '# gate targets'
 entry_refused comment-6 "\$0 ~ /^      commit: / { print \"      # commit style\" } { print }" '# commit style'
 entry_refused tag       "${G4} { sub(/^    gate:/, \"    !!str gate:\") } { print }" '!!str gate'
-entry_refused anchor    "${G4} { sub(/^    gate:/, \"    \\&k gate:\") } { print }" '&k gate'
+entry_refused anchor    "${G4} { \$0 = \"    &k gate: [test, lint, scan]\" } { print }" '&k gate'
 entry_refused explicit  "${G4} { print \"    ? gate\"; sub(/^    gate:/, \"    :\") } { print }" '\? gate'
 entry_refused alias     "${G4} { \$0 = \"    gate: *g\" } { print }" 'gate: \*g'
-entry_refused anchored-value "${G4} { sub(/^    gate: /, \"    gate: \\&g \") } { print }" 'gate: &g'
+entry_refused anchored-value "${G4} { \$0 = \"    gate: &g [test, lint, scan]\" } { print }" 'gate: &g'
 # A tagged merge value is refused before has_gate runs, by I1 (merge mode
 # unreadable). The real file's shape (a column-0 comment past a blank line
 # after the entry, trailing comments on value lines) still reads: the

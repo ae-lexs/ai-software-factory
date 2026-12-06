@@ -125,28 +125,65 @@ merge_mode() {
   [[ -n "$1" && -r "${HERE}/../factory.yaml" ]] || return 0
   awk -v r="  $1:" '
     $0 == r { inrepo = 1; next }
-    inrepo && /^  [^ ]/ { inrepo = 0 }
+    inrepo && /^  [^ #]/ { inrepo = 0 }
     inrepo && /^    merge:/ { v = $0; sub(/^    merge:[[:space:]]*/, "", v); sub(/[[:space:]]+#.*$/, "", v); print v; exit }
   ' "${HERE}/../factory.yaml"
 }
 
 # Whether the repo lists a `gate:` key in factory.yaml `repos.<owner/repo>`
 # (#123, D1 a): such a repo closes execute only on a gate-check.sh log,
-# whatever its merge mode. A present key counts whatever its value: a
-# malformed list is refused later by the log check (targets must match).
-has_gate() { # repo -> 0: the entry has a `gate` key (whatever its value); 1: it has none;
-  # 2: factory.yaml can't be read, or a line in the entry names `gate` in a shape this
-  # reader doesn't know (quoted, spaced, nested). Exit 2 is a refusal, never "no gate"
-  # (#123 review attempt 1, F1; K1).
+# whatever its merge mode.
+#
+# The entry is read only in its canonical form (#123 review attempt 2 F1', K1;
+# orchestrator decision, 2026-12-06): the entry line `  <owner/repo>:` once;
+# under it `    merge: <word>`, `    gate: [<word>, ...]` and `    standards:`,
+# each at most once, and under standards `      <key>: <value>` lines; blank
+# lines; a trailing ` # comment` on a value line. Any other line inside the
+# entry is refused with its number: a comment line at any indent (one past the
+# entry's last line is outside it), a tab, an odd indent, a tagged, anchored,
+# quoted or explicit key, an alias, anchored or tagged value, a block list. A
+# line that names the repo but isn't the exact entry line is refused too.
+has_gate() { # repo -> 0: the entry lists `gate`; 1: it has none, or the repo isn't listed;
+  # 2: factory.yaml can't be read, or a line isn't of the canonical form (named on
+  # stderr as factory.yaml:<n>). Exit 2 is a refusal, never "no gate".
   [[ -n "$1" ]] || return 2
-  [[ -f "${HERE}/../factory.yaml" && -r "${HERE}/../factory.yaml" ]] || return 2
-  awk -v r="  $1:" '
-    $0 == r { inrepo = 1; next }
-    inrepo && /^  [^ ]/ { inrepo = 0 }
-    inrepo && /^    gate:/ { found = 1; next }
-    inrepo { k = $0; sub(/^[[:space:]]+/, "", k); if (k ~ /^["\047]?gate["\047]?[[:space:]]*:/) { bad = 1; exit } }
+  local fy="${HERE}/../factory.yaml"
+  [[ -f "${fy}" && -r "${fy}" ]] || { echo "manifest: factory.yaml can't be read" >&2; return 2; }
+  awk -v r="  $1:" -v name="$1" '
+    function refuse(n, l) {
+      printf "manifest: factory.yaml:%d: %s: not a line of the canonical repo entry (#123)\n", n, l > "/dev/stderr"
+      bad = 1; exit
+    }
+    function val(s) { sub(/[[:space:]]+#.*$/, "", s); return s }
+    $0 == r { if (seen) refuse(NR, $0); inrepo = 1; seen = 1; next }
+    !inrepo { if ($0 !~ /^[[:space:]]*#/ && index($0, name)) refuse(NR, $0); next }
+    /^[ ]*$/ { next }
+    /^[ ]*\t/ { refuse(NR, $0) }
+    /^[ ]*#/ { if (!pend) { pn = NR; pl = $0 }; pend = 1; next }
+    /^[^ ]/ || /^  [^ ]/ { inrepo = 0; pend = 0; if (index($0, name)) refuse(NR, $0); next }
+    pend { refuse(pn, pl) }
+    /^    merge: / {
+      if (m++) refuse(NR, $0)
+      if (val(substr($0, 12)) !~ /^[a-z-]+$/) refuse(NR, $0)
+      instd = 0; next
+    }
+    /^    gate: / {
+      if (found++) refuse(NR, $0)
+      if (val(substr($0, 11)) !~ /^\[([A-Za-z0-9_-]+(,[ ]*[A-Za-z0-9_-]+)*)?\]$/) refuse(NR, $0)
+      instd = 0; next
+    }
+    /^    standards:/ {
+      if (st++ || val(substr($0, 15)) != "") refuse(NR, $0)
+      instd = 1; next
+    }
+    instd && /^      [a-z_]+: / {
+      v = $0; sub(/^      [a-z_]+: /, "", v); v = val(v)
+      if (v == "" || v ~ /^[&*!|>]/) refuse(NR, $0)
+      next
+    }
+    { refuse(NR, $0) }
     END { if (bad) exit 2; exit !found }
-  ' "${HERE}/../factory.yaml"
+  ' "${fy}"
 }
 
 set_key() { # key value
@@ -338,7 +375,7 @@ advance() { # evidence next text
     case "${hg}" in
       0) needlog=1 ;;
       1) ;;
-      *) echo "manifest: can't read whether '$(get repo)' lists gate targets in factory.yaml (an unreadable file, or a gate key in a shape the reader doesn't know); closing execute fails closed (#123); stage not advanced" >&2; exit 2 ;;
+      *) echo "manifest: can't read whether '$(get repo)' lists gate targets in factory.yaml (an unreadable file, or a line of its entry not in the canonical form, named above); closing execute fails closed (#123); stage not advanced" >&2; exit 2 ;;
     esac
   fi
   if [[ ${needlog} -eq 1 ]]; then
