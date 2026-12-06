@@ -172,9 +172,10 @@ check_table() {
     if [[ ${ok} -eq 0 ]]; then printf '%s\n' "${out}" | head -n 5 | sed 's/^/  | /'; fi
     result "${ok}" "line ${ln}: ${f1} ${f2} ${f3} refuses${why:+ (${why})}"
   done
-  # Its own message: per script and input, case outputs differ.
+  # Its own message: per script and input, the K1 case outputs differ (two rows
+  # of the same case, and the silent-pass cases, are not compared).
   local dup
-  dup="$(printf '%s' "${outs}" | awk -v RS=$'\x1e' -F'\t' 'NF>=4 { k=$1 FS $2 FS $4; if (k in seen && !((seen[k] == "missing" && $3 == "unreadable") || (seen[k] == "unreadable" && $3 == "missing"))) print $1 "\t" $2 "\t" seen[k] "\t" $3; else if (!(k in seen)) seen[k]=$3 }')"
+  dup="$(printf '%s' "${outs}" | awk -v RS=$'\x1e' -F'\t' 'NF>=4 && $3 ~ /^(missing|unreadable|empty|unexpected)$/ { k=$1 FS $2 FS $4; if (k in seen && seen[k] != $3 && !((seen[k] == "missing" && $3 == "unreadable") || (seen[k] == "unreadable" && $3 == "missing"))) print $1 "\t" $2 "\t" seen[k] "\t" $3; else if (!(k in seen)) seen[k]=$3 }')"
   # A shared message is KNOWN when one of the two rows is marked known-failing
   # (an open issue); a known-failing row that refuses with its own message is stale.
   local ds di da db used="" rest_dup="" pl pk px

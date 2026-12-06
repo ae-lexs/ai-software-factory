@@ -57,6 +57,7 @@ row	scripts/repo-standards.sh	file:factory-yaml	missing	:	bash "$ROOT/scripts/re
 row	scripts/repo-standards.sh	file:factory-yaml	unreadable	echo x > in.md; chmod 000 in.md	bash "$ROOT/scripts/repo-standards.sh" --file in.md ae-lexs/ai-software-factory pr_template	1	cannot read .*in.md
 row	scripts/repo-standards.sh	file:factory-yaml	empty	: > in.md	bash "$ROOT/scripts/repo-standards.sh" --file in.md ae-lexs/ai-software-factory pr_template	1	add a standards: block
 row	scripts/repo-standards.sh	file:factory-yaml	unexpected	printf 'hello world\n' > in.md	bash "$ROOT/scripts/repo-standards.sh" --file in.md ae-lexs/ai-software-factory pr_template	1	add a standards: block	known-failing factory#116
+row	scripts/repo-standards.sh	file:factory-yaml	stops-early	printf 'repos:\n  o/r:\n    merge: direct-push\n    standards:\n      sources: [CONTRIBUTING.md]\n      bogus_key: x\n      commit: conventional\n' > in.md	bash "$ROOT/scripts/repo-standards.sh" --file in.md o/r sources	1	unknown key 'bogus_key'
 
 row	scripts/run-tests.sh	file:dir	missing	:	bash "$ROOT/scripts/run-tests.sh" "$FX/d"	2	no such folder	known-failing factory#113
 row	scripts/run-tests.sh	file:dir	unreadable	mkdir d; chmod 000 d	bash "$ROOT/scripts/run-tests.sh" "$FX/d"	2	cannot read	known-failing factory#113
@@ -67,6 +68,7 @@ row	scripts/factory-config.sh	file:config	missing	:	FACTORY_CONFIG="$FX/in.md" b
 row	scripts/factory-config.sh	file:config	unreadable	echo x > in.md; chmod 000 in.md	FACTORY_CONFIG="$FX/in.md" bash "$ROOT/scripts/factory-config.sh" roots	2	no local config
 row	scripts/factory-config.sh	file:config	empty	: > in.md	FACTORY_CONFIG="$FX/in.md" bash "$ROOT/scripts/factory-config.sh" roots	2	config .*empty	known-failing factory#114
 row	scripts/factory-config.sh	file:config	unexpected	printf 'hello world\n' > in.md	FACTORY_CONFIG="$FX/in.md" bash "$ROOT/scripts/factory-config.sh" roots	2	unexpected line	known-failing factory#114
+row	scripts/factory-config.sh	file:config	skips-row	printf 'FACTORY_REPOS=( "o/r|/w|/c" "garbage" )\n' > in.md	FACTORY_CONFIG="$FX/in.md" bash "$ROOT/scripts/factory-config.sh" roots	2	garbage	known-failing factory#114
 
 row	scripts/mktemp-check.sh	arg:root	missing	:	bash "$ROOT/scripts/mktemp-check.sh" --root	2	Usage
 row	scripts/mktemp-check.sh	arg:root	empty	:	bash "$ROOT/scripts/mktemp-check.sh" --root ''	2	root .*empty	known-failing factory#116
@@ -95,6 +97,8 @@ row	scripts/gitleaks-scan.sh	arg:mode	unexpected	:	bash "$ROOT/scripts/gitleaks-
 row	hooks/claude-delete-guard	stdin	missing	:	bash "$ROOT/hooks/claude-delete-guard" < "$FX"	2	denied
 row	hooks/claude-delete-guard	stdin	empty	:	printf '' | bash "$ROOT/hooks/claude-delete-guard"	2	denied: empty	known-failing factory#116
 row	hooks/claude-delete-guard	stdin	unexpected	:	echo garbage | bash "$ROOT/hooks/claude-delete-guard"	2	denied: .*not JSON	known-failing factory#116
+row	hooks/claude-delete-guard	stdin	one-form	:	printf '%s' '{"tool_name":"Bash","tool_input":{"command":"/bin/rm -rf /etc/zz"},"cwd":"/tmp"}' | bash "$ROOT/hooks/claude-delete-guard"	2	denied
+row	hooks/claude-delete-guard	stdin	one-form	:	printf '%s' '{"tool_name":"Bash","tool_input":{"command":"env rm -rf /etc/zz"},"cwd":"/tmp"}' | bash "$ROOT/hooks/claude-delete-guard"	2	denied
 
 exempt	.githooks/pre-commit	reads no input of its own: runs the scan-staged make target (factory#77)
 exempt	.githooks/pre-push	reads git's ref lines on stdin; its refusals are tested in pre-push.test.sh (factory#72)
