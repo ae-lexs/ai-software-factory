@@ -19,7 +19,7 @@ context → spec → split → execute → review → merge → verify → done
 
 **Order rules:**
 - Execute owns green checks; review starts only on a green head.
-- Review completes, with `review.md` committed, before the merge. Alexis merges; agent merging is a planned change, not active.
+- Review completes, with `review.md` committed, before the merge. Alexis merges, or the agent does in a run whose prompt from Alexis allows it, under the agent-merge policy (`review.md`, Agent merge; #125). Merges are squash merges; the red-commit proof stays on the PR.
 - Verify happens after the merge.
 - A stage is left through its gate, with `gate_evidence` recorded in the manifest, or sent back by `scripts/manifest.sh reopen`, with `reopened` (the reason, never gate evidence) recorded instead. An item that ends without finishing leaves through `scripts/manifest.sh close-unfinished`, whose evidence is the superseding item or Alexis's recorded decision (#64).
 - **One owner at a time.** A session claims the work item before it starts a stage and releases it when the stage closes (`scripts/claim.sh`, the manifest's `owner` and `claimed_at`). A session that finds the item held by another stops and reports; only Alexis clears a stale claim. One session holds one item.

@@ -20,7 +20,7 @@
 
 ## Context loaded
 - The spec and the diff.
-- For your own PRs, also a short fresh-session check with only the spec and the diff.
+- For your own PRs, also a short fresh-session check with the spec, the diff and the PR body (the PR body so the check can test its claims and links, lens L2; #125).
 - Review lenses: [`standards/review-lenses.md`](../standards/review-lenses.md). Every lens is applied to the diff; a hit is a finding at the lens's severity.
 
 ## Skills
@@ -40,11 +40,12 @@
 - **Approver: Alexis, who merges**, except under the agent-merge policy below.
 
 **Agent merge** (Alexis, 2026-12-05, #125; replaces the 2026-11-29 "planned change, not active"). Only in a run whose prompt from Alexis allows it, as the agent identity (write access, no admin, no bypass; #105). Otherwise Alexis merges.
-- **Every change goes through a PR.** The agent merges its own PR with a merge commit, never a squash, and only when all of these hold:
+- **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold:
   - all required checks are green on the head;
   - the branch is up to date with `main`;
   - a fresh-context review passes, with `review.md` committed;
-  - the PR description passes the link check: the public-artifact check, and every claim links its source (lens L2).
+  - the PR description passes the link check: the public-artifact check, and every claim links its source (lens L2);
+  - **the red-commit proof lives on the PR**: the squash leaves only the green result on `main`, so the PR body links the red commit and its failing output, and the branch is kept, so the link keeps resolving.
 - **After every merge, verify on the merge commit** (`stages/verify.md`). If `main`'s CI goes red or verify fails, open a revert PR at once, merge it when its checks are green, then stop that run's lane and report.
 - **Never** weaken or remove a check, test, guard or protection, and never change repo settings or branch protection. If a fix seems to need that, park the item.
 

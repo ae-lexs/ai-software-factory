@@ -102,7 +102,7 @@ Order: architecture → types → lint/CI → test → docs last.
 | Branch name | architecture | the factory computes the name from the adapter (`scripts/repo-standards.sh branch-name <repo> <N> <type> <title>`, as built in #76); there is no free-text place to type a fixed name | factory |
 | Branch name (backstop) | CI | a ruleset or a job that fails a PR whose head ref doesn't match `^(feat|fix|refactor|docs|test|chore|perf|ci)/` | RMP |
 | PR title = squash message | CI | a PR-title job (Conventional Commits, type table, scope list); error names the allowed types | RMP |
-| Commit messages on branches | none needed (squash-merge repos); written rule (direct-push repos) | under squash they are removed and CONTRIBUTING says they may be informal. In a direct-push repo (the factory) every branch commit lands on `main` as written, so the factory's CONTRIBUTING.md §1 asks for Conventional Commits on every commit; no check reads them (#77 D1) | RMP: n/a; factory: `CONTRIBUTING.md` |
+| Commit messages on branches | none needed (squash-merge repos); written rule (direct-push repos) | under squash they are removed and CONTRIBUTING says they may be informal. ~~In a direct-push repo (the factory) every branch commit lands on `main` as written, so the factory's CONTRIBUTING.md §1 asks for Conventional Commits on every commit; no check reads them (#77 D1)~~ (2026-12-06, #125) The factory is squash-merged too, so its PR title is the commit on `main`; CONTRIBUTING.md §1 asks for Conventional Commits on the PR title and on branch commits; no check reads them | RMP: n/a; factory: `CONTRIBUTING.md` |
 | Squash only | setting | turn off rebase merge in RMP | RMP settings |
 | Red commit vs "every commit green" | docs (judgment) | resolve the CLAUDE.md conflict in writing (Q3) | RMP CLAUDE.md |
 | Layers (R8) | architecture + lint | make `arch-go` / `go-arch-lint` actually run in CI, with a config for the installed tool; enable `depguard` for the SDK rules | RMP |
@@ -190,3 +190,4 @@ Anti-rationalization rows for `repo-standards`, written in advance:
 | 2026-12-05 | v1.2: §4.1: the reader accepts only the lines it knows in a repo's entry and refuses the rest, with the line number (#76 review N1-N3). |
 | 2026-12-05 | v1.4: §2.2 F1 and F2 point to the factory's new CONTRIBUTING.md and the `{type}/{issue}-{slug}` pattern; §4.2's branch-commit row is qualified for direct-push repos (#77). Earlier text kept in the rows. |
 | 2026-12-05 | v1.3: §4.1 says what the reader does with a tab-indented line after the repo's last line today: it is ignored, not refused (#76 limited verification V2). |
+| 2026-12-06 | v1.5: §4.2's branch-commit row: the factory is squash-merged too (#125; Alexis, 2026-12-06). Earlier text struck through in the row. |

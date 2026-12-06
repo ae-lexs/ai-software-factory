@@ -21,8 +21,7 @@
 #       plain YAML scalar. NEXT must be later than the current stage (exit 2:
 #       going back is `reopen`). From spec to execute it needs `appetite`
 #       (exit 2: record the appetite, up to 2 days with no approval, or go
-#       to split, #125). To
-#       done it also writes `closed_as: completed`. After the write it mirrors
+#       to split, #125). To done it also writes `closed_as: completed`. After the write it mirrors
 #       NEXT to the tracker (set-stage, then close at done), the steps in order,
 #       each one's status tested: exit 4 when the tracker is deferred (logged
 #       "mirror deferred"), exit 3 when it failed (logged "mirror failed");

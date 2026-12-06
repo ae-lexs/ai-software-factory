@@ -68,7 +68,7 @@ Protect `main` and require every CI check that execute must make green, **includ
 gh api repos/<owner>/<repo>/branches/main/protection/required_status_checks --jq '.contexts'
 ```
 
-Changes to the project go through pull requests. Only the owner merges (see `stages/review.md`).
+Changes to the project go through pull requests. The owner merges, or an agent does in a run the owner allows, under the agent-merge policy (see `stages/review.md`, Agent merge).
 
 ### Secret scanning
 
@@ -132,8 +132,8 @@ Pick something small that already has a governing ADR or plan item, so most deci
 2. **Context.** Fill `docs/work/<n>/context.md` (`factory-new.sh context-packet`): governing text, code genealogy, evidence records, current metrics, predictions, documentation gaps, unknowns. Close the stage: set `left` and `gate_evidence` (the committed packet), and append a log row in the same commit.
 3. **Spec.** Write the issue body from `templates/ticket.md` and the spec in `docs/work/<n>/spec.md` (`factory-new.sh spec`, from `templates/spec.md`), including the Documents row in the definition of done. Concerns an ADR already settles are cited. New ones are marked `needs-human-approval`, and the gate waits for the owner's answers in the issue.
 4. **Execute.** Red first: commit failing tests for the predictions and record the failing output (`red-<n>.log`) in the manifest before any implementation commit. Then green, then refactor (structure and behaviour in separate commits), then documents. The PR description follows `templates/pr.md`. The gate is every required check green on the PR head.
-5. **Review.** A fresh session given only the spec and the diff fills `templates/review.md` and commits it to the PR head. Important findings send the work back to execute.
-6. **Merge.** The owner merges.
+5. **Review.** A fresh session given the spec, the diff and the PR body fills `templates/review.md` and commits it to the PR head. Important findings send the work back to execute.
+6. **Merge.** The owner merges, or an agent under the agent-merge policy (`stages/review.md`).
 7. **Verify.** After the deploy, fill `templates/verify-report.md` from the ticket's measurement plan. Then set `Stage` to `done` and close the issue.
 
 Mirror the manifest's `stage` to the Project's `Stage` field at every transition (`set stage` in [`adapters/tracker.md`](../adapters/tracker.md)).
@@ -234,6 +234,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.14. The owner merges, or an agent under the agent-merge policy; a review gets the spec, the diff and the PR body (#125). |
 | 2026-12-06 | v0.13. §9: `FACTORY_DELETE_ROOTS` entries must be literal absolute paths, never `~`, a variable, `/`, home or above it (#130). |
 | 2026-12-06 | v0.12. Checks table: `run-tests.sh` refuses a folder it can't test (#113). |
 | 2026-12-05 | v0.11. §3: declare the repo's standards (`standards:` block, `scripts/repo-standards.sh`, #76). |
