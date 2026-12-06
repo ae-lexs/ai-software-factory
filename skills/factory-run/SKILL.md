@@ -39,14 +39,14 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 | context | an item is marked `needs-human-approval` | the checks pass |
 | spec | the spec raises a decision nobody has made | every decision is cited: to an ADR, the plan, or an answer Alexis recorded on the issue (attributed and dated) |
 | execute | a fix would weaken a check, change scope, or the retry budget is spent | the checks are green on the head |
-| review | **always**: Alexis merges | never |
+| review | **always**: Alexis merges, unless Alexis's prompt for the run allows an agent merge (`stages/review.md`, Agent merge; #125) | never |
 | verify | a paid or live action is needed, a check failed, or a flaky check needs accepting (`scripts/merge-checks.sh` exit 1 with `FAILED-THEN-PASSED`: Alexis names the issue that tracks it) | the verify report needs no deploy and `scripts/merge-checks.sh <repo> <merge sha> --wait` exits 0 |
 
 **Worktrees, always.** Execute never works in the clone's own checkout: it runs `git worktree add -b <branch> <dir> origin/main` from the clone, with `<branch>` from `scripts/repo-standards.sh branch-name OWNER/REPO N TYPE TITLE` (the repo's `standards:` block, #76; never typed by hand), recorded in the manifest's `branch`, so two sessions on the same repo never share a checkout or switch each other's branch. Hooks stay on in the worktree.
 
-**Merge modes** (`factory.yaml` `repos`). `pull-request`: execute pushes that branch and opens a PR whose body is the repo's `pr_template` (`scripts/repo-standards.sh OWNER/REPO pr_template`; skill [repo-standards](../repo-standards/SKILL.md)); CI on the PR head is the green check; Alexis merges the PR. `direct-push` (the factory repo): execute commits on that branch in its worktree; the green check is `scripts/gate-check.sh --out <work_dir> <head sha>` (the repo's `gate` targets in a clean detached worktree of the SHA), and its `gate-<sha>.log` is execute's gate evidence (#71); nothing reaches `main` before the review gate; Alexis approves, then the branch is rebased onto `origin/main` if `main` moved (only when the two touch different files; otherwise back to review), `scripts/gate-check.sh` runs on the rebased commit (re-running `make test` alone is not enough; Alexis, 2026-12-05), it is pushed to `main` (the pre-push hook refuses the push unless `scripts/lib/gate-log.sh` accepts that run's PASS log for the pushed SHA, #72), and CI on `main` re-runs.
+**Merge modes** (`factory.yaml` `repos`). `pull-request`: execute pushes that branch and opens a PR whose body is the repo's `pr_template` (`scripts/repo-standards.sh OWNER/REPO pr_template`; skill [repo-standards](../repo-standards/SKILL.md)); CI on the PR head is the green check; Alexis merges the PR, or the agent does under the agent-merge policy (`stages/review.md`, #125). `direct-push` (the factory repo): execute commits on that branch in its worktree; the green check is `scripts/gate-check.sh --out <work_dir> <head sha>` (the repo's `gate` targets in a clean detached worktree of the SHA), and its `gate-<sha>.log` is execute's gate evidence (#71); nothing reaches `main` before the review gate; Alexis approves (or the agent proceeds under the agent-merge policy, `stages/review.md`), then the branch is rebased onto `origin/main` if `main` moved (only when the two touch different files; otherwise back to review), `scripts/gate-check.sh` runs on the rebased commit (re-running `make test` alone is not enough; Alexis, 2026-12-05), it is pushed to `main` (the pre-push hook refuses the push unless `scripts/lib/gate-log.sh` accepts that run's PASS log for the pushed SHA, #72), and CI on `main` re-runs.
 
-**Review of your own work** follows the contract: a fresh context given only the spec and the diff (a fresh session, or a subagent given only those two), never this session's memory.
+**Review of your own work** follows the contract: a fresh context given the spec, the diff and the PR body (a fresh session, or a subagent given only those three), never this session's memory.
 
 **Every subagent prompt names its scratch directory** (a folder under this session's scratch), and says to create and delete files only there. The deletion guard (`hooks/claude-delete-guard`, #46) enforces it: a delete outside the allowed roots is denied, in subagents too.
 
@@ -61,7 +61,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 ## Never
 
-- Merge, or push to a protected `main`. Disable a hook or a check, in any copy (`standards/hooks-and-checks.md`).
+- Merge, except under the agent-merge policy (`stages/review.md`, #125), when Alexis's prompt for the run allows it. Push to a protected `main`. Disable a hook or a check, in any copy (`standards/hooks-and-checks.md`).
 - Set `left` without `gate_evidence` (or, when sent back by `manifest.sh reopen`, without `reopened`), or close a stage without its log row.
 - Cite the vault, a local path or a wiki-link in a public artifact.
 - Hold a second item while this session holds one, or work on an item another session holds.
@@ -70,6 +70,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.16. Agent merge: Alexis or, when Alexis's prompt for the run allows it, the agent under `stages/review.md`'s policy, as a squash merge; review of your own work gets the spec, the diff and the PR body (#125). |
 | 2026-12-05 | v0.15. Resume: an agent session commits the notes locally and never pushes the notes repo; Alexis pushes them (#105). |
 | 2026-12-05 | v0.14. The session check runs at every execute attempt (#41): `factory-new compiled-prompt` refuses a same-session prompt; `session-check.sh --attempt` runs in step 7, right after the prompt is written, reads the newest prompt, and requires its `Stage entered` to be the current execute entry's; one prompt listing (`scripts/lib/prompts.sh`) for both scripts (review F1 a, F2; attempt 2 N1, N2). |
 | 2026-12-05 | v0.13. `manifest.sh advance`, `reopen` and `close-unfinished` mirror the stage themselves after the manifest write (exit 3: mirror failed; exit 4: deferred); tracker comments and body edits go through `tracker-gh.sh comment` and `edit-body` (public and owner checks) (#55). |

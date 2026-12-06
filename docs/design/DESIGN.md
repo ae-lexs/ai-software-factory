@@ -76,7 +76,7 @@ Prompt compiled from template + ticket + spec. TDD with proof: failing test outp
 
 ### 5.5 Review
 
-Step zero grades the spec source (ticket or PR description); a missing definition of done is a finding. Diff stat, then full diff, candidate verification loop, rollout safety, data validation. Findings: critical / important / nice-to-have, with "raise the bar" kept as a separate list. Own PRs are reviewed in a fresh session given only the spec and the diff.
+Step zero grades the spec source (ticket or PR description); a missing definition of done is a finding. Diff stat, then full diff, candidate verification loop, rollout safety, data validation. Findings: critical / important / nice-to-have, with "raise the bar" kept as a separate list. Own PRs are reviewed in a fresh session given the spec, the diff and the PR body (#125).
 
 ### 5.6 Verify (test, then production)
 

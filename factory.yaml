@@ -12,11 +12,12 @@ runners:
 
 # The repositories the factory works on, and how a change reaches main.
 # merge: pull-request (execute opens a PR; CI on its head is the green check;
-# Alexis merges) or direct-push (execute commits on its branch, named by the
+# Alexis merges, or the agent under stages/review.md Agent merge, #125) or direct-push (execute commits on its branch, named by the
 # repo's standards: block, in a worktree; the green check is
 # scripts/gate-check.sh <head sha>, which runs the repo's `gate` targets in a clean detached worktree of that SHA, and its log is
 # execute's only accepted evidence (#71); after the review gate Alexis approves,
-# and a rebased head is gate-checked again before the push to main).
+# or the agent under stages/review.md Agent merge (#125), and a rebased head is
+# gate-checked again before the push to main).
 # Each repo has its own tracker Project, found from the repo's links (scripts/tracker-gh.sh).
 # Local paths (work roots, clones) are never here: scripts/factory-config.sh.
 # standards: the repo's own conventions (#76, docs/design/STANDARDS.md): where they
@@ -73,7 +74,8 @@ adapters:
 # the tracker issue, the manifest).
 # Order rules: execute owns green checks, and review starts only on a green
 # head; review completes, with review.md committed, before the merge; Alexis
-# merges (agent merging is planned, not active); verify happens after the merge.
+# merges, or the agent under stages/review.md Agent merge (#125); verify
+# happens after the merge.
 stages:
   context:
     contract: stages/context.md
@@ -85,7 +87,7 @@ stages:
     contract: stages/spec.md
     inputs: [context-packet]
     outputs: [spec, issue-body]
-    next: split        # or execute, when the ticket is already one to two days: appetite set and confirmed (manifest.sh advance refuses without it, #64)
+    next: split        # or execute, when the ticket is already one to two days: appetite recorded, up to 2 days with no approval (manifest.sh advance refuses without it, #64, #125)
     permission: read-only
   split:
     contract: stages/split.md
@@ -107,7 +109,7 @@ stages:
     outputs: [review]
     next: verify       # via the merge, which needs review.md on the PR head
     permission: read-only
-    merge_by: alexis   # planned: agent, once all gates are set up (not active)
+    merge_by: alexis   # or the agent, in a run whose prompt from Alexis allows it (stages/review.md, Agent merge; #125); squash merges
   verify:
     contract: stages/verify.md
     inputs: [spec, review]
