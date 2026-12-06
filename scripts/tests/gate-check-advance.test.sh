@@ -140,5 +140,21 @@ fx_refused missing    'rm -f factory.yaml'
 fx_refused unreadable 'chmod 000 factory.yaml'
 fx_refused comment    "sed -i.bak 's|^  ae-lexs/ai-software-factory:\$|  ae-lexs/ai-software-factory:   # the factory|' factory.yaml"
 
+# #123 (D1 a): a repo that lists `gate` targets needs the gate-check log to
+# close execute whatever its merge mode, so moving the factory to the
+# pull-request flow weakens nothing. A copy whose factory.yaml sets the factory
+# to pull-request (its gate list kept) still refuses prose evidence.
+PRG="${T}/fx-prgate"; mkdir -p "${PRG}"
+cp -R "${HERE}" "${PRG}/scripts"; cp -R "${HERE}/../schemas" "${PRG}/schemas"
+awk '$0=="  ae-lexs/ai-software-factory:"{inr=1; print; next} inr && /^  [^ ]/{inr=0} inr && /^    merge:/{print "    merge: pull-request"; next} {print}' "${HERE}/../factory.yaml" >"${PRG}/factory.yaml"
+if grep -q '^    merge: pull-request$' "${PRG}/factory.yaml" && grep -q '^    gate: ' "${PRG}/factory.yaml"; then ok; else bad "#123: the fixture factory.yaml isn't pull-request with a gate list"; fi
+PD="${T}/w/prgate"; mk_manifest "${PD}" ae-lexs/ai-software-factory work/9
+FACTORY_CONFIG="${T}/cfg" "${PRG}/scripts/manifest.sh" advance "${PD}/manifest.md" "CI green on the PR head" review "gate" >"${T}/stdout" 2>&1; rc=$?
+if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${PD}/manifest.md" && grep -q 'needs a gate-check.sh log' "${T}/stdout"; then ok; else bad "#123: a pull-request repo with gate targets closed execute on prose (rc=${rc}): $(cat "${T}/stdout")"; fi
+
+# #123: the factory itself is on the pull-request flow (#105).
+fm="$(awk '$0=="  ae-lexs/ai-software-factory:"{inr=1; next} inr && /^  [^ ]/{inr=0} inr && /^    merge:/{v=$0; sub(/^    merge:[[:space:]]*/, "", v); sub(/[[:space:]]+#.*$/, "", v); print v; exit}' "${HERE}/../factory.yaml")"
+if [[ "${fm}" == pull-request ]]; then ok; else bad "#123: factory.yaml sets the factory's merge to '${fm}', want pull-request"; fi
+
 echo "gate-check-advance: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
