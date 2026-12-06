@@ -103,21 +103,21 @@ normpath() {
 
 # shell_word TEXT: the first shell word of TEXT (quotes, ${ } and $( ) kept whole).
 shell_word() {
-  local s="$1" out="" c q="" depth=0 i
+  local s="$1" acc="" c q="" depth=0 i
   for (( i=0; i<${#s}; i++ )); do
     c="${s:i:1}"
     if [[ -n "${q}" ]]; then
-      out+="${c}"; [[ "${c}" == "${q}" ]] && q=""; continue
+      acc+="${c}"; [[ "${c}" == "${q}" ]] && q=""; continue
     fi
     case "${c}" in
-      \"|\') q="${c}"; out+="${c}" ;;
-      '('|'{') depth=$((depth+1)); out+="${c}" ;;
-      ')'|'}') if [[ ${depth} -eq 0 ]]; then break; fi; depth=$((depth-1)); out+="${c}" ;;
-      ' '|$'\t'|';'|'&'|'|') if [[ ${depth} -eq 0 ]]; then break; fi; out+="${c}" ;;
-      *) out+="${c}" ;;
+      \"|\') q="${c}"; acc+="${c}" ;;
+      '('|'{') depth=$((depth+1)); acc+="${c}" ;;
+      ')'|'}') if [[ ${depth} -eq 0 ]]; then break; fi; depth=$((depth-1)); acc+="${c}" ;;
+      ' '|$'\t'|';'|'&'|'|') if [[ ${depth} -eq 0 ]]; then break; fi; acc+="${c}" ;;
+      *) acc+="${c}" ;;
     esac
   done
-  printf '%s\n' "${out}"
+  printf '%s\n' "${acc}"
 }
 
 KW='(if|then|do|else|elif|while|until|command|builtin|exec|time|!)'
@@ -181,6 +181,7 @@ loads() {
       if target="$(resolve_shell_arg "${f}" "${word}")"; then
         printf 'OK\t%s\t%s:%s\n' "${target}" "${f}" "${n}"
       else
+        # shellcheck disable=SC2016  # the advice names the form literally
         printf 'BAD\t%s:%s: cannot resolve the loaded path %s (write "${BASH_SOURCE%%/*}/<path>"): %s\n' "${f}" "${n}" "${word}" "${line}"
       fi
       rest="${rest#"${word}"}"
@@ -243,7 +244,9 @@ GOOD_HEAD=$'## Shared scripts\n\n| File | Used by |\n|---|---|\n'
 # "pass", or a fixed string one FAIL line must contain.
 run_fixture() {
   local d="$1" name="$2" expect="$3" out rc
-  out="$(pass=0; fail=0; check_tree "${d}"; [[ "${fail}" -eq 0 ]])"; rc=$?
+  # A fixture fails when any check in it printed FAIL (counters stay this run's).
+  out="$(check_tree "${d}")"
+  if grep -q '^FAIL' <<<"${out}"; then rc=1; else rc=0; fi
   if [[ "${expect}" == pass ]]; then
     if [[ ${rc} -eq 0 ]]; then r=1; else r=0; printf '%s\n' "${out}" | grep '^FAIL' | sed 's/^/  /'; fi
     result "${r}" "fixture ${name}: passes"
@@ -254,11 +257,11 @@ run_fixture() {
 }
 # fixture NAME EXPECT TABLE_ROWS [path content]...: builds a tree and runs it.
 fixture() {
-  local name="$1" expect="$2" rows="$3" d
+  local name="$1" expect="$2" table="$3" d
   shift 3
   d="${FX}/${name}"
   mkdir -p "${d}/standards" || { result 0 "fixture ${name}: setup"; return; }
-  printf '%s%s\n\n## Next\n' "${GOOD_HEAD}" "${rows}" > "${d}/${STD_REL}" || { result 0 "fixture ${name}: setup"; return; }
+  printf '%s%s\n\n## Next\n' "${GOOD_HEAD}" "${table}" > "${d}/${STD_REL}" || { result 0 "fixture ${name}: setup"; return; }
   while [[ $# -ge 2 ]]; do
     { mkdir -p "$(dirname "${d}/$1")" && printf '%s\n' "$2" > "${d}/$1"; } || { result 0 "fixture ${name}: setup"; return; }
     shift 2
