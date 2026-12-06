@@ -64,7 +64,9 @@ case "${1:-}" in
     # entry is checked here, and nothing is printed unless all of them pass.
     h="${HOME:-}"
     [[ "${h}" == /* ]] || { echo "factory-config: HOME ('${h}') isn't an absolute path, so FACTORY_DELETE_ROOTS can't be checked against it; refused (${cfg})" >&2; exit 3; }
-    hn="$(norm "${h}")"; hp="$(cd "${h}" 2>/dev/null && pwd -P)" || hp="${hn}"
+    hn="$(norm "${h}")"; hp="$(cd "${h}" 2>/dev/null && pwd -P)" || hp=""
+    # With no home folder there is nothing to compare by inode, so no entry can be shown safe.
+    [[ -n "${hp}" || -z "${FACTORY_DELETE_ROOTS//:/}" ]] || { echo "factory-config: HOME (${h}) isn't a folder, so the FACTORY_DELETE_ROOTS entries can't be checked against it; refused (${cfg})" >&2; exit 3; }
     out=(); rest="${FACTORY_DELETE_ROOTS}:"
     while [[ -n "${rest}" ]]; do
       r="${rest%%:*}"; rest="${rest#*:}"
@@ -74,6 +76,7 @@ case "${1:-}" in
         *[[:cntrl:]]*) bad="holds a control character" ;;
         *'~'*) bad="holds ~, which a caller that evals the config may expand to home" ;;
         *'$'*) bad="holds \$, an unexpanded variable" ;;
+        /.*) bad="is under a top-level dot folder: macOS's /.nofollow, /.resolve and /.vol reach home by another path (PR #131 review attempt 2)" ;;
         /*) ;;
         *) bad="isn't an absolute path" ;;
       esac
