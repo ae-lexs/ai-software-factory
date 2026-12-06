@@ -182,6 +182,8 @@ FACTORY_PROJECTS_ROOT="<the folder holding your projects>"       # the deletion 
 FACTORY_DELETE_ROOTS="<dir>:<dir>"                               # optional: more folders the guard allows
 ```
 
+Each `FACTORY_DELETE_ROOTS` entry is a literal absolute path. An entry with `~`, `$HOME` or another variable, a relative path, a `..` component, `/`, home itself or a parent of home (also through a link) is refused: `scripts/factory-config.sh delete-roots` exits 3 naming it, the deletion guard then denies every delete, and the sandbox install stops (#130).
+
 The work root can be the repo's own `docs/work/` or a private notes folder; the scripts only need the path.
 
 **The deletion guard.** Set `FACTORY_SCRATCH_ROOT` and `FACTORY_PROJECTS_ROOT`, then run `make install-claude-hook` once per machine: it adds `hooks/claude-delete-guard` as a PreToolUse hook to the user's Claude Code settings, covering every project and subagent ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-code-hooks-the-deletion-guard)). `resume.sh` warns while it isn't installed.
@@ -232,6 +234,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.13. §9: `FACTORY_DELETE_ROOTS` entries must be literal absolute paths, never `~`, a variable, `/`, home or above it (#130). |
 | 2026-12-06 | v0.12. Checks table: `run-tests.sh` refuses a folder it can't test (#113). |
 | 2026-12-05 | v0.11. §3: declare the repo's standards (`standards:` block, `scripts/repo-standards.sh`, #76). |
 | 2026-12-05 | v0.10. §9: the sandbox install runs from a plain terminal with every Claude Code session closed; it refuses otherwise (#70). |

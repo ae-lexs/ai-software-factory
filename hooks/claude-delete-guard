@@ -55,7 +55,8 @@
 #
 # Allowed roots, from the local config (scripts/factory-config.sh): the work
 # roots and clones in FACTORY_REPOS, FACTORY_PROMPTS, FACTORY_REPORTS,
-# FACTORY_DELETE_ROOTS (colon-separated), the session's own scratch dirs
+# FACTORY_DELETE_ROOTS (colon-separated, checked by factory-config.sh delete-roots:
+# a refused entry denies every delete), the session's own scratch dirs
 # (FACTORY_SCRATCH_ROOT/*/<session id>/, the payload's and this process's), and
 # FACTORY_PROJECTS_ROOT. Inside the notes repo (FACTORY_NOTES_REPO) only its
 # work roots, prompts and reports count. A configured root itself, or any folder
@@ -165,13 +166,18 @@ load_roots() {
   LOADED=1
   local cfg r d s
   cfg="$("${FACTORY}/scripts/factory-config.sh" env 2>/dev/null)" || deny "no readable local factory config, so no delete can be allowed (scripts/factory-config.sh)"
+  # shellcheck disable=SC2034  # FACTORY_DELETE_ROOTS: kept local so the eval below can't leak it; read via delete-roots (factory#130)
   local FACTORY_PROMPTS="" FACTORY_REPORTS="" FACTORY_NOTES_REPO="" FACTORY_SCRATCH_ROOT="" FACTORY_PROJECTS_ROOT="" FACTORY_DELETE_ROOTS=""
   eval "${cfg}"
   addr() { [[ -n "$1" ]] && ROOTS+=("$(real "$1")"); return 0; }
   while IFS= read -r r; do [[ -n "${r}" ]] || continue; addr "${r}"; NOTE_ROOTS+=("$(real "${r}")"); done < <("${FACTORY}/scripts/factory-config.sh" roots 2>/dev/null)
   while IFS= read -r r; do addr "${r}"; done < <("${FACTORY}/scripts/factory-config.sh" clones 2>/dev/null)
   for r in "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}"; do [[ -n "${r}" ]] && { addr "${r}"; NOTE_ROOTS+=("$(real "${r}")"); }; done
-  local IFS=:; for r in ${FACTORY_DELETE_ROOTS}; do addr "${r}"; done; unset IFS
+  # The extra roots come checked from delete-roots, never split from the eval'd
+  # env value: on bash 3.2 that eval turns a ~ into home (factory#130).
+  # stdout only: a line the config prints on stderr is never a root (PR #131 review).
+  local drs; drs="$("${FACTORY}/scripts/factory-config.sh" delete-roots 2>/dev/null)" || deny "$("${FACTORY}/scripts/factory-config.sh" delete-roots 2>&1 >/dev/null | sed 's/^factory-config: //')"
+  while IFS= read -r r; do addr "${r}"; done <<<"${drs}"
   if [[ -n "${FACTORY_SCRATCH_ROOT}" ]]; then
     for s in "${sid}" "${CLAUDE_CODE_SESSION_ID:-}"; do
       [[ -n "${s}" && "${s}" =~ ^[A-Za-z0-9_.-]+$ ]] || continue

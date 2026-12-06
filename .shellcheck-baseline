@@ -19,8 +19,7 @@
 6 SC2016 scripts/tests/claude-delete-guard.test.sh
 1 SC2319 scripts/tests/claude-delete-guard.test.sh
 2 SC2319 scripts/tests/claude-sandbox.test.sh
-4 SC2016 scripts/tests/factory-config.test.sh
-1 SC2034 scripts/tests/factory-config.test.sh
+16 SC2016 scripts/tests/factory-config.test.sh
 1 SC2001 scripts/tests/gitleaks-scan.test.sh
 1 SC2001 scripts/tests/hook-check.test.sh
 1 SC2001 scripts/tests/merge-checks.test.sh
