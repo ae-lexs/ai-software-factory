@@ -187,10 +187,10 @@ The work root can be the repo's own `docs/work/` or a private notes folder; the 
 **What the reader accepts** (#114). Nothing in the file is executed or expanded; each line is one of:
 
 - a blank line, or a comment (`#` after optional spaces);
-- `KEY="value"`, the value holding no `"`, `$`, backtick, backslash or control character; or `KEY=word`, a word of `[A-Za-z0-9_./:@%+,=-]` and backslash-escaped characters (the `printf %q` form, decoded literally); optionally followed by spaces and a `# comment`. `KEY` is one of the keys above;
-- `FACTORY_REPOS=( "owner/repo|<absolute path>|<absolute path>" … )`, on one line or several, with comments after an entry or on their own line. `FACTORY_REPOS=()` means no repos; a file without the line refuses `locate`, `roots` and `clones`, while `env` still works.
+- `KEY="value"`, the value holding no `"`, `$`, backtick, backslash or control character (a tab included); or `KEY=word`, a non-empty word of `[A-Za-z0-9_./:@%+,=-]` and backslash-escaped characters (the `printf %q` form, decoded literally); or `KEY=` alone, an empty value; optionally followed by spaces and a `# comment`. `KEY` is one of the keys above;
+- `FACTORY_REPOS=( "owner/repo|<absolute path>|<absolute path>" … )`, on one line or several, with comments after an entry or on their own line, and no control character in an entry (a tab included). `FACTORY_REPOS=()` means no repos; a file without the line refuses `locate`, `roots` and `clones`, while `env` still works.
 
-Anything else is refused with exit 3 and `<file>:<line>: why`: a command, `$(…)`, `~` or `$HOME`, a single-quoted value, `export`, an unknown key, a key set twice, an entry without three fields or with a relative path, an unclosed array, and a file that sets no key. Write paths literally. A key the file leaves out keeps the value from the caller's environment. Exit 2 stays "no config, or unreadable"; `artifact-check.sh` and `claim.sh` tolerate it and refuse exit 3.
+Anything else is refused with exit 3 and `<file>:<line>: why`: a command, `$(…)`, `~` or `$HOME`, a single-quoted value, `export`, an unknown key, a key set twice, an entry without three fields or with a relative path, an unclosed array, a file that sets no key, a control character inside a value, an entry or a word (a tab is allowed only as whitespace outside them), and a config path that is not a regular file, such as a directory (exit 3 too, naming the file without a line). Write paths literally. A key the file leaves out keeps the value from the caller's environment. Exit 2 stays "no config, or unreadable"; `artifact-check.sh` and `claim.sh` tolerate it and refuse exit 3.
 
 **The deletion guard.** Set `FACTORY_SCRATCH_ROOT` and `FACTORY_PROJECTS_ROOT`, then run `make install-claude-hook` once per machine: it adds `hooks/claude-delete-guard` as a PreToolUse hook to the user's Claude Code settings, covering every project and subagent ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-code-hooks-the-deletion-guard)). `resume.sh` warns while it isn't installed.
 
@@ -240,6 +240,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.12. §9: the config reader refuses a tab inside a value, an entry or a word, a value that is not a word, and a config path that is not a regular file (exit 3) (#114 review F1-F3). |
 | 2026-12-05 | v0.11. §3: declare the repo's standards (`standards:` block, `scripts/repo-standards.sh`, #76). |
 | 2026-12-05 | v0.10. §9: the sandbox install runs from a plain terminal with every Claude Code session closed; it refuses otherwise (#70). |
 | 2026-12-05 | v0.9. §9 and the hooks table: the pre-push hook needs a `gate-check.sh` log for a push to `main` (#72). |

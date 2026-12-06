@@ -104,6 +104,7 @@ got="$(FACTORY_CONFIG="${T}/tabs.config" "${HERE}/factory-config.sh" env | grep 
 if [[ ${rc} -eq 0 && "${got}" == FACTORY_HOME=/x ]]; then r=0; else r=1; fi; res "F1: a tab as whitespace outside values and in a comment still reads" "${r}"
 # factory#114 review F2: the bad-value message is reachable, and the message
 # itself is checked, not only file:line.
+# shellcheck disable=SC2088  # the literal ~ is a bad value under test, never meant to expand
 for bad in "'/p'" "\$(touch ${M})" "\`touch ${M}\`" "~/p" "\$HOME/p" "\"/p"; do
   cfg_case "F2: FACTORY_PROMPTS=${bad}" 3 'case.config:1: the value of FACTORY_PROMPTS is neither' "FACTORY_PROMPTS=${bad}
 "

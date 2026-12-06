@@ -318,7 +318,8 @@ advance() { # evidence next text
     local mrepo mbranch clone head why
     mrepo="$(get repo)"; mbranch="$(get branch)"
     # The sed undoes %q's backslashes only, which is exact: the config grammar
-    # admits no control character, so %q never writes $'...' here (factory#114 D10).
+    # admits no control character, a tab included (review F1), so %q never
+    # writes $'...' here (factory#114 D10).
     clone="$("${HERE}/factory-config.sh" locate "${mrepo}#$(get id)" 2>/dev/null | sed -n 's/^clone=//p' | sed 's/\\\(.\)/\1/g')"
     # The log itself (I3, F2 and the PASS line): the check the pre-push hook
     # runs too (#72 D4, scripts/lib/gate-log.sh). Targets are read at that

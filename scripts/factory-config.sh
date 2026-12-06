@@ -36,11 +36,17 @@
 #                                                      FACTORY_HOME
 # Exit 0: ok. Exit 1: the repo is not in FACTORY_REPOS. Exit 2: usage, or no
 # config or an unreadable one. Exit 3: the config is there but refused, with
-# "<file>:<line>: why" (factory#114 D4); callers refuse on 3 and may tolerate 2.
+# "<file>:<line>: why" (factory#114 D4), or is not a regular file, such as a
+# directory (review F3); callers refuse on 3 and may tolerate 2.
 set -euo pipefail
 
 cfg="${FACTORY_CONFIG:-${XDG_CONFIG_HOME:-${HOME}/.config}/ai-software-factory/config}"
-[[ -r "${cfg}" ]] || { echo "factory-config: no local config at ${cfg} (see docs/ADOPTING.md §9)" >&2; exit 2; }
+[[ -e "${cfg}" || -L "${cfg}" ]] || { echo "factory-config: no local config at ${cfg} (see docs/ADOPTING.md §9)" >&2; exit 2; }
+# factory#114 review F3: a directory, a dangling link or any other non-regular
+# file is refused (exit 3), never read: a directory passes -r and the read loop
+# then crashed with exit 1, which callers take for "repo not configured".
+[[ -f "${cfg}" ]] || { echo "factory-config: REFUSED ${cfg}: not a regular file (the config is read as data; docs/ADOPTING.md §9)" >&2; exit 3; }
+[[ -r "${cfg}" ]] || { echo "factory-config: the local config at ${cfg} can't be read (see docs/ADOPTING.md §9)" >&2; exit 2; }
 FACTORY_REPOS=(); PUBLIC_ARTIFACT_DENY_FILE="${PUBLIC_ARTIFACT_DENY_FILE:-}"; FACTORY_PROMPTS="${FACTORY_PROMPTS:-}"
 FACTORY_REPORTS="${FACTORY_REPORTS:-}"; FACTORY_NOTES_REPO="${FACTORY_NOTES_REPO:-}"; FACTORY_TRACKER_BUDGET="${FACTORY_TRACKER_BUDGET:-}"
 FACTORY_SCRATCH_ROOT="${FACTORY_SCRATCH_ROOT:-}"; FACTORY_PROJECTS_ROOT="${FACTORY_PROJECTS_ROOT:-}"; FACTORY_DELETE_ROOTS="${FACTORY_DELETE_ROOTS:-}"
@@ -50,23 +56,26 @@ FACTORY_HOME="${FACTORY_HOME:-}"
 # Grammar (factory#114 D1 a), one form per line:
 #   - a blank line, or a comment: '#' after optional spaces;
 #   - KEY="value", the value holding no '"', '$', backtick, backslash or control
-#     character; or KEY=word, the word made of [A-Za-z0-9_./:@%+,=-] and
-#     backslash-escaped characters (the printf %q form), decoded literally;
+#     character (a tab included, review F1); or KEY=word, a non-empty word (review F2) the word made of [A-Za-z0-9_./:@%+,=-] and
+#     backslash-escaped characters (the printf %q form), decoded literally, or
+#     KEY= alone (empty);
 #     optionally followed by spaces and a '# comment'. KEY is one of KNOWN;
-#   - FACTORY_REPOS=( "owner/repo|<absolute path>|<absolute path>" ... ), on one
+#   - FACTORY_REPOS=( "owner/repo|<absolute path>|<absolute path>" ... ) (no
+#     control character in an entry, a tab included), on one
 #     line or several, each entry on its own or several per line, with '# comment'
 #     after an entry or on its own line; FACTORY_REPOS=() is "no repos".
 # Anything else is refused with exit 3, naming the file and the line: a line in
-# no form above, an unknown key (D2 a), a key set twice (D3 a), an entry not of
+# no form above, a control character other than a tab anywhere, a tab inside a
+# value, an entry or a word (a tab is whitespace only outside them), an unknown key (D2 a), a key set twice (D3 a), an entry not of
 # three fields, an unclosed array, a file setting no key at all (empty).
 KNOWN=" FACTORY_HOME PUBLIC_ARTIFACT_DENY_FILE FACTORY_PROMPTS FACTORY_REPORTS FACTORY_NOTES_REPO FACTORY_TRACKER_BUDGET FACTORY_SCRATCH_ROOT FACTORY_PROJECTS_ROOT FACTORY_DELETE_ROOTS "
 refuse() { echo "factory-config: REFUSED ${cfg}:$1: $2 (the config is read as data; docs/ADOPTING.md §9)" >&2; exit 3; }
 DQ='"'; BS=$'\x5c'
-QVAL="^${DQ}([^${DQ}\$\`${BS}${BS}]*)${DQ}"
+QVAL="^${DQ}([^${DQ}\$\`${BS}${BS}[:cntrl:]]*)${DQ}"
 WORD="^(([A-Za-z0-9_./:@%+,=-]|${BS}${BS}.)*)"
 REST='^[[:space:]]*(#.*)?$'
-ENTRY="^${DQ}([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[|](/[^|${DQ}\$\`${BS}${BS}]*)[|](/[^|${DQ}\$\`${BS}${BS}]*)${DQ}"
-seen=" "; repos_set=0; in_array=0; n=0; nkeys=0
+ENTRY="^${DQ}([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[|](/[^|${DQ}\$\`${BS}${BS}[:cntrl:]]*)[|](/[^|${DQ}\$\`${BS}${BS}[:cntrl:]]*)${DQ}"
+seen=" "; repos_set=0; in_array=0; n=0; nkeys=0; line=""
 # array_rest TEXT: entries, ')' and a comment; sets in_array=0 at ')'.
 array_rest() {
   local s="$1"
@@ -84,7 +93,7 @@ array_rest() {
       [[ -z "${s}" || "${s}" =~ ^[[:space:]] || "${s}" == ")"* ]] || refuse "${n}" "an entry must be followed by a space, ) or the line's end"
       continue
     fi
-    refuse "${n}" "a FACTORY_REPOS entry must be \"owner/repo|<absolute path>|<absolute path>\", with no \", \$, backtick or backslash"
+    refuse "${n}" "a FACTORY_REPOS entry must be \"owner/repo|<absolute path>|<absolute path>\", with no \", \$, backtick, backslash or control character (a tab included)"
   done
 }
 while IFS= read -r line || [[ -n "${line}" ]]; do
@@ -106,13 +115,19 @@ while IFS= read -r line || [[ -n "${line}" ]]; do
   [[ "${KNOWN}" == *" ${key} "* ]] || refuse "${n}" "unknown key ${key}"
   if [[ "${val}" =~ ${QVAL} ]]; then
     v="${BASH_REMATCH[1]}"
-  elif [[ "${val}" =~ ${WORD} ]]; then
+  # Review F2: WORD also matches the empty string; an empty match counts only
+  # for KEY= alone or KEY= followed by whitespace, so any other value that is
+  # not a word reaches the bad-value message below.
+  elif [[ "${val}" =~ ${WORD} ]] && [[ -n "${BASH_REMATCH[0]}" || -z "${val}" || "${val:0:1}" == [[:space:]] ]]; then
     v="${BASH_REMATCH[1]}"; dec=""
     while [[ -n "${v}" ]]; do
       if [[ "${v}" == "${BS}"* ]]; then dec="${dec}${v:1:1}"; v="${v:2}"; else dec="${dec}${v:0:1}"; v="${v:1}"; fi
     done
     v="${dec}"
   else
+    if [[ "${val}" == "${DQ}"* && "${val#?}" =~ ^[^${DQ}]*[[:cntrl:]] ]]; then
+      refuse "${n}" "a control character in the value of ${key} (a tab included; review F1)"
+    fi
     refuse "${n}" "the value of ${key} is neither \"text\" (no \", \$, backtick or backslash) nor a plain word"
   fi
   rest="${val:${#BASH_REMATCH[0]}}"
