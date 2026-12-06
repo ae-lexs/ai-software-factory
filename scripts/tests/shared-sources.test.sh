@@ -38,7 +38,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 ROOT="${HERE}/.."
 STD_REL="standards/hooks-and-checks.md"
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${HERE}/lib/tmp.sh" || exit 2
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 pass=0; fail=0
 result() { # ok name
   if [[ "$1" -eq 1 ]]; then pass=$((pass+1)); printf 'PASS %s\n' "$2"; else fail=$((fail+1)); printf 'FAIL %s\n' "$2"; fi
@@ -54,10 +54,34 @@ ROW_RE="^[[:space:]]*\\|[[:space:]]*(${CELL_PATH}([[:space:]]*,[[:space:]]*${CEL
 HEAD_RE='^[[:space:]]*\|[[:space:]]*File[[:space:]]*\|[[:space:]]*Used by[[:space:]]*\|[[:space:]]*$'
 SEP_RE='^[[:space:]]*\|[[:space:]]*:?-+:?[[:space:]]*\|[[:space:]]*:?-+:?[[:space:]]*\|[[:space:]]*$'
 
-# read_table STD: attempt 1's reader (red for factory#108 review I1).
+# read_table STD: prints "OK<TAB>path" per listed path, "BAD<TAB>message" per line
+# it can't parse.
 read_table() {
-  awk '/^## Shared scripts/ {s=1; next} s && /^## / {s=0} s && /^\| /' "$1" \
-    | cut -d'|' -f2 | grep -oE "${CELL_PATH}" | tr -d "${BT}" | sed 's/^/OK\t/'
+  local std="$1" n line i=0 cell p
+  while IFS=$'\t' read -r n line; do
+    i=$((i+1))
+    if [[ "${i}" -eq 1 ]]; then
+      [[ "${line}" =~ ${HEAD_RE} ]] || printf 'BAD\tline %s is not the header "| File | Used by |": %s\n' "${n}" "${line}"
+      continue
+    fi
+    if [[ "${i}" -eq 2 ]]; then
+      [[ "${line}" =~ ${SEP_RE} ]] || printf 'BAD\tline %s is not the separator row: %s\n' "${n}" "${line}"
+      continue
+    fi
+    if [[ ! "${line}" =~ ${ROW_RE} ]]; then
+      printf 'BAD\tline %s: cannot read the row (File cell must be backticked relative paths, comma-separated; two cells): %s\n' "${n}" "${line}"
+      continue
+    fi
+    cell="${BASH_REMATCH[1]}"
+    while IFS= read -r p; do
+      p="${p//${BT}/}"
+      if [[ "${p}" == /* || "/${p}/" == */../* || "/${p}/" == */./* ]]; then
+        printf 'BAD\tline %s: path %s is not a plain repo-relative path: %s\n' "${n}" "${p}" "${line}"
+      else
+        printf 'OK\t%s\n' "${p}"
+      fi
+    done < <(printf '%s\n' "${cell}" | grep -oE "${CELL_PATH}")
+  done < <(awk '/^## Shared scripts[[:space:]]*$/ {s=1; next} s && /^## / {s=0} s && /^[[:space:]]*\|/ {print NR "\t" $0}' "${std}")
 }
 
 # --- The load finder ---------------------------------------------------------
@@ -117,10 +141,53 @@ resolve_shell_arg() {
   normpath "${dir}" "${rest}"
 }
 
-# loads ROOT FILE: attempt 1's finder (red for factory#108 review I2).
+# loads ROOT FILE: prints "OK<TAB>path<TAB>where" per load it resolves and
+# "BAD<TAB>message" per load it can't.
 loads() {
-  grep -E '^[[:space:]]*(\.|source)[[:space:]].*lib/[A-Za-z0-9_.-]+\.sh' "$1/$2" \
-    | grep -oE 'lib/[A-Za-z0-9_.-]+\.sh' | sort -u | sed "s|^|OK\tscripts/|; s|\$|\t$2|"
+  local root="$1" f="$2" p="$1/$2" n line rest word target mod m
+  if [[ "${f}" == *.py ]]; then
+    while IFS=: read -r n line; do
+      if [[ "${line}" =~ (__import__|importlib|runpy|exec\(open) ]]; then
+        printf 'BAD\t%s:%s: dynamic load, cannot resolve: %s\n' "${f}" "${n}" "${line}"; continue
+      fi
+      [[ "${line}" =~ ^[[:space:]]*(import|from)[[:space:]]+(.*)$ ]] || continue
+      rest="${BASH_REMATCH[2]}"
+      if [[ "${BASH_REMATCH[1]}" == from ]]; then rest="${rest%%[[:space:]]import*}"; else rest="${rest%%#*}"; fi
+      while IFS= read -r mod; do
+        mod="${mod#"${mod%%[![:space:]]*}"}"; mod="${mod%%[[:space:]]*}"
+        [[ -n "${mod}" ]] || continue
+        if [[ "${mod}" == .* ]]; then printf 'BAD\t%s:%s: relative import, cannot resolve: %s\n' "${f}" "${n}" "${line}"; continue; fi
+        m="${mod%%.*}"
+        if [[ -d "$(dirname "${p}")/${m}" ]]; then
+          printf 'BAD\t%s:%s: imports the package %s; list its files and load them by path: %s\n' "${f}" "${n}" "${m}" "${line}"
+        elif target="$(normpath "$(dirname "${f}")" "${m}.py")" && [[ -f "${root}/${target}" ]]; then
+          printf 'OK\t%s\t%s:%s\n' "${target}" "${f}" "${n}"
+        fi
+      done < <(printf '%s\n' "${rest}" | tr ',' '\n')
+    done < <(grep -nE '^[[:space:]]*(import|from)[[:space:]]|__import__|importlib|runpy|exec\(open' "${p}")
+    return 0
+  fi
+  # Shell: join continuation lines, keep the first line number of each.
+  while IFS=$'\t' read -r n line; do
+    if [[ "${line}" =~ ^[[:space:]]*#[[:space:]]*shellcheck[[:space:]].*source=([^[:space:]]+) ]]; then
+      printf 'OK\t%s\t%s:%s (shellcheck source=)\n' "${BASH_REMATCH[1]}" "${f}" "${n}"
+      continue
+    fi
+    [[ "${line}" =~ ^[[:space:]]*# ]] && continue
+    rest="${line}"
+    while [[ "${rest}" =~ ${LOAD_RE} ]]; do
+      rest="${rest#*"${BASH_REMATCH[0]}"}"
+      word="$(shell_word "${rest}")"
+      if target="$(resolve_shell_arg "${f}" "${word}")"; then
+        printf 'OK\t%s\t%s:%s\n' "${target}" "${f}" "${n}"
+      else
+        printf 'BAD\t%s:%s: cannot resolve the loaded path %s (write "${BASH_SOURCE%%/*}/<path>"): %s\n' "${f}" "${n}" "${word}" "${line}"
+      fi
+      rest="${rest#"${word}"}"
+    done
+  done < <(awk '{ if (cont) { buf = buf " " $0 } else { buf = $0; start = NR }
+                  if (sub(/\\$/, "", buf)) { cont = 1 } else { cont = 0; print start "\t" buf } }
+                END { if (cont) print start "\t" buf }' "${p}")
 }
 
 # check_tree ROOT: (a)-(c) for the table in ROOT/STD_REL, through result().
