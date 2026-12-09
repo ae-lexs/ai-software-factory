@@ -108,11 +108,23 @@ out="$(FACTORY_CONFIG="${T}/cfg-tilde" CLAUDE_SETTINGS_FILE="${T}/f130.json" "${
 is "#130 a delete root of ~: install refused (1)" "${rc}" 1
 grep -qF "'~'" <<<"${out}"; is "#130 the refusal names the value" "$?" 0
 is "#130 nothing written" "$([[ -e "${T}/f130.json" ]] && echo written || echo none)" none
-# Review attempt 1 (PR #131): a line the config prints on stderr never becomes a write root.
-{ cat "${T}/config"; echo 'echo /stray-root >&2'; } >"${T}/cfg-stderr"
-FACTORY_CONFIG="${T}/cfg-stderr" CLAUDE_SETTINGS_FILE="${T}/f130s.json" "${I}" install >/dev/null 2>&1
-is "#130 config stderr is not a write root" "$(jq -c '[.sandbox.filesystem.allowWrite[]? | select(. == "/stray-root")] | length' "${T}/f130s.json" 2>/dev/null)" 0
-is "#130 config stderr: the extra roots still written" "$(jq -c --arg a "${X1}" '[.sandbox.filesystem.allowWrite[]? | select(. == $a)] | length' "${T}/f130s.json" 2>/dev/null)" 1
+# factory#134 (D4a): the config is data, never run. A config holding a command
+# is refused: install exits 1 and writes nothing.
+{ cat "${T}/config"; echo 'echo /stray-root >&2'; } >"${T}/cfg-cmd"
+FACTORY_CONFIG="${T}/cfg-cmd" CLAUDE_SETTINGS_FILE="${T}/f134c.json" "${I}" install >/dev/null 2>&1
+is "#134 a config holding a command: install refused (1)" "$?" 1
+is "#134 a config holding a command: nothing written" "$([[ -e "${T}/f134c.json" ]] && echo written || echo none)" none
+# Review attempt 1 (PR #131): a line the reader prints on stderr never becomes a
+# write root. A copy of the install runs against a stub reader that wraps the
+# real one and prints a path on stderr on every call.
+mkdir -p "${T}/stub/hooks" "${T}/stub/scripts"
+cp "${I}" "${T}/stub/scripts/claude-sandbox.sh"; cp "${H}" "${T}/stub/hooks/claude-session-tmpdir"
+printf '#!/usr/bin/env bash\n"%s" "$@"; rc=$?; echo /stray-root >&2; exit "${rc}"\n' "${HERE}/factory-config.sh" >"${T}/stub/scripts/factory-config.sh"
+chmod +x "${T}/stub/scripts/claude-sandbox.sh" "${T}/stub/hooks/claude-session-tmpdir" "${T}/stub/scripts/factory-config.sh"
+CLAUDE_SETTINGS_FILE="${T}/f130s.json" "${T}/stub/scripts/claude-sandbox.sh" install >/dev/null 2>&1
+is "#130 reader stderr: install exit 0" "$?" 0
+is "#130 reader stderr is not a write root" "$(jq -c '[.sandbox.filesystem.allowWrite[]? | select(. == "/stray-root")] | length' "${T}/f130s.json" 2>/dev/null)" 0
+is "#130 reader stderr: the extra roots still written" "$(jq -c --arg a "${X1}" '[.sandbox.filesystem.allowWrite[]? | select(. == $a)] | length' "${T}/f130s.json" 2>/dev/null)" 1
 c="$(mkr "${UT}/sr" rev)"
 FACTORY_CONFIG="${c}" CLAUDE_SETTINGS_FILE="${T}/f1e.json" "${I}" install >/dev/null 2>&1; is "F1: the scratch root inside the temp folder: refused (1)" "$?" 1
 CLAUDE_SANDBOX_USER_TEMP=/var/folders/qq/T CLAUDE_SETTINGS_FILE="${T}/f1f.json" "${I}" install >/dev/null 2>&1
