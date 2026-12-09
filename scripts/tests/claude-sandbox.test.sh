@@ -119,7 +119,10 @@ is "#134 a config holding a command: nothing written" "$([[ -e "${T}/f134c.json"
 # real one and prints a path on stderr on every call.
 mkdir -p "${T}/stub/hooks" "${T}/stub/scripts"
 cp "${I}" "${T}/stub/scripts/claude-sandbox.sh"; cp "${H}" "${T}/stub/hooks/claude-session-tmpdir"
-printf '#!/usr/bin/env bash\n"%s" "$@"; rc=$?; echo /stray-root >&2; exit "${rc}"\n' "${HERE}/factory-config.sh" >"${T}/stub/scripts/factory-config.sh"
+cat >"${T}/stub/scripts/factory-config.sh" <<EOF
+#!/usr/bin/env bash
+"${HERE}/factory-config.sh" "\$@"; rc=\$?; echo /stray-root >&2; exit "\${rc}"
+EOF
 chmod +x "${T}/stub/scripts/claude-sandbox.sh" "${T}/stub/hooks/claude-session-tmpdir" "${T}/stub/scripts/factory-config.sh"
 CLAUDE_SETTINGS_FILE="${T}/f130s.json" "${T}/stub/scripts/claude-sandbox.sh" install >/dev/null 2>&1
 is "#130 reader stderr: install exit 0" "$?" 0

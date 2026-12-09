@@ -22,6 +22,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # some tests read history
+      - name: make install (bin/factory in the pinned golang container, factory#134)
+        run: make install
       - name: make test
         run: make test
 
@@ -35,6 +37,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # No Docker here: build with the runner's Go (factory#134 Q1). GOTOOLCHAIN
+      # has the go command fetch the pinned toolchain (checksum-verified), and
+      # make install refuses any other version.
+      - name: make install (host Go, version-checked)
+        env:
+          FACTORY_BUILD: host
+          GOTOOLCHAIN: go1.26.11
+        run: make install
       - name: make test (bash 3.2, BSD tools)
         env:
           FACTORY_EXPECT_SKIPS: "adr-amendment-check artifact-check claim factory-new-prompts gate-check-advance manifest-mirror"

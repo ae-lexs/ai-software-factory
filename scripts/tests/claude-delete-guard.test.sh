@@ -205,7 +205,10 @@ FACTORY_CONFIG="${T}/config.cmd" case_ "#134 a config holding a command: refused
 # home on stderr on every call.
 mkdir -p "${T}/stub/hooks" "${T}/stub/scripts"
 cp "${G}" "${T}/stub/hooks/claude-delete-guard"
-printf '#!/usr/bin/env bash\n"%s" "$@"; rc=$?; echo "%s" >&2; exit "${rc}"\n' "${HERE}/factory-config.sh" "${H}" >"${T}/stub/scripts/factory-config.sh"
+cat >"${T}/stub/scripts/factory-config.sh" <<EOF
+#!/usr/bin/env bash
+"${HERE}/factory-config.sh" "\$@"; rc=\$?; echo "${H}" >&2; exit "\${rc}"
+EOF
 chmod +x "${T}/stub/hooks/claude-delete-guard" "${T}/stub/scripts/factory-config.sh"
 G0="${G}"; G="${T}/stub/hooks/claude-delete-guard"
 FACTORY_CONFIG="${T}/config.xr" case_ "#130 a line the reader prints on stderr is not a root: home stays denied" 2 -- "rm ${H}/docs/cv.pdf" "${H}"
