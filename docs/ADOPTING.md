@@ -198,7 +198,7 @@ The work root can be the repo's own `docs/work/` or a private notes folder; the 
 /factory-run <owner>/<repo>#<issue>
 ```
 
-It locates the manifest, runs the session check, resumes from the last checkpoint, runs the sync check, claims the item, loads the current stage's contract, does the stage, runs its gate, logs, and either advances or stops at a gate that needs the owner with a decision table. Two sessions can run two items at once when the items touch different files: each holds its own claim, and in a direct-push repo each works in its own worktree.
+It locates the manifest, runs the session check, resumes from the last checkpoint, runs the sync check, claims the item, loads the current stage's contract, does the stage, runs its gate, logs, and either advances or stops at a gate that needs the owner with a decision table. Two sessions can run two items at once when the items touch different files: each holds its own claim, and each works in its own worktree, in every repo.
 
 **The scripts it uses:**
 
@@ -234,6 +234,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.15. §9: every repo, not only a direct-push one, works in a worktree per item (#123 review N3). |
 | 2026-12-06 | v0.14. The owner merges, or an agent under the agent-merge policy; a review gets the spec, the diff and the PR body (#125). |
 | 2026-12-06 | v0.13. §9: `FACTORY_DELETE_ROOTS` entries must be literal absolute paths, never `~`, a variable, `/`, home or above it (#130). |
 | 2026-12-06 | v0.12. Checks table: `run-tests.sh` refuses a folder it can't test (#113). |

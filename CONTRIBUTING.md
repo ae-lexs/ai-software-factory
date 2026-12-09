@@ -32,7 +32,7 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 
 ## 3. How a change reaches `main` (pull request)
 
-**The factory is no longer direct-push** (Alexis, 2026-12-05, #105). Branch protection on `main` requires a pull request and the four CI checks (`gitleaks`, `test-linux`, `test-macos`, `lint`), and blocks force pushes and deletions. Admin enforcement is off, so Alexis (admin) keeps bypass; a write collaborator, such as the agent account `aelexs-aiagents`, can't push to `main`. `factory.yaml` still says `merge: direct-push` for this repo, and the scripts that read it still treat it that way, until a follow-up switches it.
+**The factory is no longer direct-push** (Alexis, 2026-12-05, #105). Branch protection on `main` requires a pull request and the four CI checks (`gitleaks`, `test-linux`, `test-macos`, `lint`), and blocks force pushes and deletions. Admin enforcement is off, so Alexis (admin) keeps bypass; a write collaborator, such as the agent account `aelexs-aiagents`, can't push to `main`. `factory.yaml` says `merge: pull-request` for this repo (#123). Because the repo lists `gate` targets, `scripts/manifest.sh advance` still closes execute only on a `gate-check.sh` PASS log for the branch head, as it did under direct-push.
 
 **The notes repo (the vault) is not shared with the agent account** (Alexis, 2026-12-05, #105). An agent session commits work-item notes there locally and doesn't push; Alexis pushes them. The vault's `main` has no server-side protection (the repo is private on a free plan).
 
@@ -90,6 +90,7 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v1.3. §3: `factory.yaml` says `merge: pull-request`; a repo that lists `gate` targets still closes execute only on a gate-check log (#123). |
 | 2026-12-06 | v1.2. §1, §3, §4: pull requests are squash-merged (Alexis, 2026-12-06): the PR title is the commit on `main` (a lone commit's subject for a one-commit PR), and the red-commit proof lives on the PR (its commits, a link in its body; the red commit stays reachable through the PR). §3: review gets the spec, the diff and the PR body; the agent-merge policy (#125). |
 | 2026-12-05 | v1.1. §3: `main` moves to the pull-request flow (#105): branch protection requires a PR and the four checks, Alexis keeps bypass, `gate-check.sh` stays a local check, merges don't squash (squash merging is off in the repo settings). Agents commit the vault notes locally and don't push; Alexis pushes them. `factory.yaml` still says `direct-push` until a follow-up. |
 | 2026-12-05 | v1.0. Created (#77): commits (the seven types, D4; enforced by nothing, D1), branches, the direct-push flow, red commits, checks as make targets (D2), each caller clearing MAKEFLAGS (K2, review F1), hooks. |

@@ -43,7 +43,7 @@ The target repo's standards win (#76, Q1). Each repo in `factory.yaml` has a `st
 
 ## Verification
 
-- The repo's own checks pass (for direct-push, `scripts/gate-check.sh`; for a pull-request repo, CI on the PR head, including any PR-body check).
+- The repo's own checks pass (for direct-push, or a repo that lists `gate` targets in `factory.yaml`, `scripts/gate-check.sh`; for a pull-request repo, CI on the PR head, including any PR-body check).
 - The PR body's headings equal the template's: `diff <(grep '^## ' <template>) <(grep '^## ' <body>)` is empty.
 - The branch equals `scripts/repo-standards.sh branch-name ...` for the item.
 
@@ -51,4 +51,5 @@ The target repo's standards win (#76, Q1). Each repo in `factory.yaml` has a `st
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | v0.2. A repo that lists `gate` targets runs `scripts/gate-check.sh` whatever its merge mode (#123). |
 | 2026-12-05 | v0.1. Created (#76): branch, commits, PR body and issue body from the repo's `standards:` block. |

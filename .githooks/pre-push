@@ -2,11 +2,13 @@
 # The gate before a push. Enable once per clone with: make hooks. Runs in the
 # checkout being pushed from, a worktree included.
 #
-# A push to main (#72; Alexis, 2026-12-05, D1-D4): admin enforcement is off in
-# this direct-push repo, so the branch rule's required checks run only after
-# the push (#69 cause 6). The hook refuses a push to refs/heads/main unless the
-# shared check (scripts/lib/gate-log.sh, the one manifest.sh advance uses)
-# accepts a scripts/gate-check.sh PASS log for the exact SHA being pushed, in
+# A push to main (#72; Alexis, 2026-12-05, D1-D4): since #105 main requires a
+# pull request, so only an admin can push to it; admin enforcement is off, so
+# an admin push skips the branch rule and its required checks run only after
+# the push (#69 cause 6). This hook is the gate for that push (#123 D2 a).
+# The hook refuses a push to refs/heads/main unless the shared check
+# (scripts/lib/gate-log.sh, the one manifest.sh advance uses) accepts a
+# scripts/gate-check.sh PASS log for the exact SHA being pushed, in
 # factory/gate/ under `git rev-parse --git-common-dir`; gate-check.sh writes it
 # there. With an accepted log, `make ci-local` doesn't run: the log is the
 # repo's gate targets on a clean worktree of that commit, a stronger check than

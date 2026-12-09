@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # needs: docker
 # Tests for the execute-gate rule in manifest.sh advance (#71; Alexis,
-# 2026-12-05): in a direct-push repo, closing execute needs a gate-check.sh PASS
+# 2026-12-05): in a direct-push repo, or one that lists gate targets (#123),
+# closing execute needs a gate-check.sh PASS
 # log for the head of the manifest's branch, with the repo's gate targets at
 # that commit; the merge mode must read cleanly. advance validates the work
 # directory with artifact-check.sh in Docker, so this suite needs Docker (the
@@ -139,6 +140,71 @@ fx_refused() { # name how-to-break
 fx_refused missing    'rm -f factory.yaml'
 fx_refused unreadable 'chmod 000 factory.yaml'
 fx_refused comment    "sed -i.bak 's|^  ae-lexs/ai-software-factory:\$|  ae-lexs/ai-software-factory:   # the factory|' factory.yaml"
+
+# #123 (D1 a): a repo that lists `gate` targets needs the gate-check log to
+# close execute whatever its merge mode, so moving the factory to the
+# pull-request flow weakens nothing. A copy whose factory.yaml sets the factory
+# to pull-request (its gate list kept) still refuses prose evidence.
+PRG="${T}/fx-prgate"; mkdir -p "${PRG}"
+cp -R "${HERE}" "${PRG}/scripts"; cp -R "${HERE}/../schemas" "${PRG}/schemas"
+awk '$0=="  ae-lexs/ai-software-factory:"{inr=1; print; next} inr && /^  [^ ]/{inr=0} inr && /^    merge:/{print "    merge: pull-request"; next} {print}' "${HERE}/../factory.yaml" >"${PRG}/factory.yaml"
+if grep -q '^    merge: pull-request$' "${PRG}/factory.yaml" && grep -q '^    gate: ' "${PRG}/factory.yaml"; then ok; else bad "#123: the fixture factory.yaml isn't pull-request with a gate list"; fi
+PD="${T}/w/prgate"; mk_manifest "${PD}" ae-lexs/ai-software-factory work/9
+FACTORY_CONFIG="${T}/cfg" "${PRG}/scripts/manifest.sh" advance "${PD}/manifest.md" "CI green on the PR head" review "gate" >"${T}/stdout" 2>&1; rc=$?
+if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${PD}/manifest.md" && grep -q 'needs a gate-check.sh log' "${T}/stdout"; then ok; else bad "#123: a pull-request repo with gate targets closed execute on prose (rc=${rc}): $(cat "${T}/stdout")"; fi
+
+# #123 review attempt 1, F1 (K1): a `gate` key the reader doesn't know the shape
+# of is a refusal, never "no gate" (which would let prose close execute). Each
+# variant names the same key; all but `nested` are valid YAML (nested is a
+# parse error, also refused).
+gate_shape() { # name sed-expression
+  local d="${T}/fx-gs-$1" w="${T}/w/gs-$1"
+  mkdir -p "${d}"; cp -R "${PRG}/scripts" "${d}/scripts"; cp -R "${PRG}/schemas" "${d}/schemas"
+  sed "$2" "${PRG}/factory.yaml" >"${d}/factory.yaml"
+  if ! grep -q '^    gate: ' "${d}/factory.yaml"; then :; else bad "#123 F1 $1: the fixture still has a plain gate line"; return; fi
+  mk_manifest "${w}" ae-lexs/ai-software-factory work/9
+  FACTORY_CONFIG="${T}/cfg" "${d}/scripts/manifest.sh" advance "${w}/manifest.md" "CI green on the PR head" review "gate" >"${T}/stdout" 2>&1; rc=$?
+  if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${w}/manifest.md" && grep -q 'gate' "${T}/stdout"; then ok; else bad "#123 F1 $1: an unknown gate shape closed execute or wasn't refused (rc=${rc}): $(cat "${T}/stdout")"; fi
+}
+gate_shape double-quoted 's|^    gate: |    "gate": |'
+gate_shape single-quoted "s|^    gate: |    'gate': |"
+gate_shape spaced        's|^    gate: |    gate : |'
+gate_shape nested        's|^    gate: |      gate: |'
+
+# #123 review attempt 2, F1' (K1; orchestrator decision, 2026-12-06): has_gate
+# accepts only the canonical form of a repo entry. A comment line inside the
+# entry (at any indent), a tagged, anchored or explicit key, or an alias value
+# exits 2 and names the line (factory.yaml:<n>), so prose never closes execute
+# and the reader never guesses. Each case is valid YAML naming the same gate.
+entry_refused() { # name awk-program want-text
+  local d="${T}/fx-en-$1" w="${T}/w/en-$1"
+  mkdir -p "${d}"; cp -R "${PRG}/scripts" "${d}/scripts"; cp -R "${PRG}/schemas" "${d}/schemas"
+  awk "$2" "${PRG}/factory.yaml" >"${d}/factory.yaml"
+  if cmp -s "${PRG}/factory.yaml" "${d}/factory.yaml"; then bad "#123 F1' $1: the fixture didn't change factory.yaml"; return; fi
+  mk_manifest "${w}" ae-lexs/ai-software-factory work/9
+  FACTORY_CONFIG="${T}/cfg" "${d}/scripts/manifest.sh" advance "${w}/manifest.md" "CI green on the PR head" review "gate" >"${T}/stdout" 2>&1; rc=$?
+  if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${w}/manifest.md" \
+    && grep -Eq "factory\.yaml:[0-9]+: .*$3" "${T}/stdout"; then ok
+  else bad "#123 F1' $1: not refused with the line named (rc=${rc}): $(cat "${T}/stdout")"; fi
+}
+G4="\$0 ~ /^    gate: /"
+entry_refused comment-2 "${G4} { print \"  # gate targets\" } { print }" '# gate targets'
+entry_refused comment-4 "${G4} { print \"    # gate targets\" } { print }" '# gate targets'
+entry_refused comment-0 "${G4} { print \"# gate targets\" } { print }" '# gate targets'
+entry_refused comment-6 "\$0 ~ /^      commit: / { print \"      # commit style\" } { print }" '# commit style'
+entry_refused tag       "${G4} { sub(/^    gate:/, \"    !!str gate:\") } { print }" '!!str gate'
+entry_refused anchor    "${G4} { \$0 = \"    &k gate: [test, lint, scan]\" } { print }" '&k gate'
+entry_refused explicit  "${G4} { print \"    ? gate\"; sub(/^    gate:/, \"    :\") } { print }" '\? gate'
+entry_refused alias     "${G4} { \$0 = \"    gate: *g\" } { print }" 'gate: \*g'
+entry_refused anchored-value "${G4} { \$0 = \"    gate: &g [test, lint, scan]\" } { print }" 'gate: &g'
+# A tagged merge value is refused before has_gate runs, by I1 (merge mode
+# unreadable). The real file's shape (a column-0 comment past a blank line
+# after the entry, trailing comments on value lines) still reads: the
+# pull-request copy above was refused for the log, not for its form.
+
+# #123: the factory itself is on the pull-request flow (#105).
+fm="$(awk '$0=="  ae-lexs/ai-software-factory:"{inr=1; next} inr && /^  [^ ]/{inr=0} inr && /^    merge:/{v=$0; sub(/^    merge:[[:space:]]*/, "", v); sub(/[[:space:]]+#.*$/, "", v); print v; exit}' "${HERE}/../factory.yaml")"
+if [[ "${fm}" == pull-request ]]; then ok; else bad "#123: factory.yaml sets the factory's merge to '${fm}', want pull-request"; fi
 
 echo "gate-check-advance: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

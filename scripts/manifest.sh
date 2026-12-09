@@ -125,9 +125,72 @@ merge_mode() {
   [[ -n "$1" && -r "${HERE}/../factory.yaml" ]] || return 0
   awk -v r="  $1:" '
     $0 == r { inrepo = 1; next }
-    inrepo && /^  [^ ]/ { inrepo = 0 }
+    inrepo && /^  [^ #]/ { inrepo = 0 }
     inrepo && /^    merge:/ { v = $0; sub(/^    merge:[[:space:]]*/, "", v); sub(/[[:space:]]+#.*$/, "", v); print v; exit }
   ' "${HERE}/../factory.yaml"
+}
+
+# Whether the repo lists a `gate:` key in factory.yaml `repos.<owner/repo>`
+# (#123, D1 a): such a repo closes execute only on a gate-check.sh log,
+# whatever its merge mode.
+#
+# The entry is accepted only in its canonical form (#123 review attempt 2 F1', K1;
+# orchestrator decision, 2026-12-06): the entry line `  <owner/repo>:` once;
+# under it `    merge: <word>`, `    gate: [<word>, ...]` and `    standards:`,
+# each at most once, and under standards `      <key>: <value>` lines; blank
+# lines; a trailing ` # comment` on a value line. Any other line inside the
+# entry is refused with its number: a comment line at any indent (one past the
+# entry's last line is outside it), a tab, an odd indent, a tagged, anchored,
+# quoted or explicit key, an alias, anchored or tagged value, a block list. A
+# line that names the repo but isn't the exact entry line is refused too.
+# Known gap (#123 review attempt 3 F1''; #136): the entry ends on any line at
+# column 0, or at column 2 with a non-space, without checking that it is a real
+# sibling entry or top-level key. So a CR-only blank line, or a multi-line quoted
+# value continued at column 0 or 2, ends the entry early and a later gate: is
+# not read (exit 1), and an escaped second spelling of the repo key isn't caught.
+# The refusals above hold only for lines read as inside the entry.
+has_gate() { # repo -> 0: the entry lists `gate`; 1: it has none, or the repo isn't listed;
+  # 2: factory.yaml can't be read, or a line read as inside the entry isn't of the
+  # canonical form (named on stderr as factory.yaml:<n>). Exit 2 is a refusal,
+  # never "no gate"; the shapes in the known gap above give 1 (#136).
+  [[ -n "$1" ]] || return 2
+  local fy="${HERE}/../factory.yaml"
+  [[ -f "${fy}" && -r "${fy}" ]] || { echo "manifest: factory.yaml can't be read" >&2; return 2; }
+  awk -v r="  $1:" -v name="$1" '
+    function refuse(n, l) {
+      printf "manifest: factory.yaml:%d: %s: not a line of the canonical repo entry (#123)\n", n, l > "/dev/stderr"
+      bad = 1; exit
+    }
+    function val(s) { sub(/[[:space:]]+#.*$/, "", s); return s }
+    $0 == r { if (seen) refuse(NR, $0); inrepo = 1; seen = 1; next }
+    !inrepo { if ($0 !~ /^[[:space:]]*#/ && index($0, name)) refuse(NR, $0); next }
+    /^[ ]*$/ { next }
+    /^[ ]*\t/ { refuse(NR, $0) }
+    /^[ ]*#/ { if (!pend) { pn = NR; pl = $0 }; pend = 1; next }
+    /^[^ ]/ || /^  [^ ]/ { inrepo = 0; pend = 0; if (index($0, name)) refuse(NR, $0); next }
+    pend { refuse(pn, pl) }
+    /^    merge: / {
+      if (m++) refuse(NR, $0)
+      if (val(substr($0, 12)) !~ /^[a-z-]+$/) refuse(NR, $0)
+      instd = 0; next
+    }
+    /^    gate: / {
+      if (found++) refuse(NR, $0)
+      if (val(substr($0, 11)) !~ /^\[([A-Za-z0-9_-]+(,[ ]*[A-Za-z0-9_-]+)*)?\]$/) refuse(NR, $0)
+      instd = 0; next
+    }
+    /^    standards:/ {
+      if (st++ || val(substr($0, 15)) != "") refuse(NR, $0)
+      instd = 1; next
+    }
+    instd && /^      [a-z_]+: / {
+      v = $0; sub(/^      [a-z_]+: /, "", v); v = val(v)
+      if (v == "" || v ~ /^[&*!|>]/) refuse(NR, $0)
+      next
+    }
+    { refuse(NR, $0) }
+    END { if (bad) exit 2; exit !found }
+  ' "${fy}"
 }
 
 set_key() { # key value
@@ -298,6 +361,11 @@ advance() { # evidence next text
   # #71 (D1, D2): closing execute in a direct-push repo needs a gate-check.sh
   # PASS log as evidence: its first word names gate-<full sha>.log in this
   # manifest's folder, whose last line is `gate-check: PASS <that sha>`.
+  # #123 (D1 a): so does closing execute in any repo whose entry has a `gate`
+  # key, whatever its value (gate-check.sh then needs real targets to PASS),
+  # such as the factory on the pull-request flow; a gate key it can't read is
+  # a refusal (has_gate exit 2); a pull-request repo with no
+  # `gate` (RMP) keeps free-text evidence (CI on the PR head).
   # I1 (review 2, Alexis): closing execute fails closed unless the repo's merge
   # mode reads as exactly direct-push or pull-request (factory.yaml missing or
   # unreadable, the repo not listed, or anything unexpected on its line).
@@ -307,11 +375,21 @@ advance() { # evidence next text
     [[ "${mmode}" == direct-push || "${mmode}" == pull-request ]] \
       || { echo "manifest: can't read the merge mode of '$(get repo)' from factory.yaml (got '${mmode}'); closing execute fails closed (#71); stage not advanced" >&2; exit 2; }
   fi
-  if [[ "${mmode}" == direct-push ]]; then
+  local needlog=0
+  if [[ "${mmode}" == direct-push ]]; then needlog=1
+  elif [[ -n "${mmode}" ]]; then
+    local hg=0; has_gate "$(get repo)" || hg=$?
+    case "${hg}" in
+      0) needlog=1 ;;
+      1) ;;
+      *) echo "manifest: can't read whether '$(get repo)' lists gate targets in factory.yaml (an unreadable file, or a line of its entry not in the canonical form, named above); closing execute fails closed (#123); stage not advanced" >&2; exit 2 ;;
+    esac
+  fi
+  if [[ ${needlog} -eq 1 ]]; then
     local lg="${ev%%[[:space:]]*}" lsha
     lg="${lg%:}"   # "gate-<sha>.log: text" is allowed
     [[ "${lg}" =~ ^gate-[0-9a-f]{40}\.log$ ]] \
-      || { echo "manifest: closing execute in a direct-push repo needs a gate-check.sh log as evidence (gate-<sha>.log; scripts/gate-check.sh, #71); stage not advanced" >&2; exit 2; }
+      || { echo "manifest: closing execute in a direct-push repo, or one that lists gate targets (this one: ${mmode}), needs a gate-check.sh log as evidence (gate-<sha>.log; scripts/gate-check.sh, #71, #123); stage not advanced" >&2; exit 2; }
     lsha="${lg#gate-}"; lsha="${lsha%.log}"
     # F1 (Alexis, 2026-12-05, a): the log names the head of the manifest's
     # branch in the repo's local clone; a missing or unresolvable branch fails closed.

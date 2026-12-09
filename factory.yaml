@@ -18,6 +18,15 @@ runners:
 # execute's only accepted evidence (#71); after the review gate Alexis approves,
 # or the agent under stages/review.md Agent merge (#125), and a rebased head is
 # gate-checked again before the push to main).
+# A repo that lists `gate` targets needs that gate-check.sh log as execute's
+# evidence whatever its merge mode (#123): the factory is pull-request (#105)
+# with `gate` targets, so its execute still closes only on the log.
+# scripts/manifest.sh reads an entry with a line scanner, not a YAML parser.
+# Inside what it takes as the entry it refuses, naming factory.yaml:<n>, a
+# comment line, a tab, a tagged, anchored, quoted or explicit key, and an alias
+# or anchored value (#123). Known gap: a line it wrongly takes as the entry's
+# end is not refused, so a CR-only blank line or a multi-line quoted value
+# before gate: reads as "no gate" (#136). Keep entries in the canonical form.
 # Each repo has its own tracker Project, found from the repo's links (scripts/tracker-gh.sh).
 # Local paths (work roots, clones) are never here: scripts/factory-config.sh.
 # standards: the repo's own conventions (#76, docs/design/STANDARDS.md): where they
@@ -36,7 +45,7 @@ repos:
       issue_template: templates/ticket.md   # RMP has none; the factory's applies
       red_commit: allowed-on-branch     # Q3: squash-only keeps it off main
   ae-lexs/ai-software-factory:
-    merge: direct-push
+    merge: pull-request   # #105: main takes changes through pull requests; gate-check.sh stays execute's evidence (#123)
     gate: [test, lint, scan]   # scripts/gate-check.sh runs these on a clean worktree of the SHA (#71)
     standards:
       sources: [CONTRIBUTING.md, standards/README.md]   # #77: the factory's own CONTRIBUTING.md first
