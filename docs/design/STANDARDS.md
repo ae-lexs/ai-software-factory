@@ -182,7 +182,6 @@ Anti-rationalization rows for `repo-standards`, written in advance:
 
 | Date | Change |
 |---|---|
-| 2026-12-06 | The factory was direct-push until #105 (#123 review N3). |
 | 2026-12-04 | Draft v0.1: inventory of both repos, overrides, violations since 2026-11-28, proposal, six decisions. Not committed. |
 | 2026-12-05 | v0.2: Q1–Q6 recorded as decided by Alexis (§5.1); adapter fields updated to the decisions; one make target per check, shared by hook, gate-check and CI. |
 | 2026-12-05 | v0.3: Q4 addition (Alexis): a fifth PR heading, Rollout and verification, and every claim in a PR links to its source (factory#76 comment 7431482170). |

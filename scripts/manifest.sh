@@ -134,7 +134,7 @@ merge_mode() {
 # (#123, D1 a): such a repo closes execute only on a gate-check.sh log,
 # whatever its merge mode.
 #
-# The entry is read only in its canonical form (#123 review attempt 2 F1', K1;
+# The entry is accepted only in its canonical form (#123 review attempt 2 F1', K1;
 # orchestrator decision, 2026-12-06): the entry line `  <owner/repo>:` once;
 # under it `    merge: <word>`, `    gate: [<word>, ...]` and `    standards:`,
 # each at most once, and under standards `      <key>: <value>` lines; blank
@@ -143,9 +143,16 @@ merge_mode() {
 # entry's last line is outside it), a tab, an odd indent, a tagged, anchored,
 # quoted or explicit key, an alias, anchored or tagged value, a block list. A
 # line that names the repo but isn't the exact entry line is refused too.
+# Known gap (#123 review attempt 3 F1''; #136): the entry ends on any line at
+# column 0, or at column 2 with a non-space, without checking that it is a real
+# sibling entry or top-level key. So a CR-only blank line, or a multi-line quoted
+# value continued at column 0 or 2, ends the entry early and a later gate: is
+# not read (exit 1), and an escaped second spelling of the repo key isn't caught.
+# The refusals above hold only for lines read as inside the entry.
 has_gate() { # repo -> 0: the entry lists `gate`; 1: it has none, or the repo isn't listed;
-  # 2: factory.yaml can't be read, or a line isn't of the canonical form (named on
-  # stderr as factory.yaml:<n>). Exit 2 is a refusal, never "no gate".
+  # 2: factory.yaml can't be read, or a line read as inside the entry isn't of the
+  # canonical form (named on stderr as factory.yaml:<n>). Exit 2 is a refusal,
+  # never "no gate"; the shapes in the known gap above give 1 (#136).
   [[ -n "$1" ]] || return 2
   local fy="${HERE}/../factory.yaml"
   [[ -f "${fy}" && -r "${fy}" ]] || { echo "manifest: factory.yaml can't be read" >&2; return 2; }
