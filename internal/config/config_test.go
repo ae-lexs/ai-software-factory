@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,26 +101,102 @@ func TestRunOutput(t *testing.T) {
 	}
 }
 
-// TestQuoteMatchesBash pins Quote against bash's printf %q on the strings the
-// grammar admits, with bash in a UTF-8 locale: in the C locale bash writes
-// non-ASCII bytes as $'\ooo', which evals to the same string.
-func TestQuoteMatchesBash(t *testing.T) {
+// bash5 is a bash of major version 5 or later, whose printf %q is the one
+// Quote matches (bash 3.2 leaves a leading ~ unescaped; factory#134 review
+// attempt 1 F2). make go runs the tests in the golang image, which has bash 5.
+func bash5(t *testing.T) string {
+	t.Helper()
 	bash, err := exec.LookPath("bash")
 	if err != nil {
 		t.Skip("no bash on PATH")
 	}
+	out, err := exec.Command(bash, "-c", `echo "${BASH_VERSINFO[0]}"`).Output() //nolint:gosec // G204: a fixed command
+	if err != nil {
+		t.Fatalf("bash: %v", err)
+	}
+	if v := strings.TrimSpace(string(out)); v < "5" || len(v) != 1 {
+		t.Skipf("bash %s on PATH; Quote is pinned to bash 5 (make go)", v)
+	}
+	return bash
+}
+
+// bashQuote runs bash's printf %q on each of ss in one process, in a UTF-8
+// locale: in the C locale bash writes non-ASCII bytes as $'\ooo'. Each result
+// is followed by a NUL, which no input holds.
+func bashQuote(t *testing.T, bash string, ss []string) []string {
+	t.Helper()
+	cmd := exec.Command(bash, "-c", `for s in "$@"; do printf '%q\0' "$s"; done`, "_") //nolint:gosec // G204: the test runs bash on its own corpus
+	cmd.Args = append(cmd.Args, ss...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("bash: %v", err)
+	}
+	got := strings.Split(string(out), "\x00")
+	if len(got) != len(ss)+1 {
+		t.Fatalf("bash printed %d results for %d inputs", len(got)-1, len(ss))
+	}
+	return got[:len(ss)]
+}
+
+// TestQuoteMatchesBash pins Quote against bash 5's printf %q on a fixed corpus,
+// the ~ forms and control characters included.
+func TestQuoteMatchesBash(t *testing.T) {
+	bash := bash5(t)
 	corpus := []string{"", "/plain/path", "/with space", "it's", `say "hi"`, "a$b", "a`b`", "back\\slash",
 		"semi;colon", "amp&er", "pipe|x", "(paren)", "{brace}", "[bracket]", "glob*?", "hash#", "x=y", "comma,dot.",
-		"/naïve/ünïcode", "日本", "plus+minus-", "at@percent%", "caret^", "excl!", "lt<gt>", "colon:a"}
-	for _, s := range corpus {
-		cmd := exec.Command(bash, "-c", `printf %q "$1"`, "_", s) //nolint:gosec // G204: the test runs bash on a fixed corpus
-		cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8")
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("bash: %v", err)
+		"/naïve/ünïcode", "日本", "plus+minus-", "at@percent%", "caret^", "excl!", "lt<gt>", "colon:a",
+		"~", "~/x", "/p:~", "/a=~b", "x~y", "/a:~/b=~c", "~~", "#~", ":~", "=~", "a=b=~",
+		"/a\nb", "\n", "/a\tb", "\r", "\x1b", "\x7f", "\x01", "a\nb'c\\d", "~\n", "\a\b\v\f"}
+	want := bashQuote(t, bash, corpus)
+	for i, s := range corpus {
+		if got := Quote(s); got != want[i] {
+			t.Errorf("Quote(%q) = %q, bash %q", s, got, want[i])
 		}
-		if got := Quote(s); got != string(out) {
-			t.Errorf("Quote(%q) = %q, bash %q", s, got, out)
+	}
+}
+
+// TestQuotePropertyMatchesBash compares Quote with bash 5's printf %q on
+// generated values over the characters that have broken it: newline and other
+// control characters, ~ (and the : and = before which it is special), both
+// quotes, $, backtick, backslash, space and #. The seed is fixed so a failure
+// reproduces; each run checks 2000 values.
+func TestQuotePropertyMatchesBash(t *testing.T) {
+	bash := bash5(t)
+	alphabet := []string{"\n", "~", "'", "\"", "$", "`", "\\", " ", "\t", "#", ":", "=", "/", "a", "Z", "\r", "\x1b", "\x7f", "\x01", "!", "*", "{", "é"}
+	r := rand.New(rand.NewPCG(134, 1)) //nolint:gosec // G404: a reproducible test generator, not a secret
+	var ss []string
+	for range 2000 {
+		var b strings.Builder
+		for range r.IntN(12) {
+			b.WriteString(alphabet[r.IntN(len(alphabet))])
+		}
+		ss = append(ss, b.String())
+	}
+	want := bashQuote(t, bash, ss)
+	fails := 0
+	for i, s := range ss {
+		if got := Quote(s); got != want[i] {
+			fails++
+			if fails <= 10 {
+				t.Errorf("Quote(%q) = %q, bash %q", s, got, want[i])
+			}
+		}
+	}
+	if fails > 0 {
+		t.Errorf("%d of %d generated values differ", fails, len(ss))
+	}
+}
+
+// TestLoadRefusesControlInEnv: a key the config leaves out is filled from the
+// environment (D6); a control character there is refused like one in the
+// file, so no newline reaches a root or an eval'd line (factory#134 review
+// attempt 1 F1).
+func TestLoadRefusesControlInEnv(t *testing.T) {
+	for _, v := range []string{"/a\n/b", "/a\rb", "/a\x1bb", "/a\tb", "/a\x7fb"} {
+		code, stdout, stderr := run(t, "FACTORY_REPOS=( \"a/b|/w|/c\" )\n", mapEnv{"FACTORY_SCRATCH_ROOT": v}, "env")
+		if code != Refused || stdout != "" || !strings.Contains(stderr, "FACTORY_SCRATCH_ROOT") {
+			t.Errorf("env with FACTORY_SCRATCH_ROOT=%q: exit %d, stdout %q, stderr %q; want 3 naming the key", v, code, stdout, stderr)
 		}
 	}
 }

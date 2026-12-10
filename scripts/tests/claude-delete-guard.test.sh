@@ -200,6 +200,13 @@ FACTORY_CONFIG="${T}/config.xhome" case_ "#130 a delete root of home itself: den
 printf 'FACTORY_DELETE_ROOTS="%s"\necho "%s" >&2\n' "${T}/extra" "${H}" | cat "${T}/config" - >"${T}/config.cmd"
 FACTORY_CONFIG="${T}/config.cmd" case_ "#134 a config holding a command: refused, home stays denied" 2 -- "rm ${H}/docs/cv.pdf" "${H}"
 FACTORY_CONFIG="${T}/config.cmd" case_ "#134 a config holding a command: refused, the extra root denied too" 2 -- "rm ${T}/extra/a" "${SC}"
+# factory#134 review attempt 1 F1: a newline inside a quoted entry or value never
+# adds a root. The config is refused, so the guard has no roots and denies.
+mkdir -p "${T}/inj/victim"
+{ printf 'FACTORY_REPOS=( "acme/app|%s/work|%s\n%s" )\n' "${N}" "${C}" "${T}/inj"; grep -v '^FACTORY_REPOS=' "${T}/config"; } >"${T}/config.nle"
+FACTORY_CONFIG="${T}/config.nle" case_ "#134 F1 a newline in a FACTORY_REPOS entry: the injected folder stays denied" 2 -- "rm -f ${T}/inj/victim/f" "${SC}"
+{ grep -v '^FACTORY_PROMPTS=' "${T}/config"; printf 'FACTORY_PROMPTS="%s/prompts\n%s"\n' "${N}" "${T}/inj"; } >"${T}/config.nlv"
+FACTORY_CONFIG="${T}/config.nlv" case_ "#134 F1 a newline in a quoted value: the injected folder stays denied" 2 -- "rm -f ${T}/inj/victim/f" "${SC}"
 # Review attempt 1 (PR #131): the reader's stderr is never read as a root. A copy
 # of the guard runs against a stub reader that wraps the real one and prints
 # home on stderr on every call.

@@ -162,6 +162,56 @@ cfg_case "F1: an escape character inside a quoted value" 3 'case.config:1: a con
 # factory#114 review attempt 2 I1: a control character after a backslash in a word.
 cfg_case "I1: a backslash then a tab inside a word" 3 'case.config:1: .*FACTORY_HOME' "FACTORY_HOME=/a\\${TB}b
 "
+# factory#134 review attempt 1 F1: a newline inside a double-quoted value or a
+# FACTORY_REPOS entry is a control character too, refused (exit 3) before any
+# root or eval'able line is printed: a newline there would print one more root
+# (roots, clones, the deletion guard, the sandbox) or a line continuation.
+NL=$'\n'
+cfg_case "F1': a newline inside a quoted value" 3 'case.config:1: a control character in the value of FACTORY_HOME' "FACTORY_HOME=\"/a${NL}/b\"
+"
+cfg_case "F1': a newline inside a FACTORY_REPOS entry" 3 'case.config:1: a FACTORY_REPOS entry must be .*control character' "FACTORY_REPOS=( \"a/b|/w|/c${NL}/injected\" )
+"
+cfg_case "F1': a newline inside an entry on a continuation line" 3 'case.config:2: a FACTORY_REPOS entry must be' "FACTORY_REPOS=(
+  \"a/b|/w${NL}/injected|/c\"
+)
+"
+cfg_case "F1': a carriage return inside a quoted value" 3 'case.config:1: a control character' "$(printf 'FACTORY_HOME="/a\rb"')
+"
+printf 'FACTORY_REPOS=( "a/b|/w|/c\n/injected-clone" )\n' >"${T}/nlc.config"
+printf 'FACTORY_REPOS=( "a/b|/w\n/injected-root|/c" )\n' >"${T}/nlr.config"
+for sub in roots clones "locate a/b#1"; do
+  for c in nlc nlr; do
+    # shellcheck disable=SC2086  # sub is a subcommand and its argument
+    out="$(FACTORY_CONFIG="${T}/${c}.config" "${HERE}/factory-config.sh" ${sub} 2>/dev/null)"; rc=$?
+    if [[ ${rc} -eq 3 && -z "${out}" ]]; then r=0; else r=1; fi
+    res "F1': ${sub} on an entry holding a newline (${c}): exit 3, no root printed (got ${rc}: ${out//${NL}/|})" "${r}"
+  done
+done
+# The environment fills absent keys (D6): a newline there is refused too.
+printf 'FACTORY_REPOS=( "a/b|/w|/c" )\n' >"${T}/nlenv.config"
+out="$(FACTORY_SCRATCH_ROOT="/a${NL}/injected" FACTORY_CONFIG="${T}/nlenv.config" "${HERE}/factory-config.sh" env 2>"${T}/nlenv.err")"; rc=$?
+if [[ ${rc} -eq 3 && -z "${out}" ]] && grep -q 'FACTORY_SCRATCH_ROOT' "${T}/nlenv.err"; then r=0; else r=1; fi
+res "F1': a newline in a value from the environment: exit 3 naming the key, nothing printed (got ${rc})" "${r}"
+out="$(FACTORY_PROMPTS="/a$(printf '\033')b" FACTORY_CONFIG="${T}/nlenv.config" "${HERE}/factory-config.sh" roots 2>/dev/null)"; rc=$?
+if [[ ${rc} -eq 3 && -z "${out}" ]]; then r=0; else r=1; fi
+res "F1': an escape character in a value from the environment: exit 3 (got ${rc})" "${r}"
+# factory#134 review attempt 1 F2: a ~ inside double quotes is a literal
+# character, as when main's reader sourced the file (bash does no tilde
+# expansion inside double quotes); env quotes it as bash 5's printf %q does
+# (\~ at the start and after : or =), so a caller that evals it never expands home.
+# shellcheck disable=SC2088  # literal ~ under test
+printf 'FACTORY_SCRATCH_ROOT="~/x"\nFACTORY_PROMPTS="/p:~"\nFACTORY_REPORTS="/a=~b"\nFACTORY_NOTES_REPO="/x~y"\n' >"${T}/tilde.config"
+out="$(FACTORY_CONFIG="${T}/tilde.config" "${HERE}/factory-config.sh" env)"; rc=$?
+for want in 'FACTORY_SCRATCH_ROOT=\~/x' 'FACTORY_PROMPTS=/p:\~' 'FACTORY_REPORTS=/a=\~b' 'FACTORY_NOTES_REPO=/x~y'; do
+  if [[ ${rc} -eq 0 ]] && grep -qxF -- "${want}" <<<"${out}"; then r=0; else r=1; fi
+  res "F2: a ~ inside double quotes reads literally and prints as bash 5 does: ${want}" "${r}"
+done
+got="$(eval "$(grep '^FACTORY_SCRATCH_ROOT=' <<<"${out}")"; printf '%s' "${FACTORY_SCRATCH_ROOT}")"
+# shellcheck disable=SC2088  # literal ~ expected
+if [[ "${got}" == '~/x' ]]; then r=0; else r=1; fi; res "F2: eval of env keeps the ~ literal, never home (got ${got})" "${r}"
+# shellcheck disable=SC2088  # literal ~ under test
+out="$(FACTORY_PROMPTS='~/fromenv' FACTORY_CONFIG="${T}/nlenv.config" "${HERE}/factory-config.sh" env | grep '^FACTORY_PROMPTS=')"
+if [[ "${out}" == 'FACTORY_PROMPTS=\~/fromenv' ]]; then r=0; else r=1; fi; res "F2: a ~ from the environment prints as \\~ (got ${out})" "${r}"
 printf 'FACTORY_REPOS=(\n\t"a/b|/w|/c"\t# entry\n)\nFACTORY_HOME="/x"\t# a tab before the comment\n# a\tcomment\n' >"${T}/tabs.config"
 got="$(FACTORY_CONFIG="${T}/tabs.config" "${HERE}/factory-config.sh" env | grep '^FACTORY_HOME=')"; rc=$?
 if [[ ${rc} -eq 0 && "${got}" == FACTORY_HOME=/x ]]; then r=0; else r=1; fi; res "F1: a tab as whitespace outside values and in a comment still reads" "${r}"

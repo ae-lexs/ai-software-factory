@@ -33,6 +33,20 @@ func TestParseAccepts(t *testing.T) {
 	}
 }
 
+// TestParseTildeInQuotes: a ~ inside double quotes is a literal character, as
+// bash reads it (no tilde expansion inside double quotes), so main's shell
+// reader accepted it unchanged (factory#134 review attempt 1 F2). A bare ~ is
+// refused (TestParseRefuses "tilde").
+func TestParseTildeInQuotes(t *testing.T) {
+	got, err := Parse("cfg", []byte("FACTORY_HOME=\"~/x\"\nFACTORY_REPOS=( \"a/b|/w~|/c\" )\n"), rules)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if got[0].Value != "~/x" || got[1].Array[0] != "a/b|/w~|/c" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 func TestParseRefuses(t *testing.T) {
 	cases := []struct {
 		name, src string
@@ -62,6 +76,12 @@ func TestParseRefuses(t *testing.T) {
 		{"scalar as array", "FACTORY_HOME=( \"x\" )\n", 1, "FACTORY_HOME is not an array"},
 		{"array as scalar", "FACTORY_REPOS=x\n", 1, "FACTORY_REPOS must be written as"},
 		{"two on a line", "FACTORY_HOME=/a FACTORY_PROMPTS=/b\n", 1, "not a comment or a KEY=VALUE line"},
+		// factory#134 review attempt 1 F1: a newline inside double quotes is a
+		// control character in the value, never a second line of it.
+		{"newline in quoted value", "FACTORY_HOME=\"/a\n/b\"\n", 1, "a control character in the value of FACTORY_HOME"},
+		{"newline in an entry", "FACTORY_REPOS=( \"a/b|/w|/c\n/injected\" )\n", 1, "a FACTORY_REPOS entry must be"},
+		{"newline in an entry on a continuation line", "FACTORY_REPOS=(\n  \"a/b|/w\n/x|/c\" )\n", 2, "a FACTORY_REPOS entry must be"},
+		{"backslash-newline in a word", "FACTORY_HOME=/a\\\n/b\n", 1, "FACTORY_HOME"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -115,6 +115,12 @@ is "#130 nothing written" "$([[ -e "${T}/f130.json" ]] && echo written || echo n
 FACTORY_CONFIG="${T}/cfg-cmd" CLAUDE_SETTINGS_FILE="${T}/f134c.json" "${I}" install >/dev/null 2>&1
 is "#134 a config holding a command: install refused (1)" "$?" 1
 is "#134 a config holding a command: nothing written" "$([[ -e "${T}/f134c.json" ]] && echo written || echo none)" none
+# factory#134 review attempt 1 F1: a newline inside a quoted FACTORY_REPOS entry
+# never becomes a write root: the config is refused, install exits 1, writes nothing.
+{ grep -v '^FACTORY_REPOS=' "${T}/config"; printf 'FACTORY_REPOS=( "acme/app|%s|%s\n/injected/root" )\n' "${N}/work" "${C}"; } >"${T}/cfg-nl"
+FACTORY_CONFIG="${T}/cfg-nl" CLAUDE_SETTINGS_FILE="${T}/f134nl.json" "${I}" install >/dev/null 2>&1
+is "#134 F1 a newline in an entry: install refused (1)" "$?" 1
+is "#134 F1 a newline in an entry: nothing written, no /injected/root" "$([[ -e "${T}/f134nl.json" ]] && echo written || echo none)" none
 # Review attempt 1 (PR #131): a line the reader prints on stderr never becomes a
 # write root. A copy of the install runs against a stub reader that wraps the
 # real one and prints a path on stderr on every call.
