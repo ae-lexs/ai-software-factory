@@ -2,7 +2,8 @@
 # standards/hooks-and-checks.md). The same targets run locally before a push
 # (make ci-local, from .githooks/pre-push). No third-party action beyond
 # actions/checkout; no token beyond read. Runner labels are pinned, since the
-# -latest labels move. The job names are required status checks on main.
+# -latest labels move. The job names are required status checks on main (the
+# go job, factory#134, once Alexis adds it to the branch rule).
 name: CI
 
 on:
@@ -57,3 +58,13 @@ jobs:
       - uses: actions/checkout@v7
       - name: make lint (ShellCheck v0.11.0 against .shellcheck-baseline)
         run: make lint
+
+  go:
+    # The Go module (factory#134, ADR-001 D6): go build, go test -race and
+    # golangci-lint v2, each in a container pinned by digest in the Makefile.
+    name: go
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: make go (build, test -race, golangci-lint v2.16.0)
+        run: make go
