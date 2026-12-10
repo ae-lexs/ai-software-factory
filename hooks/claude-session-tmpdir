@@ -17,7 +17,10 @@
 # It never blocks a session: with no config, no scratch root, no
 # CLAUDE_ENV_FILE, or a session id that isn't a plain name, it writes nothing,
 # says why on stderr and exits 0. TMPDIR then stays as Claude Code set it, and
-# the sandbox's deny of the per-user temp folder still holds.
+# the sandbox's deny of the per-user temp folder still holds. A config that is
+# present but refused (factory-config.sh exits other than 0 or 2) is an error:
+# it writes nothing, names the refusal and exits 1, which Claude Code reports
+# without blocking the session (factory#134 Q4).
 set -uo pipefail
 FACTORY="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 say() { echo "claude-session-tmpdir: $*; TMPDIR not changed" >&2; exit 0; }
@@ -27,7 +30,14 @@ sid="$(jq -r '.session_id // empty' <<<"${in}" 2>/dev/null)" || say "the payload
 cwd="$(jq -r '.cwd // empty' <<<"${in}" 2>/dev/null)"
 [[ "${sid}" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || say "the session id isn't a plain name"
 [[ -n "${CLAUDE_ENV_FILE:-}" ]] || say "CLAUDE_ENV_FILE isn't set"
-cfg="$("${FACTORY}/scripts/factory-config.sh" env 2>/dev/null)" || say "no readable local factory config"
+cfg_rc=0; cfg="$("${FACTORY}/scripts/factory-config.sh" env 2>/dev/null)" || cfg_rc=$?
+[[ ${cfg_rc} -eq 2 ]] && say "no local factory config"
+if [[ ${cfg_rc} -ne 0 ]]; then
+  # A refused config (3), a missing binary (127), any exit but 0 and 2: an error,
+  # not "no config" (factory#134 Q4). Exit 1: Claude Code reports it, the session
+  # still starts.
+  echo "claude-session-tmpdir: REFUSED. The local config can't be read (factory-config.sh exit ${cfg_rc}): $("${FACTORY}/scripts/factory-config.sh" env 2>&1 >/dev/null | head -1); TMPDIR not changed" >&2; exit 1
+fi
 FACTORY_SCRATCH_ROOT=""
 eval "${cfg}"
 [[ -n "${FACTORY_SCRATCH_ROOT}" && -d "${FACTORY_SCRATCH_ROOT}" ]] || say "FACTORY_SCRATCH_ROOT isn't set or isn't a folder"

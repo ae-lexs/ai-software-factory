@@ -76,7 +76,14 @@ valid_num()  { [[ "$1" =~ ^[0-9]+$ ]] || { echo "tracker-gh: issue number must b
 # ---- budget: the ledger, the limit, the back-off -------------------------
 FACTORY_TRACKER_BUDGET="${FACTORY_TRACKER_BUDGET:-}"
 if [[ -z "${FACTORY_TRACKER_BUDGET}" ]]; then
-  cfg="$("${HERE}/factory-config.sh" env 2>/dev/null || true)"
+  # No local config (exit 2): the default budget. Any other exit, a refused
+  # config (3) above all, refuses: the default could spend points the config
+  # limits (factory#134 Q4, ADR-001 D2).
+  cfg_rc=0; cfg="$("${HERE}/factory-config.sh" env 2>/dev/null)" || cfg_rc=$?
+  if [[ ${cfg_rc} -ne 0 && ${cfg_rc} -ne 2 ]]; then
+    "${HERE}/factory-config.sh" env >/dev/null || true   # its own message, naming the line
+    echo "tracker-gh: REFUSED. The local config can't be read (factory-config.sh exit ${cfg_rc}), so the budget is unknown; nothing sent" >&2; exit 1
+  fi
   FACTORY_TRACKER_BUDGET="$(eval "${cfg}" 2>/dev/null; printf '%s' "${FACTORY_TRACKER_BUDGET:-}")"   # %q-quoted by factory-config.sh
 fi
 BUDGET="${FACTORY_TRACKER_BUDGET:-1000}"

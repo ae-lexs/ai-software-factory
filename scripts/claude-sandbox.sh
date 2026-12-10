@@ -140,7 +140,9 @@ sessions_check() {
     reasons+=("  another Claude Code session is running: ${label}")
   done
   if [[ -n "${self}" ]]; then
-    cfg="$("${HERE}/factory-config.sh" env 2>/dev/null)" || cfg=""
+    # Read again for the scratch root: any failure refuses, never an empty config
+    # (factory#134 Q4; wanted() already refused a missing one).
+    cfg="$("${HERE}/factory-config.sh" env 2>/dev/null)" || { echo "no readable local factory config (scripts/factory-config.sh: $("${HERE}/factory-config.sh" env 2>&1 >/dev/null | head -1)), so this session's TMPDIR can't be checked"; return 1; }
     local FACTORY_SCRATCH_ROOT=""; eval "${cfg}"
     t="${TMPDIR:-}"; tr=""; sr=""
     [[ -n "${t}" ]] && tr="$(cd "${t}" 2>/dev/null && pwd -P)"
