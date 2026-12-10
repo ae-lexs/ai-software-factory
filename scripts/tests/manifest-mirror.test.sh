@@ -189,7 +189,7 @@ result $(( rc == 0 )) "comment URL on this issue: accepted" "rc=${rc}"
 
 # Not relying on set -e: a copy of the scripts with errexit removed refuses the same way.
 NE="${T}/noerrexit"; mkdir -p "${NE}"
-cp -R "${HERE}/../scripts" "${HERE}/../schemas" "${NE}/"; cp "${HERE}/../factory.yaml" "${NE}/"
+cp -R "${HERE}/../scripts" "${HERE}/../schemas" "${HERE}/../bin" "${NE}/"; cp "${HERE}/../factory.yaml" "${NE}/"
 for s in "${NE}"/scripts/*.sh; do sed -i.bak 's/^set -euo pipefail$/set -uo pipefail/' "${s}"; rm -f "${s}.bak"; done
 grep -q '^set -euo pipefail$' "${NE}/scripts/manifest.sh"; result $(( $? != 0 )) "the copy has no errexit"
 fresh n1; mk "${T}/n1/7" spec
