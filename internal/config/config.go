@@ -6,8 +6,10 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -85,19 +87,25 @@ var entryRE = regexp.MustCompile(`^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\|(/[^|]*)\|
 // env (factory#114 D6).
 func Load(path string, env Env) (*Config, error) {
 	fi, err := os.Stat(path)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, &Error{Usage, fmt.Sprintf("factory-config: no local config at %s (see docs/ADOPTING.md §6)", path)}
+	}
+	// Only "not there" is exit 2, which callers tolerate as "not set up here".
+	// A config that exists but can't be read is refused (K1).
+	if err != nil {
+		return nil, refused(path, ": can't be read: "+err.Error())
 	}
 	if !fi.Mode().IsRegular() {
 		return nil, refused(path, ": not a regular file")
 	}
 	src, err := os.ReadFile(path)
 	if err != nil {
-		return nil, &Error{Usage, fmt.Sprintf("factory-config: no local config at %s (see docs/ADOPTING.md §6)", path)}
+		return nil, refused(path, ": can't be read: "+err.Error())
 	}
 	as, err := shconfig.Parse(path, src, rules())
 	if err != nil {
-		if e, ok := err.(*shconfig.Error); ok {
+		var e *shconfig.Error
+		if errors.As(err, &e) {
 			return nil, refused(path, fmt.Sprintf(":%d: %s", e.Line, e.Msg))
 		}
 		return nil, refused(path, ": "+err.Error())
@@ -140,6 +148,9 @@ func Run(args []string, env Env, stdout, stderr io.Writer) int {
 	}
 	switch sub {
 	case "locate", "roots", "clones", "env", "delete-roots":
+	case "-h", "--help", "help":
+		fmt.Fprint(stdout, Help)
+		return OK
 	default:
 		fmt.Fprintln(stderr, "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env")
 		return Usage
@@ -198,8 +209,67 @@ func Run(args []string, env Env, stdout, stderr io.Writer) int {
 	return OK
 }
 
+// IsHelp reports whether args ask for the help text, which needs no config
+// and no pin check.
+func IsHelp(args []string) bool {
+	return len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help")
+}
+
+// Help is `factory config --help`: the contract scripts/factory-config.sh
+// documented in its header before factory#134.
+const Help = `factory config (scripts/factory-config.sh): where this machine keeps work items
+and clones. Nothing here is committed. The factory repo names no operator path;
+every location comes from the local config file:
+  ${FACTORY_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/ai-software-factory/config}
+a file in shell assignment syntax, read as data and never run: only plain
+assignments of literal values and comments (no command, expansion, $(...),
+backtick, ~ or single quote); FACTORY_REPOS is the only array; an unknown or
+repeated key, or a control character in a value, is refused (exit 3, naming the
+line). A key the config leaves out is filled from the environment.
+Keys (example: docs/ADOPTING.md §6):
+  FACTORY_REPOS=( "owner/repo|<work root>|<clone>" ... )  one entry per repo;
+      a work item's manifest is <work root>/<issue number>/manifest.md
+  PUBLIC_ARTIFACT_DENY_FILE=<file>    private-name patterns (required by the
+      public-artifact check)
+  FACTORY_PROMPTS=<dir>               optional: where compiled prompts are stored
+  FACTORY_REPORTS=<dir>               optional: where phase reports are stored
+  FACTORY_NOTES_REPO=<dir>            optional: the notes repo that holds the work
+      roots; make install-notes-hook links the artifact hook into it
+  FACTORY_TRACKER_BUDGET=<points>     optional: GraphQL points a session may spend per
+      hour through scripts/tracker-gh.sh (default 1000)
+  FACTORY_SCRATCH_ROOT=<dir>          the deletion guard (hooks/claude-delete-guard): the
+      folder holding agents' scratch dirs, <root>/<project>/<session id>/
+  FACTORY_PROJECTS_ROOT=<dir>         the deletion guard: the folder holding the operator's
+      projects (never home itself, nor an ancestor of it)
+  FACTORY_DELETE_ROOTS=<dir>:<dir>    the deletion guard: extra allowed folders; each an
+      absolute path, never ~, $HOME or another variable, .., /, home or a parent of home
+      (read them through delete-roots, which checks them; factory#130)
+  FACTORY_HOME=<dir>                  optional: the factory clone (printed by env)
+
+Usage:
+  factory-config.sh locate OWNER/REPO#N   -> repo, number, work_dir, manifest, clone
+                                             (KEY=VALUE lines, shell-quoted:
+                                             eval "$(... locate ...)")
+  factory-config.sh roots                 -> every work root, one per line
+  factory-config.sh clones                -> every clone, one per line
+  factory-config.sh delete-roots          -> every FACTORY_DELETE_ROOTS entry, checked,
+                                             one per line (exit 3 naming a refused entry)
+  factory-config.sh env                   -> every key above but FACTORY_REPOS, shell-quoted
+Exit 0: ok. Exit 1: the repo is not configured (locate). Exit 2: usage, or no
+config at the path. Exit 3: the config is present but refused (a directory or
+other non-regular file included), or, through the wrapper, the clone's pin
+(factory.yaml tooling.factory.version) differs from this binary's or can't be
+read. Exit 127: the wrapper found no bin/factory (run make install).
+
+The wrapper finds the binary relative to the factory clone, bin/factory as
+built by make install, never by PATH; it resolves its own real path first, so a
+symlink to it or bash factory-config.sh from scripts/ still finds the clone
+(factory#134 Q2, Q3; ADR-001 v1.1).
+`
+
 func fail(stderr io.Writer, err error) int {
-	if e, ok := err.(*Error); ok {
+	var e *Error
+	if errors.As(err, &e) {
 		fmt.Fprintln(stderr, e.Msg)
 		return e.Code
 	}

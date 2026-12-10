@@ -125,3 +125,12 @@ stages:
     outputs: [verify-report]
     next: done
     permission: read-only
+
+# The version of `factory` (cmd/factory) this clone expects (ADR-001 D5). make
+# install stamps bin/factory with it; with FACTORY_CLONE set (every wrapper sets
+# it), factory refuses with exit 3 when its own version differs or this can't be
+# read. Bump it with every change to cmd/, internal/, go.mod or go.sum
+# (enforcement: slice 2, factory#134 Q5).
+tooling:
+  factory:
+    version: 0.1.0

@@ -1,0 +1,55 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type mapEnv map[string]string
+
+func (m mapEnv) Getenv(k string) string { return m[k] }
+
+func TestRunPinCheck(t *testing.T) {
+	clone := t.TempDir()
+	if err := os.WriteFile(filepath.Join(clone, "factory.yaml"), []byte("tooling:\n  factory:\n    version: 0.9.0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	none := filepath.Join(t.TempDir(), "none")
+	old := version
+	t.Cleanup(func() { version = old })
+	cases := []struct {
+		name, own string
+		env       mapEnv
+		args      []string
+		code      int
+		err       string
+	}{
+		{name: "pin matches: a missing config is still 2", own: "0.9.0", env: mapEnv{"FACTORY_CLONE": clone, "FACTORY_CONFIG": none}, args: []string{"config", "env"}, code: 2, err: "no local config"},
+		{name: "pin differs: 3 before the config is read, naming both", own: "0.8.0", env: mapEnv{"FACTORY_CLONE": clone, "FACTORY_CONFIG": none}, args: []string{"config", "env"}, code: 3, err: "pins factory 0.9.0 (tooling.factory.version), this binary is 0.8.0"},
+		{name: "pin unreadable: 3, naming the binary's version", own: "0.9.0", env: mapEnv{"FACTORY_CLONE": t.TempDir(), "FACTORY_CONFIG": none}, args: []string{"config", "env"}, code: 3, err: "this binary is 0.9.0"},
+		{name: "no FACTORY_CLONE: no pin check", own: "dev", env: mapEnv{"FACTORY_CONFIG": none}, args: []string{"config", "env"}, code: 2, err: "no local config"},
+		{name: "config --help needs no pin", own: "0.8.0", env: mapEnv{"FACTORY_CLONE": clone}, args: []string{"config", "--help"}, code: 0},
+		{name: "version needs no pin", own: "0.8.0", env: mapEnv{"FACTORY_CLONE": clone}, args: []string{"version"}, code: 0},
+		{name: "pin prints the version", own: "dev", env: mapEnv{}, args: []string{"pin", filepath.Join(clone, "factory.yaml")}, code: 0},
+		{name: "pin on a missing file: 3", own: "dev", env: mapEnv{}, args: []string{"pin", none}, code: 3, err: "REFUSED"},
+		{name: "no arguments: usage", own: "dev", env: mapEnv{}, code: 2, err: "usage"},
+		{name: "an unknown subcommand: usage", own: "dev", env: mapEnv{}, args: []string{"nope"}, code: 2, err: "usage"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			version = c.own
+			var o, e bytes.Buffer
+			code := run(context.Background(), c.args, c.env, &o, &e)
+			if code != c.code {
+				t.Fatalf("exit %d, want %d; stderr %q", code, c.code, e.String())
+			}
+			if c.err != "" && !strings.Contains(e.String(), c.err) {
+				t.Fatalf("stderr %q lacks %q", e.String(), c.err)
+			}
+		})
+	}
+}

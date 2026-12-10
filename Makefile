@@ -1,7 +1,7 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: install help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
+.PHONY: install go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
 	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
@@ -11,7 +11,9 @@ help:
 	@echo "make test    Run every test in scripts/tests/ (Docker suites need Docker)"
 	@echo "make lint    ShellCheck v0.11.0 against .shellcheck-baseline, then mktemp-check (temp paths only via scripts/lib/tmp.sh)"
 	@echo "make lint-baseline  Rewrite .shellcheck-baseline from today's findings"
-	@echo "make ci-local  make test and make lint, as CI does (the pre-push hook runs it for refs other than main)"
+	@echo "make ci-local  make test, make lint and make go, as CI does (the pre-push hook runs it for refs other than main)"
+	@echo "make install  Build bin/factory, stamped with factory.yaml's tooling.factory.version (Docker; FACTORY_BUILD=host: the host Go, version-checked)"
+	@echo "make go      The go job: go build, go test -race, golangci-lint (pinned containers)"
 	@echo "make install-skill  Link the /factory-run and /factory-new skills into ~/.claude/skills"
 	@echo "make install-notes-hook  Link the artifact hook into the notes repo (FACTORY_NOTES_REPO)"
 	@echo "make install-claude-hook  Add the deletion guard to the user's Claude Code settings"
@@ -52,26 +54,41 @@ lint-baseline:
 	scripts/shellcheck-baseline.sh update
 
 ## What CI runs, locally; the pre-push hook runs this for refs other than main (#72)
-ci-local: test lint
+## make install first: the shell suites run against bin/factory (factory#134)
+ci-local: test lint go
 
 ## Build `factory` into bin/factory, next to the wrapper scripts that call it
-## (factory#134 Q2: found relative to the clone, never by PATH). In the pinned
-## golang container; FACTORY_BUILD=host builds with the host's Go and refuses
-## any version but $(GO_VERSION) (Q1: CI's macOS runner has no Docker).
+## (factory#134 Q2: found relative to the clone, never by PATH), stamped with
+## the pin `factory pin` reads from factory.yaml (tooling.factory.version,
+## ADR-001 D5). In the pinned golang container, cross-built for this host;
+## FACTORY_BUILD=host builds with the host's Go and refuses any version but
+## $(GO_VERSION) (Q1: CI's macOS runner has no Docker).
 GO_VERSION := go1.26.11
 GO_IMAGE := golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62
+GOLANGCI_IMAGE := golangci/golangci-lint:v2.16.0@sha256:8e228091f8898f4c47250baee41ec2a45efe3a4e8d34872a3d041b05ce86ff93
 install:
 	@if [ "$$FACTORY_BUILD" = host ]; then \
 	  v="$$(go version 2>/dev/null | awk '{print $$3}')"; \
 	  [ "$$v" = "$(GO_VERSION)" ] || { echo "make install: host Go is '$$v', want $(GO_VERSION); refused" >&2; exit 2; }; \
-	  CGO_ENABLED=0 go build -trimpath -o bin/factory ./cmd/factory; \
+	  pin="$$(go run ./cmd/factory pin factory.yaml)" || { echo "make install: can't read the pin in factory.yaml; refused" >&2; exit 2; }; \
+	  CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$$pin" -o bin/factory ./cmd/factory || exit 2; \
 	else \
 	  docker run --rm -v "$$PWD":/src -w /src -e CGO_ENABLED=0 \
-	    -e GOOS="$$(uname -s | tr '[:upper:]' '[:lower:]')" \
-	    -e GOARCH="$$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" \
-	    $(GO_IMAGE) go build -trimpath -buildvcs=false -o bin/factory ./cmd/factory; \
+	    -e TARGET_GOOS="$$(uname -s | tr '[:upper:]' '[:lower:]')" \
+	    -e TARGET_GOARCH="$$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" \
+	    $(GO_IMAGE) sh -c 'pin="$$(go run -buildvcs=false ./cmd/factory pin factory.yaml)" || { echo "make install: cannot read the pin in factory.yaml; refused" >&2; exit 2; }; GOOS="$$TARGET_GOOS" GOARCH="$$TARGET_GOARCH" go build -trimpath -buildvcs=false -ldflags "-X main.version=$$pin" -o bin/factory ./cmd/factory' || exit 2; \
 	fi
-	@echo "built bin/factory"
+	@echo "built bin/factory $$(bin/factory version)"
+
+## The go job (factory#134, ADR-001 D6): go build, go test -race and
+## golangci-lint, each in a pinned container. CI runs it as the check `go`.
+go: go-test go-lint
+
+go-test:
+	docker run --rm -v "$$PWD":/src -w /src $(GO_IMAGE) sh -c 'go build -buildvcs=false ./... && go test -race -buildvcs=false ./...'
+
+go-lint:
+	docker run --rm -v "$$PWD":/src -w /src $(GOLANGCI_IMAGE) golangci-lint run ./...
 
 ## Install the entry command for Claude Code on this machine (a symlink, once)
 install-skill:

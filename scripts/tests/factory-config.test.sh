@@ -228,5 +228,30 @@ if [[ "${got}" == 1 ]]; then r=0; else r=1; fi; res "Q3: bash factory-config.sh 
 mkdir -p "${T}/nobin/scripts"; cp "${HERE}/factory-config.sh" "${T}/nobin/scripts/"
 "${T}/nobin/scripts/factory-config.sh" env >/dev/null 2>&1; rc=$?
 if [[ ${rc} -eq 127 ]]; then r=0; else r=1; fi; res "Q2: no bin/factory next to the clone exits 127 (got ${rc})" "${r}"
+# factory#134 (ADR-001 D5): the pin. A tree with the real wrapper and binary and
+# a fixture factory.yaml; the wrapper sets FACTORY_CLONE to that tree.
+own="$("${HERE}/../bin/factory" version)"
+mkdir -p "${T}/pin/scripts" "${T}/pin/bin"; cp "${HERE}/factory-config.sh" "${T}/pin/scripts/"; cp "${HERE}/../bin/factory" "${T}/pin/bin/"
+printf 'tooling:\n  factory:\n    version: %s\n' "${own}" >"${T}/pin/factory.yaml"
+"${T}/pin/scripts/factory-config.sh" roots >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 0 ]]; then r=0; else r=1; fi; res "D5: the pin matches the binary: the config is read (got ${rc})" "${r}"
+FACTORY_CONFIG="${T}/none" "${T}/pin/scripts/factory-config.sh" roots >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 2 ]]; then r=0; else r=1; fi; res "D5: the pin matches, no config: still 2 (got ${rc})" "${r}"
+printf 'tooling:\n  factory:\n    version: 99.0.0\n' >"${T}/pin/factory.yaml"
+err="$(FACTORY_CONFIG="${T}/none" "${T}/pin/scripts/factory-config.sh" roots 2>&1 >/dev/null)"; rc=$?
+if [[ ${rc} -eq 3 && "${err}" == *"99.0.0"* && "${err}" == *"this binary is ${own}"* ]]; then r=0; else r=1; fi
+res "D5: the pin differs: 3 before the config is read, naming both (got ${rc}: ${err})" "${r}"
+printf 'stages: {}\n' >"${T}/pin/factory.yaml"
+err="$("${T}/pin/scripts/factory-config.sh" roots 2>&1 >/dev/null)"; rc=$?
+if [[ ${rc} -eq 3 && "${err}" == *"this binary is ${own}"* ]]; then r=0; else r=1; fi; res "D5: no pin in factory.yaml: 3, naming the binary's version (got ${rc})" "${r}"
+mv "${T}/pin/factory.yaml" "${T}/pin/factory.yaml.off" || exit 2
+"${T}/pin/scripts/factory-config.sh" roots >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 3 ]]; then r=0; else r=1; fi; res "D5: no factory.yaml at all: 3 (got ${rc})" "${r}"
+env -u FACTORY_CLONE "${T}/pin/bin/factory" config roots >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 0 ]]; then r=0; else r=1; fi; res "D5: no FACTORY_CLONE (factory from PATH): no pin check (got ${rc})" "${r}"
+got="$("${T}/pin/scripts/factory-config.sh" --help 2>/dev/null | grep -c 'FACTORY_DELETE_ROOTS=<dir>:<dir>')"
+if [[ "${got}" == 1 ]]; then r=0; else r=1; fi; res "the contract moved to factory config --help, which needs no pin" "${r}"
+if [[ "$("${HERE}/../bin/factory" version)" == "$("${HERE}/../bin/factory" pin "${HERE}/../factory.yaml")" ]]; then r=0; else r=1; fi
+res "make install stamped bin/factory with factory.yaml's pin" "${r}"
 echo "factory-config: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

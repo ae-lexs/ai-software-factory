@@ -49,7 +49,7 @@ func TestParseRefuses(t *testing.T) {
 		{"unterminated quote", "FACTORY_HOME=\"/p\n", 1, "the value of FACTORY_HOME is neither"},
 		{"empty", "", 1, "no key is set"},
 		{"comments only", "# a comment\n\n", 2, "no key is set"},
-		{"unknown key", "FACTORY_HOME=/a\nFACTORY_PROMTPS=/p\n", 2, "unknown key FACTORY_PROMTPS"},
+		{"unknown key", "FACTORY_HOME=/a\nFACTORY_PROMPT_DIR=/p\n", 2, "unknown key FACTORY_PROMPT_DIR"},
 		{"set twice", "FACTORY_PROMPTS=/p\nFACTORY_HOME=/a\nFACTORY_PROMPTS=/q\n", 3, "FACTORY_PROMPTS is set twice (first at line 1)"},
 		{"unclosed array", "FACTORY_REPOS=(\n  \"a/b|/w|/c\"\n", 2, "FACTORY_REPOS=( is never closed"},
 		{"text after the array", "FACTORY_REPOS=( \"a/b|/w|/c\" ) ; touch /tmp/x\n", 1, "text after the closing"},
