@@ -32,6 +32,7 @@ FACTORY_SCRATCH_ROOT="${SR}"
 FACTORY_DELETE_ROOTS="${X1}:${X2}"
 EOF
 export FACTORY_CONFIG="${T}/config" HOME="${T}/home" CLAUDE_SANDBOX_USER_TEMP="${UT}"
+printf '1 0 /sbin/launchd\n50 1 claude\n100 50 bash\n' >"${T}/ps-in3"   # factory#134: inside a session
 # #70: the install looks for other Claude Code sessions in a process list
 # (`pid ppid comm` lines) and walks up from its own pid to find the session it
 # runs in. The fixture list stands in for `ps`, so the developer's own live
@@ -128,6 +129,25 @@ CLAUDE_SETTINGS_FILE="${T}/f130s.json" "${T}/stub/scripts/claude-sandbox.sh" ins
 is "#130 reader stderr: install exit 0" "$?" 0
 is "#130 reader stderr is not a write root" "$(jq -c '[.sandbox.filesystem.allowWrite[]? | select(. == "/stray-root")] | length' "${T}/f130s.json" 2>/dev/null)" 0
 is "#130 reader stderr: the extra roots still written" "$(jq -c --arg a "${X1}" '[.sandbox.filesystem.allowWrite[]? | select(. == $a)] | length' "${T}/f130s.json" 2>/dev/null)" 1
+# factory#134 Q4: the sessions check reads the config again (TMPDIR under the
+# scratch root). A reader that fails there with exit 3 refuses the install; it is
+# not read as an empty config. The stub passes every call but the env call after
+# the first, which exits 3.
+mkdir -p "${T}/stub3/hooks" "${T}/stub3/scripts"
+cp "${I}" "${T}/stub3/scripts/claude-sandbox.sh"; cp "${H}" "${T}/stub3/hooks/claude-session-tmpdir"
+cat >"${T}/stub3/scripts/factory-config.sh" <<EOF
+#!/usr/bin/env bash
+if [[ "\$1" == env ]]; then
+  if [[ -e "${T}/stub3/env-seen" ]]; then echo "factory-config: REFUSED stub" >&2; exit 3; fi
+  : >"${T}/stub3/env-seen"
+fi
+exec "${HERE}/factory-config.sh" "\$@"
+EOF
+chmod +x "${T}/stub3/scripts/claude-sandbox.sh" "${T}/stub3/hooks/claude-session-tmpdir" "${T}/stub3/scripts/factory-config.sh"
+out="$(PSF="${T}/ps-in3" TMPDIR="${SR}/s/1/scratchpad/tmp" CLAUDE_SETTINGS_FILE="${T}/f134s.json" "${T}/stub3/scripts/claude-sandbox.sh" install 2>&1)"; rc=$?
+is "#134 the sessions check's config read refused (3): install refused (1)" "${rc}" 1
+is "#134 the sessions check's config read refused: named" "$(grep -c 'REFUSED stub\|config' <<<"${out}" | awk '{print ($1>0)}')" 1
+is "#134 the sessions check's config read refused: nothing written" "$([[ -e "${T}/f134s.json" ]] && echo written || echo none)" none
 c="$(mkr "${UT}/sr" rev)"
 FACTORY_CONFIG="${c}" CLAUDE_SETTINGS_FILE="${T}/f1e.json" "${I}" install >/dev/null 2>&1; is "F1: the scratch root inside the temp folder: refused (1)" "$?" 1
 CLAUDE_SANDBOX_USER_TEMP=/var/folders/qq/T CLAUDE_SETTINGS_FILE="${T}/f1f.json" "${I}" install >/dev/null 2>&1
@@ -275,6 +295,13 @@ pl '../../etc' /x | CLAUDE_ENV_FILE="${EF3}" "${H}" 2>/dev/null; is "a session i
 is "a session id with a path in it: nothing written" "$(wc -c <"${EF3}" | tr -d ' ')" 0
 pl sess-3 /x | FACTORY_CONFIG="${T}/missing" CLAUDE_ENV_FILE="${EF3}" "${H}" 2>/dev/null; is "no config: exit 0" "$?" 0
 is "no config: nothing written" "$(wc -c <"${EF3}" | tr -d ' ')" 0
+# factory#134 Q4: a refused config (exit 3) is an error, not "no config": the hook
+# writes nothing and exits 1, which Claude Code reports without blocking the session.
+{ cat "${T}/config"; echo 'FACTORY_SCRATCH_ROOT=/twice'; } >"${T}/config-refused"
+err="$(pl sess-3 /x | FACTORY_CONFIG="${T}/config-refused" CLAUDE_ENV_FILE="${EF3}" "${H}" 2>&1 >/dev/null)"; rc=$?
+is "#134 a refused config: exit 1" "${rc}" 1
+is "#134 a refused config: named on stderr" "$(grep -c 'set twice' <<<"${err}")" 1
+is "#134 a refused config: nothing written" "$(wc -c <"${EF3}" | tr -d ' ')" 0
 pl sess-3 /x | env -u CLAUDE_ENV_FILE "${H}" 2>/dev/null; is "no CLAUDE_ENV_FILE: exit 0" "$?" 0
 SPACE="${T}/scratch root"; mkdir -p "${SPACE}"; sed "s#^FACTORY_SCRATCH_ROOT=.*#FACTORY_SCRATCH_ROOT=\"${SPACE}\"#" "${T}/config" >"${T}/config-sp"
 EF4="${T}/env4"; : >"${EF4}"

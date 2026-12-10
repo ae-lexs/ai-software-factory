@@ -159,6 +159,13 @@ check "990 spent, default budget: passes"        0 review "${G}" get-stage acme/
 fresh 11; printf '%s\t50\ttest\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
 printf 'FACTORY_REPOS=()\nFACTORY_TRACKER_BUDGET=50\n' >"${B}/config"
 check "FACTORY_TRACKER_BUDGET=50 in config, 50 spent: 4" 4 "" "${G}" get-stage acme/app 5
+# factory#134 Q4: a refused config (exit 3) is not read as "no budget set": the
+# default budget would spend points the config may have limited. Refused, no gh call.
+fresh 11r; printf 'FACTORY_REPOS=()\nFACTORY_TRACKER_BUDGET=50\nFACTORY_TRACKER_BUDGET=60\n' >"${B}/config"
+check "#134 a refused config: refused (1), names it" 1 "" "${G}" get-stage acme/app 5
+is    "#134 a refused config: no gh call at all" "$(grep -c . "${STUB}/calls.log" || true)" 0
+fresh 11n; FACTORY_CONFIG="${B}/none" "${G}" get-stage acme/app 5 >/dev/null 2>&1
+is    "#134 no config (exit 2): the default budget, the read goes" "$(calls 'api graphql' | awk '{print ($1>0)}')" 1
 printf 'FACTORY_REPOS=()\n' >"${B}/config"
 fresh 12; printf '%s\t5000\told\n' "$(( $(date +%s) - 4000 ))" >"${TRACKER_CACHE_DIR}/ledger-sess-T.tsv"
 check "spend older than an hour doesn't count"   0 review "${G}" get-stage acme/app 5

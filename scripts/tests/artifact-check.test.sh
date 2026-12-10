@@ -205,6 +205,12 @@ check "staged file with unstaged changes: refused"    1 'unstaged' -- g -C "${N}
 g -C "${N}" checkout -q -- work/1/manifest.md
 rm "${N}/.git/hooks/pre-commit"; printf '#!/bin/sh\nexit 0\n' >"${N}/.git/hooks/pre-commit"; chmod +x "${N}/.git/hooks/pre-commit"
 check "install refuses over another pre-commit hook"  1 'pre-commit' -- "${HERE}/notes-hook.sh" install
+# factory#134 Q4: a refused config (exit 3) is not read as "FACTORY_NOTES_REPO is
+# not set": install refuses naming the refusal, status says so.
+{ cat "${T}/notes.config"; echo 'FACTORY_NOTES_REPO=/twice'; } >"${T}/notes-refused.config"
+check "#134 notes-hook install, a refused config: 1, names it" 1 'REFUSED.*set twice' -- env FACTORY_CONFIG="${T}/notes-refused.config" "${HERE}/notes-hook.sh" install
+check "#134 notes-hook status, a refused config: WARN naming it" 0 '^check.notes_hook=WARN .*refused' -- env FACTORY_CONFIG="${T}/notes-refused.config" "${HERE}/notes-hook.sh" status
+check "#134 notes-hook install, no config (exit 2): not configured, 2" 2 'not set' -- env FACTORY_CONFIG="${T}/none" "${HERE}/notes-hook.sh" install
 export FACTORY_CONFIG="${T}/config"
 
 # 11. The one-off migration.
@@ -394,6 +400,16 @@ bad12 entry-left-neither        "${D}" 's/^    gate_evidence: ev-spec$/    gate_
 bad12 entry-left-both           "${D}" 's/^    gate_evidence: ev-spec$/    gate_evidence: ev-spec\n    reopened: why/m'
 bad12 open-entry-reopened       "${O}" 's/^    gate_evidence: null$/    gate_evidence: null\n    reopened: why/m'
 bad12 open-entry-evidence       "${O}" 's/^    gate_evidence: null$/    gate_evidence: ev/m'
+
+# factory#134 (#114 D8, ADR-001 D2): artifact-check tolerates exactly exit 2 from
+# factory-config.sh (no config: no roots, as in CI). A refused config (exit 3)
+# stops the run: read as "no roots" it would skip untyped files.
+printf '# Not an artifact\n' >"${T}/work/untyped.md"
+printf 'PUBLIC_ARTIFACT_DENY_FILE=/d\nPUBLIC_ARTIFACT_DENY_FILE=/e\n' >"${T}/refused.config"
+check "#134 a refused config stops the run: 2, names it" 2 'REFUSED.*set twice' -- env FACTORY_CONFIG="${T}/refused.config" "${CHECK}" "${T}/work/untyped.md"
+check "#134 no config at all (exit 2) is tolerated: no roots" 0 -- env FACTORY_CONFIG="${T}/none" "${CHECK}" "${T}/work/untyped.md"
+check "#134 with the config, the same untyped file under a root: 1" 1 'type' -- "${CHECK}" "${T}/work/untyped.md"
+rm -f "${T}/work/untyped.md"
 
 echo "artifact-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -214,6 +214,15 @@ G0="${G}"; G="${T}/stub/hooks/claude-delete-guard"
 FACTORY_CONFIG="${T}/config.xr" case_ "#130 a line the reader prints on stderr is not a root: home stays denied" 2 -- "rm ${H}/docs/cv.pdf" "${H}"
 FACTORY_CONFIG="${T}/config.xr" case_ "#130 with stderr from the reader, a valid extra root still works" 0 -- "rm ${T}/extra/a" "${SC}"
 G="${G0}"
+# factory#134 (ADR-001 D2): with no bin/factory next to the wrapper, the wrapper
+# exits 127 and the guard denies every delete. A copy of the guard and the real
+# wrapper in a tree with no bin/.
+mkdir -p "${T}/nobin/hooks" "${T}/nobin/scripts"
+cp "${G}" "${T}/nobin/hooks/claude-delete-guard"; cp "${HERE}/factory-config.sh" "${T}/nobin/scripts/factory-config.sh"
+G="${T}/nobin/hooks/claude-delete-guard"
+case_ "#134 no bin/factory (wrapper 127): a delete in scratch denied" 2 -- "rm -f ${SC}/file.log" "${SC}"
+case_ "#134 no bin/factory (wrapper 127): a delete in the clone denied" 2 -- "rm ${C}/src/x.go" "${C}"
+G="${G0}"
 if [[ "${T}/HOME" -ef "${H}" ]]; then
   printf 'FACTORY_DELETE_ROOTS="%s"\n' "${T}/HOME" | cat "${T}/config" - >"${T}/config.case"
   FACTORY_CONFIG="${T}/config.case" case_ "#130 home in other letter case as a delete root: denied" 2 -- "rm ${T}/HOME/docs/cv.pdf" "${H}"

@@ -103,5 +103,16 @@ has   "left and gate_evidence set together"            "${m2}" '^    gate_eviden
 has   "next stage entry appended"                      "${m2}" '^  - name: review$'
 has   "transition logged"                              "${m2}" '\| execute → review \| Gate: green. \|'
 
+# factory#134 (#114 D8, ADR-001 D2): claim tolerates exactly exit 2 from
+# factory-config.sh (no config). A refused config (exit 3) refuses the claim: read
+# as "no roots" it would skip the one-item-held check.
+printf 'FACTORY_REPOS=( "acme/app|%s/work|/nowhere" )\nFACTORY_PROMTPS=/typo\n' "${T}" >"${T}/bad.config"
+mkdir -p "${T}/work/4"; m4="${T}/work/4/manifest.md"   # an unclaimed item (m3 is held after the race above)
+sed -e 's/^owner: .*/owner: null/' -e 's/^claimed_at: .*/claimed_at: null/' -e 's/^id: 3$/id: 4/' "${m3}" >"${m4}"
+check "#134 a refused config refuses the claim"          1 env FACTORY_CONFIG="${T}/bad.config" "${HERE}/claim.sh" claim "${m4}" sess-C
+has   "#134 the refused claim wrote no owner"            "${m4}" '^owner: null$'
+check "#134 no config at all (exit 2) is still tolerated" 0 env FACTORY_CONFIG="${T}/none" "${HERE}/claim.sh" claim "${m4}" sess-C
+check "#134 release after the tolerated claim"           0 "${HERE}/claim.sh" release "${m4}" sess-C
+
 echo "claim: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
