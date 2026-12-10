@@ -37,7 +37,7 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 **The notes repo (the vault) is not shared with the agent account** (Alexis, 2026-12-05, #105). An agent session commits work-item notes there locally and doesn't push; Alexis pushes them. The vault's `main` has no server-side protection (the repo is private on a free plan).
 
 1. Work in a worktree on the branch: `git worktree add -b <branch> <dir> origin/main`, never in the clone's own checkout.
-2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`test`, `lint`, `scan`) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
+2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`install`, `test`, `lint`, `go`, `scan`; `install` builds `bin/factory`, which the suites need, factory#134) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
 3. Push the branch and open a pull request. CI on its head runs the four required checks.
 4. Review: a fresh context given the spec, the diff and the PR body writes `review.md` (`stages/review.md`). Alexis approves at the review gate, or the agent proceeds under the agent-merge policy where the run allows it (`stages/review.md`, Agent merge; #125).
 5. If `main` moved, rebase onto `origin/main`, then run `scripts/gate-check.sh` again on the rebased commit. Re-running `make test` alone is not enough.
@@ -94,7 +94,7 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
-| 2026-12-10 | v1.4. §5: `make go` and `make install`; the Go paragraph (toolchain in containers, depguard, the pin bump); §3: the `go` check (factory#134). |
+| 2026-12-10 | v1.4. §5: `make go` and `make install`; the Go paragraph (toolchain in containers, depguard, the pin bump); §3: the `go` check, and the gate targets gain `install` and `go` (factory#134). |
 | 2026-12-06 | v1.3. §3: `factory.yaml` says `merge: pull-request`; a repo that lists `gate` targets still closes execute only on a gate-check log (#123). |
 | 2026-12-06 | v1.2. §1, §3, §4: pull requests are squash-merged (Alexis, 2026-12-06): the PR title is the commit on `main` (a lone commit's subject for a one-commit PR), and the red-commit proof lives on the PR (its commits, a link in its body; the red commit stays reachable through the PR). §3: review gets the spec, the diff and the PR body; the agent-merge policy (#125). |
 | 2026-12-05 | v1.1. §3: `main` moves to the pull-request flow (#105): branch protection requires a PR and the four checks, Alexis keeps bypass, `gate-check.sh` stays a local check, merges don't squash (squash merging is off in the repo settings). Agents commit the vault notes locally and don't push; Alexis pushes them. `factory.yaml` still says `direct-push` until a follow-up. |
