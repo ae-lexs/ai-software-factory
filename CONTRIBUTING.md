@@ -32,7 +32,7 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 
 ## 3. How a change reaches `main` (pull request)
 
-**The factory is no longer direct-push** (Alexis, 2026-12-05, #105). Branch protection on `main` requires a pull request and the four CI checks (`gitleaks`, `test-linux`, `test-macos`, `lint`), and blocks force pushes and deletions. Admin enforcement is off, so Alexis (admin) keeps bypass; a write collaborator, such as the agent account `aelexs-aiagents`, can't push to `main`. `factory.yaml` says `merge: pull-request` for this repo (#123). Because the repo lists `gate` targets, `scripts/manifest.sh advance` still closes execute only on a `gate-check.sh` PASS log for the branch head, as it did under direct-push.
+**The factory is no longer direct-push** (Alexis, 2026-12-05, #105). Branch protection on `main` requires a pull request and the four CI checks (`gitleaks`, `test-linux`, `test-macos`, `lint`; the fifth, `go`, once Alexis adds it to the rule, factory#134), and blocks force pushes and deletions. Admin enforcement is off, so Alexis (admin) keeps bypass; a write collaborator, such as the agent account `aelexs-aiagents`, can't push to `main`. `factory.yaml` says `merge: pull-request` for this repo (#123). Because the repo lists `gate` targets, `scripts/manifest.sh advance` still closes execute only on a `gate-check.sh` PASS log for the branch head, as it did under direct-push.
 
 **The notes repo (the vault) is not shared with the agent account** (Alexis, 2026-12-05, #105). An agent session commits work-item notes there locally and doesn't push; Alexis pushes them. The vault's `main` has no server-side protection (the repo is private on a free plan).
 
@@ -61,6 +61,10 @@ Every check is one make target, and each caller in the table below calls its tar
 | `make scan` | `scripts/gitleaks-scan.sh history`: secrets in the full history, which fails if fewer commits were scanned than exist | `scripts/gate-check.sh`; CI job `gitleaks` (`.github/workflows/gitleaks.yaml`) |
 | `make test` | `scripts/run-tests.sh`: every suite in `scripts/tests/` | `scripts/gate-check.sh`; `make ci-local` (pre-push, refs other than `main`); CI jobs `test-linux`, `test-macos` |
 | `make lint` | ShellCheck v0.11.0 against `.shellcheck-baseline`, then `scripts/mktemp-check.sh` | `scripts/gate-check.sh`; `make ci-local`; CI job `lint` |
+| `make go` | `go build`, `go test -race` and golangci-lint v2.16.0 (`.golangci.yml`) on the Go module, each in a container pinned by digest | `make ci-local`; CI job `go` |
+| `make install` | builds `bin/factory`, stamped with `factory.yaml`'s `tooling.factory.version`, in the pinned `golang` container (`FACTORY_BUILD=host`: the host's Go, version-checked) | every suite that reads the config needs it first; CI jobs `test-linux`, `test-macos` |
+
+**Go.** The factory's core tooling moves to Go one script at a time ([ADR-001](docs/adr/ADR-001.md)); `factory config` is the first. No Go toolchain is needed on the host: `make install` and `make go` run in containers, pinned in the `Makefile` (`GO_IMAGE`, `GOLANGCI_IMAGE`). The code follows the house Go standards (ADR-001 D6). `depguard` keeps each parsing library in its one package: the YAML library only in `internal/pin`, the shell parser only in `internal/shconfig`, and the shell interpreter nowhere. Bump `tooling.factory.version` in `factory.yaml` with every change to `cmd/`, `internal/`, `go.mod` or `go.sum`, then run `make install`; nothing enforces the bump yet (slice 2, factory#134 Q5).
 
 `scripts/tests/check-entrypoints.test.sh` fails if the hook or a workflow calls the secrets scanner directly. `.shellcheck-baseline` only shrinks: a new finding is fixed, never added to the baseline.
 
@@ -90,6 +94,7 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
+| 2026-12-10 | v1.4. §5: `make go` and `make install`; the Go paragraph (toolchain in containers, depguard, the pin bump); §3: the `go` check (factory#134). |
 | 2026-12-06 | v1.3. §3: `factory.yaml` says `merge: pull-request`; a repo that lists `gate` targets still closes execute only on a gate-check log (#123). |
 | 2026-12-06 | v1.2. §1, §3, §4: pull requests are squash-merged (Alexis, 2026-12-06): the PR title is the commit on `main` (a lone commit's subject for a one-commit PR), and the red-commit proof lives on the PR (its commits, a link in its body; the red commit stays reachable through the PR). §3: review gets the spec, the diff and the PR body; the agent-merge policy (#125). |
 | 2026-12-05 | v1.1. §3: `main` moves to the pull-request flow (#105): branch protection requires a PR and the four checks, Alexis keeps bypass, `gate-check.sh` stays a local check, merges don't squash (squash merging is off in the repo settings). Agents commit the vault notes locally and don't push; Alexis pushes them. `factory.yaml` still says `direct-push` until a follow-up. |
