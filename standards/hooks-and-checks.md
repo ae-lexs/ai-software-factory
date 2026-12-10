@@ -18,7 +18,7 @@
 
 **CI** ([`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml), #57) runs on every PR and every push to `main`, next to the gitleaks job. Its jobs are required checks on `main`:
 - `test-linux` (`ubuntu-24.04`): `make install`, then `make test`, every suite.
-- `test-macos` (`macos-15`, bash 3.2 and the BSD tools): `FACTORY_BUILD=host make install` with `GOTOOLCHAIN` pinned (no Docker there; factory#134 Q1), then `make test`. GitHub's macOS runners have no Docker, so a suite marked `# needs: docker` is skipped there with a `SKIP` line. The job fails unless the skipped set is exactly `FACTORY_EXPECT_SKIPS` in the workflow, and a test keeps the markers and that list in step. Without `FACTORY_EXPECT_SKIPS`, a skip fails `make test`, so a machine without Docker never passes on less (`scripts/run-tests.sh`).
+- `test-macos` (`macos-15`, bash 3.2 and the BSD tools): `FACTORY_BUILD=host make install` with the Go from the runner's tool cache and `GOTOOLCHAIN` pinned (no Docker there, and no `go` on `PATH`; factory#134 Q1), then `make test`. GitHub's macOS runners have no Docker, so a suite marked `# needs: docker` is skipped there with a `SKIP` line. The job fails unless the skipped set is exactly `FACTORY_EXPECT_SKIPS` in the workflow, and a test keeps the markers and that list in step. Without `FACTORY_EXPECT_SKIPS`, a skip fails `make test`, so a machine without Docker never passes on less (`scripts/run-tests.sh`).
 - `lint` (`ubuntu-24.04`): `make lint`.
 - `go` (`ubuntu-24.04`): `make go`: `go build`, `go test -race` and golangci-lint v2.16.0 on the Go module (factory#134, ADR-001 D6). It becomes a required check when Alexis adds it to the branch rule.
 

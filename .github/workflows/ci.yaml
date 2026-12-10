@@ -38,14 +38,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # No Docker here: build with the runner's Go (factory#134 Q1). GOTOOLCHAIN
-      # has the go command fetch the pinned toolchain (checksum-verified), and
-      # make install refuses any other version.
-      - name: make install (host Go, version-checked)
+      # No Docker here: build with the Go in the runner's tool cache (factory#134
+      # Q1); `go` is not on the runner's PATH. GOTOOLCHAIN has the go command
+      # fetch the pinned toolchain (checksum-verified) if the cached one differs,
+      # and make install refuses any other version.
+      - name: make install (the tool cache's Go, version-checked)
         env:
           FACTORY_BUILD: host
           GOTOOLCHAIN: go1.26.11
-        run: make install
+        run: |
+          gobin="$(ls -d "${RUNNER_TOOL_CACHE}"/go/1.26.*/*/bin 2>/dev/null | tail -1)"
+          [ -n "${gobin}" ] || { echo "no Go 1.26 in the runner's tool cache (${RUNNER_TOOL_CACHE}/go)" >&2; exit 1; }
+          PATH="${gobin}:${PATH}" make install
       - name: make test (bash 3.2, BSD tools)
         env:
           FACTORY_EXPECT_SKIPS: "adr-amendment-check artifact-check claim factory-new-prompts gate-check-advance manifest-mirror"
