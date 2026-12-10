@@ -147,7 +147,8 @@ func TestQuoteMatchesBash(t *testing.T) {
 		"semi;colon", "amp&er", "pipe|x", "(paren)", "{brace}", "[bracket]", "glob*?", "hash#", "x=y", "comma,dot.",
 		"/naïve/ünïcode", "日本", "plus+minus-", "at@percent%", "caret^", "excl!", "lt<gt>", "colon:a",
 		"~", "~/x", "/p:~", "/a=~b", "x~y", "/a:~/b=~c", "~~", "#~", ":~", "=~", "a=b=~",
-		"/a\nb", "\n", "/a\tb", "\r", "\x1b", "\x7f", "\x01", "a\nb'c\\d", "~\n", "\a\b\v\f"}
+		"/a\nb", "\n", "/a\tb", "\r", "\x1b", "\x7f", "\x01", "a\nb'c\\d", "~\n", "\a\b\v\f",
+		"\xff", "a\xc2\x85b", "\xc2\xa0x", "é\n"}
 	want := bashQuote(t, bash, corpus)
 	for i, s := range corpus {
 		if got := Quote(s); got != want[i] {

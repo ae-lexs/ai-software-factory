@@ -207,6 +207,10 @@ mkdir -p "${T}/inj/victim"
 FACTORY_CONFIG="${T}/config.nle" case_ "#134 F1 a newline in a FACTORY_REPOS entry: the injected folder stays denied" 2 -- "rm -f ${T}/inj/victim/f" "${SC}"
 { grep -v '^FACTORY_PROMPTS=' "${T}/config"; printf 'FACTORY_PROMPTS="%s/prompts\n%s"\n' "${N}" "${T}/inj"; } >"${T}/config.nlv"
 FACTORY_CONFIG="${T}/config.nlv" case_ "#134 F1 a newline in a quoted value: the injected folder stays denied" 2 -- "rm -f ${T}/inj/victim/f" "${SC}"
+# A roots or clones read that the reader refuses (here: no FACTORY_REPOS line,
+# exit 3, while env still reads) denies every delete, never "no repo roots".
+grep -v '^FACTORY_REPOS=' "${T}/config" >"${T}/config.norepos"
+FACTORY_CONFIG="${T}/config.norepos" case_ "#134 F1 roots refused (no FACTORY_REPOS line): a delete in scratch denied, named" 2 "work roots can't be read" -- "rm -f ${SC}/file.log" "${SC}"
 # Review attempt 1 (PR #131): the reader's stderr is never read as a root. A copy
 # of the guard runs against a stub reader that wraps the real one and prints
 # home on stderr on every call.

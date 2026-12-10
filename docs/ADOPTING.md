@@ -165,7 +165,7 @@ Each phase or run ends with a report that someone who wasn't in the session can 
 
 ## 9. Running work items: local config and /factory-run
 
-**Local config.** Nothing in this repo names a path on the operator's machine. Each machine has one file, `${XDG_CONFIG_HOME:-~/.config}/ai-software-factory/config` (override with `FACTORY_CONFIG`), written in shell assignment syntax and read as data, never run, by `factory config` through [`scripts/factory-config.sh`](../scripts/factory-config.sh). Only plain assignments of literal values and comments are accepted; a command, an expansion, `$(…)`, a backtick, `~` or a single quote, an unknown or repeated key, or a control character is refused with exit 3, naming the line. `scripts/factory-config.sh --help` prints the full contract (factory#134):
+**Local config.** Nothing in this repo names a path on the operator's machine. Each machine has one file, `${XDG_CONFIG_HOME:-~/.config}/ai-software-factory/config` (override with `FACTORY_CONFIG`), written in shell assignment syntax and read as data, never run, by `factory config` through [`scripts/factory-config.sh`](../scripts/factory-config.sh). Only plain assignments of literal values and comments are accepted; a command, an expansion, `$(…)`, a backtick, an unquoted `~` or a single quote, an unknown or repeated key, or a control character (a newline included) in a value, a `FACTORY_REPOS` entry or a value taken from the environment is refused with exit 3, naming the line or the key. A `~` inside double quotes is a literal character, as bash reads it; `env` and `locate` print every value as bash 5's `printf %q` does, so a caller that `eval`s them gets that `~` back, never home. `scripts/factory-config.sh --help` prints the full contract (factory#134):
 
 ```sh
 FACTORY_HOME="<this repo's clone>"
@@ -237,6 +237,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-10 | v0.16.1. §9: a control character (a newline included) in a value, an entry or a value from the environment is refused; a `~` inside double quotes is literal, and `env`/`locate` quote as bash 5's `printf %q` (#134 review attempt 1 F1, F2). |
 | 2026-12-10 | v0.16. §9: the config is read as data by `factory config` (exit 3 on a refused line, `--help` for the contract); the factory binary, `make install` and the pin (factory#134). |
 | 2026-12-06 | v0.15. §9: every repo, not only a direct-push one, works in a worktree per item (#123 review N3). |
 | 2026-12-06 | v0.14. The owner merges, or an agent under the agent-merge policy; a review gets the spec, the diff and the PR body (#125). |

@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ae-lexs/ai-software-factory/internal/shconfig"
 )
@@ -122,10 +124,18 @@ func Load(path string, env Env) (*Config, error) {
 		c.ReposSet = true
 		for i, e := range a.Array {
 			m := entryRE.FindStringSubmatch(e)
-			if m == nil || strings.ContainsAny(e, "\"$`\\\t") {
+			if m == nil || strings.ContainsAny(e, "\"$`\\") || shconfig.HasControl(e) {
 				return nil, refused(path, fmt.Sprintf(":%d: a FACTORY_REPOS entry must be \"owner/repo|<absolute path>|<absolute path>\", with no \", $, backtick, backslash or control character (a tab included)", a.Lines[i]))
 			}
 			c.Repos = append(c.Repos, Repo{m[1], m[2], m[3]})
+		}
+	}
+	// A value filled from the environment passes the same control-character
+	// rule as one in the file: env prints it for callers to eval, and the
+	// deletion guard and the sandbox make it a root (factory#134 review attempt 1 F1).
+	for _, k := range scalars {
+		if shconfig.HasControl(c.Values[k]) {
+			return nil, refused(path, fmt.Sprintf(": the value of %s from the environment holds a control character (a newline included)", k))
 		}
 	}
 	return c, nil
@@ -149,7 +159,7 @@ func Run(args []string, env Env, stdout, stderr io.Writer) int {
 	switch sub {
 	case "locate", "roots", "clones", "env", "delete-roots":
 	case "-h", "--help", "help":
-		fmt.Fprint(stdout, Help)
+		_, _ = io.WriteString(stdout, Help)
 		return OK
 	default:
 		fmt.Fprintln(stderr, "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env")
@@ -223,9 +233,12 @@ every location comes from the local config file:
   ${FACTORY_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/ai-software-factory/config}
 a file in shell assignment syntax, read as data and never run: only plain
 assignments of literal values and comments (no command, expansion, $(...),
-backtick, ~ or single quote); FACTORY_REPOS is the only array; an unknown or
-repeated key, or a control character in a value, is refused (exit 3, naming the
-line). A key the config leaves out is filled from the environment.
+backtick, unquoted ~ or single quote; a ~ inside double quotes is a literal
+character); FACTORY_REPOS is the only array; an unknown or repeated key, or a
+control character (a newline included) in a value or an entry, is refused
+(exit 3, naming the line). A key the config leaves out is filled from the
+environment, under the same control-character rule. env and locate print
+values as bash 5's printf %q does (a leading ~ as \~).
 Keys (example: docs/ADOPTING.md §6):
   FACTORY_REPOS=( "owner/repo|<work root>|<clone>" ... )  one entry per repo;
       a work item's manifest is <work root>/<issue number>/manifest.md
@@ -277,21 +290,59 @@ func fail(stderr io.Writer, err error) int {
 	return Refused
 }
 
-// Quote is bash's `printf %q` for the strings the grammar admits (no control
-// character, no tilde): a backslash before each character bash 3.2 and 5.x
-// escape, and '' for the empty string. Pinned against bash in tests.
+// Quote is bash 5's `printf %q`, byte for byte (pinned against bash 5 in
+// tests, over a corpus and generated values; factory#134 review attempt 1 F2):
+// '' for the empty string; $'...' (ANSI-C quoting) when s holds a control
+// character or is not valid UTF-8; otherwise a backslash before each
+// character bash escapes, before a # that starts the string, and before a ~
+// at the start or after : or =, so a caller that evals the output never turns
+// it into home. bash 3.2 leaves that ~ unescaped; bash 5 is the reference.
+// Non-ASCII matches bash in a UTF-8 locale. The reader refuses every value
+// that would take the $'...' form; Quote still writes it correctly.
 func Quote(s string) string {
 	if s == "" {
 		return "''"
 	}
+	if shconfig.HasControl(s) {
+		return ansiC(s)
+	}
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if strings.IndexByte(" !\"$&'()*,;<>?[\\]^`{|}\t\n", c) >= 0 || (c == '#' && i == 0) {
+		if strings.IndexByte(" !\"$&'()*,;<>?[\\]^`{|}", c) >= 0 || (c == '#' && i == 0) ||
+			(c == '~' && (i == 0 || s[i-1] == ':' || s[i-1] == '=')) {
 			b.WriteByte('\\')
 		}
 		b.WriteByte(c)
 	}
+	return b.String()
+}
+
+// ansiC is bash's ansic_quote: $'...' with \E, \a, \b, \f, \n, \r, \t, \v,
+// \\ and \', a printable character as itself, and any other byte (a control
+// character, a byte of an invalid or non-printable UTF-8 sequence) as \ooo.
+func ansiC(s string) string {
+	esc := map[byte]byte{0x1b: 'E', '\a': 'a', '\b': 'b', '\f': 'f', '\n': 'n', '\r': 'r', '\t': 't', '\v': 'v', '\\': '\\', '\'': '\''}
+	var b strings.Builder
+	b.WriteString("$'")
+	for i := 0; i < len(s); {
+		c := s[i]
+		if e, ok := esc[c]; ok {
+			b.WriteByte('\\')
+			b.WriteByte(e)
+			i++
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(s[i:])
+		if (r == utf8.RuneError && n == 1) || unicode.IsControl(r) {
+			fmt.Fprintf(&b, "\\%03o", c)
+			i++
+			continue
+		}
+		b.WriteString(s[i : i+n])
+		i += n
+	}
+	b.WriteByte('\'')
 	return b.String()
 }
 

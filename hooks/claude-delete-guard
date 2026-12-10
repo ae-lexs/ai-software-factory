@@ -170,8 +170,13 @@ load_roots() {
   local FACTORY_PROMPTS="" FACTORY_REPORTS="" FACTORY_NOTES_REPO="" FACTORY_SCRATCH_ROOT="" FACTORY_PROJECTS_ROOT="" FACTORY_DELETE_ROOTS=""
   eval "${cfg}"
   addr() { [[ -n "$1" ]] && ROOTS+=("$(real "$1")"); return 0; }
-  while IFS= read -r r; do [[ -n "${r}" ]] || continue; addr "${r}"; NOTE_ROOTS+=("$(real "${r}")"); done < <("${FACTORY}/scripts/factory-config.sh" roots 2>/dev/null)
-  while IFS= read -r r; do addr "${r}"; done < <("${FACTORY}/scripts/factory-config.sh" clones 2>/dev/null)
+  # A refused roots or clones read denies, never reads as "no roots" (K1;
+  # factory#134 review attempt 1 F1: every place a value becomes a root).
+  local rts cls
+  rts="$("${FACTORY}/scripts/factory-config.sh" roots 2>/dev/null)" || deny "the local factory config's work roots can't be read, so no delete can be allowed (scripts/factory-config.sh roots)"
+  cls="$("${FACTORY}/scripts/factory-config.sh" clones 2>/dev/null)" || deny "the local factory config's clones can't be read, so no delete can be allowed (scripts/factory-config.sh clones)"
+  while IFS= read -r r; do [[ -n "${r}" ]] || continue; addr "${r}"; NOTE_ROOTS+=("$(real "${r}")"); done <<<"${rts}"
+  while IFS= read -r r; do addr "${r}"; done <<<"${cls}"
   for r in "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}"; do [[ -n "${r}" ]] && { addr "${r}"; NOTE_ROOTS+=("$(real "${r}")"); }; done
   # The extra roots come checked from delete-roots, never split from the eval'd
   # env value: on bash 3.2 that eval turns a ~ into home (factory#130).

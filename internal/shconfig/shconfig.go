@@ -3,11 +3,14 @@
 // assignments of literal values (ADR-001 D4 (b); factory#114 D1-D3; factory#134
 // D4a). Nothing in the file is run or expanded: this package never imports the
 // interp or expand packages, and a value holding an expansion, a command
-// substitution, a backtick, a tilde or a single-quoted string is refused.
+// substitution, a backtick, a bare tilde or a single-quoted string is refused,
+// and so is a control character (a newline included) anywhere in a value or an
+// entry. A ~ inside double quotes is a literal character, as bash reads it.
 //
 // Accepted forms (factory#114 D1 (a)):
 //   - `# comment` lines and trailing comments;
-//   - KEY="text" with no $, backtick or backslash inside the quotes;
+//   - KEY="text" with no $, backtick, backslash or control character inside
+//     the quotes (a ~ there is literal);
 //   - KEY=word, a bare word whose backslash escapes are decoded (the form
 //     printf %q writes, e.g. /My\ Vault);
 //   - KEY= (empty);
@@ -22,6 +25,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -58,9 +63,11 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 	refuse := func(line int, format string, a ...any) error {
 		return &Error{Name: name, Line: line, Msg: fmt.Sprintf(format, a...)}
 	}
-	// A control character other than newline, or a tab inside a value, is
-	// refused before parsing; a tab is allowed only as whitespace, which the
-	// value checks below enforce (factory#114 F1, I1).
+	// A control character other than newline or tab is refused on any line
+	// before parsing. A newline or a tab is allowed only between words, which
+	// the value checks below enforce: a value or an entry holding one, or
+	// spanning lines, is refused (factory#114 F1, I1; factory#134 review
+	// attempt 1 F1: a newline inside double quotes added a root).
 	for i, ln := range bytes.Split(src, []byte("\n")) {
 		for _, c := range ln {
 			if (c < 0x20 && c != '\t') || c == 0x7f {
@@ -112,7 +119,7 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 					return nil, refuse(int(el.Pos().Line()), "a %s entry must be a double-quoted string", key)
 				}
 				v, ok := literal(el.Value)
-				if !ok || strings.Contains(v, "\t") {
+				if !ok || HasControl(v) || el.Value.Pos().Line() != el.Value.End().Line() {
 					return nil, refuse(int(el.Pos().Line()), "a %s entry must be a double-quoted string without $, backtick, backslash or control character", key)
 				}
 				a.Array = append(a.Array, v)
@@ -127,8 +134,8 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 					raw := string(src[as.Value.Pos().Offset():as.Value.End().Offset()])
 					return nil, refuse(line, badValue+" (got %s)", key, raw)
 				}
-				if strings.ContainsAny(v, "\t") {
-					return nil, refuse(line, "a control character in the value of %s", key)
+				if HasControl(v) || as.Value.Pos().Line() != as.Value.End().Line() {
+					return nil, refuse(line, "a control character in the value of %s (a newline or a line continuation included)", key)
 				}
 				a.Value = v
 			}
@@ -148,10 +155,22 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 	return out, nil
 }
 
+// HasControl reports whether s holds a control character (C0, DEL or C1; a tab
+// and a newline included) or is not valid UTF-8. No such value is accepted:
+// a newline would split a root in two for every caller that reads roots line
+// by line (factory#134 review attempt 1 F1).
+func HasControl(s string) bool {
+	if !utf8.ValidString(s) {
+		return true
+	}
+	return strings.ContainsFunc(s, unicode.IsControl)
+}
+
 // literal decodes a word made only of literal text: a double-quoted string
-// with no $, backtick, backslash or control character, or a bare word whose
-// backslash escapes are decoded. Anything else (single quotes, expansions,
-// substitutions, a tilde, a control character after a backslash) is false.
+// with no $, backtick or backslash, or a bare word whose backslash escapes are
+// decoded. Anything else (single quotes, expansions, substitutions, a bare
+// tilde, a control character in a bare word) is false. A control character
+// inside double quotes is returned for the caller to refuse with its message.
 func literal(w *syntax.Word) (string, bool) {
 	var b strings.Builder
 	for _, p := range w.Parts {

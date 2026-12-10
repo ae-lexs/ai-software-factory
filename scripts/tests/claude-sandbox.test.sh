@@ -121,6 +121,13 @@ is "#134 a config holding a command: nothing written" "$([[ -e "${T}/f134c.json"
 FACTORY_CONFIG="${T}/cfg-nl" CLAUDE_SETTINGS_FILE="${T}/f134nl.json" "${I}" install >/dev/null 2>&1
 is "#134 F1 a newline in an entry: install refused (1)" "$?" 1
 is "#134 F1 a newline in an entry: nothing written, no /injected/root" "$([[ -e "${T}/f134nl.json" ]] && echo written || echo none)" none
+# A roots or clones read the reader refuses (no FACTORY_REPOS line: exit 3,
+# while env still reads) refuses the install, never "no repo roots".
+grep -v '^FACTORY_REPOS=' "${T}/config" >"${T}/cfg-norepos"
+out="$(FACTORY_CONFIG="${T}/cfg-norepos" CLAUDE_SETTINGS_FILE="${T}/f134nr.json" "${I}" install 2>&1)"; rc=$?
+is "#134 F1 roots refused (no FACTORY_REPOS line): install refused (1)" "${rc}" 1
+grep -q "work roots can't be read" <<<"${out}"; is "#134 F1 roots refused: the refusal says so" "$?" 0
+is "#134 F1 roots refused: nothing written" "$([[ -e "${T}/f134nr.json" ]] && echo written || echo none)" none
 # Review attempt 1 (PR #131): a line the reader prints on stderr never becomes a
 # write root. A copy of the install runs against a stub reader that wraps the
 # real one and prints a path on stderr on every call.
