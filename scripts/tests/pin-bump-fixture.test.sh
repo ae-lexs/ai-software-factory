@@ -72,6 +72,12 @@ expect "commit on a relative path"
 # commit refuses a repo outside T, even an absolute one.
 child outside 'printf y >>f; commit "${PWD}" add; echo AFTER'
 expect "commit outside T"
+# commit refuses a symlink under T to a repo outside it (#167 attempt 4, path resolution).
+child symlink-out 'ln -s "${PWD}" "${T}/link" && printf y >>f; commit "${T}/link" add; echo AFTER'
+expect "commit through a symlink out of T"
+# commit refuses a .. path that leaves T.
+child dotdot 'printf y >>f; commit "${T}/../cwd" add; echo AFTER'
+expect "commit on a .. path out of T"
 # commit refuses a folder under T that isn't its own repo's top level.
 child not-toplevel 'git -C "${T}" init -q && mkdir "${T}/sub" && printf x >"${T}/sub/a"; commit "${T}/sub" add; echo AFTER'
 expect "commit in a folder that isn't a repo top level"

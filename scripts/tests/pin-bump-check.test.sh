@@ -62,6 +62,15 @@ for p in 'Internal/x/evil.go' 'CMD/factory/main.go' 'Go.mod' 'GO.SUM' 'iNtErNaL/
   repo "case-${p//\//-}"; stage_blob "${r}" "${p}"; commit_staged "${r}" add
   check "${r}"; expect "no bump after a new file at ${p}" 1 'needs a pin bump'
 done
+# A Go path with a byte that isn't valid UTF-8 counts, in any locale, and one
+# where the byte comes before the Go folder doesn't (#167 attempt 4, bad input
+# bytes). Index only: APFS refuses such a name on disk.
+repo bad-byte; stage_blob "${r}" $'internal/x/\xff.go'; commit_staged "${r}" add
+for loc in C en_US.UTF-8; do
+  LC_ALL="${loc}" check "${r}"; expect "no bump after a path with byte 0xff, LC_ALL=${loc}" 1 'needs a pin bump'
+done
+repo bad-byte-lead; stage_blob "${r}" $'\xffinternal/x.go'; commit_staged "${r}" add
+check "${r}"; expect "byte 0xff before internal/ is not a Go path" 0 'no Go change'
 # diff.relative in the repo's config, run from a subfolder, still reads the
 # whole tree (git diff --no-relative; #167 review attempt 2 N3).
 repo relative; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
@@ -123,6 +132,17 @@ repo empty-base; check "${r}" "" work; expect "an empty base" 2 'usage'
 repo no-merge-base; run git -C "${r}" checkout -q --orphan lone; commit "${r}" lone
 check "${r}" main lone; expect "an unreadable diff" 2 "can't read the diff main...lone"
 check "${T}" main work; expect "not a git work tree" 2 'not a git work tree'
+# A ref shaped like an option or a range is refused before git diff sees it
+# (#167 attempt 4, argument shapes), and writes nothing.
+repo arg-shapes; printf '// c\n' >>"${r}/internal/x/x.go"; commit "${r}" c
+check "${r}" "--output=${T}/pwn" work; expect "a base shaped like an option" 2 'is not a commit'
+if [[ -e "${T}/pwn" ]]; then bad "--output base wrote ${T}/pwn"; else ok; fi
+check "${r}" main "--output=${T}/pwn"; expect "a head shaped like an option" 2 'is not a commit'
+check "${r}" main..work work; expect "a base that is a range" 2 "'main..work' is not a commit"
+# Run through a symlink from another folder, the check still finds this clone's
+# bin/factory (#167 attempt 4, path resolution).
+ln -s "${HERE}/pin-bump-check.sh" "${T}/pbc" || bad "symlink setup"
+"${T}/pbc" --repo "${r}" main work >"${T}/out" 2>&1; expect "run through a symlink" 1 'needs a pin bump'
 "${HERE}/pin-bump-check.sh" --repo "${r}" main >"${T}/out" 2>&1; expect "one argument" 2 'usage'
 # A pin checked without a Go change is still read: an unreadable pin refuses.
 repo outside-bad-pin; printf 'x\n' >>"${r}/README.md"; yaml v1 >"${r}/factory.yaml"; commit "${r}" c

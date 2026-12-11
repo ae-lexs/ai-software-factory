@@ -71,9 +71,13 @@ pin() {
 # are never quoted (core.quotePath), so a non-ASCII byte, a quote or a newline
 # in a name can't hide it from the match (#167 review F1, K1). The match ignores
 # case: on a case-insensitive file system (macOS) Internal/x/a.go is compiled
-# as part of internal/x (#167 review attempt 2 N1).
+# as part of internal/x (#167 review attempt 2 N1). The match runs in the C
+# locale: each byte is a character, so a byte that isn't valid UTF-8 still
+# matches `*`, and case folds the same whatever the caller's locale (glibc's
+# tr_TR folds I to a dotless i). C folds only ASCII letters; non-ASCII folding
+# (go.ſum on APFS) is tracked in the follow-up issue (#167 attempt 4).
 goonly() {
-  local p
+  local p LC_ALL=C
   shopt -s nocasematch
   while IFS= read -r -d '' p || [[ -n "${p}" ]]; do
     case "${p}" in
