@@ -81,7 +81,8 @@ is "resume: the reason is printed as check.preflight" "$(grep -c '^check.preflig
 is "resume: nothing else is printed (it refuses to start)" "$(grep -vc '^check.preflight=' <<<"${out}")" 0
 rm -f "${T}/ran"
 RESUME_SKIP_CHECKS=1 "${WC}/scripts/resume.sh" "${T}/manifest.md" >/dev/null 2>&1
-[[ ! -e "${T}/ran" ]]; is "resume: RESUME_SKIP_CHECKS=1 skips preflight, with the other checks" "$?" 0
+ran=0; [[ -e "${T}/ran" ]] && ran=1
+is "resume: RESUME_SKIP_CHECKS=1 skips preflight, with the other checks" "${ran}" 0
 
 # ---- review attempt 1 F1: one stderr line, the wrapper's, in every not-ready case
 # A binary older than preflight prints factory's whole usage (many lines); env
