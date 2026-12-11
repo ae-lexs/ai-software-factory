@@ -99,10 +99,15 @@ if [[ "${type}" == compiled-prompt ]]; then
     /^  - name: / {n=$3; e=""} /^    entered: / {e=$2} END {print n" "e}' "${man}")" \
     || { echo "factory-new: REFUSED. cannot read the manifest ${man}; nothing written" >&2; exit 2; }
   if [[ "${cur_entry%% *}" != "${pstage}" ]]; then
-    echo "factory-new: REFUSED. ${man##*/} is not in a ${pstage} entry (its last stage entry is '${cur_entry%% *}'); a ${pstage} prompt is written after the ${pstage} entry opens; nothing written" >&2; exit 2
+    echo "factory-new: REFUSED. ${man##*/} is not in the ${pstage} stage (its last stage entry is '${cur_entry%% *}'); a ${pstage} prompt is written after the ${pstage} entry opens; nothing written" >&2; exit 2
   fi
   sentered="${cur_entry#* }"
   [[ -n "${sentered}" ]] || { echo "factory-new: REFUSED. ${man##*/}'s current ${pstage} entry has no entered time; nothing written" >&2; exit 2; }
+  # #102 review I3 (K1): entered must be a bare time, the schema's timestamp
+  # (ISO 8601 UTC, to the second). null, ~ or a quoted value would be written
+  # into Stage entered and could never equal what --attempt decodes.
+  [[ "${sentered}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] \
+    || { echo "factory-new: REFUSED. ${man##*/}'s current ${pstage} entry has entered '${sentered}', which is not a time (YYYY-MM-DDThh:mm:ssZ, unquoted); nothing written" >&2; exit 2; }
   out="prompt-${pstage}-${i}.md"; prompt_id="${num}-${pstage}-${i}"
   # #41 D2: an attempt starts with its prompt, so the fresh-session check runs
   # here: no new prompt in the session that ran the previous (highest) one.

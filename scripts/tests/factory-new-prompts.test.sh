@@ -95,8 +95,8 @@ q2 "#102 Q2: manifest missing: refused" 'factory-new: REFUSED. cannot read the m
 if [[ "$(id -u)" -ne 0 ]]; then q2 "#102 Q2: manifest unreadable: refused" 'factory-new: REFUSED. cannot read the manifest' m_unreadable; fi
 q2 "#102 Q2: manifest is a folder: refused" 'factory-new: REFUSED. cannot read the manifest' m_dir
 q2 "#102 Q2: manifest empty: refused" 'is empty' m_empty
-q2 "#102 Q2: manifest not in an execute entry (no frontmatter): refused" 'is not in a execute entry' m_hello
-q2 "#102 Q2: manifest in a review entry: refused" 'is not in a execute entry' m_review
+q2 "#102 Q2: manifest not in an execute entry (no frontmatter): refused" 'is not in the execute stage' m_hello
+q2 "#102 Q2: manifest in a review entry: refused" 'is not in the execute stage' m_review
 # #102 Q3 (context E7): the current execute entry has no entered; the earlier
 # execute entry's is not carried over.
 q2 "#102 Q3: current entry has no entered: refused, no carry-over" 'has no entered time' m_noentered

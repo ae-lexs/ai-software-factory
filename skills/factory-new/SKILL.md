@@ -17,6 +17,7 @@ Agents create a work item's artifact files only this way, never by writing the f
    - It prints the path it wrote.
 2. **Exit 1, the file exists:** don't overwrite or delete it. Edit the existing file, or stop and report.
 3. **Exit 1, the render is invalid:** it names the field (an unknown key, or a bad value). Fix the arguments. Never widen the schema to pass.
+3a. **Exit 2, a compiled prompt refused (#102):** the item's manifest is missing, unreadable or empty; it is not in an entry of the prompt's stage; or that entry's `entered` is missing or not a bare time (`YYYY-MM-DDThh:mm:ssZ`, unquoted). Nothing is written. Fix the manifest (open the stage entry with `scripts/manifest.sh`), never the check. A refused fresh-session check passes its own exit code through (1: same session).
 4. **Fill the body** in the file written: the template's sections and its HTML comments. The frontmatter keys come from the schema `schemas/<type>.schema.yaml`. Change them only with `scripts/manifest.sh set`, which refuses an unknown key, or by an edit that `scripts/artifact-check.sh <file>` then passes.
 5. **Check** with `"$FACTORY/scripts/artifact-check.sh" <file>` before the stage's gate. `manifest.sh advance` runs it again on the whole work directory.
 
@@ -26,4 +27,5 @@ Agents create a work item's artifact files only this way, never by writing the f
 
 | Date | Change |
 |---|---|
+| 2026-12-11 | v0.2. Step 3a: the compiled-prompt refusals (#102 Q2, Q3, review I3). |
 | 2026-11-29 | v0.1. Created (factory#21). |
