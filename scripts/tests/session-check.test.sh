@@ -75,6 +75,26 @@ tpl_prompt "${T}/tpl-empty.md" ""
 run_case "Q1: template header, id not backticked: refused" 1 "${T}/tpl-nobt.md" zzzz-9999
 run_case "Q1: template header, id empty: refused" 1 "${T}/tpl-empty.md" zzzz-9999
 
+# ---- #102 Q1, D2 (a): a field ends at the next **Label:** on its line. A
+# field after an unbackticked id is never read as the id (context E1, E2;
+# #101 row 26): a prompt that ran in this session must not pass as fresh.
+prompt "${T}/q1-other.md" "**Previous:** ${BT}none${BT} · **Ran in session:** abc-123 · **Stage entered:** ${BT}2026-01-01T00:00:00Z${BT}"
+prompt "${T}/q1-same.md" "**Previous:** ${BT}none${BT} · **Ran in session:** fx-session · **Stage entered:** ${BT}2026-01-01T00:00:00Z${BT}"
+prompt "${T}/q1-bt.md" "**Ran in session:** ${BT}bbbb-2222${BT} · **Stage entered:** ${BT}2026-01-01T00:00:00Z${BT}"
+prompt "${T}/q1-split.md" "**Ran in session:** ${BT}bbbb · **Stage entered:** x${BT}"
+run_case "#102 Q1 E1: field after an unbackticked id (other): refused" 1 "${T}/q1-other.md" zzzz-9999
+run_case "#102 Q1 E2: field after an unbackticked id (this session): refused" 1 "${T}/q1-same.md" fx-session
+msg_q1() { # name file session
+  out="$(env -u FACTORY_SESSION_ID -u CLAUDE_CODE_SESSION_ID "${HERE}/session-check.sh" "$2" "$3" 2>&1)"; rc=$?
+  if [[ ${rc} -eq 1 ]] && grep -qF 'records no session' <<<"${out}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+  printf '%-4s %-40s want=1 got=%s\n' "${s}" "$1" "${rc}"
+  [[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
+}
+msg_q1 "#102 Q1 E2: refused as 'records no session'" "${T}/q1-same.md" fx-session
+run_case "#102 D2 (a): backticked id before the next field: read (same)" 1 "${T}/q1-bt.md" bbbb-2222
+run_case "#102 D2 (a): backticked id before the next field: read (other)" 0 "${T}/q1-bt.md" zzzz-9999
+run_case "#102 D2 (a): a backtick pair across the next label: refused" 1 "${T}/q1-split.md" zzzz-9999
+
 # ---- #41 D2: enforced where an attempt starts.
 # session-check.sh --attempt MANIFEST: the n-th execute entry needs its own
 # prompt-execute-<n>.md, not yet run by another session, and the previous
@@ -165,6 +185,12 @@ msg_case "N2: a prompt with no Stage entered: refused" 1 'Stage entered' --attem
 mkm "${A}/v" 1; prompt "${A}/v/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}" "**Stage entered:** ${BT}<stage entered>${BT}"
 msg_case "N2: Stage entered left as the placeholder: refused" 1 'Stage entered' --attempt "${A}/v/manifest.md" aaaa-1111
 msg_case "N2: a prompt tied to the current entry passes" 0 'first prompt of execute' --attempt "${A}/1/manifest.md" aaaa-1111
+
+# ---- #102 Q3 (context E7): the last execute entry has no entered time; the
+# entered of an earlier execute entry is never carried over to it.
+mkdir -p "${A}/q3"; printf -- '---\ntype: manifest\nschema_version: 1\nid: 7\nstage: execute\nstages:\n  - name: execute\n    entered: 2026-01-01T00:00:00Z\n    left: 2026-01-02T00:00:00Z\n    gate_evidence: x\n  - name: review\n    entered: 2026-01-02T00:00:00Z\n    left: 2026-01-03T00:00:00Z\n    reopened: back\n  - name: execute\n    left: null\n---\n' >"${A}/q3/manifest.md"
+P "${A}/q3/prompt-execute-1.md" aaaa-1111 2026-01-01T00:00:00Z
+msg_case "#102 Q3 E7: no entered on the last execute entry: refused" 1 'no entered time' --attempt "${A}/q3/manifest.md" aaaa-1111
 
 echo "session-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
