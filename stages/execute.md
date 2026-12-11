@@ -33,7 +33,7 @@
 **Red → green is the execute agent's job** (Alexis, 2026-11-29), within these limits:
 1. **Never weaken the check.** No skipping or deleting tests, loosening lint, editing CI config to pass, or adding gitleaks allowlist entries. Any of those needs `needs-human-approval`.
 2. **Stay within the spec.** A fix that changes scope or design sends the work back to spec, marked `needs-human-approval`.
-3. **Retry budget: three attempts.** After the third, stop and report each attempt: what failed, what was tried, what is suspected.
+3. **Two execute attempts per item** (Alexis, 2026-12-11, #177; was three): `retry_budget: 2` under `stages.execute` in `factory.yaml`. After attempt 2's review, the item merges under the landing condition or is parked (`stages/review.md`, Standing rules); report each attempt: what failed, what was tried, what is suspected. `scripts/manifest.sh advance` and `reopen` refuse to enter execute without `threat_class`, and to open an attempt past the budget unless the manifest body holds Alexis's line `Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>`.
 4. **Flaky versus broken.** An infrastructure failure gets one re-run, recorded in the manifest. Never patch code to work around infrastructure.
 5. **Never disable a hook or a check, in any copy.** Not in the working clone, a worktree, or a throwaway repo made for testing: no `core.hooksPath=/dev/null`, `--no-verify`, `SKIP=`, or a stubbed check or hook (a test may stub the tool a check calls). To test a hook or a check, run it against a fixture that it should pass or fail. Standard: [`standards/hooks-and-checks.md`](../standards/hooks-and-checks.md).
 6. **Fresh session.** The run starts only if `scripts/session-check.sh` passes against the previous prompt ([`templates/compiled-prompt.md`](../templates/compiled-prompt.md), `Ran in session`). It runs where each attempt starts (#41): `scripts/factory-new.sh compiled-prompt` refuses to write a new prompt in the session that ran the previous one, and `scripts/session-check.sh --attempt MANIFEST`, run right after the attempt's prompt is written, refuses when the newest `prompt-execute-<n>.md` records no session or another session, when its `Stage entered` is not the current execute entry's `entered` (so a retry needs a new prompt, written after the execute entry opens), or when the prompt before it ran in this session. Both list the prompts the same way (`scripts/lib/prompts.sh` in factory-new, its Go port in `factory session-check`): a `prompt-execute-*.md` with no number, one that is not a regular file, or a duplicate number refuses with its own message in both (#41 review attempt 2). No prompt at all refuses only in `--attempt`; factory-new then writes `prompt-execute-1.md` (#102 Q4). factory-new also refuses, writing nothing, when the item's manifest is missing, unreadable, empty, not in an entry of the prompt's stage, or that entry has no `entered` (#102 Q2).
@@ -42,8 +42,8 @@
 
 ## On fail
 - Back to spec, with `needs-human-approval`, when the ticket is wrong or a fix would change scope or design: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`, which mirrors the stage to the tracker itself after its write (#55), then add the label.
-- Stay in execute for test or check failures, within the retry budget.
-- Stop and report to Alexis after three failed attempts, or when a fix would weaken a check.
+- Stay in execute for test or check failures, within the attempt.
+- After attempt 2's review, merge or park (`stages/review.md`, Standing rules). Stop and report to Alexis when a fix would weaken a check.
 - Stop before step 1 when the session check fails.
 
 ## Next stage
@@ -53,6 +53,7 @@ review, only on a green head. **Never merge from execute.**
 
 | Date | Change |
 |---|---|
+| 2026-12-11 | Limit 3: two execute attempts per item (`factory.yaml` `retry_budget: 2`), then merge or park; attempt 3+ needs Alexis's override line and entering execute needs `threat_class`, both checked by `manifest.sh` (Alexis, 2026-12-11, #177). |
 | 2026-12-11 | Rule 6: "no prompt" refuses only in `--attempt`; factory-new refuses a manifest it can't tie a prompt to; `session-check.sh` is `factory session-check` behind a wrapper (#102 Q2, Q4, D1 b). |
 | 2026-12-09 | Gate: the reader's known gap stated, a line taken as the entry's end is not refused (#123 review attempt 3 F1'', #136). |
 | 2026-12-06 | Gate: `advance` reads the repo entry only in its canonical form and names any other line (#123 review attempt 2 F1'). |

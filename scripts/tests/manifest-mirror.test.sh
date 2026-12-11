@@ -54,6 +54,7 @@ branch: null
 repo: acme/app
 owner: ${3:-null}
 claimed_at: null
+threat_class: mistakes
 artifacts: []
 stages:
   - name: $2

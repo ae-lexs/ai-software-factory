@@ -110,7 +110,7 @@ stages:
     outputs: [compiled-prompt, pull-request]
     next: review       # only on a green head; never merge from execute
     permission: write
-    retry_budget: 3    # red -> green attempts, then stop and report
+    retry_budget: 2    # execute attempts per item, then merge or park (Alexis, 2026-12-11; stages/review.md, Standing rules); manifest.sh refuses a later attempt without Alexis's override line (#177)
     infra_reruns: 1    # one re-run for an infrastructure failure, recorded in the manifest
   review:
     contract: stages/review.md

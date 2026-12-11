@@ -49,6 +49,28 @@
 - **After every merge, verify on the merge commit** (`stages/verify.md`). If `main`'s CI goes red or verify fails, open a revert PR at once, merge it when its checks are green, then stop that run's lane and report.
 - **Never** weaken or remove a check, test, guard or protection, and never change repo settings or branch protection. If a fix seems to need that, park the item.
 
+## Standing rules
+
+Set by Alexis in run prompts and recorded here so a fresh session finds them (#176, #177). Each names its date and source.
+
+**Threat model** (Alexis, 2026-12-11). Safety is judged against honest-but-mistaken agents, inputs the factory itself produces, and untrusted content agents read. States that need deliberate local write access to craft (symlinks into unreadable folders, crafted submodules, crafted config paths) are out of scope; those findings go to the follow-up. Each item records its threat class as `threat_class` in its manifest (`mistakes` or `adversarial`); a safety finding counts only if it is in the item's class. `scripts/manifest.sh advance` refuses to close spec, and `advance` and `reopen` refuse to enter execute, without it (#177).
+
+**What a safety finding is** (Alexis, 2026-12-10, #166). A safety finding means the item's own guarantee can be bypassed, input is read wrongly, or input that should be refused for a stated reason is accepted. Input that `main` refused only because of shell argument parsing, and that the Go code provably reads correctly, is a contract difference to list, not a safety finding. First applied: #102 review attempt 4, F1.
+
+**Landing condition** (Alexis, 2026-12-10, #166; standard from review attempt 2 on). An item merges if its fresh review finds nothing critical and nothing that affects safety: nothing accepted that should be refused, and no fail-open. A critical or safety finding stops the item for Alexis.
+
+**Two execute attempts per item** (Alexis, 2026-12-11). After attempt 2's review: no in-class safety finding means merge under the landing condition; otherwise park the item and move on (Alexis reviews parked items in a batch). The budget is `retry_budget: 2` under `stages.execute` in `factory.yaml`; a later attempt opens only with Alexis's override line in the manifest body, which `manifest.sh advance` and `reopen` check (`stages/execute.md` limit 3, #177).
+
+**Follow-ups** (Alexis, 2026-12-11). Nice-to-haves never become issues. An important or critical finding becomes an issue only with a reproduction on real factory-produced input inside the item's threat class. At most one follow-up issue per item.
+
+**ADR versions are taken at merge** (Alexis, 2026-12-11). The merge rules decide what an agent may merge.
+
+**Security bumps** (Alexis, 2026-12-10, recorded on RMP#136 at https://github.com/ae-lexs/realtime-messaging-platform/issues/136#issuecomment-7608095324, #161; extended 2026-12-11). When govulncheck flags an existing dependency with a published fixed version, an agent may bump it to that version and merge under the merge rules. Existing dependencies, and patch-level Go toolchain bumps, that fix a published advisory may be merged by agents. **Stop, these go to Alexis:** new dependencies, major versions, and minor or major toolchain upgrades.
+
+**Stored prompts and reports are never edited** (Alexis, 2026-12-11).
+
+**Finish line** (Alexis, 2026-12-10, #166). Supervised coordinator runs start once S1-S5 (#137, #138, #139, #140, #141) land. Unattended runs need only H-1 (#163, split from #158). The coordinator's first supervised job is #149 (updated on #166, 2026-12-11, Q2: #164 and #156 are closed).
+
 ## On fail
 - Critical or important findings go back to execute: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`. No label.
 - **A finding fixable with no new commit** (the PR description only) is fixed in the same session instead (`stages/execute.md` rule 7, exception; Alexis, 2026-12-05, #125). The re-check is a fresh context given the spec, the diff and the PR body, and it checks the PR body against the code.
@@ -61,3 +83,9 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 ## Open questions
 - The written PR review standard (DESIGN.md §11).
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-12-11 | Standing rules: threat model and `threat_class`, what a safety finding is, landing condition, two execute attempts then merge or park, follow-ups, ADR versions at merge, security bumps, stored prompts and reports never edited, finish line with #149 as the first supervised job (Alexis, 2026-12-10 and 2026-12-11; #161, #166, #177). |

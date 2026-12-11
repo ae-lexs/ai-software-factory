@@ -3,6 +3,8 @@
 # scripts/artifact-check.sh; manifest.sh set refuses a key not listed under
 # `properties` (one key per line, two-space indent: manifest.sh reads them).
 # `stage` is factory.yaml's stages plus done (a test keeps the two equal).
+# `threat_class` is optional in the schema; manifest.sh advance refuses to close
+# spec without it (#177), so manifests written before it stay valid.
 # How a done item ended (#64): `closed_as` is required on `done` and refused
 # before it; `superseded_by` only for duplicate and merged, and required there.
 # Each stage entry ends one way: open (left, gate_evidence and reopened unset),
@@ -55,6 +57,9 @@ properties:
   appetite:
     description: the time the item is worth
     enum: [half day, 1 day, 2 days]
+  threat_class:
+    description: the class of threat the item's safety findings are judged against (Alexis, 2026-12-11, #177); optional here so existing manifests stay valid, required by manifest.sh advance to close spec
+    enum: [mistakes, adversarial]
   closed_as:
     description: how a done item ended (required on done, refused before it)
     enum: [completed, duplicate, merged, wont-do]

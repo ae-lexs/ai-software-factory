@@ -24,17 +24,21 @@ external_updated: <ISO 8601 UTC>  # the tracker's last-updated timestamp at that
 # Work item <id>: <title>
 
 <!--
-Manifest template v0.8 (#64: closed_as, superseded_by, reopened, reopen; v0.8: the appetite needs no approval up to 2 days, #125). Lives in the target repo at docs/work/<id>/manifest.md.
+Manifest template v0.9 (#64: closed_as, superseded_by, reopened, reopen; v0.8: the appetite needs no approval up to 2 days, #125; v0.9: threat_class and the attempt override line, #177). Lives in the target repo at docs/work/<id>/manifest.md.
 Create it with /factory-new (scripts/factory-new.sh manifest OWNER/REPO#N
 title=...). Its frontmatter is checked against schemas/manifest.schema.yaml:
 an unknown key fails, and manifest.sh set refuses one. Optional keys the
 schema admits: backlog_order (integer), appetite (half day | 1 day | 2 days;
 the budget recorded at the spec gate, up to 2 days with no approval and
 anything bigger split (#125), required to go from spec to execute),
-blocked_by (a list of OWNER/REPO#N), closed_as (completed |
+threat_class (mistakes | adversarial; recorded at the spec gate, required to
+close spec and to enter execute, #177), blocked_by (a list of OWNER/REPO#N), closed_as (completed |
 duplicate | merged | wont-do; required on done, refused before it) and
 superseded_by (OWNER/REPO#N; required for duplicate and merged, else refused).
 A stage entry may carry `reopened: <reason>` instead of gate_evidence.
+Execute attempt 3 or later opens only with Alexis's line in this file's body,
+exactly `Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>`
+(manifest.sh advance and reopen check it, #177).
 
 The work item, not the agent, remembers where it is. An entry skill reads this
 frontmatter and factory.yaml, then loads the contract for `stage`.

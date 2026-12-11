@@ -8,7 +8,7 @@ created: <YYYY-MM-DD>
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.8 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2; v0.8: a field ends at the next **Label:** on its line, #102).
+Compiled prompt template v0.9 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2; v0.8: a field ends at the next **Label:** on its line, #102; v0.9: two execute attempts, then merge or park, #177).
 Frontmatter: checked against schemas/compiled-prompt.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh compiled-prompt OWNER/REPO#N),
 never by hand. A phase prompt (not a work item's) names `phase:` in place
@@ -63,7 +63,7 @@ prompt (#41 review attempt 2 N2).
 - Fresh session: `scripts/session-check.sh <previous prompt>` passes before step 1; if it fails, stop and report.
 - Execute: once this prompt is written and its Ran in session filled, `scripts/session-check.sh --attempt <manifest>` passes before step 1; if it fails, stop and report.
 - Before writing code, read the Known failure classes (`standards/hooks-and-checks.md`, K1-K5) and follow each row (`stages/execute.md` limit 8).
-- The limits from the stage contract (execute: never weaken a check; stay within the spec; three attempts, then stop and report; one recorded re-run for infrastructure failures).
+- The limits from the stage contract (execute: never weaken a check; stay within the spec; two execute attempts, then merge or park; one recorded re-run for infrastructure failures).
 - Where commits go (direct to `main`, or a PR branch from `main`).
 - Report format: <status view on screen; full report to the named path>.
 - Decisions for Alexis use the table: Question · Options · Evidence for each · Recommendation · What changes if yes.
