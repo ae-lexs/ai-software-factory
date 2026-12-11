@@ -51,11 +51,13 @@ r="$(wr)"; is "a crash (exit 1): not ready (3)" "$(head -1 <<<"${r}")" 3
 grep -q "exit 1.*run make install in ${WCR}" <<<"${r}"; is "a crash: names the exit and make install" "$?" 0
 stub 'echo "preflight: ready"; exit 0'
 r="$(wr)"; is "the binary is ready (0): 0" "$(head -1 <<<"${r}")|$(tail -1 <<<"${r}")" "0|preflight: ready"
+# shellcheck disable=SC2016  # the stub binary's script, expanded by the stub, not here
 stub '[ "$1" = preflight ] && [ $# -eq 1 ] && [ "$FACTORY_CLONE" = "'"${WCR}"'" ] && exit 0; echo "args: $* clone: $FACTORY_CLONE" >&2; exit 1'
 r="$(wr)"; is "the wrapper runs <clone>/bin/factory preflight with FACTORY_CLONE" "$(head -1 <<<"${r}")" 0
 
 # ---- through the real binary ----------------------------------------------------
 mkdir -p "${T}/path" "${T}/work"
+# shellcheck disable=SC2016  # the stub gh's script, expanded by the stub, not here
 printf '#!/bin/sh\n[ "$*" = "api user --jq .login" ] && echo "${STUB_LOGIN}" && exit 0\nexit 1\n' >"${T}/path/gh"; chmod +x "${T}/path/gh"
 : >"${T}/deny.txt"
 cfg() { # home
@@ -82,6 +84,7 @@ RESUME_SKIP_CHECKS=1 "${WC}/scripts/resume.sh" "${T}/manifest.md" >/dev/null 2>&
 [[ ! -e "${T}/ran" ]]; is "resume: RESUME_SKIP_CHECKS=1 skips preflight, with the other checks" "$?" 0
 
 # ---- /factory-run runs it first --------------------------------------------------
+# shellcheck disable=SC2016  # a backtick in the grep pattern, matched literally
 grep -q '^0\. \*\*Preflight\.\*\* `scripts/preflight.sh`' "${HERE}/../skills/factory-run/SKILL.md"; is "/factory-run: step 0 is scripts/preflight.sh" "$?" 0
 
 echo "preflight: ${pass} passed, ${fail} failed"
