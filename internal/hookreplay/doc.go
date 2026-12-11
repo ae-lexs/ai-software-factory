@@ -14,5 +14,6 @@
 package hookreplay
 
 // RefCommit is main's commit whose shell hooks are the reference: the last
-// commit before factory#163 (factory 9fe2c87).
+// commit that changed hooks/ before factory#163 (factory 9fe2c87; main's
+// hooks/ is unchanged through b0faa7d, #162, which this branch is on).
 const RefCommit = "9fe2c87"
