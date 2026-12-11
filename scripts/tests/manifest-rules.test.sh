@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# needs: docker
+# Tests for the 2026-12-11 rules in the manifest (#177, parent #176):
+# - `threat_class` (mistakes | adversarial) is in the schema, optional, so a
+#   manifest without it stays valid; `advance` refuses to close a spec stage
+#   without it (exit 2, nothing written, no tracker call).
+# - execute attempts: `advance` (into execute) and `reopen` (to execute) refuse
+#   to open execute attempt 3 or later unless the manifest holds Alexis's
+#   override line for that attempt (exit 2, nothing written, no tracker call):
+#     Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>
+# The tracker is stubbed through FACTORY_TRACKER; manifest.sh is not stubbed.
+# Usage: scripts/tests/manifest-rules.test.sh
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
+MS="${HERE}/manifest.sh"
+CHECK="${HERE}/artifact-check.sh"
+pass=0; fail=0
+result() { # ok name [detail]
+  if [[ "$1" -eq 1 ]]; then pass=$((pass+1)); printf 'PASS %s\n' "$2"; else fail=$((fail+1)); printf 'FAIL %s %s\n' "$2" "${3:-}"; fi
+}
+
+mkdir -p "${T}/bin"
+cat >"${T}/bin/tracker" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"${STUB}/calls.log"
+[[ "$1" == set-stage ]] && echo "$4"
+exit 0
+SH
+chmod +x "${T}/bin/tracker"
+export FACTORY_TRACKER="${T}/bin/tracker"
+STUB="${T}/stub"; mkdir -p "${STUB}"; export STUB
+calls() { grep -c . "${STUB}/calls.log" 2>/dev/null || true; }
+
+# mk DIR STAGE N_EXECUTE [extra frontmatter line] [body line]
+# The manifest's history: N_EXECUTE closed execute entries, each followed by a
+# review entry sent back, then the open STAGE entry.
+mk() {
+  local d="$1" stage="$2" n="$3" extra="${4:-}" body="${5:-}" i entries=""
+  mkdir -p "${d}"
+  for ((i=1; i<=n; i++)); do
+    entries+="  - name: execute
+    entered: 2026-12-05T0${i}:00:00Z
+    left: 2026-12-05T0${i}:10:00Z
+    gate_evidence: ev
+"
+    if [[ ${i} -lt ${n} || "${stage}" != review ]]; then
+      entries+="  - name: review
+    entered: 2026-12-05T0${i}:10:00Z
+    left: 2026-12-05T0${i}:20:00Z
+    gate_evidence: null
+    reopened: \"finding\"
+"
+    fi
+  done
+  [[ "${stage}" == review && ${n} -gt 0 ]] || entries+="  - name: ${stage}
+    entered: 2026-12-05T09:00:00Z
+    left: null
+    gate_evidence: null
+"
+  if [[ "${stage}" == review && ${n} -gt 0 ]]; then
+    entries+="  - name: review
+    entered: 2026-12-05T09:00:00Z
+    left: null
+    gate_evidence: null
+"
+  fi
+  {
+    printf -- '---\ntype: manifest\nschema_version: 1\nid: 7\ntitle: "fixture"\nstage: %s\n' "${stage}"
+    printf 'issue: https://github.com/acme/app/issues/7\npr: null\nbranch: null\nrepo: acme/app\nowner: null\nclaimed_at: null\n'
+    [[ -n "${extra}" ]] && printf '%s\n' "${extra}"
+    printf 'artifacts: []\nstages:\n%s' "${entries}"
+    printf 'updated: 2026-12-05T00:00:00Z\nexternal_updated: 2026-12-05T00:00:00Z\n---\n\n# Work item 7\n\n'
+    [[ -n "${body}" ]] && printf '%s\n\n' "${body}"
+    printf '## Log\n\n| When (UTC) | Stage | Change |\n|---|---|---|\n| 2026-12-05T00:00:00Z | %s | created |\n' "${stage}"
+  } >"${d}/manifest.md"
+}
+same() { cmp -s "$1" "$2"; }
+
+# ---- the schema: threat_class optional, two values ---------------------------
+mk "${T}/s0/7" spec 0
+"${CHECK}" --require-type "${T}/s0/7/manifest.md" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 )) "a manifest without threat_class is valid (existing manifests stay valid)" "rc=${rc}"
+for v in mistakes adversarial; do
+  mk "${T}/s-${v}/7" spec 0 "threat_class: ${v}"
+  "${CHECK}" --require-type "${T}/s-${v}/7/manifest.md" >/dev/null 2>&1; rc=$?
+  result $(( rc == 0 )) "threat_class: ${v} is valid" "rc=${rc}"
+done
+mk "${T}/s-bad/7" spec 0 "threat_class: hostile"
+"${CHECK}" --require-type "${T}/s-bad/7/manifest.md" >/dev/null 2>&1; rc=$?
+result $(( rc == 1 )) "threat_class: hostile is refused by the schema" "rc=${rc}"
+mk "${T}/s-set/7" spec 0
+"${MS}" set "${T}/s-set/7/manifest.md" threat_class mistakes >/dev/null 2>&1; rc=$?
+result $(( rc == 0 )) "manifest.sh set threat_class mistakes: accepted" "rc=${rc}"
+
+# ---- closing spec needs threat_class ------------------------------------------
+for next in split execute; do
+  mk "${T}/a-${next}/7" spec 0 "appetite: 1 day"
+  cp "${T}/a-${next}/7/manifest.md" "${T}/a-${next}.before"; : >"${STUB}/calls.log"
+  out="$("${MS}" advance "${T}/a-${next}/7/manifest.md" ev "${next}" "gate" 2>&1)"; rc=$?
+  result $(( rc == 2 )) "spec -> ${next} without threat_class: refused, exit 2" "rc=${rc} ${out}"
+  same "${T}/a-${next}.before" "${T}/a-${next}/7/manifest.md"; result $(( $? == 0 )) "spec -> ${next} without threat_class: nothing written"
+  result $(( $(calls) == 0 )) "spec -> ${next} without threat_class: no tracker call"
+  grep -q 'threat_class' <<<"${out}"; result $(( $? == 0 )) "spec -> ${next}: the refusal names threat_class" "${out}"
+  mk "${T}/b-${next}/7" spec 0 "threat_class: mistakes
+appetite: 1 day"
+  out="$("${MS}" advance "${T}/b-${next}/7/manifest.md" ev "${next}" "gate" 2>&1)"; rc=$?
+  result $(( rc == 0 )) "spec -> ${next} with threat_class: advances" "rc=${rc} ${out}"
+done
+mk "${T}/c0/7" context 0
+out="$("${MS}" advance "${T}/c0/7/manifest.md" ev spec "gate" 2>&1)"; rc=$?
+result $(( rc == 0 )) "context -> spec without threat_class: not affected" "rc=${rc} ${out}"
+
+# ---- execute attempt 3+ needs Alexis's override line ---------------------------
+OV() { printf 'Override: execute attempt %s, Alexis 2026-12-11, https://github.com/acme/app/issues/7#issuecomment-1' "$1"; }
+mk "${T}/r2/7" review 1
+out="$("${MS}" reopen "${T}/r2/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 0 )) "reopen to execute attempt 2: allowed" "rc=${rc} ${out}"
+
+mk "${T}/r3/7" review 2
+cp "${T}/r3/7/manifest.md" "${T}/r3.before"; : >"${STUB}/calls.log"
+out="$("${MS}" reopen "${T}/r3/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 2 )) "reopen to execute attempt 3, no override: refused, exit 2" "rc=${rc} ${out}"
+same "${T}/r3.before" "${T}/r3/7/manifest.md"; result $(( $? == 0 )) "attempt 3, no override: nothing written"
+result $(( $(calls) == 0 )) "attempt 3, no override: no tracker call"
+grep -q 'attempt 3' <<<"${out}"; result $(( $? == 0 )) "attempt 3: the refusal names the attempt" "${out}"
+
+mk "${T}/r3o/7" review 2 "" "$(OV 3)"
+out="$("${MS}" reopen "${T}/r3o/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 0 )) "reopen to execute attempt 3 with Alexis's override line: allowed" "rc=${rc} ${out}"
+
+mk "${T}/r4/7" review 3 "" "$(OV 3)"
+out="$("${MS}" reopen "${T}/r4/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 2 )) "attempt 4 with only attempt 3's override: refused" "rc=${rc} ${out}"
+
+for bad in "Override: execute attempt 3, Alexis 2026-12-11" \
+           "Override: execute attempt 3, Claude 2026-12-11, https://github.com/acme/app/issues/7#issuecomment-1" \
+           "  Override: execute attempt 3, Alexis 2026-12-11, https://github.com/acme/app/issues/7#issuecomment-1" \
+           "| 2026-12-11T00:00:00Z | review | Override: execute attempt 3, Alexis 2026-12-11, https://x.example |"; do
+  mk "${T}/rbad/7" review 2 "" "${bad}"
+  out="$("${MS}" reopen "${T}/rbad/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+  result $(( rc == 2 )) "attempt 3 with a malformed override line refused: '${bad:0:40}…'" "rc=${rc} ${out}"
+  rm -rf "${T}/rbad"
+done
+
+# The line inside the frontmatter does not count (only a body line).
+mk "${T}/rfm/7" review 2 "# $(OV 3)"
+out="$("${MS}" reopen "${T}/rfm/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 2 )) "attempt 3 with the override only as a frontmatter comment: refused" "rc=${rc} ${out}"
+
+# reopen to an earlier stage than execute is not an attempt.
+mk "${T}/rs/7" review 2
+out="$("${MS}" reopen "${T}/rs/7/manifest.md" spec "gap" 2>&1)"; rc=$?
+result $(( rc == 0 )) "reopen to spec after two attempts: not an execute attempt, allowed" "rc=${rc} ${out}"
+
+echo "manifest-rules: ${pass} passed, ${fail} failed"
+[[ ${fail} -eq 0 ]]
