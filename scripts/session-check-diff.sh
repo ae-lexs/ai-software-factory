@@ -7,6 +7,10 @@
 # posted on the issue. A prompt where the two differ is counted as "Q1" when
 # its Ran in session line holds another **Label:** after the label (the case
 # #102 changes on purpose), else as unexpected.
+# Then the --attempt mode (review attempt 1 I2): every <work root>/<N>/manifest.md,
+# twice each: with the probe session id, and with the id the newest
+# prompt-execute-<n>.md beside it records (when the shell reader reads one).
+# Manifests are counted separately; any difference there is unexpected.
 # Usage: scripts/session-check-diff.sh FACTORY_BINARY [BASE]   (BASE defaults to origin/main)
 # Exit 0: no unexpected difference. Exit 1: an unexpected difference. Exit 2: usage or setup.
 set -uo pipefail
@@ -25,10 +29,16 @@ git -C "${here}/.." show "${base}:scripts/lib/prompts.sh" >"${T}/old/scripts/lib
 roots=()
 while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done < <("${here}/factory-config.sh" roots) || true
 [[ ${#roots[@]} -gt 0 ]] || { echo "session-check-diff: no work roots in the local config (factory-config.sh roots)" >&2; exit 2; }
-prompts=()
+prompts=(); manifests=()
 for r in "${roots[@]}"; do
   [[ -d "${r}" ]] || { echo "session-check-diff: a work root is not a folder" >&2; exit 2; }
-  while IFS= read -r -d '' p; do prompts+=("${p}"); done < <(find "${r}" -mindepth 2 -maxdepth 2 -type f -name 'prompt-execute-*.md' -print0)
+  # N11: a find error stops the run, so no input is dropped silently.
+  list="$(find "${r}" -mindepth 2 -maxdepth 2 -type f -name 'prompt-execute-*.md' -print0 | tr '\0' '\n'; exit "${PIPESTATUS[0]}")" \
+    || { echo "session-check-diff: can't list the prompts under a work root" >&2; exit 2; }
+  while IFS= read -r p; do [[ -n "${p}" ]] && prompts+=("${p}"); done <<<"${list}"
+  mlist="$(find "${r}" -mindepth 2 -maxdepth 2 -type f -name 'manifest.md' -print0 | tr '\0' '\n'; exit "${PIPESTATUS[0]}")" \
+    || { echo "session-check-diff: can't list the manifests under a work root" >&2; exit 2; }
+  while IFS= read -r m; do [[ -n "${m}" ]] && manifests+=("${m}"); done <<<"${mlist}"
 done
 [[ ${#prompts[@]} -gt 0 ]] || { echo "session-check-diff: no prompt-execute-*.md under the work roots" >&2; exit 2; }
 probe="session-check-diff-probe-0000"
@@ -47,5 +57,20 @@ for p in "${prompts[@]}"; do
   rec="$(env -u FACTORY_SESSION_ID -u CLAUDE_CODE_SESSION_ID bash "${T}/old/scripts/session-check.sh" "${p}" "${probe}" 2>/dev/null | sed -nE 's/^session-check: fresh \(previous (.*), current .*\)$/\1/p')"
   if [[ -n "${rec}" ]]; then readable=$((readable+1)); cmp_one "${p}" "${rec}"; fi
 done
+mruns=0; msame=0; munexpected=0; mreadable=0
+cmp_att() { # manifest session
+  mruns=$((mruns+1))
+  env -u FACTORY_SESSION_ID -u CLAUDE_CODE_SESSION_ID bash "${T}/old/scripts/session-check.sh" --attempt "$1" "$2" >"${T}/a.out" 2>&1; local ra=$?
+  env -u FACTORY_SESSION_ID -u CLAUDE_CODE_SESSION_ID "${bin}" session-check --attempt "$1" "$2" >"${T}/b.out" 2>&1; local rb=$?
+  if [[ ${ra} -eq ${rb} ]] && cmp -s "${T}/a.out" "${T}/b.out"; then msame=$((msame+1)); else munexpected=$((munexpected+1)); fi
+}
+for m in "${manifests[@]}"; do
+  cmp_att "${m}" "${probe}"
+  newest="$(find "${m%/*}" -mindepth 1 -maxdepth 1 -type f -name 'prompt-execute-*.md' | sed -nE 's/.*prompt-execute-([0-9]+)\.md$/\1 &/p' | sort -n | tail -n 1 | cut -d' ' -f2-)"
+  [[ -n "${newest}" ]] || continue
+  rec="$(env -u FACTORY_SESSION_ID -u CLAUDE_CODE_SESSION_ID bash "${T}/old/scripts/session-check.sh" "${newest}" "${probe}" 2>/dev/null | sed -nE 's/^session-check: fresh \(previous (.*), current .*\)$/\1/p')"
+  if [[ -n "${rec}" ]]; then mreadable=$((mreadable+1)); cmp_att "${m}" "${rec}"; fi
+done
+echo "session-check-diff --attempt: ${#manifests[@]} manifests, ${mreadable} with a newest-prompt id the shell reader reads; ${mruns} runs compared: ${msame} identical, ${munexpected} differ (base ${base})"
 echo "session-check-diff: ${#prompts[@]} prompts, ${readable} with an id the shell reader reads; ${runs} runs compared: ${same} identical, ${q1} differ on the Q1 case (a field after the label on the id's line), ${unexpected} differ otherwise (base ${base})"
-[[ ${unexpected} -eq 0 ]]
+[[ ${unexpected} -eq 0 && ${munexpected} -eq 0 ]]
