@@ -220,6 +220,25 @@ for v in '\342\200\250' '\357\267\220' '\363\240\201\201' '\303\251'; do
   if [[ ${rc} -eq 3 && -z "${out}" ]] && grep -q 'FACTORY_SCRATCH_ROOT.*character 3 (U+' "${T}/naenv.err"; then r=0; else r=1; fi
   res "F1'': ${v} in a value from the environment: exit 3 naming the key and position (got ${rc})" "${r}"
 done
+# factory#134 review attempt 3 F1: C0, DEL, C1 and invalid UTF-8 name their
+# line and column too, and invalid UTF-8 gets its own message and the right
+# line, also inside a multi-line FACTORY_REPOS list.
+cfg_case "F1 (attempt 3): C1 in a quoted value names its column" 3 'case.config:1: .*column 17: U\+0085 \(a control character\)' "$(printf 'FACTORY_HOME="/a\302\205b"')
+"
+cfg_case "F1 (attempt 3): C1 in an entry names its column" 3 'case.config:1: .*column 24: U\+0085 \(a control character\)' "$(printf 'FACTORY_REPOS=( "a/b|/w\302\205|/c" )')
+"
+cfg_case "F1 (attempt 3): an escape character names its column" 3 'case.config:1: .*column 17: U\+001B \(a control character\)' "$(printf 'FACTORY_HOME="/a\033b"')
+"
+cfg_case "F1 (attempt 3): invalid UTF-8 in a value names the byte and its column" 3 'case.config:2: column 17: the byte 0xFF \(not valid UTF-8\)' "$(printf 'FACTORY_REPOS=()\nFACTORY_HOME="/a\377b"')
+"
+cfg_case "F1 (attempt 3): invalid UTF-8 in a multi-line list names its line" 3 'case.config:3: column 14: the byte 0xFF \(not valid UTF-8\)' "$(printf 'FACTORY_REPOS=(\n  "a/b|/w|/c"\n  "a/c|/w2|/c\377"\n)')
+"
+for v in '\302\205' '\377' '\033'; do
+  # shellcheck disable=SC2059  # v is a printf escape on purpose
+  out="$(FACTORY_SCRATCH_ROOT="$(printf "/a${v}b")" FACTORY_CONFIG="${T}/nlenv.config" "${HERE}/factory-config.sh" env 2>"${T}/naenv.err")"; rc=$?
+  if [[ ${rc} -eq 3 && -z "${out}" ]] && grep -q 'FACTORY_SCRATCH_ROOT.*character 3 (' "${T}/naenv.err"; then r=0; else r=1; fi
+  res "F1 (attempt 3): ${v} in a value from the environment: exit 3 naming the key and position (got ${rc})" "${r}"
+done
 # A comment may hold any character but a control character: the rule is for
 # values and entries.
 cfg_case "F1'': non-ASCII in a comment is accepted" 0 '' "$(printf '# caf\303\251 \342\200\250\nFACTORY_REPOS=( "a/b|/w|/c" ) # na\303\257ve')

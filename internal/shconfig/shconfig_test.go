@@ -99,6 +99,27 @@ func TestParseRefuses(t *testing.T) {
 		{"a tag character in a bare word", "FACTORY_HOME=/a\U000E0041b\n", 1, "column 16: U+E0041, a character outside printable ASCII, in the value of FACTORY_HOME"},
 		{"e acute in a quoted value", "FACTORY_HOME=\"/caf\u00e9\"\n", 1, "column 19: U+00E9, a character outside printable ASCII, in the value of FACTORY_HOME"},
 		{"e acute in an entry on a continuation line", "FACTORY_REPOS=(\n  \"a/b|/w|/c\" \"a/c|/\u00e9|/d\"\n)\n", 2, "column 21: U+00E9, a character outside printable ASCII, in a FACTORY_REPOS entry"},
+		// factory#134 review attempt 3 F1: every refused character names its
+		// line and column, C0, DEL, C1 and invalid UTF-8 included; encoding and
+		// control-character checks run before the structure checks.
+		{"C1 in a quoted value", "FACTORY_HOME=\"/a\u0085b\"\n", 1, "column 17: U+0085 (a control character)"},
+		{"C1 in a bare word", "FACTORY_HOME=/a\u0085b\n", 1, "column 16: U+0085 (a control character)"},
+		{"C1 after a backslash in a bare word", "FACTORY_HOME=/a\\\u0085b\n", 1, "column 17: U+0085 (a control character)"},
+		{"C1 in a quoted-then-bare word", "FACTORY_HOME=/a\"x\"\u009bb\n", 1, "column 19: U+009B (a control character)"},
+		{"C1 in a one-line entry", "FACTORY_REPOS=( \"a/b|/w\u0085|/c\" )\n", 1, "column 24: U+0085 (a control character)"},
+		{"C1 in an entry of a multi-line array", "FACTORY_REPOS=(\n  \"a/b|/w|/c\"\n  \"a/c|/w2|/c\u0085\"\n)\n", 3, "column 14: U+0085 (a control character)"},
+		{"invalid byte 0xFF in a quoted value", "FACTORY_REPOS=()\nFACTORY_HOME=\"/a\xffb\"\n", 2, "column 17: the byte 0xFF (not valid UTF-8)"},
+		{"lone continuation byte in a bare word", "FACTORY_HOME=/a\x85b\n", 1, "column 16: the byte 0x85 (not valid UTF-8)"},
+		{"overlong encoding in a value", "FACTORY_HOME=\"/a\xc0\xafb\"\n", 1, "column 17: the byte 0xC0 (not valid UTF-8)"},
+		{"encoded surrogate in a value", "FACTORY_HOME=\"/a\xed\xa0\x80b\"\n", 1, "column 17: the byte 0xED (not valid UTF-8)"},
+		{"invalid byte in a one-line entry", "FACTORY_REPOS=( \"a/b|/w\xff|/c\" )\n", 1, "column 24: the byte 0xFF (not valid UTF-8)"},
+		{"invalid byte in an entry of a multi-line array", "FACTORY_REPOS=(\n  \"a/b|/w|/c\"\n  \"a/c|/w2|/c\xff\"\n)\n", 3, "column 14: the byte 0xFF (not valid UTF-8)"},
+		{"tab in a quoted value, with its column", "FACTORY_HOME=\"/a\tb\"\n", 1, "column 17: U+0009 (a control character)"},
+		{"escape in a quoted value, with its column", "FACTORY_HOME=\"/a\x1bb\"\n", 1, "column 17: U+001B (a control character)"},
+		{"DEL in a bare word, with its column", "FACTORY_HOME=/a\x7fb\n", 1, "column 16: U+007F (a control character)"},
+		{"carriage return, with its column", "FACTORY_HOME=/p\r\n", 1, "column 16: U+000D (a control character)"},
+		{"newline in a quoted value, with its column", "FACTORY_HOME=\"/a\n/b\"\n", 1, "column 17: U+000A (a control character)"},
+		{"tab in an entry, with its column", "FACTORY_REPOS=( \"a/b|/w\tx|/c\" )\n", 1, "column 24: U+0009 (a control character)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

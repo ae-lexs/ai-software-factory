@@ -249,6 +249,15 @@ func TestLoadRefusesNonASCIIInEnv(t *testing.T) {
 		{"/a\ufdd0", "character 3 (U+FDD0)"},
 		{"/a\U000E0041", "character 3 (U+E0041)"},
 		{"/caf\u00e9", "character 5 (U+00E9)"},
+		// factory#134 review attempt 3 F1: C0, DEL, C1 and invalid UTF-8 from
+		// the environment name the character's position too.
+		{"/a\u0085b", "character 3 (U+0085 (a control character))"},
+		{"/a\x1bb", "character 3 (U+001B (a control character))"},
+		{"/a\x7fb", "character 3 (U+007F (a control character))"},
+		{"/a\nb", "character 3 (U+000A (a control character))"},
+		{"/a\xffb", "character 3 (the byte 0xFF (not valid UTF-8))"},
+		{"/a\x85b", "character 3 (the byte 0x85 (not valid UTF-8))"},
+		{"/a\ufffdb", "character 3 (U+FFFD)"},
 	} {
 		code, stdout, stderr := run(t, "FACTORY_REPOS=( \"a/b|/w|/c\" )\n", mapEnv{"FACTORY_SCRATCH_ROOT": c.v}, "env")
 		if code != Refused || stdout != "" || !strings.Contains(stderr, "FACTORY_SCRATCH_ROOT") || !strings.Contains(stderr, c.msg) {
