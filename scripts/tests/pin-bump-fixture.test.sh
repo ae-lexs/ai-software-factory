@@ -35,8 +35,12 @@ child() {
 }
 # untouched: the child's cwd repo still has its one commit and nothing staged
 # (a case may write a file there as its setup; a stray add or commit is the harm).
+# Its refs are still main alone, and HEAD is still on it (#167 review attempt 3
+# F1: a redirected git checked out a branch work there).
 untouched() {
-  [[ "$(git -C "${D}/cwd" rev-list --count HEAD)" == 1 ]] && git -C "${D}/cwd" diff --cached --quiet
+  [[ "$(git -C "${D}/cwd" rev-list --count HEAD)" == 1 ]] && git -C "${D}/cwd" diff --cached --quiet \
+    && [[ "$(git -C "${D}/cwd" for-each-ref --format='%(refname)')" == refs/heads/main ]] \
+    && [[ "$(git -C "${D}/cwd" symbolic-ref HEAD)" == refs/heads/main ]]
 }
 expect() { # name: the child stopped (rc != 0), printed no AFTER, left cwd untouched
   local rc; rc="$(cat "${D}/rc")"
@@ -66,6 +70,22 @@ expect "commit in a folder that isn't a repo top level"
 # commit stops when the commit fails (nothing to commit).
 child nothing 'repo a; commit "${r}" again; echo AFTER'
 expect "commit with nothing to commit"
+# A caller's git environment never reaches git (#167 review attempt 3 F1). Each
+# variable points git at the child's cwd repo (the victim): its .git, its work
+# tree, its index, its objects, or core.worktree through GIT_CONFIG_COUNT. The
+# helpers stop before git runs, and the victim is untouched.
+for e in 'GIT_DIR="${PWD}/.git"' 'GIT_WORK_TREE="${PWD}"' 'GIT_INDEX_FILE="${PWD}/.git/index"' \
+  'GIT_OBJECT_DIRECTORY="${PWD}/.git/objects"' 'GIT_COMMON_DIR="${PWD}/.git"' \
+  'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0="${PWD}"'; do
+  child "env-${e%%=*}" "export ${e}; repo a; printf y >>\"\${r}/README.md\"; commit \"\${r}\" c; echo AFTER"
+  expect "repo and commit with ${e%%=*} set"
+done
+# The variable set after the fixture repo exists (the review's reproduction): commit stops.
+child env-after-repo 'repo a; export GIT_DIR="${PWD}/.git"; printf y >>"${r}/README.md"; commit "${r}" c; echo AFTER'
+expect "commit with GIT_DIR set after repo"
+child env-stage-blob 'repo a; export GIT_INDEX_FILE="${PWD}/.git/index"; stage_blob "${r}" internal/x/e.go; echo AFTER'
+expect "stage_blob with GIT_INDEX_FILE set"
+
 # The helpers' happy path: repo sets r under T, on branch work; commit commits.
 child happy 'repo a; [[ "${r}" == "${T}"/r1-a ]] || exit 3; printf y >>"${r}/README.md"; commit "${r}" c; git -C "${r}" rev-parse --abbrev-ref HEAD; echo AFTER'
 if [[ "$(cat "${D}/rc")" -eq 0 ]] && grep -q '^work$' "${D}/out" && grep -q AFTER "${D}/out" && untouched; then ok

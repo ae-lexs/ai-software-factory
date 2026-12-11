@@ -59,6 +59,13 @@ done
 repo relative; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
 run git -C "${r}" config diff.relative true
 check "${r}/scripts"; expect "diff.relative, run from a subfolder" 1 'needs a pin bump'
+# The check reads the repo it is given, whatever the caller's git environment
+# says: GIT_DIR pointing at a repo with no Go change must not hide this one's
+# (#167 attempt 4, environment leakage; K1).
+repo env-other; printf 'x\n' >>"${r}/README.md"; commit "${r}" docs; other="${r}"
+repo env-target; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
+GIT_DIR="${other}/.git" check "${r}"; expect "GIT_DIR pointing at another repo" 1 'needs a pin bump'
+GIT_DIR="${other}/.git" GIT_WORK_TREE="${other}" check "${r}"; expect "GIT_DIR and GIT_WORK_TREE at another repo" 1 'needs a pin bump'
 # A Go file moved out of the Go paths counts (renames are read as delete plus add).
 repo renamed-out; mkdir -p "${r}/docs"; run git -C "${r}" mv internal/x/x.go docs/x.go; commit "${r}" mv
 check "${r}"; expect "no bump after a Go file moved to docs/" 1 'changed: internal/x/x.go'
