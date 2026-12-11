@@ -72,7 +72,8 @@ Exit 0: different session (or no previous run). Exit 1: same session, the
 previous prompt records no session, or (--attempt) the attempt's own prompt is
 missing, ran in another session, or is not tied to the current execute entry,
 or the prompts can't be listed. Exit 2: usage, an unreadable file, an
-unreadable, empty or malformed manifest, or no current session id. Exit 3 (factory): the clone's
+unreadable, empty or malformed manifest, no current session id, or a lone
+help word (-h, --help, help: this text, exit 2). Exit 3 (factory): the clone's
 pin differs from this binary's.
 `
 
@@ -271,8 +272,10 @@ func (c checker) checkPrev(prev string) int {
 // Run is `factory session-check ARGS`; it returns the exit code.
 func Run(ctx context.Context, args []string, env Env, stdout, stderr io.Writer) int {
 	if IsHelp(args) {
+		// #102 review N1, I5: the help text, with the usage code. Exit 0 is
+		// "fresh", so a lone help word must never return it.
 		fmt.Fprint(stdout, Help)
-		return Fresh
+		return Usage
 	}
 	if err := ctx.Err(); err != nil {
 		fmt.Fprintf(stderr, "session-check: %v\n", err)
