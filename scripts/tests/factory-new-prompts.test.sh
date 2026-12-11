@@ -100,6 +100,18 @@ q2 "#102 Q2: manifest in a review entry: refused" 'is not in a execute entry' m_
 # #102 Q3 (context E7): the current execute entry has no entered; the earlier
 # execute entry's is not carried over.
 q2 "#102 Q3: current entry has no entered: refused, no carry-over" 'has no entered time' m_noentered
+# #102 review attempt 1 I3 (K1): the current execute entry's entered is not a
+# time (null, ~, a quoted value): such a prompt's Stage entered could never
+# equal what --attempt reads, so factory-new refuses with exit 2, nothing written.
+m_entered() { printf -- '---\nstages:\n  - name: execute\n    entered: %s\n    left: null\n---\n' "$2" >"$1"; }
+m_e_null() { m_entered "$1" null; }
+m_e_tilde() { m_entered "$1" '~'; }
+m_e_dquoted() { m_entered "$1" '"2026-01-01T00:00:00Z"'; }
+m_e_squoted() { m_entered "$1" "'2026-01-01T00:00:00Z'"; }
+q2 "#102 I3: entered is null: refused" 'is not a time' m_e_null
+q2 "#102 I3: entered is ~: refused" 'is not a time' m_e_tilde
+q2 "#102 I3: entered is double-quoted: refused" 'is not a time' m_e_dquoted
+q2 "#102 I3: entered is single-quoted: refused" 'is not a time' m_e_squoted
 chmod -R u+rwX "${T}" 2>/dev/null || true
 
 echo "factory-new-prompts: ${pass} passed, ${fail} failed"
