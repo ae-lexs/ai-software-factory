@@ -18,6 +18,7 @@ package sessioncheck
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	osexec "os/exec"
@@ -76,7 +77,8 @@ func runShell(tb testing.TB, ref, locale string, args ...string) (int, string) {
 	if err == nil {
 		return 0, out.String()
 	}
-	if ee, ok := err.(*osexec.ExitError); ok {
+	var ee *osexec.ExitError
+	if errors.As(err, &ee) {
 		return ee.ExitCode(), out.String()
 	}
 	tb.Fatalf("running the reference shell reader: %v", err)

@@ -14,7 +14,8 @@
 // The YAML reading is accepted only in the canonical form the shell read: a
 // manifest whose execute entries the shell's line reading would read
 // differently is refused with exit 2 (review attempt 2 I-1 a; ADR-001 D4
-// v1.3).
+// v1.3). Every file is read through shconfig.CheckText, the config reader's
+// pre-parse check, before any field is read (review attempt 3 F1 a).
 package sessioncheck
 
 import (
@@ -29,6 +30,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ae-lexs/ai-software-factory/internal/shconfig"
 	"github.com/ae-lexs/ai-software-factory/internal/yamlio"
 )
 
@@ -76,11 +78,16 @@ execute entry is the line "  - name: execute" and its time a bare value on
 its "    entered: " line; any other shape (a flow list, other indentation, a
 quoted, tagged or anchored value) is refused with exit 2.
 
+Every file is read as text first (#102 review attempt 3 F1): a NUL byte,
+invalid UTF-8, or a control character other than tab and newline (a CR
+included) anywhere in it is refused before any field is read, naming the
+line and column: a prompt with exit 1, a manifest with exit 2.
+
 Exit 0: different session (or no previous run). Exit 1: same session, the
-previous prompt records no session, or (--attempt) the attempt's own prompt is
+previous prompt records no session or is not text, or (--attempt) the attempt's own prompt is
 missing, ran in another session, or is not tied to the current execute entry,
 or the prompts can't be listed. Exit 2: usage, an unreadable file, an
-unreadable, empty, malformed or non-canonical manifest, no current session id, or a lone
+unreadable, empty, malformed, non-text or non-canonical manifest, no current session id, or a lone
 help word (-h, --help, help: this text, exit 2). Exit 3 (factory): the clone's
 pin differs from this binary's.
 `
@@ -165,6 +172,29 @@ func readRegular(path string) (string, error) {
 		return "", fmt.Errorf("%w %s: %w", ErrUnreadable, path, err)
 	}
 	return string(b), nil
+}
+
+// ErrNotText is returned when a file holds a NUL byte, invalid UTF-8 or a
+// control character other than tab and newline (CR included).
+var ErrNotText = errors.New("can't be read as text")
+
+// readText reads a regular file and refuses it, before any field is read,
+// when shconfig.CheckText (the config reader's pre-parse check) does: every
+// prompt and manifest this check reads goes through it (#102 review attempt
+// 3 F1 (a), closed as a class, Alexis 2026-12-10; K1: accept only the shapes
+// you know). Main's shell reader refused a NUL byte (grep: "Binary file
+// matches") and invalid UTF-8 (BSD sed: "illegal byte sequence"; awk:
+// "multibyte conversion failure") only where its tools tripped on them;
+// this refuses the class wherever it is in the file.
+func readText(path string) (string, error) {
+	s, err := readRegular(path)
+	if err != nil {
+		return "", err
+	}
+	if err := shconfig.CheckText(filepath.Base(path), []byte(s)); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrNotText, err)
+	}
+	return s, nil
 }
 
 // Prompt is one numbered compiled prompt in a work item's folder.
@@ -308,7 +338,11 @@ type checker struct {
 
 // checkPrev is the check against a previous prompt: Fresh, NotFresh or Usage.
 func (c checker) checkPrev(prev string) int {
-	content, err := readRegular(prev)
+	content, err := readText(prev)
+	if errors.Is(err, ErrNotText) {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s %v, so a fresh session can't be proven.\n", prev, err)
+		return NotFresh
+	}
 	if err != nil {
 		fmt.Fprintf(c.stderr, "session-check: cannot read %s\n", prev)
 		return Usage
@@ -375,7 +409,11 @@ func Run(ctx context.Context, args []string, env Env, stdout, stderr io.Writer) 
 
 // attempt is --attempt MANIFEST.
 func (c checker) attempt(target string) int {
-	content, err := readRegular(target)
+	content, err := readText(target)
+	if errors.Is(err, ErrNotText) {
+		fmt.Fprintf(c.stderr, "session-check: %s %v; refused\n", target, err)
+		return Usage
+	}
 	if err != nil {
 		fmt.Fprintf(c.stderr, "session-check: cannot read %s\n", target)
 		return Usage
@@ -416,7 +454,11 @@ func (c checker) attempt(target string) int {
 		return NotFresh
 	}
 	own := list[len(list)-1]
-	ownContent, err := readRegular(own.Path)
+	ownContent, err := readText(own.Path)
+	if errors.Is(err, ErrNotText) {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s (the newest prompt) %v, so this attempt's session can't be proven.\n", own.Path, err)
+		return NotFresh
+	}
 	if err != nil {
 		fmt.Fprintf(c.stderr, "session-check: cannot read %s\n", own.Path)
 		return Usage
