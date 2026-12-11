@@ -18,25 +18,8 @@ pass=0; fail=0
 ok()  { pass=$((pass+1)); }
 bad() { fail=$((fail+1)); echo "FAIL $*"; }
 
-yaml() { printf 'stages: {}\ntooling:\n  factory:\n    version: %s\n' "$1"; }
-
-n=0
-repo() { # name: a fixture repo whose main holds factory.yaml at 0.1.0 and some Go; prints its path
-  n=$((n+1)); local r="${T}/r${n}-$1"
-  mkdir -p "${r}/cmd/factory" "${r}/internal/x" "${r}/scripts"
-  git -C "${r}" init -q -b main
-  yaml 0.1.0 >"${r}/factory.yaml"
-  printf 'package main\n' >"${r}/cmd/factory/main.go"
-  printf 'package x\n' >"${r}/internal/x/x.go"
-  printf 'module example.invalid/f\n' >"${r}/go.mod"
-  printf '\n' >"${r}/go.sum"
-  printf '#!/usr/bin/env bash\n' >"${r}/scripts/a.sh"
-  printf 'readme\n' >"${r}/README.md"
-  git -C "${r}" add -A && git -C "${r}" commit -q -m base
-  git -C "${r}" checkout -q -b work
-  printf '%s' "${r}"
-}
-commit() { git -C "$1" add -A && git -C "$1" commit -q -m "$2"; }
+# shellcheck source=scripts/tests/lib/pin-bump-fixture.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/lib/pin-bump-fixture.sh" || exit 2
 check() { # repo [base [head]]: run the check; output in ${T}/out
   "${HERE}/pin-bump-check.sh" --repo "$1" "${2-main}" "${3-work}" >"${T}/out" 2>&1
 }
@@ -64,6 +47,18 @@ for p in 'internal/x/é.go' 'internal/x/a"b.go' $'internal/x/a\nb.go' 'internal/
   q="$(printf '%q' "${p}")"  # before check: a $() in expect's arguments would reset $?
   check "${r}"; expect "no bump after a new file at ${q}" 1 'needs a pin bump'
 done
+# A Go path in another case counts: a case-insensitive checkout (macOS) builds
+# Internal/x/evil.go as internal/x (#167 review attempt 2 N1). The path is put in
+# the index directly, so the case is git's, not the file system's.
+for p in 'Internal/x/evil.go' 'CMD/factory/main.go' 'Go.mod' 'GO.SUM' 'iNtErNaL/a.go'; do
+  r="$(repo "case-${p//\//-}")"; stage_blob "${r}" "${p}"; commit_staged "${r}" add
+  check "${r}"; expect "no bump after a new file at ${p}" 1 'needs a pin bump'
+done
+# diff.relative in the repo's config, run from a subfolder, still reads the
+# whole tree (git diff --no-relative; #167 review attempt 2 N3).
+r="$(repo relative)"; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
+git -C "${r}" config diff.relative true
+check "${r}/scripts"; expect "diff.relative, run from a subfolder" 1 'needs a pin bump'
 # A Go file moved out of the Go paths counts (renames are read as delete plus add).
 r="$(repo renamed-out)"; mkdir -p "${r}/docs"; git -C "${r}" mv internal/x/x.go docs/x.go; commit "${r}" mv
 check "${r}"; expect "no bump after a Go file moved to docs/" 1 'changed: internal/x/x.go'
