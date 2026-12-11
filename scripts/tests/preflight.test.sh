@@ -83,6 +83,26 @@ rm -f "${T}/ran"
 RESUME_SKIP_CHECKS=1 "${WC}/scripts/resume.sh" "${T}/manifest.md" >/dev/null 2>&1
 [[ ! -e "${T}/ran" ]]; is "resume: RESUME_SKIP_CHECKS=1 skips preflight, with the other checks" "$?" 0
 
+# ---- review attempt 1 F1: one stderr line, the wrapper's, in every not-ready case
+# A binary older than preflight prints factory's whole usage (many lines); env
+# prints its own line for a missing binary. Neither may come before the
+# wrapper's "run make install" line, and resume.sh shows that line.
+usage14="$(for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do printf 'echo "usage line %s" >&2; ' "${i}"; done)"
+one() { local err; err="$("${WC}/scripts/preflight.sh" 2>&1 >/dev/null)"; printf '%s|%s' "$(grep -c . <<<"${err}")" "$(grep -c "^preflight: not ready: .*run make install in ${WCR}$" <<<"${err}")"; }
+stub "${usage14} exit 2"
+is "F1 an old binary's 14-line usage: one stderr line, the make install line" "$(one)" "1|1"
+rm -f "${WC}/bin/factory"
+is "F1 no binary: one stderr line, the make install line" "$(one)" "1|1"
+stub 'echo "panic: x" >&2; echo "goroutine 1" >&2; exit 1'
+is "F1 a crash with output: one stderr line, the make install line" "$(one)" "1|1"
+stub "${usage14} exit 2"
+out="$(env -u RESUME_SKIP_CHECKS "${WC}/scripts/resume.sh" "${T}/manifest.md" 2>&1)"; rc=$?
+is "F1 resume with an old binary: exit 1" "${rc}" 1
+is "F1 resume with an old binary: check.preflight names make install in the clone" "$(grep -c "^check.preflight=FAILED preflight: not ready: .*run make install in ${WCR}$" <<<"${out}")" 1
+rm -f "${WC}/bin/factory"
+out="$(env -u RESUME_SKIP_CHECKS "${WC}/scripts/resume.sh" "${T}/manifest.md" 2>&1)"
+is "F1 resume with no binary: check.preflight names make install in the clone" "$(grep -c "^check.preflight=FAILED preflight: not ready: .*run make install in ${WCR}$" <<<"${out}")" 1
+
 # ---- /factory-run runs it first --------------------------------------------------
 # shellcheck disable=SC2016  # a backtick in the grep pattern, matched literally
 grep -q '^0\. \*\*Preflight\.\*\* `scripts/preflight.sh`' "${HERE}/../skills/factory-run/SKILL.md"; is "/factory-run: step 0 is scripts/preflight.sh" "$?" 0
