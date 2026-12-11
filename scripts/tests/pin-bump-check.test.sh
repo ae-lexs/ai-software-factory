@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Tests for scripts/pin-bump-check.sh (#167, M-1 of #145; ADR-001 D5, #134 Q5):
+# a change to the Go code must bump the factory pin. Fixture repos only: each
+# case builds a base commit and a head commit on a branch, then runs the check
+# with BASE and HEAD as the CI job passes them. The pins are read by the real
+# bin/factory (make install first, as CI does). Every refusal is its own case
+# (standards/hooks-and-checks.md K1). Usage: scripts/tests/pin-bump-check.test.sh
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
+pass=0; fail=0
+ok()  { pass=$((pass+1)); }
+bad() { fail=$((fail+1)); echo "FAIL $*"; }
+
+yaml() { printf 'stages: {}\ntooling:\n  factory:\n    version: %s\n' "$1"; }
+
+n=0
+repo() { # name: a fixture repo whose main holds factory.yaml at 0.1.0 and some Go; prints its path
+  n=$((n+1)); local r="${T}/r${n}-$1"
+  mkdir -p "${r}/cmd/factory" "${r}/internal/x" "${r}/scripts"
+  git -C "${r}" init -q -b main
+  yaml 0.1.0 >"${r}/factory.yaml"
+  printf 'package main\n' >"${r}/cmd/factory/main.go"
+  printf 'package x\n' >"${r}/internal/x/x.go"
+  printf 'module example.invalid/f\n' >"${r}/go.mod"
+  printf '\n' >"${r}/go.sum"
+  printf '#!/usr/bin/env bash\n' >"${r}/scripts/a.sh"
+  printf 'readme\n' >"${r}/README.md"
+  git -C "${r}" add -A && git -C "${r}" commit -q -m base
+  git -C "${r}" checkout -q -b work
+  printf '%s' "${r}"
+}
+commit() { git -C "$1" add -A && git -C "$1" commit -q -m "$2"; }
+check() { # repo [base [head]]: run the check; output in ${T}/out
+  "${HERE}/pin-bump-check.sh" --repo "$1" "${2-main}" "${3-work}" >"${T}/out" 2>&1
+}
+expect() { # name want-rc pattern
+  local rc=$?
+  if [[ ${rc} -eq $2 ]] && grep -q -e "$3" "${T}/out"; then ok; else bad "$1: rc=${rc}, want $2 and /$3/: $(cat "${T}/out")"; fi
+}
+
+# A Go change without a bump fails, naming both pins.
+for p in cmd/factory/main.go internal/x/x.go go.mod go.sum; do
+  r="$(repo "nobump-${p//\//-}")"; printf '// changed\n' >>"${r}/${p}"; commit "${r}" change
+  check "${r}"; expect "no bump after a change to ${p}" 1 'base 0.1.0, head 0.1.0'
+done
+# A new Go file counts too.
+r="$(repo new-file)"; printf 'package y\n' >"${r}/internal/x/y.go"; commit "${r}" add
+check "${r}"; expect "no bump after a new file under internal/" 1 'needs a pin bump'
+# A deleted Go file counts too.
+r="$(repo deleted-file)"; git -C "${r}" rm -q internal/x/x.go; commit "${r}" rm
+check "${r}"; expect "no bump after a deleted file under internal/" 1 'needs a pin bump'
+
+# A Go change with a bump passes.
+r="$(repo bump)"; printf '// changed\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" change
+check "${r}"; expect "a Go change with a bump" 0 'pin bumped 0.1.0 -> 0.2.0'
+
+# A change outside the Go paths passes without one, and so does a path that
+# only starts like one.
+r="$(repo outside)"; printf 'x\n' >>"${r}/README.md"; printf '# x\n' >>"${r}/scripts/a.sh"
+mkdir -p "${r}/docs/internal" "${r}/cmdx"; printf 'x\n' >"${r}/docs/internal/n.md"; printf 'x\n' >"${r}/cmdx/n"; printf 'x\n' >"${r}/go.mod.orig"
+commit "${r}" docs
+check "${r}"; expect "no Go change" 0 'no Go change'
+
+# The pin is compared with the base branch tip, not the merge base: a branch
+# that only matches a bump made on main since it forked still needs its own.
+r="$(repo base-moved)"; printf '// changed\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" change
+git -C "${r}" checkout -q main; printf '// main\n' >>"${r}/cmd/factory/main.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" main-bump
+git -C "${r}" checkout -q work
+check "${r}"; expect "head equals the moved base" 1 'base 0.2.0, head 0.2.0'
+
+# Refusals (K1), exit 2, each with its own message.
+r="$(repo bad-head-pin)"; printf '// c\n' >>"${r}/internal/x/x.go"; yaml v0.2.0 >"${r}/factory.yaml"; commit "${r}" c
+check "${r}"; expect "an unreadable head pin" 2 "can't read the pin at work"
+r="$(repo no-head-yaml)"; printf '// c\n' >>"${r}/internal/x/x.go"; git -C "${r}" rm -q factory.yaml; commit "${r}" c
+check "${r}"; expect "no factory.yaml at head" 2 "can't read factory.yaml at work"
+r="$(repo bad-base-pin)"; git -C "${r}" checkout -q main; yaml '""' >"${r}/factory.yaml"; commit "${r}" c
+git -C "${r}" checkout -q work; printf '// c\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" c
+check "${r}"; expect "an unreadable base pin" 2 "can't read the pin at main"
+r="$(repo unknown-base)"; check "${r}" nosuch work; expect "a base that doesn't resolve" 2 "'nosuch' is not a commit"
+r="$(repo unknown-head)"; check "${r}" main nosuch; expect "a head that doesn't resolve" 2 "'nosuch' is not a commit"
+r="$(repo empty-base)"; check "${r}" "" work; expect "an empty base" 2 'usage'
+check "${T}" main work; expect "not a git work tree" 2 'not a git work tree'
+"${HERE}/pin-bump-check.sh" --repo "${r}" main >"${T}/out" 2>&1; expect "one argument" 2 'usage'
+# A pin checked without a Go change is still read: an unreadable pin refuses.
+r="$(repo outside-bad-pin)"; printf 'x\n' >>"${r}/README.md"; yaml v1 >"${r}/factory.yaml"; commit "${r}" c
+check "${r}"; expect "no Go change, unreadable head pin" 2 "can't read the pin at work"
+
+# make pin-bump (the CI job's entry, #77 D2) reads BASE and HEAD from the
+# environment as shell variables (K5): a failing check fails the target, and a
+# ref holding `$(...)` reaches the script unchanged.
+r="$(repo make)"; printf '// c\n' >>"${r}/internal/x/x.go"; commit "${r}" c
+( cd "${HERE}/.." && unset MAKEFLAGS MFLAGS GNUMAKEFLAGS && PIN_BUMP_REPO="${r}" PIN_BUMP_BASE=main PIN_BUMP_HEAD=work make --no-print-directory pin-bump ) >"${T}/out" 2>&1
+expect "make pin-bump fails on a missing bump" 2 'needs a pin bump'
+# shellcheck disable=SC2016  # the $(...) is the fixture value, passed literally
+( cd "${HERE}/.." && unset MAKEFLAGS MFLAGS GNUMAKEFLAGS && PIN_BUMP_REPO="${r}" PIN_BUMP_BASE='$(echo main)' PIN_BUMP_HEAD=work make --no-print-directory pin-bump ) >"${T}/out" 2>&1
+expect "make pin-bump passes a ref unchanged" 2 "'\$(echo main)' is not a commit"
+
+echo "pin-bump-check: ${pass} passed, ${fail} failed"
+[[ ${fail} -eq 0 ]]
