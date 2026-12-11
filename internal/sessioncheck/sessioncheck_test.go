@@ -131,7 +131,11 @@ func TestRun(t *testing.T) {
 		{name: "no arguments", code: 2, out: "usage"},
 		{name: "too many arguments", args: []string{"a", "b", "c"}, code: 2, out: "usage"},
 		{name: "--attempt alone", args: []string{"--attempt"}, code: 2, out: "usage"},
-		{name: "--help", args: []string{"--help"}, code: 0, out: "factory session-check"},
+		// #102 review N1, I5: help prints the help but exits 2 (usage), never 0,
+		// the "fresh" code: a lone help word is not proof of a fresh session.
+		{name: "--help", args: []string{"--help"}, code: 2, out: "factory session-check"},
+		{name: "-h", args: []string{"-h"}, code: 2, out: "factory session-check"},
+		{name: "help", args: []string{"help"}, code: 2, out: "factory session-check"},
 		{name: "attempt: first prompt, this session", args: []string{"--attempt", d + "/a1/manifest.md", "aaaa-1111"}, code: 0, out: "first prompt of execute, prompt-execute-1.md"},
 		{name: "attempt: prompt ran in another session", args: []string{"--attempt", d + "/a1/manifest.md", "bbbb-2222"}, code: 1, out: "prompt-execute-2.md"},
 		{name: "attempt: no prompt", args: []string{"--attempt", d + "/a2/manifest.md", "aaaa-1111"}, code: 1, out: "No compiled prompt"},
