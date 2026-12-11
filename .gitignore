@@ -20,3 +20,6 @@ legacy_credentials/
 
 # OS and editor noise.
 .DS_Store
+
+# The factory binary, built by make install (factory#134).
+/bin/

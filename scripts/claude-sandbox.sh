@@ -66,7 +66,12 @@ wanted() {
   local FACTORY_PROMPTS="" FACTORY_REPORTS="" FACTORY_SCRATCH_ROOT="" FACTORY_DELETE_ROOTS=""
   eval "${cfg}"
   [[ -n "${FACTORY_SCRATCH_ROOT}" ]] || { echo "FACTORY_SCRATCH_ROOT isn't set: TMPDIR has nowhere to go"; return 1; }
-  while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done < <("${HERE}/factory-config.sh" roots 2>/dev/null; "${HERE}/factory-config.sh" clones 2>/dev/null)
+  # A refused roots or clones read refuses the install, never reads as "no
+  # roots" (K1; factory#134 review attempt 1 F1).
+  local rts cls
+  rts="$("${HERE}/factory-config.sh" roots 2>/dev/null)" || { echo "the local factory config's work roots can't be read (scripts/factory-config.sh roots)"; return 1; }
+  cls="$("${HERE}/factory-config.sh" clones 2>/dev/null)" || { echo "the local factory config's clones can't be read (scripts/factory-config.sh clones)"; return 1; }
+  while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done <<<"${rts}${rts:+$'\n'}${cls}"
   for r in "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}" "${FACTORY_SCRATCH_ROOT}"; do [[ -n "${r}" ]] && roots+=("${r}"); done
   # Checked entries, not the eval'd env value: on bash 3.2 its ~ becomes home (factory#130).
   # stdout only: a line the config prints on stderr is never a root (PR #131 review).
@@ -140,7 +145,9 @@ sessions_check() {
     reasons+=("  another Claude Code session is running: ${label}")
   done
   if [[ -n "${self}" ]]; then
-    cfg="$("${HERE}/factory-config.sh" env 2>/dev/null)" || cfg=""
+    # Read again for the scratch root: any failure refuses, never an empty config
+    # (factory#134 Q4; wanted() already refused a missing one).
+    cfg="$("${HERE}/factory-config.sh" env 2>/dev/null)" || { echo "no readable local factory config (scripts/factory-config.sh: $("${HERE}/factory-config.sh" env 2>&1 >/dev/null | head -1)), so this session's TMPDIR can't be checked"; return 1; }
     local FACTORY_SCRATCH_ROOT=""; eval "${cfg}"
     t="${TMPDIR:-}"; tr=""; sr=""
     [[ -n "${t}" ]] && tr="$(cd "${t}" 2>/dev/null && pwd -P)"

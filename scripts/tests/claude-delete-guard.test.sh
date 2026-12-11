@@ -195,10 +195,45 @@ FACTORY_CONFIG="${T}/config.tilde" case_ "#130 a delete root of ~: home stays de
 printf 'FACTORY_DELETE_ROOTS="%s"\n' "${H}" | cat "${T}/config" - >"${T}/config.xhome"
 FACTORY_CONFIG="${T}/config.xhome" case_ "#130 a delete root of home itself: denied, the value named" 2 "${H}" -- "rm ${H}/docs/cv.pdf" "${H}"
 
-# Review attempt 1 (PR #131): the config's stderr is never read as a root.
-printf 'FACTORY_DELETE_ROOTS="%s"\necho "%s" >&2\n' "${T}/extra" "${H}" | cat "${T}/config" - >"${T}/config.stderr"
-FACTORY_CONFIG="${T}/config.stderr" case_ "#130 a line the config prints on stderr is not a root: home stays denied" 2 -- "rm ${H}/docs/cv.pdf" "${H}"
-FACTORY_CONFIG="${T}/config.stderr" case_ "#130 with stderr from the config, a valid extra root still works" 0 -- "rm ${T}/extra/a" "${SC}"
+# factory#134 (D4a): the config is data, never run. A config holding a command
+# is refused, so the guard has no roots and denies every delete.
+printf 'FACTORY_DELETE_ROOTS="%s"\necho "%s" >&2\n' "${T}/extra" "${H}" | cat "${T}/config" - >"${T}/config.cmd"
+FACTORY_CONFIG="${T}/config.cmd" case_ "#134 a config holding a command: refused, home stays denied" 2 -- "rm ${H}/docs/cv.pdf" "${H}"
+FACTORY_CONFIG="${T}/config.cmd" case_ "#134 a config holding a command: refused, the extra root denied too" 2 -- "rm ${T}/extra/a" "${SC}"
+# factory#134 review attempt 1 F1: a newline inside a quoted entry or value never
+# adds a root. The config is refused, so the guard has no roots and denies.
+mkdir -p "${T}/inj/victim"
+{ printf 'FACTORY_REPOS=( "acme/app|%s/work|%s\n%s" )\n' "${N}" "${C}" "${T}/inj"; grep -v '^FACTORY_REPOS=' "${T}/config"; } >"${T}/config.nle"
+FACTORY_CONFIG="${T}/config.nle" case_ "#134 F1 a newline in a FACTORY_REPOS entry: the injected folder stays denied" 2 -- "rm -f ${T}/inj/victim/f" "${SC}"
+{ grep -v '^FACTORY_PROMPTS=' "${T}/config"; printf 'FACTORY_PROMPTS="%s/prompts\n%s"\n' "${N}" "${T}/inj"; } >"${T}/config.nlv"
+FACTORY_CONFIG="${T}/config.nlv" case_ "#134 F1 a newline in a quoted value: the injected folder stays denied" 2 -- "rm -f ${T}/inj/victim/f" "${SC}"
+# A roots or clones read that the reader refuses (here: no FACTORY_REPOS line,
+# exit 3, while env still reads) denies every delete, never "no repo roots".
+grep -v '^FACTORY_REPOS=' "${T}/config" >"${T}/config.norepos"
+FACTORY_CONFIG="${T}/config.norepos" case_ "#134 F1 roots refused (no FACTORY_REPOS line): a delete in scratch denied, named" 2 "work roots can't be read" -- "rm -f ${SC}/file.log" "${SC}"
+# Review attempt 1 (PR #131): the reader's stderr is never read as a root. A copy
+# of the guard runs against a stub reader that wraps the real one and prints
+# home on stderr on every call.
+mkdir -p "${T}/stub/hooks" "${T}/stub/scripts"
+cp "${G}" "${T}/stub/hooks/claude-delete-guard"
+cat >"${T}/stub/scripts/factory-config.sh" <<EOF
+#!/usr/bin/env bash
+"${HERE}/factory-config.sh" "\$@"; rc=\$?; echo "${H}" >&2; exit "\${rc}"
+EOF
+chmod +x "${T}/stub/hooks/claude-delete-guard" "${T}/stub/scripts/factory-config.sh"
+G0="${G}"; G="${T}/stub/hooks/claude-delete-guard"
+FACTORY_CONFIG="${T}/config.xr" case_ "#130 a line the reader prints on stderr is not a root: home stays denied" 2 -- "rm ${H}/docs/cv.pdf" "${H}"
+FACTORY_CONFIG="${T}/config.xr" case_ "#130 with stderr from the reader, a valid extra root still works" 0 -- "rm ${T}/extra/a" "${SC}"
+G="${G0}"
+# factory#134 (ADR-001 D2): with no bin/factory next to the wrapper, the wrapper
+# exits 127 and the guard denies every delete. A copy of the guard and the real
+# wrapper in a tree with no bin/.
+mkdir -p "${T}/nobin/hooks" "${T}/nobin/scripts"
+cp "${G}" "${T}/nobin/hooks/claude-delete-guard"; cp "${HERE}/factory-config.sh" "${T}/nobin/scripts/factory-config.sh"
+G="${T}/nobin/hooks/claude-delete-guard"
+case_ "#134 no bin/factory (wrapper 127): a delete in scratch denied" 2 -- "rm -f ${SC}/file.log" "${SC}"
+case_ "#134 no bin/factory (wrapper 127): a delete in the clone denied" 2 -- "rm ${C}/src/x.go" "${C}"
+G="${G0}"
 if [[ "${T}/HOME" -ef "${H}" ]]; then
   printf 'FACTORY_DELETE_ROOTS="%s"\n' "${T}/HOME" | cat "${T}/config" - >"${T}/config.case"
   FACTORY_CONFIG="${T}/config.case" case_ "#130 home in other letter case as a delete root: denied" 2 -- "rm ${T}/HOME/docs/cv.pdf" "${H}"

@@ -1,0 +1,79 @@
+# golangci-lint configuration (v2), run by `make go-lint` and CI's go job at a
+# pinned version (factory#134, ADR-001 D6). The core linters are the pilot's
+# (realtime-messaging-platform .golangci.yml); depguard enforces ADR-001 D4's
+# isolation: one package per parsing library, and no shell interpreter at all.
+
+version: "2"
+
+run:
+  modules-download-mode: readonly
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - staticcheck
+    - govet
+    - gosec
+    - errorlint
+    - errname
+    - revive
+    - gocritic
+    - misspell
+    - depguard
+
+  settings:
+    depguard:
+      rules:
+        yaml:
+          files: ["$all", "!**/internal/pin/**"]
+          deny:
+            - pkg: go.yaml.in/yaml
+              desc: "only internal/pin may import the YAML library (ADR-001 D4)"
+            - pkg: gopkg.in/yaml
+              desc: "unmaintained; the factory uses go.yaml.in/yaml/v4 in internal/pin (ADR-001 D4)"
+        shell-syntax:
+          files: ["$all", "!**/internal/shconfig/**"]
+          deny:
+            - pkg: mvdan.cc/sh/v3/syntax
+              desc: "only internal/shconfig may import the shell parser (ADR-001 D4a)"
+        no-shell-interpreter:
+          files: ["$all"]
+          deny:
+            - pkg: mvdan.cc/sh/v3/interp
+              desc: "the config is never run (ADR-001 D4a)"
+            - pkg: mvdan.cc/sh/v3/expand
+              desc: "the config is never expanded (ADR-001 D4a)"
+
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+
+    revive:
+      rules:
+        - name: exported
+        - name: blank-imports
+        - name: context-as-argument
+        - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: var-naming
+        - name: package-comments
+        - name: receiver-naming
+        - name: unexported-return
+        - name: indent-error-flow
+        - name: errorf
+
+    gosec:
+      excludes:
+        - G104  # unhandled errors: errcheck covers them
+
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling

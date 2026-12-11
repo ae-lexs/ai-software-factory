@@ -128,9 +128,15 @@ refused "a log whose header names another commit" "${H3}" "gate-${GREEN}.log" "r
 # scripts, schemas and factory.yaml is run with each broken factory.yaml.
 UL="${T}/w/unlisted"; mk_manifest "${UL}" acme/unlisted work/9
 refused "a repo not listed in factory.yaml" "${UL}" "anything" "merge mode"
+# factory#134: a fixture copy of the clone breaks factory.yaml on purpose, which
+# the wrapper's pin check (ADR-001 D5) would refuse before manifest.sh reads it.
+# Its factory-config.sh forwards to the real clone's wrapper, so the config is
+# read under the real clone's pin, and the refusal under test is manifest.sh's.
+fwd() { printf '#!/usr/bin/env bash\nexec %q "$@"\n' "${HERE}/factory-config.sh" >"$1/scripts/factory-config.sh" && chmod +x "$1/scripts/factory-config.sh" || exit 2; }
 fx_refused() { # name how-to-break
   local fx="${T}/fx-$1"; mkdir -p "${fx}"
   cp -R "${HERE}" "${fx}/scripts"; cp -R "${HERE}/../schemas" "${fx}/schemas"; cp "${HERE}/../factory.yaml" "${fx}/factory.yaml"
+  fwd "${fx}"
   ( cd "${fx}" && eval "$2" )
   local d="${T}/w/fx-$1"; mk_manifest "${d}" ae-lexs/ai-software-factory work/9
   FACTORY_CONFIG="${T}/cfg" "${fx}/scripts/manifest.sh" advance "${d}/manifest.md" "prose" review "gate" >"${T}/stdout" 2>&1; rc=$?
@@ -146,7 +152,7 @@ fx_refused comment    "sed -i.bak 's|^  ae-lexs/ai-software-factory:\$|  ae-lexs
 # pull-request flow weakens nothing. A copy whose factory.yaml sets the factory
 # to pull-request (its gate list kept) still refuses prose evidence.
 PRG="${T}/fx-prgate"; mkdir -p "${PRG}"
-cp -R "${HERE}" "${PRG}/scripts"; cp -R "${HERE}/../schemas" "${PRG}/schemas"
+cp -R "${HERE}" "${PRG}/scripts"; cp -R "${HERE}/../schemas" "${PRG}/schemas"; fwd "${PRG}"
 awk '$0=="  ae-lexs/ai-software-factory:"{inr=1; print; next} inr && /^  [^ ]/{inr=0} inr && /^    merge:/{print "    merge: pull-request"; next} {print}' "${HERE}/../factory.yaml" >"${PRG}/factory.yaml"
 if grep -q '^    merge: pull-request$' "${PRG}/factory.yaml" && grep -q '^    gate: ' "${PRG}/factory.yaml"; then ok; else bad "#123: the fixture factory.yaml isn't pull-request with a gate list"; fi
 PD="${T}/w/prgate"; mk_manifest "${PD}" ae-lexs/ai-software-factory work/9
@@ -159,7 +165,7 @@ if [[ ${rc} -eq 2 ]] && grep -q '^stage: execute$' "${PD}/manifest.md" && grep -
 # parse error, also refused).
 gate_shape() { # name sed-expression
   local d="${T}/fx-gs-$1" w="${T}/w/gs-$1"
-  mkdir -p "${d}"; cp -R "${PRG}/scripts" "${d}/scripts"; cp -R "${PRG}/schemas" "${d}/schemas"
+  mkdir -p "${d}"; cp -R "${PRG}/scripts" "${d}/scripts"; cp -R "${PRG}/schemas" "${d}/schemas"; fwd "${d}"
   sed "$2" "${PRG}/factory.yaml" >"${d}/factory.yaml"
   if ! grep -q '^    gate: ' "${d}/factory.yaml"; then :; else bad "#123 F1 $1: the fixture still has a plain gate line"; return; fi
   mk_manifest "${w}" ae-lexs/ai-software-factory work/9
@@ -178,7 +184,7 @@ gate_shape nested        's|^    gate: |      gate: |'
 # and the reader never guesses. Each case is valid YAML naming the same gate.
 entry_refused() { # name awk-program want-text
   local d="${T}/fx-en-$1" w="${T}/w/en-$1"
-  mkdir -p "${d}"; cp -R "${PRG}/scripts" "${d}/scripts"; cp -R "${PRG}/schemas" "${d}/schemas"
+  mkdir -p "${d}"; cp -R "${PRG}/scripts" "${d}/scripts"; cp -R "${PRG}/schemas" "${d}/schemas"; fwd "${d}"
   awk "$2" "${PRG}/factory.yaml" >"${d}/factory.yaml"
   if cmp -s "${PRG}/factory.yaml" "${d}/factory.yaml"; then bad "#123 F1' $1: the fixture didn't change factory.yaml"; return; fi
   mk_manifest "${w}" ae-lexs/ai-software-factory work/9

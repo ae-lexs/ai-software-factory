@@ -36,10 +36,19 @@ if [[ "${1:-}" == "--require-type" ]]; then require_all=1; shift; fi
 SCHEMAS="$(cd "${SCHEMAS}" && pwd -P)"
 
 roots=()
+# No local config (exit 2) means no roots, as in CI. Any other exit, a refused
+# config (3) or a missing binary (127) above all, stops the run: read as "no
+# roots" it would skip untyped files (factory#134, #114 D8, ADR-001 D2).
+cfg_rc=0; cfg_roots="$("${HERE}/factory-config.sh" roots 2>/dev/null)" || cfg_rc=$?
+cfg_env=""
+[[ ${cfg_rc} -eq 0 ]] && { cfg_env="$("${HERE}/factory-config.sh" env 2>/dev/null)" || cfg_rc=$?; }
+if [[ ${cfg_rc} -ne 0 && ${cfg_rc} -ne 2 ]]; then
+  "${HERE}/factory-config.sh" env >/dev/null || true   # its own message, naming the line
+  echo "artifact-check: REFUSED. The local config can't be read (factory-config.sh exit ${cfg_rc}); nothing checked" >&2; exit 2
+fi
 while IFS= read -r r; do
   [[ -n "${r}" && -d "${r}" ]] && roots+=("$(cd "${r}" && pwd -P)")
-done < <("${HERE}/factory-config.sh" roots 2>/dev/null || true)
-cfg_env="$("${HERE}/factory-config.sh" env 2>/dev/null || true)"
+done <<<"${cfg_roots}"
 for k in FACTORY_PROMPTS FACTORY_REPORTS; do
   r="$(sed -n "s/^${k}=//p" <<<"${cfg_env}")"; eval "r=${r}"   # %q-quoted by factory-config.sh
   [[ -n "${r}" && -d "${r}" ]] && roots+=("$(cd "${r}" && pwd -P)")

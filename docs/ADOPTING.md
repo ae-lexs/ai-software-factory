@@ -165,7 +165,7 @@ Each phase or run ends with a report that someone who wasn't in the session can 
 
 ## 9. Running work items: local config and /factory-run
 
-**Local config.** Nothing in this repo names a path on the operator's machine. Each machine has one file, `${XDG_CONFIG_HOME:-~/.config}/ai-software-factory/config` (override with `FACTORY_CONFIG`), a shell file read by [`scripts/factory-config.sh`](../scripts/factory-config.sh):
+**Local config.** Nothing in this repo names a path on the operator's machine. Each machine has one file, `${XDG_CONFIG_HOME:-~/.config}/ai-software-factory/config` (override with `FACTORY_CONFIG`), written in shell assignment syntax and read as data, never run, by `factory config` through [`scripts/factory-config.sh`](../scripts/factory-config.sh). Only plain assignments of literal values and comments are accepted; a command, an expansion, `$(…)`, a backtick, an unquoted `~` or a single quote, an unknown or repeated key, or a control character (a newline included) in a value, a `FACTORY_REPOS` entry or a value taken from the environment is refused with exit 3. A value, an entry and a value from the environment hold only printable ASCII (0x20-0x7E): any other character, all non-ASCII included, a control character and invalid UTF-8 among them, is refused with exit 3, naming its line and column, or the key and the character's position. Invalid UTF-8, and a control character other than tab or newline, are refused on any line, comments included, naming the line and column, before any other check; otherwise a comment may hold any character except a newline, which ends it. A `~` inside double quotes is a literal character, as bash reads it; `env` and `locate` print every value byte-identical to bash 5's `printf %q`, which holds over the accepted set, printable ASCII, so a caller that `eval`s them gets that `~` back, never home. `scripts/factory-config.sh --help` prints the full contract (factory#134):
 
 ```sh
 FACTORY_HOME="<this repo's clone>"
@@ -185,6 +185,8 @@ FACTORY_DELETE_ROOTS="<dir>:<dir>"                               # optional: mor
 Each `FACTORY_DELETE_ROOTS` entry is a literal absolute path. An entry with `~`, `$HOME` or another variable, a relative path, a `..` component, `/`, home itself or a parent of home (also through a link) is refused: `scripts/factory-config.sh delete-roots` exits 3 naming it, the deletion guard then denies every delete, and the sandbox install stops (#130).
 
 The work root can be the repo's own `docs/work/` or a private notes folder; the scripts only need the path.
+
+**The factory binary.** The config is read by `factory` (Go, [ADR-001](adr/ADR-001.md)). Run `make install` once per clone, and again after every pull that changes the pin: it builds `bin/factory` in the clone (git-ignored) in a pinned `golang` container, cross-built for this machine, so the host needs only Docker. The binary is stamped with the pin in [`factory.yaml`](../factory.yaml), `tooling.factory.version`; `bin/factory version` prints it. The scripts find the binary relative to the clone, never on `PATH`, and through a symlink too. When the clone's pin differs from the binary's, or can't be read, every call exits 3 naming both versions until you run `make install` again; a missing binary exits 127, and the callers refuse it (the deletion guard denies every delete). `FACTORY_BUILD=host make install` builds with the host's Go instead and refuses any version but the pinned one (CI's macOS job, which has no Docker).
 
 **The deletion guard.** Set `FACTORY_SCRATCH_ROOT` and `FACTORY_PROJECTS_ROOT`, then run `make install-claude-hook` once per machine: it adds `hooks/claude-delete-guard` as a PreToolUse hook to the user's Claude Code settings, covering every project and subagent ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-code-hooks-the-deletion-guard)). `resume.sh` warns while it isn't installed.
 
@@ -206,6 +208,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 |---|---|---|
 | `scripts/tracker-gh.sh` | Project item lookup by repo **and** number (a narrow GraphQL read); `set-stage` with read-back, never closing; `close`; a per-session budget (`FACTORY_TRACKER_BUDGET`) and bounded back-off, exit 4 when deferred | `scripts/tests/tracker-gh.test.sh` |
 | `scripts/sync-check.sh` | Manifest stage against the Project, the PR and the issue state | `scripts/tests/sync-check.test.sh` |
+| `scripts/factory-config.sh`, `bin/factory` (`cmd/`, `internal/`) | The local config, read as data by `factory config`; the version pin; `make install` builds it, `make go` tests and lints it | `scripts/tests/factory-config.test.sh`, `go test ./...` |
 | `scripts/claim.sh` | Owner field: claim, release, refuse a held item, one item per session | `scripts/tests/claim.test.sh` |
 | `scripts/checkpoint.sh`, `scripts/resume.sh` | Mid-stage checkpoints; resume reads them and re-checks `gh`, the remote and Docker | `scripts/tests/claim.test.sh` |
 | `scripts/manifest.sh` | Read and write manifest frontmatter and log rows; `set` refuses a key the schema lacks; `advance` validates the work dir first | `scripts/tests/claim.test.sh`, `scripts/tests/artifact-check.test.sh` |
@@ -234,6 +237,10 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-11 | v0.16.3. §9: every refused character names its line and column (or the key and position), a control character and invalid UTF-8 included; encoding and control-character checks run first; a comment may hold any character except a newline, the file-wide checks aside (#134 review attempt 3 F1, F2). |
+| 2026-12-11 | v0.16.2. §9: a value, an entry and a value from the environment hold only printable ASCII (0x20-0x7E); any other character is refused naming its position; byte-identical to bash 5's `printf %q` holds over that accepted set (#134 review attempt 2 F1). |
+| 2026-12-10 | v0.16.1. §9: a control character (a newline included) in a value, an entry or a value from the environment is refused; a `~` inside double quotes is literal, and `env`/`locate` quote as bash 5's `printf %q` (#134 review attempt 1 F1, F2). |
+| 2026-12-10 | v0.16. §9: the config is read as data by `factory config` (exit 3 on a refused line, `--help` for the contract); the factory binary, `make install` and the pin (factory#134). |
 | 2026-12-06 | v0.15. §9: every repo, not only a direct-push one, works in a worktree per item (#123 review N3). |
 | 2026-12-06 | v0.14. The owner merges, or an agent under the agent-merge policy; a review gets the spec, the diff and the PR body (#125). |
 | 2026-12-06 | v0.13. §9: `FACTORY_DELETE_ROOTS` entries must be literal absolute paths, never `~`, a variable, `/`, home or above it (#130). |
