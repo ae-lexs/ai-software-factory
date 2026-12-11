@@ -179,11 +179,14 @@ func TestQuotePropertyMatchesBash(t *testing.T) {
 				b.WriteString(special[r.IntN(len(special))])
 				continue
 			}
-			c := rune(1 + r.IntN(0x10FFFF)) // no NUL: no argv or environment value holds one
+			c := 1 + r.Int32N(0x10FFFF) // a rune; no NUL: no argv or environment value holds one
 			if c >= 0xD800 && c <= 0xDFFF {
 				// A surrogate has no UTF-8 form: write the 3 bytes Go would
 				// refuse to encode, an invalid sequence.
-				b.Write([]byte{0xED, byte(0xA0 | (c>>6)&0x1F), byte(0x80 | c&0x3F)})
+				d := int(c - 0xD800)
+				b.WriteByte(0xED)
+				b.WriteByte(contBytes[32+d>>6]) // 0xA0-0xBF
+				b.WriteByte(contBytes[d&0x3F])  // 0x80-0xBF
 				continue
 			}
 			b.WriteRune(c)
@@ -205,18 +208,27 @@ func TestQuotePropertyMatchesBash(t *testing.T) {
 		}
 	}
 	for i, s := range ss {
-		code, stdout, stderr := run(t, "FACTORY_REPOS=()\nFACTORY_HOME=\""+s+"\"\n", nil, "env")
-		check("config", s, want[i], code, lastLine(stdout), stderr)
-		code, stdout, stderr = run(t, "FACTORY_REPOS=()\n", mapEnv{"FACTORY_HOME": s}, "env")
+		// In the file the value sits inside double quotes, so a value holding
+		// a " would be read as another value (`"a"""` is a): that value goes
+		// through the environment only, which carries it unchanged.
+		if !strings.Contains(s, "\"") {
+			code, stdout, stderr := run(t, "FACTORY_REPOS=()\nFACTORY_HOME=\""+s+"\"\n", nil, "env")
+			check("config", s, want[i], code, lastLine(stdout), stderr)
+		}
+		code, stdout, stderr := run(t, "FACTORY_REPOS=()\n", mapEnv{"FACTORY_HOME": s}, "env")
 		check("environment", s, want[i], code, lastLine(stdout), stderr)
 	}
 	if fails > 0 {
-		t.Errorf("%d of %d checks neither refused nor matched bash", fails, 2*len(ss))
+		t.Errorf("%d checks neither refused nor matched bash", fails)
 	}
+	t.Logf("%d values generated over all of Unicode: %d checks accepted and quoted as bash 5, the rest refused with exit 3", len(ss), accepted)
 	if accepted == 0 {
 		t.Errorf("no generated value was accepted: the property checked only refusals")
 	}
 }
+
+// contBytes holds the 64 UTF-8 continuation bytes, 0x80 to 0xBF, in order.
+const contBytes = "\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf"
 
 // lastLine is env's last line (FACTORY_HOME is printed last, factory#114 D7),
 // with its newline, or "" when env printed nothing.

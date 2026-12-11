@@ -1,7 +1,8 @@
 // Package config is `factory config`: the factory's local config (where this
 // machine keeps work items and clones), read as data through internal/shconfig.
 // It keeps scripts/factory-config.sh's contract (ADR-001 D2): the same
-// subcommands, the same output byte for byte, and the exit codes
+// subcommands, the same output byte for byte for every config it accepts
+// (printable ASCII values only; factory#134 review attempt 2 F1), and the exit codes
 // 0 ok, 1 repo not configured, 2 usage or no config, 3 config present but refused.
 package config
 
@@ -134,8 +135,15 @@ func Load(path string, env Env) (*Config, error) {
 	// rule as one in the file: env prints it for callers to eval, and the
 	// deletion guard and the sandbox make it a root (factory#134 review attempt 1 F1).
 	for _, k := range scalars {
-		if shconfig.HasControl(c.Values[k]) {
+		v := c.Values[k]
+		if shconfig.HasControl(v) {
 			return nil, refused(path, fmt.Sprintf(": the value of %s from the environment holds a control character (a newline included)", k))
+		}
+		// Only printable ASCII, as in the file (factory#134 review attempt 2
+		// F1). The position counts characters from 1; every one before it is
+		// ASCII, so it is the byte offset plus one.
+		if off, r, bad := shconfig.NonPrintable(v); bad {
+			return nil, refused(path, fmt.Sprintf(": the value of %s from the environment holds a character outside printable ASCII at character %d (%s); a value holds only printable ASCII (0x20-0x7E)", k, off+1, shconfig.Describe(v, off, r)))
 		}
 	}
 	return c, nil
@@ -236,9 +244,13 @@ assignments of literal values and comments (no command, expansion, $(...),
 backtick, unquoted ~ or single quote; a ~ inside double quotes is a literal
 character); FACTORY_REPOS is the only array; an unknown or repeated key, or a
 control character (a newline included) in a value or an entry, is refused
-(exit 3, naming the line). A key the config leaves out is filled from the
-environment, under the same control-character rule. env and locate print
-values as bash 5's printf %q does (a leading ~ as \~).
+(exit 3, naming the line). A value or an entry holds only printable ASCII
+(0x20-0x7E): any other character, all non-ASCII included, is refused (exit 3,
+naming its line and column); a comment may hold any character but a control
+character. A key the config leaves out is filled from the environment, under
+the same rules (exit 3 naming the key and the character's position). env and
+locate print values byte-identical to bash 5's printf %q (a leading ~ as \~);
+that holds over the accepted set, printable ASCII.
 Keys (example: docs/ADOPTING.md §6):
   FACTORY_REPOS=( "owner/repo|<work root>|<clone>" ... )  one entry per repo;
       a work item's manifest is <work root>/<issue number>/manifest.md
@@ -290,15 +302,19 @@ func fail(stderr io.Writer, err error) int {
 	return Refused
 }
 
-// Quote is bash 5's `printf %q`, byte for byte (pinned against bash 5 in
-// tests, over a corpus and generated values; factory#134 review attempt 1 F2):
-// '' for the empty string; $'...' (ANSI-C quoting) when s holds a control
-// character or is not valid UTF-8; otherwise a backslash before each
-// character bash escapes, before a # that starts the string, and before a ~
-// at the start or after : or =, so a caller that evals the output never turns
-// it into home. bash 3.2 leaves that ~ unescaped; bash 5 is the reference.
-// Non-ASCII matches bash in a UTF-8 locale. The reader refuses every value
-// that would take the $'...' form; Quote still writes it correctly.
+// Quote is bash 5's `printf %q`, byte for byte, over the values the reader
+// accepts, which are printable ASCII (0x20-0x7E) only (factory#134 review
+// attempt 2 F1; pinned against bash 5 in tests over a corpus, and by a
+// property test that generates values across all of Unicode and wants each
+// refused with exit 3 or quoted as bash 5 does): '' for the empty string;
+// otherwise a backslash before each character bash escapes, before a # that
+// starts the string, and before a ~ at the start or after : or =, so a caller
+// that evals the output never turns it into home. bash 3.2 leaves that ~
+// unescaped; bash 5 is the reference. Outside the accepted set Quote is not
+// promised to match bash: it writes $'...' (ANSI-C quoting) for a control
+// character or invalid UTF-8, and other non-ASCII as itself, where bash quotes
+// a character it counts non-printable (U+2028, a noncharacter, a tag or an
+// unassigned code point) as $'\ooo'.
 func Quote(s string) string {
 	if s == "" {
 		return "''"
