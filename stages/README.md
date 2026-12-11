@@ -25,4 +25,11 @@ context → spec → split → execute → review → merge → verify → done
 - **One owner at a time.** A session claims the work item before it starts a stage and releases it when the stage closes (`scripts/claim.sh`, the manifest's `owner` and `claimed_at`). A session that finds the item held by another stops and reports; only Alexis clears a stale claim. One session holds one item.
 - **Checkpoints.** Inside a stage, the owner appends a checkpoint row at each milestone (`scripts/checkpoint.sh`). At session start, `scripts/resume.sh` reads the manifest, re-checks the connections, and the stage continues from the last checkpoint.
 - **A stage is not closed until its log entry is written** in the manifest's Log (what was done, the gate evidence, anything notable), in the same commit as `left` and `gate_evidence` (or `left` and `reopened`). Reports are assembled from the log, so an interrupted session loses nothing that was closed.
+- **Standing rules** (threat model, two execute attempts then merge or park, follow-ups, ADR versions at merge, security bumps, stored prompts and reports never edited): [`review.md`](review.md#standing-rules) (#177).
 - **Documents are part of the change.** The ticket's definition of done names the documents a change creates or updates; review checks each one against the diff.
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-12-11 | Order rules: a pointer to the standing rules in `review.md` (#177). |

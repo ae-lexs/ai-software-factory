@@ -21,7 +21,9 @@
 #       plain YAML scalar. NEXT must be later than the current stage (exit 2:
 #       going back is `reopen`). From spec to execute it needs `appetite`
 #       (exit 2: record the appetite, up to 2 days with no approval, or go
-#       to split, #125). To done it also writes `closed_as: completed`. After the write it mirrors
+#       to split, #125). Closing spec needs `threat_class` (exit 2, #177).
+#       Opening execute attempt 3 or later needs Alexis's override line
+#       (exit 2, #177; see attempt_guard). To done it also writes `closed_as: completed`. After the write it mirrors
 #       NEXT to the tracker (set-stage, then close at done), the steps in order,
 #       each one's status tested: exit 4 when the tracker is deferred (logged
 #       "mirror deferred"), exit 3 when it failed (logged "mirror failed");
@@ -30,8 +32,9 @@
 #       send the item back to STAGE, strictly earlier than the current one:
 #       close the current entry with `left` and `reopened: REASON` (never gate
 #       evidence), append STAGE's entry, set `stage`, log "<cur> ⟲ STAGE".
-#       Refuses a done item, an empty REASON and a STAGE that is not earlier
-#       (exit 2, nothing written). Validated and restored like advance; then
+#       Refuses a done item, an empty REASON, a STAGE that is not earlier,
+#       and execute attempt 3 or later without Alexis's override line
+#       (exit 2, nothing written; #177). Validated and restored like advance; then
 #       mirrors STAGE to the tracker (set-stage) like advance. Never touches the
 #       tracker's labels: add one the contract names after it.
 #   scripts/manifest.sh close-unfinished MANIFEST AS EVIDENCE TEXT
@@ -342,6 +345,31 @@ mirror() { # stage [closed_as]
   echo "manifest: the manifest is at $1, but the tracker ${step} failed (exit ${rc}); nothing after it ran" >&2; exit 3
 }
 
+# Execute attempts (Alexis, 2026-12-11, #177): two per item. Opening attempt 3
+# or later needs Alexis's override line for that attempt, on its own line in
+# the manifest's body (after the frontmatter), exactly:
+#   Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link to the recorded approval>
+# The count is the frontmatter's `  - name: execute` entries; the new entry is
+# that count plus one. Anything else (no line, another attempt's line, another
+# name, no link, indented, in a table row or in the frontmatter) refuses.
+attempt_guard() { # (no args) -> exit 2 when the next execute entry needs an override that isn't there
+  local n
+  n="$(awk 'NR==1 && $0=="---" {fm=1; next} fm && $0=="---" {exit} fm && $0=="  - name: execute" {c++} END {print c+0}' "${f}")" \
+    || { echo "manifest: can't count the execute entries in ${f}; stage not changed" >&2; exit 2; }
+  [[ "${n}" =~ ^[0-9]+$ ]] || { echo "manifest: can't count the execute entries in ${f}; stage not changed" >&2; exit 2; }
+  n=$((n + 1))
+  [[ ${n} -ge 3 ]] || return 0
+  if awk -v n="${n}" '
+      NR==1 && $0=="---" {fm=1; next}
+      fm && $0=="---" {fm=0; body=1; next}
+      body && $0 ~ ("^Override: execute attempt " n ", Alexis [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9], https://[^[:space:]]+$") {found=1}
+      END {exit found ? 0 : 1}' "${f}"; then
+    return 0
+  fi
+  echo "manifest: this would open execute attempt ${n}; two attempts per item (Alexis, 2026-12-11, #177). Attempt 3 or later needs Alexis's override line in the manifest body: 'Override: execute attempt ${n}, Alexis <YYYY-MM-DD>, <https link>'; otherwise park the item; stage not changed" >&2
+  exit 2
+}
+
 advance() { # evidence next text
   local ev="$1" next="$2" text="$3" cur ts
   [[ -n "${ev}" ]] || { echo "manifest: advance needs gate evidence (left is never set without it)" >&2; exit 2; }
@@ -355,6 +383,12 @@ advance() { # evidence next text
   if [[ "${cur}" == spec && "${next}" == execute && -z "$(get appetite)" ]]; then
     echo "manifest: spec → execute needs an appetite of 2 days or less (stages/spec.md): record the appetite (up to 2 days needs no approval, #125: manifest.sh set MANIFEST appetite '1 day'), or go to split; stage not advanced" >&2; exit 2
   fi
+  if [[ "${cur}" == spec ]]; then
+    local tc; tc="$(get threat_class)"
+    [[ "${tc}" == mistakes || "${tc}" == adversarial ]] \
+      || { echo "manifest: closing spec needs threat_class (mistakes or adversarial; Alexis, 2026-12-11, #177): manifest.sh set MANIFEST threat_class mistakes; stage not advanced" >&2; exit 2; }
+  fi
+  [[ "${next}" != execute ]] || attempt_guard
   local rc=0
   "${HERE}/artifact-check.sh" --require-type "$(dirname "${f}")" >&2 || rc=$?
   [[ ${rc} -eq 0 ]] || { echo "manifest: the work directory is not valid (scripts/artifact-check.sh); stage not advanced" >&2; exit "${rc}"; }
@@ -429,6 +463,7 @@ reopen() { # stage reason
   local pc tp; pc="$(stage_pos "${cur}")"; tp="$(stage_pos "${to}")"
   [[ -n "${tp}" ]] || { echo "manifest: ${to} is not a stage (schemas/manifest.schema.yaml)" >&2; exit 2; }
   [[ -n "${pc}" && ${tp} -lt ${pc} ]] || { echo "manifest: reopen goes back only (${cur} ⟲ ${to}); to go forward, use advance" >&2; exit 2; }
+  [[ "${to}" != execute ]] || attempt_guard
   begin_write
   ts="$(now)"
   EV="" RE="$(yaml_scalar "${reason}")" close_entry "${cur}" "${to}" "${ts}"

@@ -38,7 +38,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 |---|---|---|
 | context | an item is marked `needs-human-approval` | the checks pass |
 | spec | the spec raises a decision nobody has made | every decision is cited: to an ADR, the plan, or an answer Alexis recorded on the issue (attributed and dated) |
-| execute | a fix would weaken a check, change scope, or the retry budget is spent | the checks are green on the head |
+| execute | a fix would weaken a check, change scope, or attempt 2's review found an in-class safety finding (park the item; `stages/review.md`, Standing rules) | the checks are green on the head |
 | review | **always**: Alexis merges, unless Alexis's prompt for the run allows an agent merge (`stages/review.md`, Agent merge; #125) | never |
 | verify | a paid or live action is needed, a check failed, or a flaky check needs accepting (`scripts/merge-checks.sh` exit 1 with `FAILED-THEN-PASSED`: Alexis names the issue that tracks it) | the verify report needs no deploy and `scripts/merge-checks.sh <repo> <merge sha> --wait` exits 0 |
 
@@ -70,6 +70,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
+| 2026-12-11 | v0.18. Stop conditions: execute stops at attempt 2's review with an in-class safety finding (park the item), not at a spent retry budget (#177). |
 | 2026-12-06 | v0.17. The factory is a pull-request repo; a repo that lists `gate` targets keeps the gate-check log as execute's evidence (#123). |
 | 2026-12-06 | v0.16. Agent merge: Alexis or, when Alexis's prompt for the run allows it, the agent under `stages/review.md`'s policy, as a squash merge; review of your own work gets the spec, the diff and the PR body (#125). |
 | 2026-12-05 | v0.15. Resume: an agent session commits the notes locally and never pushes the notes repo; Alexis pushes them (#105). |
