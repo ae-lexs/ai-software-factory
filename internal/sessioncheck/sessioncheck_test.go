@@ -79,9 +79,65 @@ func exec(entered string) string {
 	return "  - name: execute\n    entered: " + entered + "\n    left: null\n    gate_evidence: null\n"
 }
 
+const e1, e2 = "2026-12-05T01:00:00Z", "2026-12-05T02:00:00Z"
+
+// #102 review attempt 2 I-1 (a), Alexis via the orchestrator, 2026-12-10:
+// --attempt reads only the canonical form factory-new and manifest.sh write
+// (K1, #107). Every shape main's line reader refuses and a YAML reading
+// alone would accept is refused with exit 2, the newest prompt in this
+// session (so exit 0 would be the fail-open). FuzzAttempt seeds from it.
+var nonCanonical = []struct{ name, stages string }{
+	{"flow-list stages", "stages: [{name: execute, entered: " + e1 + "}]\n"},
+	{"entries indented 4 spaces", "stages:\n    - name: execute\n      entered: " + e1 + "\n"},
+	{"quoted name", "stages:\n  - name: \"execute\"\n    entered: " + e1 + "\n"},
+	{"single-quoted name", "stages:\n  - name: 'execute'\n    entered: " + e1 + "\n"},
+	{"entries indented 0 spaces", "stages:\n- name: execute\n  entered: " + e1 + "\n"},
+	{"flow-map entry", "stages:\n  - {name: execute, entered: " + e1 + "}\n"},
+	{"name not the first key", "stages:\n  - entered: " + e1 + "\n    name: execute\n"},
+	{"comment after the name", "stages:\n  - name: execute # c\n    entered: " + e1 + "\n"},
+	{"trailing space after the name", "stages:\n  - name: execute \n    entered: " + e1 + "\n"},
+	{"tab after name:", "stages:\n  - name:\texecute\n    entered: " + e1 + "\n"},
+	{"tagged name", "stages:\n  - name: !!str execute\n    entered: " + e1 + "\n"},
+	{"quoted name key", "stages:\n  - \"name\": execute\n    entered: " + e1 + "\n"},
+	{"explicit name key", "stages:\n  - ? name\n    : execute\n    entered: " + e1 + "\n"},
+	{"anchored entry", "stages:\n  - &i\n    name: execute\n    entered: " + e1 + "\n"},
+	{"anchored name key", "stages:\n  - &i name: execute\n    entered: " + e1 + "\n"},
+	{"tagged entry", "stages:\n  - !!map\n    name: execute\n    entered: " + e1 + "\n"},
+	{"entry as an alias", "base: &b\n  name: execute\n  entered: " + e1 + "\nstages:\n  - *b\n"},
+	{"entry through a merge key", "base: &b\n  name: execute\n  entered: " + e1 + "\nstages:\n  - <<: *b\n"},
+	{"double-quoted entered (I5 row 8)", "stages:\n  - name: execute\n    entered: \"" + e1 + "\"\n"},
+	{"single-quoted entered (I5 row 8)", "stages:\n  - name: execute\n    entered: '" + e1 + "'\n"},
+	{"tagged entered", "stages:\n  - name: execute\n    entered: !!str " + e1 + "\n"},
+	{"block-scalar entered", "stages:\n  - name: execute\n    entered: |\n      " + e1 + "\n"},
+	{"tab after entered:", "stages:\n  - name: execute\n    entered:\t" + e1 + "\n"},
+	{"quoted entered key", "stages:\n  - name: execute\n    \"entered\": " + e1 + "\n"},
+	{"entered over two lines", "stages:\n  - name: execute\n    entered: " + e1 + "\n      more\n"},
+	{"a second, quoted execute entry", "stages:\n  - name: execute\n    entered: " + e2 + "\n  - name: \"execute\"\n    entered: " + e1 + "\n"},
+	{"an execute entry outside stages", "stages:\n  - name: execute\n    entered: " + e1 + "\nother:\n  - name: execute\n    entered: " + e2 + "\n"},
+}
+
+// #102 review attempt 3 F1 (a), closed as a class (Alexis, 2026-12-10): every
+// file the check reads goes through shconfig.CheckText, the config reader's
+// pre-parse check, before any field is read. A prompt that is not text is
+// refused with exit 1, as main refuses it (grep: "Binary file matches"; BSD
+// sed: "illegal byte sequence"); a manifest with exit 2, as main refuses
+// invalid UTF-8 in one (awk: "multibyte conversion failure"). Each shape is
+// refused where main accepted it too (NUL or a control character in a
+// manifest, CR anywhere): the class, not only the instances main happened to
+// refuse.
+var notText = []struct{ name, text string }{
+	{"a NUL byte elsewhere", "# Fixture\x00\n"},
+	{"a NUL byte on the id line", "**Ran in session:** `aaaa-1111`\x00\n"},
+	{"invalid UTF-8 on the id line", "**Ran in session:** `aaaa-1111` \xff\n"},
+	{"invalid UTF-8 in the id", "**Ran in session:** `aaaa-1111\xff`\n"},
+	{"invalid UTF-8 elsewhere", "# Fixture \xc3\n"},
+	{"a C0 control character", "# Fixture \x01\n"},
+	{"DEL", "# Fixture \x7f\n"},
+	{"a CR (CRLF line ends)", "# Fixture\r\n"},
+}
+
 func TestRun(t *testing.T) {
 	d := t.TempDir()
-	const e1, e2 = "2026-12-05T01:00:00Z", "2026-12-05T02:00:00Z"
 	write(t, d+"/same.md", prompt("aaaa-1111", ""))
 	write(t, d+"/q1.md", "**Ran in session:** fx-session · **Stage entered:** `2026-01-01T00:00:00Z`\n")
 	// --attempt fixtures.
@@ -117,36 +173,6 @@ func TestRun(t *testing.T) {
 	// (K1, #107). Every shape main's line reader refuses and a YAML reading
 	// alone would accept is refused with exit 2, the newest prompt in this
 	// session (so exit 0 would be the fail-open).
-	nonCanonical := []struct{ name, stages string }{
-		{"flow-list stages", "stages: [{name: execute, entered: " + e1 + "}]\n"},
-		{"entries indented 4 spaces", "stages:\n    - name: execute\n      entered: " + e1 + "\n"},
-		{"quoted name", "stages:\n  - name: \"execute\"\n    entered: " + e1 + "\n"},
-		{"single-quoted name", "stages:\n  - name: 'execute'\n    entered: " + e1 + "\n"},
-		{"entries indented 0 spaces", "stages:\n- name: execute\n  entered: " + e1 + "\n"},
-		{"flow-map entry", "stages:\n  - {name: execute, entered: " + e1 + "}\n"},
-		{"name not the first key", "stages:\n  - entered: " + e1 + "\n    name: execute\n"},
-		{"comment after the name", "stages:\n  - name: execute # c\n    entered: " + e1 + "\n"},
-		{"trailing space after the name", "stages:\n  - name: execute \n    entered: " + e1 + "\n"},
-		{"tab after name:", "stages:\n  - name:\texecute\n    entered: " + e1 + "\n"},
-		{"tagged name", "stages:\n  - name: !!str execute\n    entered: " + e1 + "\n"},
-		{"quoted name key", "stages:\n  - \"name\": execute\n    entered: " + e1 + "\n"},
-		{"explicit name key", "stages:\n  - ? name\n    : execute\n    entered: " + e1 + "\n"},
-		{"anchored entry", "stages:\n  - &i\n    name: execute\n    entered: " + e1 + "\n"},
-		{"anchored name key", "stages:\n  - &i name: execute\n    entered: " + e1 + "\n"},
-		{"tagged entry", "stages:\n  - !!map\n    name: execute\n    entered: " + e1 + "\n"},
-		{"entry as an alias", "base: &b\n  name: execute\n  entered: " + e1 + "\nstages:\n  - *b\n"},
-		{"entry through a merge key", "base: &b\n  name: execute\n  entered: " + e1 + "\nstages:\n  - <<: *b\n"},
-		{"double-quoted entered (I5 row 8)", "stages:\n  - name: execute\n    entered: \"" + e1 + "\"\n"},
-		{"single-quoted entered (I5 row 8)", "stages:\n  - name: execute\n    entered: '" + e1 + "'\n"},
-		{"tagged entered", "stages:\n  - name: execute\n    entered: !!str " + e1 + "\n"},
-		{"block-scalar entered", "stages:\n  - name: execute\n    entered: |\n      " + e1 + "\n"},
-		{"tab after entered:", "stages:\n  - name: execute\n    entered:\t" + e1 + "\n"},
-		{"quoted entered key", "stages:\n  - name: execute\n    \"entered\": " + e1 + "\n"},
-		{"CR after entered", "stages:\n  - name: execute\n    entered: " + e1 + "\r\n"},
-		{"entered over two lines", "stages:\n  - name: execute\n    entered: " + e1 + "\n      more\n"},
-		{"a second, quoted execute entry", "stages:\n  - name: execute\n    entered: " + e2 + "\n  - name: \"execute\"\n    entered: " + e1 + "\n"},
-		{"an execute entry outside stages", "stages:\n  - name: execute\n    entered: " + e1 + "\nother:\n  - name: execute\n    entered: " + e2 + "\n"},
-	}
 	for i, nc := range nonCanonical {
 		dir := d + "/nc" + strconv.Itoa(i)
 		write(t, dir+"/manifest.md", "---\ntype: manifest\nid: 7\nstage: execute\n"+nc.stages+"---\n\n# Work item\n")
@@ -204,6 +230,34 @@ func TestRun(t *testing.T) {
 			out  string
 		}{name: "I-1 refused, same as main: " + nc.name, args: []string{"--attempt", d + "/nc" + strconv.Itoa(i) + "/manifest.md", "aaaa-1111"}, code: 2, out: "not in the canonical form"})
 	}
+	type runCase = struct {
+		name string
+		env  mapEnv
+		args []string
+		code int
+		out  string
+	}
+	for i, nt := range notText {
+		dir := d + "/nt" + strconv.Itoa(i)
+		write(t, dir+"/prev.md", prompt("aaaa-1111", "")+nt.text)
+		write(t, dir+"/own/manifest.md", manifestWith(exec(e1)))
+		write(t, dir+"/own/prompt-execute-1.md", prompt("aaaa-1111", e1)+nt.text)
+		write(t, dir+"/before/manifest.md", manifestWith(exec(e1), exec(e2)))
+		write(t, dir+"/before/prompt-execute-1.md", prompt("aaaa-1111", e1)+nt.text)
+		write(t, dir+"/before/prompt-execute-2.md", prompt("bbbb-2222", e2))
+		write(t, dir+"/man/manifest.md", manifestWith(exec(e1))+nt.text)
+		write(t, dir+"/man/prompt-execute-1.md", prompt("aaaa-1111", e1))
+		cases = append(cases,
+			runCase{name: "F1 previous prompt not text, other session: " + nt.name, args: []string{dir + "/prev.md", "zzzz"}, code: 1, out: "can't be read as text"},
+			runCase{name: "F1 attempt, own prompt not text: " + nt.name, args: []string{"--attempt", dir + "/own/manifest.md", "aaaa-1111"}, code: 1, out: "can't be read as text"},
+			runCase{name: "F1 attempt, prompt before not text: " + nt.name, args: []string{"--attempt", dir + "/before/manifest.md", "bbbb-2222"}, code: 1, out: "can't be read as text"},
+			runCase{name: "F1 attempt, manifest not text: " + nt.name, args: []string{"--attempt", dir + "/man/manifest.md", "aaaa-1111"}, code: 2, out: "can't be read as text"},
+		)
+	}
+	// The CR shape I-1 refused as non-canonical is now refused before parsing.
+	write(t, d+"/crman/manifest.md", "---\ntype: manifest\nid: 7\nstage: execute\nstages:\n  - name: execute\n    entered: "+e1+"\r\n---\n\n# Work item\n")
+	write(t, d+"/crman/prompt-execute-1.md", prompt("aaaa-1111", e1))
+	cases = append(cases, runCase{name: "I-1 CR after entered, refused before parsing", args: []string{"--attempt", d + "/crman/manifest.md", "aaaa-1111"}, code: 2, out: "can't be read as text"})
 	// Variants main's line reader reads the same way as YAML: unchanged.
 	same := []struct {
 		name, stages string
