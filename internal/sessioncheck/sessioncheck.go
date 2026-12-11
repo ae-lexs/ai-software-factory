@@ -10,6 +10,11 @@
 //     field after an unbackticked Ran in session id is never read as the id;
 //   - Q3: the manifest's frontmatter is decoded as YAML (ADR-001 D4), so an
 //     execute entry with no entered reads as none, never an earlier entry's.
+//
+// The YAML reading is accepted only in the canonical form the shell read: a
+// manifest whose execute entries the shell's line reading would read
+// differently is refused with exit 2 (review attempt 2 I-1 a; ADR-001 D4
+// v1.3).
 package sessioncheck
 
 import (
@@ -66,13 +71,16 @@ the id is allowed. The placeholder <session id>, or no backticked value,
 records no session. Stage entered is read the same way.
 
 The manifest's frontmatter is decoded as YAML; an execute entry with no
-entered reads as none (#102 Q3).
+entered reads as none (#102 Q3). Only the canonical form is read: each
+execute entry is the line "  - name: execute" and its time a bare value on
+its "    entered: " line; any other shape (a flow list, other indentation, a
+quoted, tagged or anchored value) is refused with exit 2.
 
 Exit 0: different session (or no previous run). Exit 1: same session, the
 previous prompt records no session, or (--attempt) the attempt's own prompt is
 missing, ran in another session, or is not tied to the current execute entry,
 or the prompts can't be listed. Exit 2: usage, an unreadable file, an
-unreadable, empty or malformed manifest, no current session id, or a lone
+unreadable, empty, malformed or non-canonical manifest, no current session id, or a lone
 help word (-h, --help, help: this text, exit 2). Exit 3 (factory): the clone's
 pin differs from this binary's.
 `
@@ -90,6 +98,11 @@ var ErrUnreadable = errors.New("cannot read")
 
 // ErrNoFrontmatter is returned when a manifest doesn't open with ---.
 var ErrNoFrontmatter = errors.New("no frontmatter")
+
+// ErrNotCanonical is returned when a manifest's stages are not in the canonical
+// form: the YAML reading and main's line reading disagree (#102 review attempt
+// 2 I-1 a).
+var ErrNotCanonical = errors.New("not in the canonical form")
 
 // labelRE matches any **Label:** on a line: where a field's value ends (D2 a).
 var labelRE = regexp.MustCompile(`\*\*[^*]+:\*\*`)
@@ -241,7 +254,51 @@ func executeEntries(content string) (count int, entered string, err error) {
 			entered = s.Entered
 		}
 	}
+	// #102 review attempt 2 I-1 (a), Alexis via the orchestrator, 2026-12-10:
+	// accept only the canonical form factory-new and manifest.sh write (K1,
+	// #107). The YAML reading must agree with the line reading main's shell
+	// reader did; any shape where they differ (a flow list, other indentation,
+	// a quoted, tagged or anchored value, a key out of order, a CR) is refused.
+	lc, le := canonicalLines(fm)
+	if lc != count || !sameEntered(le, entered) {
+		return 0, "", ErrNotCanonical
+	}
 	return count, entered, nil
+}
+
+// canonicalLines reads a manifest's frontmatter the way main's shell reader
+// did (scripts/session-check.sh before #102): an execute entry is the exact
+// line "  - name: execute"; its entered is the second blank-separated field of
+// the first "    entered: " line before the next "  - name: " line. Unlike
+// main, the entered of an entry without one is "", never an earlier entry's
+// (no carry-over, #102 Q3).
+func canonicalLines(fm string) (count int, entered string) {
+	in := false
+	for _, line := range strings.Split(fm, "\n") {
+		switch {
+		case line == "  - name: execute":
+			count++
+			entered, in = "", true
+		case strings.HasPrefix(line, "  - name: "):
+			in = false
+		case in && strings.HasPrefix(line, "    entered: "):
+			f := strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' })
+			if len(f) > 1 {
+				entered = f[1]
+			}
+			in = false
+		}
+	}
+	return count, entered
+}
+
+// sameEntered reports whether the line reading and the YAML reading of an
+// entered agree. A YAML null (null, ~) decodes to "", as no entered does.
+func sameEntered(line, yaml string) bool {
+	if yaml == "" {
+		return line == "" || line == "null" || line == "~"
+	}
+	return line == yaml
 }
 
 type checker struct {
@@ -329,9 +386,12 @@ func (c checker) attempt(target string) int {
 	}
 	n, entered, err := executeEntries(content)
 	if err != nil {
-		if errors.Is(err, ErrNoFrontmatter) {
+		switch {
+		case errors.Is(err, ErrNoFrontmatter):
 			fmt.Fprintf(c.stderr, "session-check: %s has no execute entry; an attempt starts in execute\n", target)
-		} else {
+		case errors.Is(err, ErrNotCanonical):
+			fmt.Fprintf(c.stderr, "session-check: %s is not in the canonical form: its stages must be the block list factory-new and manifest.sh write (\"  - name: execute\" entries, a bare \"    entered: \" time); refused\n", target)
+		default:
 			fmt.Fprintf(c.stderr, "session-check: %s can't be read as a manifest: %v\n", target, err)
 		}
 		return Usage
