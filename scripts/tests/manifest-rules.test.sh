@@ -3,11 +3,13 @@
 # Tests for the 2026-12-11 rules in the manifest (#177, parent #176):
 # - `threat_class` (mistakes | adversarial) is in the schema, optional, so a
 #   manifest without it stays valid; `advance` refuses to close a spec stage
-#   without it (exit 2, nothing written, no tracker call).
+#   without it, and `advance` and `reopen` refuse to enter execute from any
+#   stage without it (exit 2, nothing written, no tracker call).
 # - execute attempts: `advance` (into execute) and `reopen` (to execute) refuse
 #   to open execute attempt 3 or later unless the manifest holds Alexis's
 #   override line for that attempt (exit 2, nothing written, no tracker call):
 #     Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>
+#   The number of attempts is factory.yaml's stages.execute.retry_budget (2).
 # The tracker is stubbed through FACTORY_TRACKER; manifest.sh is not stubbed.
 # Usage: scripts/tests/manifest-rules.test.sh
 set -uo pipefail
@@ -117,11 +119,11 @@ result $(( rc == 0 )) "context -> spec without threat_class: not affected" "rc=$
 
 # ---- execute attempt 3+ needs Alexis's override line ---------------------------
 OV() { printf 'Override: execute attempt %s, Alexis 2026-12-11, https://github.com/acme/app/issues/7#issuecomment-1' "$1"; }
-mk "${T}/r2/7" review 1
+mk "${T}/r2/7" review 1 "threat_class: mistakes"
 out="$("${MS}" reopen "${T}/r2/7/manifest.md" execute "finding" 2>&1)"; rc=$?
 result $(( rc == 0 )) "reopen to execute attempt 2: allowed" "rc=${rc} ${out}"
 
-mk "${T}/r3/7" review 2
+mk "${T}/r3/7" review 2 "threat_class: mistakes"
 cp "${T}/r3/7/manifest.md" "${T}/r3.before"; : >"${STUB}/calls.log"
 out="$("${MS}" reopen "${T}/r3/7/manifest.md" execute "finding" 2>&1)"; rc=$?
 result $(( rc == 2 )) "reopen to execute attempt 3, no override: refused, exit 2" "rc=${rc} ${out}"
@@ -129,11 +131,11 @@ same "${T}/r3.before" "${T}/r3/7/manifest.md"; result $(( $? == 0 )) "attempt 3,
 result $(( $(calls) == 0 )) "attempt 3, no override: no tracker call"
 grep -q 'attempt 3' <<<"${out}"; result $(( $? == 0 )) "attempt 3: the refusal names the attempt" "${out}"
 
-mk "${T}/r3o/7" review 2 "" "$(OV 3)"
+mk "${T}/r3o/7" review 2 "threat_class: mistakes" "$(OV 3)"
 out="$("${MS}" reopen "${T}/r3o/7/manifest.md" execute "finding" 2>&1)"; rc=$?
 result $(( rc == 0 )) "reopen to execute attempt 3 with Alexis's override line: allowed" "rc=${rc} ${out}"
 
-mk "${T}/r4/7" review 3 "" "$(OV 3)"
+mk "${T}/r4/7" review 3 "threat_class: mistakes" "$(OV 3)"
 out="$("${MS}" reopen "${T}/r4/7/manifest.md" execute "finding" 2>&1)"; rc=$?
 result $(( rc == 2 )) "attempt 4 with only attempt 3's override: refused" "rc=${rc} ${out}"
 
@@ -141,16 +143,66 @@ for bad in "Override: execute attempt 3, Alexis 2026-12-11" \
            "Override: execute attempt 3, Claude 2026-12-11, https://github.com/acme/app/issues/7#issuecomment-1" \
            "  Override: execute attempt 3, Alexis 2026-12-11, https://github.com/acme/app/issues/7#issuecomment-1" \
            "| 2026-12-11T00:00:00Z | review | Override: execute attempt 3, Alexis 2026-12-11, https://x.example |"; do
-  mk "${T}/rbad/7" review 2 "" "${bad}"
+  mk "${T}/rbad/7" review 2 "threat_class: mistakes" "${bad}"
   out="$("${MS}" reopen "${T}/rbad/7/manifest.md" execute "finding" 2>&1)"; rc=$?
   result $(( rc == 2 )) "attempt 3 with a malformed override line refused: '${bad:0:40}…'" "rc=${rc} ${out}"
   rm -rf "${T}/rbad"
 done
 
 # The line inside the frontmatter does not count (only a body line).
-mk "${T}/rfm/7" review 2 "# $(OV 3)"
+mk "${T}/rfm/7" review 2 "threat_class: mistakes
+# $(OV 3)"
 out="$("${MS}" reopen "${T}/rfm/7/manifest.md" execute "finding" 2>&1)"; rc=$?
 result $(( rc == 2 )) "attempt 3 with the override only as a frontmatter comment: refused" "rc=${rc} ${out}"
+
+# ---- entering execute from any stage needs threat_class (attempt 2, I3) --------
+# advance allows any forward jump, so context -> execute and split -> execute
+# reach execute without passing spec; reopen review -> execute enters it too.
+for from in context split; do
+  mk "${T}/j-${from}/7" "${from}" 0
+  cp "${T}/j-${from}/7/manifest.md" "${T}/j-${from}.before"; : >"${STUB}/calls.log"
+  out="$("${MS}" advance "${T}/j-${from}/7/manifest.md" ev execute "gate" 2>&1)"; rc=$?
+  result $(( rc == 2 )) "${from} -> execute without threat_class: refused, exit 2" "rc=${rc} ${out}"
+  same "${T}/j-${from}.before" "${T}/j-${from}/7/manifest.md"; result $(( $? == 0 )) "${from} -> execute without threat_class: nothing written"
+  result $(( $(calls) == 0 )) "${from} -> execute without threat_class: no tracker call"
+  grep -q 'threat_class' <<<"${out}"; result $(( $? == 0 )) "${from} -> execute: the refusal names threat_class" "${out}"
+  mk "${T}/k-${from}/7" "${from}" 0 "threat_class: adversarial"
+  out="$("${MS}" advance "${T}/k-${from}/7/manifest.md" ev execute "gate" 2>&1)"; rc=$?
+  result $(( rc == 0 )) "${from} -> execute with threat_class: advances" "rc=${rc} ${out}"
+done
+mk "${T}/jr/7" review 1
+cp "${T}/jr/7/manifest.md" "${T}/jr.before"; : >"${STUB}/calls.log"
+out="$("${MS}" reopen "${T}/jr/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 2 )) "reopen review -> execute without threat_class: refused, exit 2" "rc=${rc} ${out}"
+same "${T}/jr.before" "${T}/jr/7/manifest.md"; result $(( $? == 0 )) "reopen -> execute without threat_class: nothing written"
+result $(( $(calls) == 0 )) "reopen -> execute without threat_class: no tracker call"
+
+# ---- advance into execute at attempt 3+ (attempt 2, I4) ------------------------
+# Two closed execute entries, the item back in spec or split: advancing into
+# execute opens attempt 3.
+for from in spec split; do
+  mk "${T}/v3-${from}/7" "${from}" 2 "threat_class: mistakes
+appetite: 1 day"
+  cp "${T}/v3-${from}/7/manifest.md" "${T}/v3-${from}.before"; : >"${STUB}/calls.log"
+  out="$("${MS}" advance "${T}/v3-${from}/7/manifest.md" ev execute "gate" 2>&1)"; rc=$?
+  result $(( rc == 2 )) "advance ${from} -> execute attempt 3, no override: refused, exit 2" "rc=${rc} ${out}"
+  same "${T}/v3-${from}.before" "${T}/v3-${from}/7/manifest.md"; result $(( $? == 0 )) "advance ${from} -> execute attempt 3, no override: nothing written"
+  result $(( $(calls) == 0 )) "advance ${from} -> execute attempt 3, no override: no tracker call"
+  grep -q 'attempt 3' <<<"${out}"; result $(( $? == 0 )) "advance ${from} -> execute attempt 3: the refusal names the attempt" "${out}"
+  mk "${T}/v3o-${from}/7" "${from}" 2 "threat_class: mistakes
+appetite: 1 day" "$(OV 3)"
+  out="$("${MS}" advance "${T}/v3o-${from}/7/manifest.md" ev execute "gate" 2>&1)"; rc=$?
+  result $(( rc == 0 )) "advance ${from} -> execute attempt 3 with Alexis's override line: advances" "rc=${rc} ${out}"
+done
+mk "${T}/v4/7" spec 3 "threat_class: mistakes
+appetite: 1 day" "$(OV 3)"
+out="$("${MS}" advance "${T}/v4/7/manifest.md" ev execute "gate" 2>&1)"; rc=$?
+result $(( rc == 2 )) "advance spec -> execute attempt 4 with only attempt 3's override: refused" "rc=${rc} ${out}"
+
+# ---- the budget is factory.yaml's execute.retry_budget, 2 (attempt 2, I2) ------
+budget="$(awk '/^stages:/ {s=1; next} s && /^[^ #]/ {s=0} s && /^  execute:/ {e=1; next} e && /^  [^ ]/ {e=0} e && /^    retry_budget:/ {print $2}' "${HERE}/../factory.yaml")"
+result $(( budget == 2 )) "factory.yaml stages.execute.retry_budget is 2 (two execute attempts per item)" "got '${budget}'"
+grep -q 'retry_budget' "${HERE}/../skills/factory-run/SKILL.md"; result $(( $? == 0 )) "/factory-run names execute's retry_budget from factory.yaml"
 
 # reopen to an earlier stage than execute is not an attempt.
 mk "${T}/rs/7" review 2
