@@ -407,9 +407,60 @@ func Run(ctx context.Context, args []string, env Env, stdout, stderr io.Writer) 
 	return c.attempt(target)
 }
 
+// splitDirname splits p as POSIX dirname and basename do, by text alone:
+// trailing slashes dropped, the folder cut at the last slash ("." when there
+// is none, "/" at the root). It never cleans: "lnk/../m/x" gives "lnk/../m".
+// A path ending in a slash, or with no name, is refused (ok false).
+func splitDirname(p string) (dir, base string, ok bool) {
+	if p == "" || strings.HasSuffix(p, "/") {
+		return "", "", false
+	}
+	i := strings.LastIndexByte(p, '/')
+	if i < 0 {
+		return ".", p, true
+	}
+	dir = strings.TrimRight(p[:i], "/")
+	if dir == "" {
+		dir = "/"
+	}
+	return dir, p[i+1:], true
+}
+
+// resolveAttempt resolves the --attempt path's folder once through the OS and
+// returns the manifest path and the prompt folder, both taken from that one
+// resolution (#102 re-check S1, Alexis 2026-12-10, issuecomment-7611533516).
+// filepath.Dir cleans ".." as text, while the kernel applies ".." after
+// following a symlink: for lnk/../m/manifest.md with lnk -> deep/x the kernel
+// opens deep/m/manifest.md, and main's dirname, which keeps the "..", lists
+// the prompts in deep/m too. So the folder is never cleaned before the OS
+// reads it: it is resolved with filepath.EvalSymlinks, which follows each
+// symlink before applying the ".." after it. The last element is not resolved:
+// a manifest that is itself a symlink is followed when it is opened, and its
+// prompts come from the link's folder, as main's dirname gives them. A folder
+// that doesn't resolve is unreadable (K1).
+func resolveAttempt(target string) (manifestPath, dir string, err error) {
+	d, base, ok := splitDirname(target)
+	if !ok {
+		return "", "", fmt.Errorf("%w %s: not a file path", ErrUnreadable, target)
+	}
+	rd, err := filepath.EvalSymlinks(d)
+	if err != nil {
+		return "", "", fmt.Errorf("%w %s: %w", ErrUnreadable, d, err)
+	}
+	if rd == "/" {
+		return "/" + base, rd, nil
+	}
+	return rd + "/" + base, rd, nil
+}
+
 // attempt is --attempt MANIFEST.
 func (c checker) attempt(target string) int {
-	content, err := readText(target)
+	manifestPath, dir, err := resolveAttempt(target)
+	if err != nil {
+		fmt.Fprintf(c.stderr, "session-check: cannot read %s\n", target)
+		return Usage
+	}
+	content, err := readText(manifestPath)
 	if errors.Is(err, ErrNotText) {
 		fmt.Fprintf(c.stderr, "session-check: %s %v; refused\n", target, err)
 		return Usage
@@ -438,7 +489,6 @@ func (c checker) attempt(target string) int {
 		fmt.Fprintf(c.stderr, "session-check: %s has no execute entry; an attempt starts in execute\n", target)
 		return Usage
 	}
-	dir := filepath.Dir(target)
 	list, err := ListPrompts(dir, "execute")
 	if err != nil {
 		fmt.Fprintln(c.stderr, err)

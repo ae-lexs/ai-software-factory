@@ -123,6 +123,25 @@ func sessions(tb testing.TB, ref, promptPath string, content []byte) []string {
 	return ids
 }
 
+// decoySession is the session the S1 layout's decoy prompts ran in.
+const decoySession = "dddd-decoy"
+
+// decoyEntered is the manifest's last execute entered time as main reads it
+// (the last "    entered: " under an execute entry, by line), so a decoy
+// prompt is tied to the entry and only its folder tells it apart.
+func decoyEntered(manifest []byte) string {
+	last, inExec := "", false
+	for _, l := range strings.Split(string(manifest), "\n") {
+		switch {
+		case strings.HasPrefix(l, "  - name: "):
+			inExec = l == "  - name: execute"
+		case inExec && strings.HasPrefix(l, "    entered: "):
+			last = strings.TrimPrefix(l, "    entered: ")
+		}
+	}
+	return last
+}
+
 func goCode(args ...string) int {
 	return Run(context.Background(), args, mapEnv{}, io.Discard, io.Discard)
 }
@@ -223,27 +242,66 @@ func attemptSeeds() [][3]string {
 func FuzzAttempt(f *testing.F) {
 	ref := mainReader(f)
 	for _, s := range attemptSeeds() {
-		f.Add([]byte(s[0]), []byte(s[1]), []byte(s[2]))
+		f.Add([]byte(s[0]), []byte(s[1]), []byte(s[2]), uint8(0))
 	}
-	f.Fuzz(func(t *testing.T, manifest, own, prev []byte) {
+	// #102 re-check S1: every seed again in the symlink-then-.. layout.
+	for _, s := range attemptSeeds() {
+		f.Add([]byte(s[0]), []byte(s[1]), []byte(s[2]), uint8(1))
+	}
+	f.Fuzz(func(t *testing.T, manifest, own, prev []byte, layout uint8) {
 		d := t.TempDir()
-		m := filepath.Join(d, "manifest.md")
-		n := 1
-		if len(prev) > 0 {
-			if err := os.WriteFile(filepath.Join(d, "prompt-execute-1.md"), prev, 0o600); err != nil {
+		folder, m := d, filepath.Join(d, "manifest.md")
+		decoy := ""
+		if layout%2 == 1 {
+			// The S1 layout (#102 re-check, issuecomment-7611456934): lnk ->
+			// deep/x, the path lnk/../m/manifest.md. The kernel opens
+			// deep/m; ./m is a decoy folder, the same manifest and a newest
+			// prompt that ran in decoySession, so reading the folder the
+			// text names instead of the one the OS resolves is a
+			// "shell refuses, Go accepts" for decoySession.
+			folder = filepath.Join(d, "deep", "m")
+			decoy = filepath.Join(d, "m")
+			for _, dir := range []string{filepath.Join(d, "deep", "x"), folder, decoy} {
+				if err := os.MkdirAll(dir, 0o750); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(filepath.Join("deep", "x"), filepath.Join(d, "lnk")); err != nil {
 				t.Fatal(err)
 			}
+			m = d + "/lnk/../m/manifest.md"
+		}
+		n := 1
+		if len(prev) > 0 {
 			n = 2
 		}
-		ownPath := filepath.Join(d, "prompt-execute-"+strconv.Itoa(n)+".md")
-		for p, c := range map[string][]byte{m: manifest, ownPath: own} {
+		files := map[string][]byte{
+			filepath.Join(folder, "manifest.md"):                           manifest,
+			filepath.Join(folder, "prompt-execute-"+strconv.Itoa(n)+".md"): own,
+		}
+		if len(prev) > 0 {
+			files[filepath.Join(folder, "prompt-execute-1.md")] = prev
+		}
+		if decoy != "" {
+			files[filepath.Join(decoy, "manifest.md")] = manifest
+			files[filepath.Join(decoy, "prompt-execute-"+strconv.Itoa(n)+".md")] = []byte(prompt(decoySession, decoyEntered(manifest)))
+			if n == 2 {
+				files[filepath.Join(decoy, "prompt-execute-1.md")] = []byte(prompt("eeee-decoy-prev", ""))
+			}
+		}
+		for p, c := range files {
 			if err := os.WriteFile(p, c, 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
-		for _, cur := range sessions(t, ref, ownPath, own) {
+		ownPath := filepath.Join(folder, "prompt-execute-"+strconv.Itoa(n)+".md")
+		ids := sessions(t, ref, ownPath, own)
+		if decoy != "" {
+			ids = append(ids, decoySession)
+		}
+		for _, cur := range ids {
 			if goCode("--attempt", m, cur) == Fresh && shellRefuses(t, ref, "--attempt", m, cur) {
-				t.Fatalf("shell refuses, Go accepts: --attempt, session %q, manifest %q, newest prompt %q, prompt before %q", cur, manifest, own, prev)
+				t.Fatalf("shell refuses, Go accepts: --attempt, layout %d, session %q, manifest %q, newest prompt %q, prompt before %q", layout%2, cur, manifest, own, prev)
 			}
 		}
 	})
