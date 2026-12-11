@@ -13,18 +13,23 @@
 # "run make install in <clone>": a missing binary (127), a binary built before
 # the preflight subcommand (it prints factory's usage and exits 2, without
 # reading the pin), a crash. A binary whose pin differs from the clone's is
-# preflight's own check 4, which says the same.
+# preflight's own check 4, which says the same. This departs from D2's
+# exec-and-check-nothing wrapper as ADR-001 v1.5's preflight clause records.
 # Exit 0: ready. Exit 3: not ready. Exit 2: usage.
 set -u
 s="${BASH_SOURCE[0]}"
 while [[ -L "${s}" ]]; do t="$(readlink "${s}")"; [[ "${t}" == /* ]] || t="$(dirname "${s}")/${t}"; s="${t}"; done
 clone="$(cd "$(dirname "${s}")/.." && pwd -P)" || { echo "preflight: not ready: can't find the factory clone from ${BASH_SOURCE[0]}" >&2; exit 3; }
+# Stderr is one line in every case but ready (review attempt 1 F1): the
+# binary's own "preflight: " line when it answered, else only the wrapper's
+# line; whatever else the binary (or env) printed is dropped, so a caller that
+# keeps the first line, as resume.sh does, gets the reason.
 { err="$(env FACTORY_CLONE="${clone}" "${clone}/bin/factory" preflight "$@" 2>&1 1>&3 3>&-)"; rc=$?; } 3>&1
-[[ -z "${err}" ]] || printf '%s\n' "${err}" >&2
+line="$(grep -m1 '^preflight: ' <<<"${err}")"
 case "${rc}" in
   0) exit 0 ;;
-  3) if grep -q '^preflight: not ready: \|^factory: REFUSED ' <<<"${err}"; then exit 3; fi ;;
-  2) if grep -q '^preflight: ' <<<"${err}"; then exit 2; fi
+  3) if [[ "${line}" == "preflight: not ready: "* ]]; then printf '%s\n' "${line}" >&2; exit 3; fi ;;
+  2) if [[ "${line}" == "preflight: usage"* ]]; then printf '%s\n' "${line}" >&2; exit 2; fi
      echo "preflight: not ready: bin/factory has no preflight subcommand (built before it); run make install in ${clone}" >&2; exit 3 ;;
   127) echo "preflight: not ready: no factory binary at ${clone}/bin/factory; run make install in ${clone}" >&2; exit 3 ;;
 esac

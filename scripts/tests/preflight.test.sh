@@ -40,7 +40,7 @@ r="$(wr)"; is "a binary older than preflight (usage, exit 2): not ready (3)" "$(
 grep -q "run make install in ${WCR}" <<<"${r}"; is "a binary older than preflight: says run make install in the clone" "$?" 0
 stub 'echo "factory: REFUSED the pin differs from this binary'"'"'s version: x; run make install in /c" >&2; exit 3'
 r="$(wr)"; is "a refused pin (3): not ready (3)" "$(head -1 <<<"${r}")" 3
-grep -q 'pin differs' <<<"${r}"; is "a refused pin: the binary's reason is passed on" "$?" 0
+grep -q "run make install in ${WCR}" <<<"${r}"; is "a refused pin (an exit 3 with no preflight line): says run make install in the clone" "$?" 0
 stub 'echo "preflight: not ready: stub reason" >&2; exit 3'
 r="$(wr)"; is "the binary says not ready (3): 3" "$(head -1 <<<"${r}")" 3
 is "the binary's not ready: its own line, no make install" "$(grep -c 'stub reason' <<<"${r}")|$(grep -c 'make install' <<<"${r}")" "1|0"
