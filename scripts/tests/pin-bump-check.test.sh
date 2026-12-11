@@ -58,9 +58,11 @@ r="$(repo deleted-file)"; git -C "${r}" rm -q internal/x/x.go; commit "${r}" rm
 check "${r}"; expect "no bump after a deleted file under internal/" 1 'needs a pin bump'
 # A Go path git would quote (core.quotePath: a non-ASCII byte, a `"`, a control
 # character) counts too, and so does one with a space (#167 review F1, K1).
+i=0
 for p in 'internal/x/é.go' 'internal/x/a"b.go' $'internal/x/a\nb.go' 'internal/x/a b.go' 'cmd/é/main.go'; do
-  r="$(repo "odd-path-${#p}")"; mkdir -p "${r}/${p%/*}"; printf 'package x\n' >"${r}/${p}"; commit "${r}" add
-  check "${r}"; expect "no bump after a new file at $(printf '%q' "${p}")" 1 'needs a pin bump'
+  i=$((i+1)); r="$(repo "odd-path-${i}")"; mkdir -p "${r}/${p%/*}"; printf 'package x\n' >"${r}/${p}"; commit "${r}" add
+  q="$(printf '%q' "${p}")"  # before check: a $() in expect's arguments would reset $?
+  check "${r}"; expect "no bump after a new file at ${q}" 1 'needs a pin bump'
 done
 # A Go file moved out of the Go paths counts (renames are read as delete plus add).
 r="$(repo renamed-out)"; mkdir -p "${r}/docs"; git -C "${r}" mv internal/x/x.go docs/x.go; commit "${r}" mv
