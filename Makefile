@@ -1,7 +1,7 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: install pin-bump go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
+.PHONY: hook-diff install pin-bump go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
 	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
@@ -96,6 +96,14 @@ go-test:
 
 go-lint:
 	docker run --rm -v "$$PWD":/src -w /src $(GOLANGCI_IMAGE) golangci-lint run ./...
+
+## The hook differential (factory#163, ADR-001 D3): main's shell hooks (git show
+## at the commit in internal/hookreplay) against the Go hooks on the fuzz seeds;
+## fails when the shell refuses what Go accepts. Needs bash, jq and git, so it
+## installs jq in the pinned golang container (the image has no jq). For
+## generated inputs: the -fuzz commands in internal/hookreplay/doc.go.
+hook-diff:
+	docker run --rm -v "$$PWD":/src -w /src $(GO_IMAGE) sh -c 'apt-get -qq update >/dev/null && apt-get -qq install -y jq >/dev/null && git config --global --add safe.directory /src && go test -tags hookdiff -buildvcs=false -run "Fuzz|TestFixture" ./internal/hookreplay'
 
 ## Install the entry command for Claude Code on this machine (a symlink, once)
 install-skill:

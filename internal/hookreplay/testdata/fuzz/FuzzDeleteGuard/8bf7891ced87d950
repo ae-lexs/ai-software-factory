@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"tool_nAme\":\"0\",\"0000\":{}}")

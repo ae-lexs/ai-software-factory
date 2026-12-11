@@ -304,7 +304,7 @@ pl sess-2 /Users/someone/my_proj | CLAUDE_ENV_FILE="${EF2}" "${H}" 2>/dev/null; 
 is "a new session: the derived folder (/ and _ as -)" "$(cat "${EF2}")" "export TMPDIR=${SR}/-Users-someone-my-proj/sess-2/scratchpad/tmp"
 [[ -d "${SR}/-Users-someone-my-proj/sess-2/scratchpad/tmp" ]]; is "the derived tmp folder is created" "$?" 0
 EF3="${T}/env3"; : >"${EF3}"
-pl '../../etc' /x | CLAUDE_ENV_FILE="${EF3}" "${H}" 2>/dev/null; is "a session id with a path in it: exit 0" "$?" 0
+pl '../../etc' /x | CLAUDE_ENV_FILE="${EF3}" "${H}" 2>/dev/null; is "a session id with a path in it: exit 1 (#158 D1, a bad payload)" "$?" 1
 is "a session id with a path in it: nothing written" "$(wc -c <"${EF3}" | tr -d ' ')" 0
 pl sess-3 /x | FACTORY_CONFIG="${T}/missing" CLAUDE_ENV_FILE="${EF3}" "${H}" 2>/dev/null; is "no config: exit 0" "$?" 0
 is "no config: nothing written" "$(wc -c <"${EF3}" | tr -d ' ')" 0
@@ -320,6 +320,40 @@ SPACE="${T}/scratch root"; mkdir -p "${SPACE}"; sed "s#^FACTORY_SCRATCH_ROOT=.*#
 EF4="${T}/env4"; : >"${EF4}"
 pl sess-4 /p | FACTORY_CONFIG="${T}/config-sp" CLAUDE_ENV_FILE="${EF4}" "${H}" 2>/dev/null
 is "a scratch root with a space: the line is shell-quoted" "$(bash -c "source '${EF4}'; printf %s \"\${TMPDIR}\"")" "${SPACE}/-p/sess-4/scratchpad/tmp"
+
+# ---- #163 (H-1, #158 D1): a bad payload is exit 1, each with its own message ----
+# Rows 131-133 of the fail-closed table (#101).
+EF5="${T}/env5"; : >"${EF5}"
+tp() { local out rc; out="$(CLAUDE_ENV_FILE="${EF5}" "${H}" 2>&1)"; rc=$?; printf '%s\n%s' "${rc}" "${out}"; }
+r="$(tp <"${T}")";          is "163 row 131 stdin a folder: exit 1" "$(head -1 <<<"${r}")" 1
+grep -qE 'claude-session-tmpdir: .*payload' <<<"${r}"; is "163 row 131: names the payload" "$?" 0
+r="$(printf '' | tp)";      is "163 row 132 empty stdin: exit 1" "$(head -1 <<<"${r}")" 1
+grep -qE 'payload .*empty' <<<"${r}"; is "163 row 132: 'payload is empty'" "$?" 0
+r="$(echo garbage | tp)";   is "163 row 133 garbage: exit 1" "$(head -1 <<<"${r}")" 1
+grep -q "isn't JSON" <<<"${r}"; is "163 row 133: 'isn't JSON'" "$?" 0
+r="$(printf '{"cwd":"/x"}' | tp)"; is "163 no session id: exit 1" "$(head -1 <<<"${r}")" 1
+r="$(printf '{"session_id":"s-1","cwd":"/x"}\001' | tp)"; is "163 a control character (pre-parse check): exit 1" "$(head -1 <<<"${r}")" 1
+is "163 bad payloads: nothing written" "$(wc -c <"${EF5}" | tr -d ' ')" 0
+# A1: the wrapper maps any exit but 0 and 1 to 1, saying to run make install.
+WC="${T}/wclone"; mkdir -p "${WC}/hooks" "${WC}/bin"; cp "${H}" "${WC}/hooks/claude-session-tmpdir"; chmod +x "${WC}/hooks/claude-session-tmpdir"
+tw() { local out rc; out="$(pl sess-9 /x | CLAUDE_ENV_FILE="${EF5}" "${WC}/hooks/claude-session-tmpdir" 2>&1)"; rc=$?; printf '%s\n%s' "${rc}" "${out}"; }
+r="$(tw)"; is "163 A1 binary missing: exit 1" "$(head -1 <<<"${r}")" 1
+grep -q 'run make install' <<<"${r}"; is "163 A1 binary missing: says run make install" "$?" 0
+printf '#!/bin/sh\nexit 3\n' >"${WC}/bin/factory"; chmod +x "${WC}/bin/factory"
+r="$(tw)"; is "163 A1 pin mismatch (3): exit 1" "$(head -1 <<<"${r}")" 1
+grep -q 'exit 3.*run make install' <<<"${r}"; is "163 A1 pin mismatch: names the exit and make install" "$?" 0
+printf '#!/bin/sh\nexit 2\n' >"${WC}/bin/factory"
+r="$(tw)"; is "163 A1 exit 2: exit 1" "$(head -1 <<<"${r}")" 1
+# Review attempt 1 F2: a 0.1.0-style binary (usage, exit 2) says run make install.
+printf '#!/bin/sh\necho "usage: factory version | factory pin FACTORY_YAML | factory config <subcommand>" >&2\nexit 2\n' >"${WC}/bin/factory"
+r="$(tw)"; is "163 F2 a 0.1.0-style binary: exit 1" "$(head -1 <<<"${r}")" 1
+grep -q 'run make install' <<<"${r}"; is "163 F2 a 0.1.0-style binary: says run make install" "$?" 0
+# Review attempt 1 F1: nesting and lone surrogates, exit 1 with their own reason.
+r="$(printf '{"session_id":"s-1","cwd":"/x","y":%s}' "$(printf '%*s' 300 '' | tr ' ' '[')$(printf '%*s' 300 '' | tr ' ' ']')" | tp)"; is "163 F1 a field nested 301 levels: exit 1" "$(head -1 <<<"${r}")" 1
+grep -q 'nesting' <<<"${r}"; is "163 F1 nesting: named" "$?" 0
+r="$(printf '%s' '{"session_id":"s-1","cwd":"/x\ud800"}' | tp)"; is "163 F1 a lone surrogate: exit 1" "$(head -1 <<<"${r}")" 1
+grep -q 'surrogate' <<<"${r}"; is "163 F1 lone surrogate: named" "$?" 0
+is "163 F1: nothing written" "$(wc -c <"${EF5}" | tr -d ' ')" 0
 
 echo "claude-sandbox: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

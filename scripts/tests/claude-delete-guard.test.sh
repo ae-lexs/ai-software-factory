@@ -214,8 +214,13 @@ FACTORY_CONFIG="${T}/config.norepos" case_ "#134 F1 roots refused (no FACTORY_RE
 # Review attempt 1 (PR #131): the reader's stderr is never read as a root. A copy
 # of the guard runs against a stub reader that wraps the real one and prints
 # home on stderr on every call.
-mkdir -p "${T}/stub/hooks" "${T}/stub/scripts"
+# Since factory#163 Go reads the config in-process (no reader stdout or stderr
+# to mix up), so the stub reader is never called; the stub clone holds the
+# wrapper, the analysis, the binary and factory.yaml, so both cases run the real
+# Go entry (before #163 the first case could also pass on a 127).
+mkdir -p "${T}/stub/hooks/lib" "${T}/stub/scripts" "${T}/stub/bin"
 cp "${G}" "${T}/stub/hooks/claude-delete-guard"
+cp "${HERE}/../hooks/lib/delete-guard-analysis.sh" "${T}/stub/hooks/lib/"; cp "${HERE}/../bin/factory" "${T}/stub/bin/factory"; cp "${HERE}/../factory.yaml" "${T}/stub/factory.yaml"
 cat >"${T}/stub/scripts/factory-config.sh" <<EOF
 #!/usr/bin/env bash
 "${HERE}/factory-config.sh" "\$@"; rc=\$?; echo "${H}" >&2; exit "\${rc}"
@@ -509,6 +514,62 @@ case_ "72 git commit -m with -n in the message (allowed)" 0 -- "git commit -m 'h
 case_ "72 git commit -mn: n is the message (allowed)"     0 -- "git commit -mn" "${C}"
 case_ "72 git log --grep no-verify (allowed)"       0 -- "git log --grep=--no-verify" "${C}"
 case_ "72 echo of the words (allowed)"              0 -- "echo git push --no-verify" "${C}"
+
+# ---- #163 (H-1): the payload fails closed, each case with its own message ----
+# Rows 117-119 of the fail-closed table (#101): stdin that can't be read (a
+# folder), empty stdin, stdin that isn't JSON. Rows 120-121 stay denied.
+pd() { local out rc; out="$("${G}" 2>&1)"; rc=$?; printf '%s\n%s' "${rc}" "${out}"; }
+r="$(pd <"${T}")";                is "163 row 117 stdin a folder: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'denied: cannot read hook input' <<<"${r}"; is "163 row 117: 'cannot read hook input'" "$?" 0
+r="$(printf '' | pd)";            is "163 row 118 empty stdin: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'denied: empty hook input' <<<"${r}"; is "163 row 118: 'empty hook input'" "$?" 0
+r="$(echo garbage | pd)";         is "163 row 119 garbage: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'denied: hook input is not JSON' <<<"${r}"; is "163 row 119: 'not JSON'" "$?" 0
+r="$(printf '{"cwd":"/tmp"}' | pd)"; is "163 no tool_name: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'denied: no tool_name in hook input' <<<"${r}"; is "163 no tool_name: named" "$?" 0
+r="$(printf '{"tool_name":5}' | pd)"; is "163 tool_name of the wrong type: denied (2)" "$(head -1 <<<"${r}")" 2
+r="$(printf '{"tool_name":"Bash","tool_input":{"command":"ls"}}\001' | pd)"; is "163 a control character after the JSON (pre-parse check): denied (2)" "$(head -1 <<<"${r}")" 2
+r="$(printf '{"tool_name":"Bash","tool_input":{"command":"ls"}} {"x":1}' | pd)"; is "163 two JSON values: denied (2)" "$(head -1 <<<"${r}")" 2
+case_ "163 row 120 /bin/rm -rf /etc/zz stays denied" 2 -- "/bin/rm -rf /etc/zz" /tmp
+case_ "163 row 121 env rm -rf /etc/zz stays denied"  2 -- "env rm -rf /etc/zz" /tmp
+case_ "163 a NUL in the command: denied" 2 'NUL' -- $'ls' /tmp '' '.tool_input.command = "ls\u0000rm -rf /etc"'
+case_ "163 a non-Bash tool: allowed untouched" 0 -- "rm -rf /etc" /tmp '' '.tool_name = "Write"'
+
+# Review attempt 1 F1: nesting of 256 levels and lone surrogates, which jq
+# refused, are refused through the real wrapper with their own reason.
+deep="$(printf '%*s' 300 '' | tr ' ' '[')$(printf '%*s' 300 '' | tr ' ' ']')"
+r="$(printf '{"tool_name":"Write","x":%s}' "${deep}" | pd)"; is "163 F1 Write with a field nested 301 levels: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'denied: hook input .*nesting' <<<"${r}"; is "163 F1 nesting: named" "$?" 0
+r="$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ls \ud800 x"}}' | pd)"; is "163 F1 a lone surrogate in the command: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'denied: hook input .*surrogate' <<<"${r}"; is "163 F1 lone surrogate: named" "$?" 0
+
+# ---- #163 A1: the wrapper turns any unexpected exit into a deny ----
+# A stub clone holding a copy of the wrapper: no bin/factory (missing binary,
+# 127), then a bin/factory that exits 3 (pin mismatch), then one that exits 1.
+WC="${T}/wclone"; mkdir -p "${WC}/hooks" "${WC}/bin"; cp "${G}" "${WC}/hooks/claude-delete-guard"; chmod +x "${WC}/hooks/claude-delete-guard"
+wr() { local out rc; out="$(payload "rm -rf /etc/zz" /tmp | "${WC}/hooks/claude-delete-guard" 2>&1)"; rc=$?; printf '%s\n%s' "${rc}" "${out}"; }
+r="$(wr)"; is "163 A1 binary missing: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'run make install' <<<"${r}"; is "163 A1 binary missing: says run make install" "$?" 0
+printf '#!/bin/sh\necho "factory: REFUSED pin" >&2\nexit 3\n' >"${WC}/bin/factory"; chmod +x "${WC}/bin/factory"
+r="$(wr)"; is "163 A1 pin mismatch (3): denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'exit 3.*run make install' <<<"${r}"; is "163 A1 pin mismatch: names the exit and make install" "$?" 0
+printf '#!/bin/sh\nexit 1\n' >"${WC}/bin/factory"
+r="$(wr)"; is "163 A1 exit 1: denied (2)" "$(head -1 <<<"${r}")" 2
+printf '#!/bin/sh\nexit 0\n' >"${WC}/bin/factory"
+r="$(wr)"; is "163 A1 the binary allows (0): allowed" "$(head -1 <<<"${r}")" 0
+# Review attempt 1 F2: a binary older than the hook subcommand (0.1.0, every
+# operator's before make install) prints usage and exits 2. That exit 2 is not
+# the guard's deny: the wrapper denies with "run make install".
+printf '#!/bin/sh\necho "usage: factory version | factory pin FACTORY_YAML | factory config <subcommand>" >&2\nexit 2\n' >"${WC}/bin/factory"
+r="$(wr)"; is "163 F2 a 0.1.0-style binary (usage, exit 2): denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'run make install' <<<"${r}"; is "163 F2 a 0.1.0-style binary: says run make install" "$?" 0
+printf '#!/bin/sh\nexit 2\n' >"${WC}/bin/factory"
+r="$(wr)"; is "163 F2 exit 2 with no deny reason: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'run make install' <<<"${r}"; is "163 F2 exit 2 with no deny reason: says run make install" "$?" 0
+printf '#!/bin/sh\necho "warning: x" >&2\necho "delete-guard: denied: stub2" >&2\nexit 2\n' >"${WC}/bin/factory"
+r="$(wr)"; is "163 F2 a deny line after another line: the guard's deny, no make install" "$(head -1 <<<"${r}")|$(grep -c 'denied: stub2' <<<"${r}")|$(grep -c 'make install' <<<"${r}")" "2|1|0"
+printf '#!/bin/sh\necho "delete-guard: denied: stub" >&2\nexit 2\n' >"${WC}/bin/factory"
+r="$(wr)"; is "163 A1 the binary denies (2): denied with its own message" "$(head -1 <<<"${r}")|$(grep -c 'denied: stub' <<<"${r}")" "2|1"
 
 echo "claude-delete-guard: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
