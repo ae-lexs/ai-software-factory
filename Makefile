@@ -1,7 +1,7 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: install go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
+.PHONY: install pin-bump go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
 	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
@@ -52,6 +52,12 @@ lint:
 ## Rewrite the baseline from today's findings (review the diff: it should only shrink)
 lint-baseline:
 	scripts/shellcheck-baseline.sh update
+
+## A Go change bumps the pin (#167, ADR-001 D5): the CI job `pin-bump` runs this
+## on every pull request. BASE, HEAD and the repo come from the environment and
+## are read as shell variables, never $(VAR) (K5); make install first.
+pin-bump:
+	scripts/pin-bump-check.sh --repo "$${PIN_BUMP_REPO:-.}" "$$PIN_BUMP_BASE" "$$PIN_BUMP_HEAD"
 
 ## What CI runs, locally; the pre-push hook runs this for refs other than main (#72)
 ## make install first: the shell suites run against bin/factory (factory#134)

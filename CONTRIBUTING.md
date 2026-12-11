@@ -62,9 +62,10 @@ Every check is one make target, and each caller in the table below calls its tar
 | `make test` | `scripts/run-tests.sh`: every suite in `scripts/tests/` | `scripts/gate-check.sh`; `make ci-local` (pre-push, refs other than `main`); CI jobs `test-linux`, `test-macos` |
 | `make lint` | ShellCheck v0.11.0 against `.shellcheck-baseline`, then `scripts/mktemp-check.sh` | `scripts/gate-check.sh`; `make ci-local`; CI job `lint` |
 | `make go` | `go build`, `go test -race` and golangci-lint v2.16.0 (`.golangci.yml`) on the Go module, each in a container pinned by digest | `make ci-local`; CI job `go` |
+| `make pin-bump` | `scripts/pin-bump-check.sh`: a change to `cmd/`, `internal/`, `go.mod` or `go.sum` between the merge base and the head needs a pin in `factory.yaml` that differs from the base branch's; both pins read by `bin/factory pin` (#167) | CI job `pin-bump` (pull requests only) |
 | `make install` | builds `bin/factory`, stamped with `factory.yaml`'s `tooling.factory.version`, in the pinned `golang` container (`FACTORY_BUILD=host`: the host's Go, version-checked) | every suite that reads the config needs it first; CI jobs `test-linux`, `test-macos` |
 
-**Go.** The factory's core tooling moves to Go one script at a time ([ADR-001](docs/adr/ADR-001.md)); `factory config` is the first. No Go toolchain is needed on the host: `make install` and `make go` run in containers, pinned in the `Makefile` (`GO_IMAGE`, `GOLANGCI_IMAGE`). The code follows the house Go standards (ADR-001 D6). `depguard` keeps each parsing library in its one package: the YAML library only in `internal/pin`, the shell parser only in `internal/shconfig`, and the shell interpreter nowhere. Bump `tooling.factory.version` in `factory.yaml` with every change to `cmd/`, `internal/`, `go.mod` or `go.sum`, then run `make install`; nothing enforces the bump yet (slice 2, factory#134 Q5).
+**Go.** The factory's core tooling moves to Go one script at a time ([ADR-001](docs/adr/ADR-001.md)); `factory config` is the first. No Go toolchain is needed on the host: `make install` and `make go` run in containers, pinned in the `Makefile` (`GO_IMAGE`, `GOLANGCI_IMAGE`). The code follows the house Go standards (ADR-001 D6). `depguard` keeps each parsing library in its one package: the YAML library only in `internal/pin`, the shell parser only in `internal/shconfig`, and the shell interpreter nowhere. Bump `tooling.factory.version` in `factory.yaml` with every change to `cmd/`, `internal/`, `go.mod` or `go.sum`, then run `make install`. CI's `pin-bump` job fails a pull request that changes the Go code without a bump (#167, ADR-001 D5, factory#134 Q5).
 
 `scripts/tests/check-entrypoints.test.sh` fails if the hook or a workflow calls the secrets scanner directly. `.shellcheck-baseline` only shrinks: a new finding is fixed, never added to the baseline.
 
@@ -94,6 +95,7 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
+| 2026-12-11 | v1.5. §5: `make pin-bump` and the CI job `pin-bump`; the pin bump is enforced (#167). |
 | 2026-12-10 | v1.4. §5: `make go` and `make install`; the Go paragraph (toolchain in containers, depguard, the pin bump); §3: the `go` check, and the gate targets gain `install` and `go` (factory#134). |
 | 2026-12-06 | v1.3. §3: `factory.yaml` says `merge: pull-request`; a repo that lists `gate` targets still closes execute only on a gate-check log (#123). |
 | 2026-12-06 | v1.2. §1, §3, §4: pull requests are squash-merged (Alexis, 2026-12-06): the PR title is the commit on `main` (a lone commit's subject for a one-commit PR), and the red-commit proof lives on the PR (its commits, a link in its body; the red commit stays reachable through the PR). §3: review gets the spec, the diff and the PR body; the agent-merge policy (#125). |

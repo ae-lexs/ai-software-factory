@@ -75,6 +75,17 @@ git -C "${r}" checkout -q main; printf '// main\n' >>"${r}/cmd/factory/main.go";
 git -C "${r}" checkout -q work
 check "${r}"; expect "head equals the moved base" 1 'base 0.2.0, head 0.2.0'
 
+# The CI job's refs: HEAD^1 and HEAD^2 of the PR's merge commit (base tip, head).
+r="$(repo merge-commit)"; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
+git -C "${r}" checkout -q main; printf 'x\n' >>"${r}/README.md"; commit "${r}" main-moves
+git -C "${r}" merge -q --no-ff --no-edit work
+check "${r}" 'HEAD^1' 'HEAD^2'; expect "merge commit, Go change, no bump" 1 'base 0.1.0, head 0.1.0'
+r="$(repo merge-commit-bump)"; printf '// changed\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" change
+git -C "${r}" checkout -q main; git -C "${r}" merge -q --no-ff --no-edit work
+check "${r}" 'HEAD^1' 'HEAD^2'; expect "merge commit, Go change, bump" 0 'pin bumped 0.1.0 -> 0.2.0'
+r="$(repo not-a-merge)"; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
+check "${r}" 'HEAD^1' 'HEAD^2'; expect "a checkout that isn't a merge commit" 2 "'HEAD^2' is not a commit"
+
 # Refusals (K1), exit 2, each with its own message.
 r="$(repo bad-head-pin)"; printf '// c\n' >>"${r}/internal/x/x.go"; yaml v0.2.0 >"${r}/factory.yaml"; commit "${r}" c
 check "${r}"; expect "an unreadable head pin" 2 "can't read the pin at work"
