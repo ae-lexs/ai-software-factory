@@ -281,6 +281,50 @@ func TestRun(t *testing.T) {
 			out  string
 		}{name: "read as main reads it: " + s.name, args: []string{"--attempt", dir + "/manifest.md", "aaaa-1111"}, code: s.code, out: s.out})
 	}
+	// #102 re-check S1 (Alexis, 2026-12-10, issuecomment-7611533516): a
+	// symlink followed by .. in the --attempt path. The kernel resolves
+	// lnk/../m through lnk's target (deep/x/.. = deep), so main reads the
+	// manifest and lists the prompts in deep/m; cleaning .. as text first
+	// would list them in ./m. Each folder's newest prompt ran in its own
+	// session, so reading the wrong folder flips both results.
+	s1 := d + "/s1"
+	write(t, s1+"/deep/x/keep", "")
+	write(t, s1+"/deep/m/manifest.md", manifestWith(exec(e1)))
+	write(t, s1+"/deep/m/prompt-execute-1.md", prompt("aaaa-1111", e1))
+	write(t, s1+"/m/manifest.md", manifestWith(exec(e1)))
+	write(t, s1+"/m/prompt-execute-1.md", prompt("bbbb-2222", e1))
+	if err := os.Symlink("deep/x", s1+"/lnk"); err != nil {
+		t.Fatal(err)
+	}
+	// The manifest itself a symlink: the kernel follows it to read it, and
+	// main's dirname keeps the link's folder for the prompts (s1/m here).
+	if err := os.Symlink("../deep/m/manifest.md", s1+"/m/linked.md"); err != nil {
+		t.Fatal(err)
+	}
+	// A folder that doesn't resolve: refused as unreadable, exit 2 (K1).
+	if err := os.Symlink("nowhere", s1+"/dangling"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, path, session string
+		code                int
+	}{
+		{"S1 symlink then ..: the resolved folder's session", s1 + "/lnk/../m/manifest.md", "aaaa-1111", 0},
+		{"S1 symlink then ..: the textual folder's session refused", s1 + "/lnk/../m/manifest.md", "bbbb-2222", 1},
+		{"S1 control: the resolved path itself", s1 + "/deep/m/manifest.md", "aaaa-1111", 0},
+		{"S1 control: the resolved path, other session refused", s1 + "/deep/m/manifest.md", "bbbb-2222", 1},
+		{"S1 manifest a symlink: prompts from the link's folder", s1 + "/m/linked.md", "bbbb-2222", 0},
+		{"S1 manifest a symlink: the target folder's session refused", s1 + "/m/linked.md", "aaaa-1111", 1},
+		{"S1 dangling folder symlink then ..", s1 + "/dangling/../m/manifest.md", "bbbb-2222", 2},
+	} {
+		cases = append(cases, struct {
+			name string
+			env  mapEnv
+			args []string
+			code int
+			out  string
+		}{name: c.name, args: []string{"--attempt", c.path, c.session}, code: c.code})
+	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			env := c.env
