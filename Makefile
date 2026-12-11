@@ -1,7 +1,7 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: install go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
+.PHONY: install pin-bump go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
 	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
@@ -12,6 +12,7 @@ help:
 	@echo "make lint    ShellCheck v0.11.0 against .shellcheck-baseline, then mktemp-check (temp paths only via scripts/lib/tmp.sh)"
 	@echo "make lint-baseline  Rewrite .shellcheck-baseline from today's findings"
 	@echo "make ci-local  make test, make lint and make go, as CI does (the pre-push hook runs it for refs other than main)"
+	@echo "make pin-bump  A Go change bumps the factory pin: PIN_BUMP_BASE, PIN_BUMP_HEAD (and PIN_BUMP_REPO) from the environment (CI job pin-bump)"
 	@echo "make install  Build bin/factory, stamped with factory.yaml's tooling.factory.version (Docker; FACTORY_BUILD=host: the host Go, version-checked)"
 	@echo "make go      The go job: go build, go test -race, golangci-lint (pinned containers)"
 	@echo "make install-skill  Link the /factory-run and /factory-new skills into ~/.claude/skills"
@@ -52,6 +53,12 @@ lint:
 ## Rewrite the baseline from today's findings (review the diff: it should only shrink)
 lint-baseline:
 	scripts/shellcheck-baseline.sh update
+
+## A Go change bumps the pin (#167, ADR-001 D5): the CI job `pin-bump` runs this
+## on every pull request. BASE, HEAD and the repo come from the environment and
+## are read as shell variables, never $(VAR) (K5); make install first.
+pin-bump:
+	scripts/pin-bump-check.sh --repo "$${PIN_BUMP_REPO:-.}" "$$PIN_BUMP_BASE" "$$PIN_BUMP_HEAD"
 
 ## What CI runs, locally; the pre-push hook runs this for refs other than main (#72)
 ## make install first: the shell suites run against bin/factory (factory#134)
