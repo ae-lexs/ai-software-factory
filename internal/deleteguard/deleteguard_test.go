@@ -36,6 +36,8 @@ func TestBadPayload(t *testing.T) {
 		{"null tool_name", func() io.Reader { return strings.NewReader(`{"tool_name":null}`) }, regexp.MustCompile(`denied: no tool_name in hook input`)},
 		{"pre-parse: control character", func() io.Reader { return strings.NewReader("{\"tool_name\":\"Bash\"}\x01") }, regexp.MustCompile(`denied: hook input .*control character`)},
 		{"pre-parse: invalid UTF-8", func() io.Reader { return strings.NewReader("{\"tool_name\":\"Write\",\"x\":\"\xff\"}") }, regexp.MustCompile(`denied: hook input .*UTF-8`)},
+		{"NUL as the tool_name (#163 fuzz)", func() io.Reader { return strings.NewReader(`{"tool_name":"\u0000"}`) }, regexp.MustCompile(`denied: .*tool_name holds a NUL`)},
+		{"NUL inside Bash (#163 fuzz)", func() io.Reader { return strings.NewReader(`{"tool_name":"Ba\u0000sh","tool_input":{"command":"rm -rf /etc"}}`) }, regexp.MustCompile(`denied: .*tool_name holds a NUL`)},
 		{"NUL in the command", func() io.Reader { return strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls\u0000rm -rf /etc"}}`) }, regexp.MustCompile(`denied: .*NUL`)},
 	}
 	for _, c := range cases {
@@ -48,6 +50,26 @@ func TestBadPayload(t *testing.T) {
 				t.Fatalf("stderr %q does not match %s", stderr.String(), c.want)
 			}
 		})
+	}
+}
+
+// Keys match exactly, as jq matches them (the #163 fuzz finding: Go's struct
+// decoding matched "tool_nAme" to tool_name, and a later "TOOL_NAME":"Write"
+// would have overridden "tool_name":"Bash").
+func TestExactKeys(t *testing.T) {
+	var stderr bytes.Buffer
+	if got := Run(context.Background(), strings.NewReader(`{"tool_nAme":"0","0000":{}}`), mapEnv{}, &stderr); got != 2 || !strings.Contains(stderr.String(), "no tool_name") {
+		t.Fatalf("tool_nAme: exit %d, stderr %q; want 2, no tool_name", got, stderr.String())
+	}
+	stderr.Reset()
+	// tool_name Bash with a TOOL_NAME Write after it: Bash, so it reaches the
+	// analysis; with no FACTORY_CLONE that is a deny, never the Write allow.
+	if got := Run(context.Background(), strings.NewReader(`{"tool_name":"Bash","TOOL_NAME":"Write","tool_input":{"command":"rm -rf /etc"}}`), mapEnv{}, &stderr); got != 2 {
+		t.Fatalf("TOOL_NAME override: exit %d, want 2; stderr %q", got, stderr.String())
+	}
+	stderr.Reset()
+	if got := Run(context.Background(), strings.NewReader(`{"tool_name":"Bash","tool_input":{"Command":"x","command":5}}`), mapEnv{}, &stderr); got != 2 {
+		t.Fatalf("command of the wrong type beside Command: exit %d, want 2", got)
 	}
 }
 

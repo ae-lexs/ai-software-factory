@@ -1,59 +1,22 @@
 #!/usr/bin/env bash
 # A Claude Code SessionStart hook (#51, standards/hooks-and-checks.md): points
-# TMPDIR at the session's own scratch directory, so tools that write temp files
-# keep working while the sandbox denies the per-user temp folder (Alexis,
-# 2026-11-29, #51 D2). Installed by scripts/claude-sandbox.sh.
+# TMPDIR at the session's own scratch directory. Installed by
+# scripts/claude-sandbox.sh. Since factory#163 it is `factory hook
+# session-tmpdir` (internal/sessiontmp; its contract: `bin/factory hook
+# session-tmpdir --help`), and this file is its ADR-001 D2 wrapper: it resolves
+# its real path, following symlinks, and runs <clone>/bin/factory with
+# FACTORY_CLONE set, so the binary checks its pin.
 #
-# Input: the SessionStart payload on stdin (session_id, cwd, source). It runs on
-# every source (startup, resume, clear, compact, fork).
-# Output: one line `export TMPDIR=<dir>` appended to CLAUDE_ENV_FILE, which
-# Claude Code runs before each later Bash command of the session (hooks
-# reference, SessionStart). <dir> is <session>/scratchpad/tmp, where <session> is
-#   - the existing FACTORY_SCRATCH_ROOT/*/<session_id>/, or
-#   - FACTORY_SCRATCH_ROOT/<cwd with every character outside [A-Za-z0-9-] as ->/<session_id>/
-#     (the harness's convention for its scratchpad).
-# The folder is created. A line already in the file is not written twice.
-#
-# It never blocks a session: with no config, no scratch root, no
-# CLAUDE_ENV_FILE, or a session id that isn't a plain name, it writes nothing,
-# says why on stderr and exits 0. TMPDIR then stays as Claude Code set it, and
-# the sandbox's deny of the per-user temp folder still holds. A config that is
-# present but refused (factory-config.sh exits other than 0 or 2) is an error:
-# it writes nothing, names the refusal and exits 1, which Claude Code reports
-# without blocking the session (factory#134 Q4).
-set -uo pipefail
-FACTORY="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
-say() { echo "claude-session-tmpdir: $*; TMPDIR not changed" >&2; exit 0; }
-
-in="$(cat)"
-sid="$(jq -r '.session_id // empty' <<<"${in}" 2>/dev/null)" || say "the payload isn't JSON"
-cwd="$(jq -r '.cwd // empty' <<<"${in}" 2>/dev/null)"
-[[ "${sid}" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || say "the session id isn't a plain name"
-[[ -n "${CLAUDE_ENV_FILE:-}" ]] || say "CLAUDE_ENV_FILE isn't set"
-cfg_rc=0; cfg="$("${FACTORY}/scripts/factory-config.sh" env 2>/dev/null)" || cfg_rc=$?
-[[ ${cfg_rc} -eq 2 ]] && say "no local factory config"
-if [[ ${cfg_rc} -ne 0 ]]; then
-  # A refused config (3), a missing binary (127), any exit but 0 and 2: an error,
-  # not "no config" (factory#134 Q4). Exit 1: Claude Code reports it, the session
-  # still starts.
-  echo "claude-session-tmpdir: REFUSED. The local config can't be read (factory-config.sh exit ${cfg_rc}): $("${FACTORY}/scripts/factory-config.sh" env 2>&1 >/dev/null | head -1); TMPDIR not changed" >&2; exit 1
-fi
-FACTORY_SCRATCH_ROOT=""
-eval "${cfg}"
-[[ -n "${FACTORY_SCRATCH_ROOT}" && -d "${FACTORY_SCRATCH_ROOT}" ]] || say "FACTORY_SCRATCH_ROOT isn't set or isn't a folder"
-
-session=""
-for d in "${FACTORY_SCRATCH_ROOT%/}"/*/"${sid}"; do
-  [[ -d "${d}" ]] && { session="${d}"; break; }
-done
-if [[ -z "${session}" ]]; then
-  [[ -n "${cwd}" ]] || say "no cwd in the payload and no existing session folder"
-  slug="$(printf '%s' "${cwd}" | LC_ALL=C tr -c 'A-Za-z0-9-' '-')"
-  session="${FACTORY_SCRATCH_ROOT%/}/${slug}/${sid}"
-fi
-dir="${session}/scratchpad/tmp"
-mkdir -p "${dir}" || say "can't create ${dir}"
-
-line="export TMPDIR=$(printf '%q' "${dir}")"
-grep -q -x -F -- "${line}" "${CLAUDE_ENV_FILE}" 2>/dev/null || printf '%s\n' "${line}" >>"${CLAUDE_ENV_FILE}"
-exit 0
+# A1 (Alexis, 2026-12-10, factory#158): the wrapper runs the binary instead of
+# exec'ing it, and turns every exit but 0 and 1 into 1, Claude Code's
+# non-blocking error (SessionStart never blocks): a missing binary (127), a
+# stale one (3, pin mismatch), a crash. The message says to run make install.
+set -u
+s="${BASH_SOURCE[0]}"
+while [[ -L "${s}" ]]; do t="$(readlink "${s}")"; [[ "${t}" == /* ]] || t="$(dirname "${s}")/${t}"; s="${t}"; done
+clone="$(cd "$(dirname "${s}")/.." && pwd -P)" || { echo "claude-session-tmpdir: can't find the factory clone from ${BASH_SOURCE[0]}; run make install in the factory clone; TMPDIR not changed" >&2; exit 1; }
+env FACTORY_CLONE="${clone}" "${clone}/bin/factory" hook session-tmpdir
+rc=$?
+case "${rc}" in 0 | 1) exit "${rc}" ;; esac
+echo "claude-session-tmpdir: the factory binary failed (exit ${rc}); run make install in ${clone}; TMPDIR not changed" >&2
+exit 1

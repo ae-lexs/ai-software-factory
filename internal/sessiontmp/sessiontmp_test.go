@@ -23,11 +23,11 @@ func fixture(t *testing.T) (mapEnv, string, string) {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(d, "config")
-	if err := os.WriteFile(cfg, []byte("FACTORY_REPOS=()\nFACTORY_SCRATCH_ROOT=\""+sr+"\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(cfg, []byte("FACTORY_REPOS=()\nFACTORY_SCRATCH_ROOT=\""+sr+"\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ef := filepath.Join(d, "env")
-	if err := os.WriteFile(ef, nil, 0o644); err != nil {
+	if err := os.WriteFile(ef, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return mapEnv{"FACTORY_CONFIG": cfg, "CLAUDE_ENV_FILE": ef, "HOME": d}, sr, ef
@@ -48,8 +48,10 @@ func TestBadPayload(t *testing.T) {
 		{"blank only", func() io.Reader { return strings.NewReader(" \n") }, regexp.MustCompile(`payload .*empty`)},
 		{"two values", func() io.Reader { return strings.NewReader(`{"session_id":"s"} {}`) }, regexp.MustCompile(`isn't JSON`)},
 		{"wrong type", func() io.Reader { return strings.NewReader(`{"session_id":5}`) }, regexp.MustCompile(`isn't JSON`)},
+		{"key in another case (#163 fuzz)", func() io.Reader { return strings.NewReader(`{"Session_ID":"s-1","cwd":"/x"}`) }, regexp.MustCompile(`session id`)},
 		{"no session id", func() io.Reader { return strings.NewReader(`{"cwd":"/x"}`) }, regexp.MustCompile(`session id`)},
 		{"session id with a path", func() io.Reader { return strings.NewReader(`{"session_id":"../../etc","cwd":"/x"}`) }, regexp.MustCompile(`session id`)},
+		{"NUL in the cwd", func() io.Reader { return strings.NewReader(`{"session_id":"s-1","cwd":"/x\u0000y"}`) }, regexp.MustCompile(`NUL`)},
 		{"pre-parse: control character", func() io.Reader { return strings.NewReader("{\"session_id\":\"s\"}\x01") }, regexp.MustCompile(`control character`)},
 		{"pre-parse: invalid UTF-8", func() io.Reader { return strings.NewReader("{\"session_id\":\"s\",\"cwd\":\"\xff\"}") }, regexp.MustCompile(`UTF-8`)},
 	}
@@ -90,7 +92,7 @@ func TestNotSetUp(t *testing.T) {
 // A refused config is exit 1 (factory#134 Q4).
 func TestRefusedConfig(t *testing.T) {
 	env, _, _ := fixture(t)
-	if err := os.WriteFile(env["FACTORY_CONFIG"], []byte("FACTORY_SCRATCH_ROOT=/a\nFACTORY_SCRATCH_ROOT=/b\n"), 0o644); err != nil {
+	if err := os.WriteFile(env["FACTORY_CONFIG"], []byte("FACTORY_SCRATCH_ROOT=/a\nFACTORY_SCRATCH_ROOT=/b\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
@@ -111,6 +113,13 @@ func TestWritesLine(t *testing.T) {
 	}
 	if fi, err := os.Stat(filepath.Join(sr, "-Users-someone-my-proj/sess-2/scratchpad/tmp")); err != nil || !fi.IsDir() {
 		t.Fatalf("tmp folder not created: %v", err)
+	}
+	// A cwd with trailing newlines reads as the shell read it, $(jq -r …).
+	if got := Run(strings.NewReader(`{"session_id":"sess-2","cwd":"/Users/someone/my_proj\n\n"}`), env, io.Discard); got != 0 {
+		t.Fatalf("trailing newline: exit %d", got)
+	}
+	if b, _ := os.ReadFile(ef); string(b) != want {
+		t.Fatalf("trailing newline: env file %q, want %q", b, want)
 	}
 	// Run again: still one line.
 	Run(strings.NewReader(`{"session_id":"sess-2","cwd":"/Users/someone/my_proj"}`), env, io.Discard)

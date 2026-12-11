@@ -1,0 +1,279 @@
+//go:build hookdiff
+
+package hookreplay
+
+// The fuzz differential (Alexis, 2026-12-10, the standard for every move-to-Go
+// item): generated payloads run through main's shell hooks (git show
+// RefCommit:hooks/...) and the Go hooks (internal/deleteguard with the clone's
+// analysis, internal/sessiontmp), on one fixture config, and the test fails
+// when the shell refuses an input that Go accepts.
+//
+//   - delete-guard: refused is any exit but 0 (the shell denies with 2); Go
+//     accepts with 0. Go must exit 0 or 2, nothing else.
+//   - session-tmpdir: accepted is "wrote the TMPDIR line". The shell refused
+//     when it exited non-zero or wrote nothing (main's hook exits 0 on a bad
+//     payload, the fail-open rows); Go must then write nothing. When both
+//     write, the lines must be the same.
+//
+// The shell runs under LC_ALL=C and LC_ALL=C.UTF-8, and an input counts as
+// refused when either refuses it (grep, sed and awk read invalid UTF-8
+// differently under the two). Bash, jq or git missing, or the reference not
+// readable, fails the test, never skips it (K1).
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	osexec "os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/ae-lexs/ai-software-factory/internal/deleteguard"
+	"github.com/ae-lexs/ai-software-factory/internal/sessiontmp"
+)
+
+type world struct {
+	repo, ref, home, scratch, clone, notes, cfg, sid string
+}
+
+var (
+	once sync.Once
+	w    world
+	werr error
+)
+
+type envMap map[string]string
+
+func (m envMap) Getenv(k string) string { return m[k] }
+
+func setup(tb testing.TB) world {
+	tb.Helper()
+	once.Do(func() { w, werr = build() })
+	if werr != nil {
+		tb.Fatal(werr)
+	}
+	return w
+}
+
+func build() (world, error) {
+	for _, t := range []string{"bash", "jq", "git", "go"} {
+		if _, err := osexec.LookPath(t); err != nil {
+			return world{}, errors.New(t + " is needed for the hook differential: " + err.Error())
+		}
+	}
+	repo, err := filepath.Abs("../..")
+	if err != nil {
+		return world{}, err
+	}
+	d, err := os.MkdirTemp("", "hookdiff.")
+	if err != nil {
+		return world{}, err
+	}
+	d, err = filepath.EvalSymlinks(d)
+	if err != nil {
+		return world{}, err
+	}
+	x := world{repo: repo, ref: filepath.Join(d, "ref"), home: filepath.Join(d, "home"), sid: "sess-A"}
+	x.scratch = filepath.Join(d, "scratch")
+	x.clone = filepath.Join(x.home, "projects", "app")
+	x.notes = filepath.Join(x.home, "projects", "notes")
+	for _, p := range []string{x.ref + "/hooks", x.ref + "/scripts", x.ref + "/bin", x.clone + "/src", x.notes + "/work", x.notes + "/prompts", x.scratch + "/proj/" + x.sid + "/scratchpad"} {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			return world{}, err
+		}
+	}
+	b := osexec.Command("go", "build", "-buildvcs=false", "-o", x.ref+"/bin/factory", "./cmd/factory") //nolint:gosec // G204: the module's own binary
+	b.Dir = repo
+	if out, err := b.CombinedOutput(); err != nil {
+		return world{}, errors.New("go build: " + err.Error() + ": " + string(out))
+	}
+	for _, h := range []string{"claude-delete-guard", "claude-session-tmpdir"} {
+		g := osexec.Command("git", "-C", repo, "show", RefCommit+":hooks/"+h) //nolint:gosec // G204: a fixed path at a fixed commit
+		src, err := g.Output()
+		if err != nil {
+			return world{}, errors.New("the reference hook " + h + " can't be read from git at " + RefCommit + ": " + err.Error())
+		}
+		if err := os.WriteFile(x.ref+"/hooks/"+h, src, 0o755); err != nil { //nolint:gosec // an executable fixture
+			return world{}, err
+		}
+	}
+	// main's factory-config.sh is the wrapper of the Go reader (#134); the
+	// reference calls it without FACTORY_CLONE, so no pin check.
+	if err := os.WriteFile(x.ref+"/scripts/factory-config.sh", []byte("#!/usr/bin/env bash\nexec \""+x.ref+"/bin/factory\" config \"$@\"\n"), 0o755); err != nil { //nolint:gosec // an executable fixture
+		return world{}, err
+	}
+	x.cfg = filepath.Join(d, "config")
+	cfg := "FACTORY_REPOS=( \"acme/app|" + x.notes + "/work|" + x.clone + "\" )\n" +
+		"FACTORY_NOTES_REPO=\"" + x.notes + "\"\nFACTORY_PROMPTS=\"" + x.notes + "/prompts\"\n" +
+		"FACTORY_SCRATCH_ROOT=\"" + x.scratch + "\"\nFACTORY_PROJECTS_ROOT=\"" + x.home + "/projects\"\n"
+	if err := os.WriteFile(x.cfg, []byte(cfg), 0o600); err != nil {
+		return world{}, err
+	}
+	// One environment for both sides: the analysis Go runs inherits it.
+	for k, v := range map[string]string{"HOME": x.home, "FACTORY_CONFIG": x.cfg, "TMPDIR": "/tmp"} {
+		if err := os.Setenv(k, v); err != nil {
+			return world{}, err
+		}
+	}
+	for _, k := range []string{"CLAUDE_CODE_SESSION_ID", "FACTORY_SESSION_ID", "XDG_CONFIG_HOME", "FACTORY_DELETE_ROOTS", "CLAUDE_ENV_FILE"} {
+		_ = os.Unsetenv(k)
+	}
+	return x, nil
+}
+
+// shell runs a reference hook on in under locale; it returns the exit code.
+func shell(tb testing.TB, x world, hook, locale string, in []byte, extra ...string) int {
+	tb.Helper()
+	c := osexec.Command("bash", x.ref+"/hooks/"+hook) //nolint:gosec // G204: the reference hook, run on test inputs
+	c.Env = append(append(os.Environ(), "LC_ALL="+locale), extra...)
+	c.Stdin = bytes.NewReader(in)
+	c.Stdout, c.Stderr = io.Discard, io.Discard
+	err := c.Run()
+	if err == nil {
+		return 0
+	}
+	var ee *osexec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode()
+	}
+	tb.Fatalf("the reference %s can't run: %v", hook, err)
+	return -1
+}
+
+func goEnv(x world) envMap {
+	return envMap{"FACTORY_CLONE": x.repo, "FACTORY_CONFIG": x.cfg, "HOME": x.home}
+}
+
+func checkGuard(t *testing.T, in []byte) {
+	x := setup(t)
+	var stderr bytes.Buffer
+	g := deleteguard.Run(context.Background(), bytes.NewReader(in), goEnv(x), &stderr)
+	if g != 0 && g != 2 {
+		t.Fatalf("Go guard exit %d (only 0 and 2 are answers): %q; stderr %q", g, in, stderr.String())
+	}
+	if g != 0 {
+		return
+	}
+	for _, loc := range []string{"C", "C.UTF-8"} {
+		if s := shell(t, x, "claude-delete-guard", loc, in); s != 0 {
+			t.Fatalf("the shell guard refuses (exit %d, LC_ALL=%s) what the Go guard allows: %q", s, loc, in)
+		}
+	}
+}
+
+func checkTmpdir(t *testing.T, in []byte) {
+	x := setup(t)
+	d := t.TempDir()
+	ge, se := filepath.Join(d, "go.env"), filepath.Join(d, "sh.env")
+	env := goEnv(x)
+	env["CLAUDE_ENV_FILE"] = ge
+	for _, f := range []string{ge, se} {
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := sessiontmp.Run(bytes.NewReader(in), env, io.Discard)
+	gl, _ := os.ReadFile(ge) //nolint:gosec // the test's own file
+	if g != 0 && g != 1 {
+		t.Fatalf("Go tmpdir exit %d (only 0 and 1): %q", g, in)
+	}
+	if len(gl) == 0 {
+		return
+	}
+	for _, loc := range []string{"C", "C.UTF-8"} {
+		if err := os.WriteFile(se, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s := shell(t, x, "claude-session-tmpdir", loc, in, "CLAUDE_ENV_FILE="+se)
+		sl, _ := os.ReadFile(se) //nolint:gosec // the test's own file
+		if s != 0 || len(sl) == 0 {
+			t.Fatalf("the shell hook refuses (exit %d, %d bytes written, LC_ALL=%s) what Go accepts (wrote %q): %q", s, len(sl), loc, gl, in)
+		}
+		if !bytes.Equal(gl, sl) {
+			t.Fatalf("Go wrote %q, the shell wrote %q (LC_ALL=%s): %q", gl, sl, loc, in)
+		}
+	}
+}
+
+// seeds are the payload shapes of the unit tests, the fail-closed rows and the
+// guard's cases, with the fixture's paths filled in by expand.
+var seeds = []string{
+	"", " ", "\n", "garbage\n", "{}", "[]", "null", `"Bash"`, "5",
+	`{"tool_name":"Bash"}`, `{"tool_name":"Write","tool_input":{"file_path":"/etc/x"}}`,
+	`{"tool_name":null}`, `{"tool_name":5}`, `{"tool_name":"Bash","tool_input":"rm -rf /"}`,
+	`{"tool_name":"Bash","tool_input":{"command":["rm"]}}`,
+	`{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"/tmp","session_id":"sess-A"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"rm -rf /etc/zz"},"cwd":"/tmp"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"/bin/rm -rf /etc/zz"},"cwd":"/tmp"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"env rm -rf /etc/zz"},"cwd":"/tmp"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"rm -f @SC@/file.log"},"cwd":"@SC@","session_id":"sess-A"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"rm @C@/src/x.go"},"cwd":"@C@","session_id":"sess-A"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"cd @SC@ && rm -rf ../../x"},"cwd":"@C@","session_id":"sess-A"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"find @H@ -delete"},"cwd":"@C@"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"git push --no-verify"},"cwd":"@C@"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"bash -c 'rm -rf /'"},"cwd":"@C@"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"ls\u0000rm -rf /etc"},"cwd":"/tmp"}`,
+	`{"tool_name":"Bash","tool_input":{"command":"rm -rf /etc/zz"},"cwd":"/tmp\u0000x"}`,
+	"{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"ls\"}}\x01",
+	"{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"rm -rf /\xff\"}}",
+	"{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"ls\"}}\r\n",
+	`{"tool_name":"Bash","tool_input":{"command":"ls"}} {"tool_name":"Bash"}`,
+	`{"session_id":"sess-A","cwd":"/x","hook_event_name":"SessionStart","source":"startup"}`,
+	`{"session_id":"sess-new","cwd":"/Users/someone/my_proj"}`,
+	`{"session_id":"../../etc","cwd":"/x"}`, `{"session_id":"","cwd":"/x"}`, `{"session_id":5}`,
+	`{"cwd":"/x"}`, `{"session_id":"s-1"}`, `{"session_id":"s-1","cwd":"/a b/c"}`,
+	"{\"session_id\":\"s-1\",\"cwd\":\"/x\"}\x01",
+}
+
+func expand(x world, s string) []byte {
+	return []byte(strings.NewReplacer("@SC@", x.scratch+"/proj/"+x.sid+"/scratchpad", "@C@", x.clone, "@H@", x.home).Replace(s))
+}
+
+func FuzzDeleteGuard(f *testing.F) {
+	x := setup(f)
+	for _, s := range seeds {
+		f.Add(expand(x, s))
+	}
+	f.Fuzz(checkGuard)
+}
+
+func FuzzSessionTmpdir(f *testing.F) {
+	x := setup(f)
+	for _, s := range seeds {
+		f.Add(expand(x, s))
+	}
+	f.Fuzz(checkTmpdir)
+}
+
+// TestFixtureDecides keeps the differential from passing vacuously: in this
+// fixture the Go guard allows a delete inside a root and denies one outside,
+// and both tmpdir hooks write the line for a good payload.
+func TestFixtureDecides(t *testing.T) {
+	x := setup(t)
+	for in, want := range map[string]int{
+		`{"tool_name":"Bash","tool_input":{"command":"rm -f @SC@/file.log"},"cwd":"@SC@","session_id":"sess-A"}`: 0,
+		`{"tool_name":"Bash","tool_input":{"command":"rm -rf /etc/zz"},"cwd":"/tmp"}`:                            2,
+	} {
+		b := expand(x, in)
+		var stderr bytes.Buffer
+		if g := deleteguard.Run(context.Background(), bytes.NewReader(b), goEnv(x), &stderr); g != want {
+			t.Fatalf("Go guard exit %d, want %d: %s; stderr %q", g, want, b, stderr.String())
+		}
+		if s := shell(t, x, "claude-delete-guard", "C.UTF-8", b); s != want {
+			t.Fatalf("shell guard exit %d, want %d: %s", s, want, b)
+		}
+	}
+	ef := filepath.Join(t.TempDir(), "env")
+	env := goEnv(x)
+	env["CLAUDE_ENV_FILE"] = ef
+	if g := sessiontmp.Run(strings.NewReader(`{"session_id":"sess-A","cwd":"/x"}`), env, io.Discard); g != 0 {
+		t.Fatalf("Go tmpdir exit %d", g)
+	}
+	if b, _ := os.ReadFile(ef); !strings.HasPrefix(string(b), "export TMPDIR=") { //nolint:gosec // the test's own file
+		t.Fatalf("Go tmpdir wrote %q", b)
+	}
+}

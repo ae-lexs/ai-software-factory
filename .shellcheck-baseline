@@ -1,8 +1,8 @@
 # ShellCheck findings that existed when the baseline was taken: <count> <code> <file>.
 # Rewritten by: make lint-baseline (scripts/shellcheck-baseline.sh update). Only shrink it.
-2 SC1003 hooks/claude-delete-guard
-2 SC2088 hooks/claude-delete-guard
-1 SC2206 hooks/claude-delete-guard
+2 SC1003 hooks/lib/delete-guard-analysis.sh
+2 SC2088 hooks/lib/delete-guard-analysis.sh
+1 SC2206 hooks/lib/delete-guard-analysis.sh
 1 SC2001 hooks/notes-pre-commit
 2 SC1010 scripts/merge-checks.sh
 1 SC1003 scripts/public-artifact-check.sh

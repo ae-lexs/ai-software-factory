@@ -42,12 +42,20 @@ func TestRunPinCheck(t *testing.T) {
 		{name: "session-check, unreadable prompt: 2", own: "dev", env: mapEnv{}, args: []string{"session-check", none, "s-1"}, code: 2, err: "cannot read"},
 		{name: "no arguments: usage", own: "dev", env: mapEnv{}, code: 2, err: "usage"},
 		{name: "an unknown subcommand: usage", own: "dev", env: mapEnv{}, args: []string{"nope"}, code: 2, err: "usage"},
+		{name: "hook pin differs: 3 before the payload is read (#163)", own: "0.8.0", env: mapEnv{"FACTORY_CLONE": clone}, args: []string{"hook", "delete-guard"}, code: 3, err: "this binary is 0.8.0"},
+		{name: "hook session-tmpdir pin differs: 3", own: "0.8.0", env: mapEnv{"FACTORY_CLONE": clone}, args: []string{"hook", "session-tmpdir"}, code: 3, err: "REFUSED"},
+		{name: "hook --help needs no pin", own: "0.8.0", env: mapEnv{"FACTORY_CLONE": clone}, args: []string{"hook", "delete-guard", "--help"}, code: 0},
+		{name: "hook with no name: usage", own: "dev", env: mapEnv{}, args: []string{"hook"}, code: 2, err: "usage"},
+		{name: "hook with an unknown name: usage", own: "dev", env: mapEnv{}, args: []string{"hook", "nope"}, code: 2, err: "usage"},
+		{name: "hook with an extra argument: usage", own: "dev", env: mapEnv{}, args: []string{"hook", "delete-guard", "x"}, code: 2, err: "usage"},
+		{name: "hook delete-guard, empty stdin: denied (2)", own: "dev", env: mapEnv{}, args: []string{"hook", "delete-guard"}, code: 2, err: "denied: empty hook input"},
+		{name: "hook session-tmpdir, empty stdin: 1", own: "dev", env: mapEnv{}, args: []string{"hook", "session-tmpdir"}, code: 1, err: "payload is empty"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			version = c.own
 			var o, e bytes.Buffer
-			code := run(context.Background(), c.args, c.env, &o, &e)
+			code := run(context.Background(), c.args, c.env, strings.NewReader(""), &o, &e)
 			if code != c.code {
 				t.Fatalf("exit %d, want %d; stderr %q", code, c.code, e.String())
 			}

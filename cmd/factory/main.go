@@ -2,6 +2,8 @@
 // codes only; each subcommand's logic is under internal/. Slice 1
 // (factory#134): `factory config`, the reader behind scripts/factory-config.sh.
 // factory#102: `factory session-check`, behind scripts/session-check.sh.
+// factory#163: `factory hook session-tmpdir|delete-guard`, behind the two
+// Claude Code hook wrappers in hooks/.
 package main
 
 import (
@@ -11,8 +13,10 @@ import (
 	"os"
 
 	"github.com/ae-lexs/ai-software-factory/internal/config"
+	"github.com/ae-lexs/ai-software-factory/internal/deleteguard"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
+	"github.com/ae-lexs/ai-software-factory/internal/sessiontmp"
 )
 
 // version is stamped by `make install` (-ldflags "-X main.version=..."), from
@@ -20,12 +24,14 @@ import (
 var version = "dev"
 
 const usage = `usage: factory version | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
+       factory hook session-tmpdir|delete-guard
 
   factory version            print this binary's version (no pin check)
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
                              stamps the binary with it); exit 3 if it can't be read
   factory config ...         the local config; factory config --help
   factory session-check ...  the fresh-session check; factory session-check --help
+  factory hook NAME          a Claude Code hook, the payload on stdin; factory hook NAME --help
 
 With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
 version and pin first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
@@ -37,10 +43,10 @@ type osEnv struct{}
 func (osEnv) Getenv(k string) string { return os.Getenv(k) }
 
 func main() {
-	os.Exit(run(context.Background(), os.Args[1:], osEnv{}, os.Stdout, os.Stderr))
+	os.Exit(run(context.Background(), os.Args[1:], osEnv{}, os.Stdin, os.Stdout, os.Stderr))
 }
 
-func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return config.Usage
@@ -81,10 +87,41 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 			}
 		}
 		return sessioncheck.Run(ctx, args[1:], env, stdout, stderr)
+	case "hook":
+		return hook(ctx, args[1:], env, stdin, stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
 		return config.OK
 	}
 	fmt.Fprint(stderr, usage)
 	return config.Usage
+}
+
+// hook runs one Claude Code hook. Its exit codes are the hook's (0 and 2 for
+// delete-guard, 0 and 1 for session-tmpdir); usage (2) and a pin mismatch (3)
+// are mapped by the hook's wrapper to the hook's fail-closed code (A1).
+func hook(ctx context.Context, args []string, env config.Env, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 || len(args) > 2 || (len(args) == 2 && !config.IsHelp(args[1:])) {
+		fmt.Fprint(stderr, usage)
+		return config.Usage
+	}
+	help := map[string]string{"session-tmpdir": sessiontmp.Help, "delete-guard": deleteguard.Help}[args[0]]
+	if help == "" {
+		fmt.Fprint(stderr, usage)
+		return config.Usage
+	}
+	if len(args) == 2 {
+		fmt.Fprint(stdout, help)
+		return config.OK
+	}
+	if clone := env.Getenv("FACTORY_CLONE"); clone != "" {
+		if err := pin.Check(ctx, clone, version); err != nil {
+			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+			return config.Refused
+		}
+	}
+	if args[0] == "session-tmpdir" {
+		return sessiontmp.Run(stdin, env, stderr)
+	}
+	return deleteguard.Run(ctx, stdin, env, stderr)
 }

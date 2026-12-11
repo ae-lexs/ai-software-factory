@@ -214,8 +214,13 @@ FACTORY_CONFIG="${T}/config.norepos" case_ "#134 F1 roots refused (no FACTORY_RE
 # Review attempt 1 (PR #131): the reader's stderr is never read as a root. A copy
 # of the guard runs against a stub reader that wraps the real one and prints
 # home on stderr on every call.
-mkdir -p "${T}/stub/hooks" "${T}/stub/scripts"
+# Since factory#163 Go reads the config in-process (no reader stdout or stderr
+# to mix up), so the stub reader is never called; the stub clone holds the
+# wrapper, the analysis, the binary and factory.yaml, so both cases run the real
+# Go entry (before #163 the first case could also pass on a 127).
+mkdir -p "${T}/stub/hooks/lib" "${T}/stub/scripts" "${T}/stub/bin"
 cp "${G}" "${T}/stub/hooks/claude-delete-guard"
+cp "${HERE}/../hooks/lib/delete-guard-analysis.sh" "${T}/stub/hooks/lib/"; cp "${HERE}/../bin/factory" "${T}/stub/bin/factory"; cp "${HERE}/../factory.yaml" "${T}/stub/factory.yaml"
 cat >"${T}/stub/scripts/factory-config.sh" <<EOF
 #!/usr/bin/env bash
 "${HERE}/factory-config.sh" "\$@"; rc=\$?; echo "${H}" >&2; exit "\${rc}"
