@@ -26,12 +26,12 @@ linters:
     depguard:
       rules:
         yaml:
-          files: ["$all", "!**/internal/pin/**"]
+          files: ["$all", "!**/internal/yamlio/**"]
           deny:
             - pkg: go.yaml.in/yaml
-              desc: "only internal/pin may import the YAML library (ADR-001 D4)"
+              desc: "only internal/yamlio may import the YAML library (ADR-001 D4)"
             - pkg: gopkg.in/yaml
-              desc: "unmaintained; the factory uses go.yaml.in/yaml/v4 in internal/pin (ADR-001 D4)"
+              desc: "unmaintained; the factory uses go.yaml.in/yaml/v4 in internal/yamlio (ADR-001 D4)"
         shell-syntax:
           files: ["$all", "!**/internal/shconfig/**"]
           deny:

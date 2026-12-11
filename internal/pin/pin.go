@@ -1,10 +1,10 @@
 // Package pin reads the version of `factory` a factory clone expects:
-// tooling.factory.version in its factory.yaml (ADR-001 D5). It is the only
-// package that imports the YAML library (ADR-001 D4, enforced by depguard).
+// tooling.factory.version in its factory.yaml (ADR-001 D5). It decodes the
+// file through internal/yamlio, the only package that imports the YAML
+// library (ADR-001 D4, enforced by depguard).
 package pin
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"go.yaml.in/yaml/v4"
+	"github.com/ae-lexs/ai-software-factory/internal/yamlio"
 )
 
 // ErrUnreadable is returned when the pin can't be read: the file is missing or
@@ -45,7 +45,7 @@ func Read(ctx context.Context, path string) (string, error) {
 	}
 	var f file
 	// Unique keys are on by default in v4 (a repeated key is an error).
-	if err := yaml.NewDecoder(bytes.NewReader(b)).Decode(&f); err != nil {
+	if err := yamlio.Decode(b, &f); err != nil {
 		return "", fmt.Errorf("%w: %s: %w", ErrUnreadable, path, err)
 	}
 	v := f.Tooling.Factory.Version

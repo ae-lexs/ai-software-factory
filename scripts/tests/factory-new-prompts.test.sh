@@ -31,7 +31,9 @@ P() { # file session [entered]
 }
 
 # factory-new.sh compiled-prompt refuses a new prompt in the session that ran the previous one.
-FW="${T}/fw"; mkdir -p "${FW}/7"
+# Each fixture has a manifest in an execute entry: since #102 Q2, factory-new
+# refuses to write a prompt without one (cases below).
+FW="${T}/fw"; mkm "${FW}/7" 1
 printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FW}" >"${T}/fw.config"
 prompt "${FW}/7/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
 nw() { env FACTORY_CONFIG="${T}/fw.config" FACTORY_SESSION_ID="$1" "${HERE}/factory-new.sh" compiled-prompt acme/app#7 >/dev/null 2>&1; }
@@ -43,7 +45,7 @@ if [[ ${rc} -eq 0 && -e "${FW}/7/prompt-execute-2.md" ]]; then pass=$((pass+1));
 printf '%-4s %-40s want=0 got=%s\n' "${s}" "factory-new: another session: prompt-execute-2 written" "${rc}"
 # Review F1 (a), one rule in both places: factory-new numbers after the highest
 # prompt, so the prompt it writes is the newest one --attempt reads.
-FG="${T}/fg"; mkdir -p "${FG}/7"
+FG="${T}/fg"; mkm "${FG}/7" 1
 printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FG}" >"${T}/fg.config"
 prompt "${FG}/7/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
 prompt "${FG}/7/prompt-execute-3.md" "**Ran in session:** ${BT}bbbb-2222${BT}"
@@ -72,6 +74,45 @@ FE="${T}/fe"; mkm "${FE}/7" 2; printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\
 fn_case "factory-new: first prompt written" 0 'prompt-execute-1.md' "${T}/fe.config"
 if grep -qF "**Stage entered:** ${BT}2026-12-05T02:00:00Z${BT}" "${FE}/7/prompt-execute-1.md"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-40s\n' "${s}" "factory-new: Stage entered = the current execute entry"
+
+# ---- #102 Q2 (K1; #101 rows 104-107): the manifest missing, unreadable, empty,
+# or not in an execute entry: exit 2, a factory-new message, nothing written.
+q2() { # name pattern setup-fn
+  local d="${T}/q2-$3"; mkdir -p "${d}/7"; printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${d}" >"${d}.config"
+  "$3" "${d}/7/manifest.md"
+  fn_case "$1" 2 "$2" "${d}.config"
+  if [[ -z "$(find "${d}/7" -name 'prompt-*' -print -quit)" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+  printf '%-4s %-40s\n' "${s}" "  ...and no prompt written"
+}
+m_missing() { :; }
+m_unreadable() { echo x >"$1"; chmod 000 "$1"; }
+m_dir() { mkdir -p "$1"; }
+m_empty() { : >"$1"; }
+m_hello() { printf 'hello world\n' >"$1"; }
+m_review() { printf -- '---\nstages:\n  - name: execute\n    entered: 2026-01-01T00:00:00Z\n  - name: review\n    entered: 2026-01-02T00:00:00Z\n---\n' >"$1"; }
+m_noentered() { printf -- '---\nstages:\n  - name: execute\n    entered: 2026-01-01T00:00:00Z\n  - name: review\n    entered: 2026-01-02T00:00:00Z\n  - name: execute\n    left: null\n---\n' >"$1"; }
+q2 "#102 Q2: manifest missing: refused" 'factory-new: REFUSED. cannot read the manifest' m_missing
+if [[ "$(id -u)" -ne 0 ]]; then q2 "#102 Q2: manifest unreadable: refused" 'factory-new: REFUSED. cannot read the manifest' m_unreadable; fi
+q2 "#102 Q2: manifest is a folder: refused" 'factory-new: REFUSED. cannot read the manifest' m_dir
+q2 "#102 Q2: manifest empty: refused" 'is empty' m_empty
+q2 "#102 Q2: manifest not in an execute entry (no frontmatter): refused" 'is not in the execute stage' m_hello
+q2 "#102 Q2: manifest in a review entry: refused" 'is not in the execute stage' m_review
+# #102 Q3 (context E7): the current execute entry has no entered; the earlier
+# execute entry's is not carried over.
+q2 "#102 Q3: current entry has no entered: refused, no carry-over" 'has no entered time' m_noentered
+# #102 review attempt 1 I3 (K1): the current execute entry's entered is not a
+# time (null, ~, a quoted value): such a prompt's Stage entered could never
+# equal what --attempt reads, so factory-new refuses with exit 2, nothing written.
+m_entered() { printf -- '---\nstages:\n  - name: execute\n    entered: %s\n    left: null\n---\n' "$2" >"$1"; }
+m_e_null() { m_entered "$1" null; }
+m_e_tilde() { m_entered "$1" '~'; }
+m_e_dquoted() { m_entered "$1" '"2026-01-01T00:00:00Z"'; }
+m_e_squoted() { m_entered "$1" "'2026-01-01T00:00:00Z'"; }
+q2 "#102 I3: entered is null: refused" 'is not a time' m_e_null
+q2 "#102 I3: entered is ~: refused" 'is not a time' m_e_tilde
+q2 "#102 I3: entered is double-quoted: refused" 'is not a time' m_e_dquoted
+q2 "#102 I3: entered is single-quoted: refused" 'is not a time' m_e_squoted
+chmod -R u+rwX "${T}" 2>/dev/null || true
 
 echo "factory-new-prompts: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

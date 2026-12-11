@@ -8,7 +8,7 @@ created: <YYYY-MM-DD>
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.7 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2).
+Compiled prompt template v0.8 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2; v0.8: a field ends at the next **Label:** on its line, #102).
 Frontmatter: checked against schemas/compiled-prompt.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh compiled-prompt OWNER/REPO#N),
 never by hand. A phase prompt (not a work item's) names `phase:` in place
@@ -27,7 +27,9 @@ Id: <work item id>-<stage>-<n>, e.g. 40-execute-1. A re-issued prompt gets a new
 
 Ran in session: filled when the prompt is stored, with the id of the session
 that runs it. The check reads the first backticked id after the label, so prose
-before or after it is allowed (#41). The manifest's owner holds a session id
+before or after it is allowed (#41). The field ends at the next **Label:** on
+its line (#102 D2 a): an id written without backticks before another field is
+no id, and the check refuses it. The manifest's owner holds a session id
 only while a stage is claimed; this field keeps it. Before step 1, the run
 checks it is not the session that ran the previous prompt, and stops if it is:
   scripts/session-check.sh <previous prompt>|none
