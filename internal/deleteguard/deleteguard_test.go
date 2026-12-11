@@ -1,0 +1,67 @@
+package deleteguard
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+type mapEnv map[string]string
+
+func (m mapEnv) Getenv(k string) string { return m[k] }
+
+// The fail-closed rows (factory#101 rows 117-119) and #158 D2: each bad
+// payload is a deny (2) with its own message. None of them reaches the
+// analysis, so no clone is needed.
+func TestBadPayload(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name string
+		in   func() io.Reader
+		want *regexp.Regexp
+	}{
+		{"row 117 stdin can't be read", func() io.Reader { f, _ := os.Open(dir); return f }, regexp.MustCompile(`denied: cannot read hook input`)},
+		{"row 118 empty", func() io.Reader { return strings.NewReader("") }, regexp.MustCompile(`denied: empty hook input`)},
+		{"blank only", func() io.Reader { return strings.NewReader("\n") }, regexp.MustCompile(`denied: empty hook input`)},
+		{"row 119 not JSON", func() io.Reader { return strings.NewReader("garbage\n") }, regexp.MustCompile(`denied: hook input is not JSON`)},
+		{"two values", func() io.Reader { return strings.NewReader(`{"tool_name":"Bash"} {}`) }, regexp.MustCompile(`denied: hook input is not JSON`)},
+		{"not an object", func() io.Reader { return strings.NewReader(`["Bash"]`) }, regexp.MustCompile(`denied: hook input is not JSON`)},
+		{"tool_name wrong type", func() io.Reader { return strings.NewReader(`{"tool_name":5}`) }, regexp.MustCompile(`denied: hook input is not JSON`)},
+		{"command wrong type", func() io.Reader { return strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":["rm"]}}`) }, regexp.MustCompile(`denied: hook input is not JSON`)},
+		{"no tool_name", func() io.Reader { return strings.NewReader(`{"cwd":"/tmp"}`) }, regexp.MustCompile(`denied: no tool_name in hook input`)},
+		{"null tool_name", func() io.Reader { return strings.NewReader(`{"tool_name":null}`) }, regexp.MustCompile(`denied: no tool_name in hook input`)},
+		{"pre-parse: control character", func() io.Reader { return strings.NewReader("{\"tool_name\":\"Bash\"}\x01") }, regexp.MustCompile(`denied: hook input .*control character`)},
+		{"pre-parse: invalid UTF-8", func() io.Reader { return strings.NewReader("{\"tool_name\":\"Write\",\"x\":\"\xff\"}") }, regexp.MustCompile(`denied: hook input .*UTF-8`)},
+		{"NUL in the command", func() io.Reader { return strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls\u0000rm -rf /etc"}}`) }, regexp.MustCompile(`denied: .*NUL`)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			if got := Run(context.Background(), c.in(), mapEnv{}, &stderr); got != 2 {
+				t.Fatalf("exit %d, want 2; stderr %q", got, stderr.String())
+			}
+			if !c.want.MatchString(stderr.String()) {
+				t.Fatalf("stderr %q does not match %s", stderr.String(), c.want)
+			}
+		})
+	}
+}
+
+// A tool other than Bash is allowed untouched, with no config and no clone.
+func TestOtherTool(t *testing.T) {
+	if got := Run(context.Background(), strings.NewReader(`{"tool_name":"Write","tool_input":{"file_path":"/etc/x"}}`), mapEnv{}, io.Discard); got != 0 {
+		t.Fatalf("exit %d, want 0", got)
+	}
+}
+
+// Bash with no FACTORY_CLONE: the analysis can't be found, so it denies.
+func TestNoClone(t *testing.T) {
+	var stderr bytes.Buffer
+	if got := Run(context.Background(), strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls"}}`), mapEnv{}, &stderr); got != 2 {
+		t.Fatalf("exit %d, want 2; stderr %q", got, stderr.String())
+	}
+}
