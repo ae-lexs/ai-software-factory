@@ -52,7 +52,7 @@ jobs:
           PATH="${gobin}:${PATH}" make install
       - name: make test (bash 3.2, BSD tools)
         env:
-          FACTORY_EXPECT_SKIPS: "adr-amendment-check artifact-check claim factory-new-prompts gate-check-advance manifest-mirror"
+          FACTORY_EXPECT_SKIPS: "adr-amendment-check artifact-check claim factory-new-prompts gate-check-advance manifest-mirror manifest-rules"
         run: make test
 
   lint:
