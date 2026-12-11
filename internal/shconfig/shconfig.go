@@ -8,8 +8,13 @@
 // entry. A value or an entry holds only printable ASCII (0x20-0x7E): every
 // other character, all non-ASCII included, is refused naming its line and
 // column (factory#134 review attempt 2 F1), so every accepted value is one
-// that bash 5's printf %q writes in its backslash form. A comment may hold any
-// character but a control character. A ~ inside double quotes is a literal
+// that bash 5's printf %q writes in its backslash form. The encoding and
+// control-character checks run first: invalid UTF-8, and a C0 control other
+// than tab and newline or DEL, are refused on any line, naming the line and
+// column, before any structure check (factory#134 review attempt 3 F1). A
+// comment may hold any character except a newline, which ends it; those
+// file-wide checks still apply to its line (factory#134 review attempt 3 F2,
+// orchestrator decision 2026-12-10). A ~ inside double quotes is a literal
 // character, as bash reads it.
 //
 // Accepted forms (factory#114 D1 (a)):
@@ -68,17 +73,25 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 	refuse := func(line int, format string, a ...any) error {
 		return &Error{Name: name, Line: line, Msg: fmt.Sprintf(format, a...)}
 	}
-	// A control character other than newline or tab is refused on any line
-	// before parsing. A newline or a tab is allowed only between words, which
-	// the value checks below enforce: a value or an entry holding one, or
-	// spanning lines, is refused (factory#114 F1, I1; factory#134 review
-	// attempt 1 F1: a newline inside double quotes added a root).
-	for i, ln := range bytes.Split(src, []byte("\n")) {
-		for _, c := range ln {
-			if (c < 0x20 && c != '\t') || c == 0x7f {
-				return nil, refuse(i+1, "a control character on this line")
-			}
+	// Encoding and control characters first, before any structure check
+	// (factory#134 review attempt 3 F1): on any line, comments included,
+	// invalid UTF-8 and a control character other than newline or tab (C0 or
+	// DEL) are refused naming their line and column. A newline or a tab is
+	// allowed only between words, which the value checks below enforce: a
+	// value or an entry holding one, or spanning lines, is refused
+	// (factory#114 F1, I1; factory#134 review attempt 1 F1: a newline inside
+	// double quotes added a root).
+	for at := 0; at < len(src); {
+		r, size := utf8.DecodeRune(src[at:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			line, col := position(src, at)
+			return nil, refuse(line, "column %d: %s; the file must be UTF-8", col, Describe(string(src), at, r))
+		case (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f:
+			line, col := position(src, at)
+			return nil, refuse(line, "a control character on this line: column %d: %s", col, Describe(string(src), at, r))
 		}
+		at += size
 	}
 	f, err := syntax.NewParser(syntax.KeepComments(true), syntax.Variant(syntax.LangBash)).Parse(bytes.NewReader(src), name)
 	if err != nil {
@@ -123,12 +136,13 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 				if el.Index != nil || el.Value == nil {
 					return nil, refuse(int(el.Pos().Line()), "a %s entry must be a double-quoted string", key)
 				}
+				entryMsg := fmt.Sprintf("a %s entry must be a double-quoted string without $, backtick, backslash or control character", key)
+				if err := printable(name, src, el.Value, "a "+key+" entry", entryMsg); err != nil {
+					return nil, err
+				}
 				v, ok := literal(el.Value)
 				if !ok || HasControl(v) || el.Value.Pos().Line() != el.Value.End().Line() {
-					return nil, refuse(int(el.Pos().Line()), "a %s entry must be a double-quoted string without $, backtick, backslash or control character", key)
-				}
-				if err := printable(name, src, el.Value, "a "+key+" entry"); err != nil {
-					return nil, err
+					return nil, refuse(int(el.Pos().Line()), "%s", entryMsg)
 				}
 				a.Array = append(a.Array, v)
 				a.Lines = append(a.Lines, int(el.Pos().Line()))
@@ -137,16 +151,17 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 			return nil, refuse(line, "%s is not an array", key)
 		default:
 			if as.Value != nil {
+				ctlMsg := fmt.Sprintf("a control character in the value of %s (a newline or a line continuation included)", key)
+				if err := printable(name, src, as.Value, "the value of "+key, ctlMsg); err != nil {
+					return nil, err
+				}
 				v, ok := literal(as.Value)
 				if !ok {
 					raw := string(src[as.Value.Pos().Offset():as.Value.End().Offset()])
 					return nil, refuse(line, badValue+" (got %s)", key, raw)
 				}
 				if HasControl(v) || as.Value.Pos().Line() != as.Value.End().Line() {
-					return nil, refuse(line, "a control character in the value of %s (a newline or a line continuation included)", key)
-				}
-				if err := printable(name, src, as.Value, "the value of "+key); err != nil {
-					return nil, err
+					return nil, refuse(line, "%s", ctlMsg)
 				}
 				a.Value = v
 			}
@@ -191,29 +206,45 @@ func NonPrintable(s string) (off int, r rune, ok bool) {
 	return 0, 0, false
 }
 
-// Describe names a character NonPrintable found: U+XXXX, or the byte when it
-// starts no valid UTF-8 sequence.
-func Describe(s string, off int, r rune) string {
-	if r == utf8.RuneError {
+// Describe names the character at byte offset off of s: U+XXXX, marked as a
+// control character for C0, DEL and C1, or the byte when it starts no valid
+// UTF-8 sequence. It decodes s itself, so a real U+FFFD is named as U+FFFD
+// (factory#134 review attempt 3 F1). r is unused, kept for callers.
+func Describe(s string, off int, _ rune) string {
+	r, size := utf8.DecodeRuneInString(s[off:])
+	switch {
+	case r == utf8.RuneError && size <= 1:
 		return fmt.Sprintf("the byte 0x%02X (not valid UTF-8)", s[off])
+	case unicode.IsControl(r):
+		return fmt.Sprintf("U+%04X (a control character)", r)
 	}
 	return fmt.Sprintf("U+%04X", r)
+}
+
+// position gives the line and column (in characters, an invalid byte counted
+// as one, from 1) of byte offset at in src.
+func position(src []byte, at int) (line, col int) {
+	start := bytes.LastIndexByte(src[:at], '\n') + 1
+	return bytes.Count(src[:at], []byte("\n")) + 1, utf8.RuneCount(src[start:at]) + 1
 }
 
 // printable refuses a word whose source text holds a character outside
 // printable ASCII, naming its line and column (counted in characters from the
 // start of the line). The source text is checked, not the decoded value, so a
-// backslash-escaped character in a bare word is caught too.
-func printable(name string, src []byte, w *syntax.Word, what string) error {
+// backslash-escaped character in a bare word is caught too. It runs before
+// the word's structure checks, so every such character gets its position
+// (factory#134 review attempt 3 F1); a control character (a tab, a newline,
+// C1) is reported under ctlMsg, the message it had before, with the position.
+func printable(name string, src []byte, w *syntax.Word, what, ctlMsg string) error {
 	raw := string(src[w.Pos().Offset():w.End().Offset()])
 	off, r, bad := NonPrintable(raw)
 	if !bad {
 		return nil
 	}
-	at := int(w.Pos().Offset()) + off
-	start := bytes.LastIndexByte(src[:at], '\n') + 1
-	col := utf8.RuneCount(src[start:at]) + 1
-	line := bytes.Count(src[:at], []byte("\n")) + 1
+	line, col := position(src, int(w.Pos().Offset())+off)
+	if r != utf8.RuneError && unicode.IsControl(r) {
+		return &Error{Name: name, Line: line, Msg: fmt.Sprintf("%s: column %d: %s", ctlMsg, col, Describe(raw, off, r))}
+	}
 	return &Error{Name: name, Line: line, Msg: fmt.Sprintf("column %d: %s, a character outside printable ASCII, in %s; a value holds only printable ASCII (0x20-0x7E)", col, Describe(raw, off, r), what)}
 }
 

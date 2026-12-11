@@ -239,8 +239,9 @@ for v in '\302\205' '\377' '\033'; do
   if [[ ${rc} -eq 3 && -z "${out}" ]] && grep -q 'FACTORY_SCRATCH_ROOT.*character 3 (' "${T}/naenv.err"; then r=0; else r=1; fi
   res "F1 (attempt 3): ${v} in a value from the environment: exit 3 naming the key and position (got ${rc})" "${r}"
 done
-# A comment may hold any character but a control character: the rule is for
-# values and entries.
+# A comment may hold any character except a newline (a tab and C1 included);
+# invalid UTF-8 and other C0 controls or DEL are refused on any line. The
+# printable-ASCII rule is for values and entries (review attempt 3 F2).
 cfg_case "F1'': non-ASCII in a comment is accepted" 0 '' "$(printf '# caf\303\251 \342\200\250\nFACTORY_REPOS=( "a/b|/w|/c" ) # na\303\257ve')
 "
 # factory#134 review attempt 1 F2: a ~ inside double quotes is a literal

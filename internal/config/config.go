@@ -136,14 +136,16 @@ func Load(path string, env Env) (*Config, error) {
 	// deletion guard and the sandbox make it a root (factory#134 review attempt 1 F1).
 	for _, k := range scalars {
 		v := c.Values[k]
-		if shconfig.HasControl(v) {
-			return nil, refused(path, fmt.Sprintf(": the value of %s from the environment holds a control character (a newline included)", k))
-		}
 		// Only printable ASCII, as in the file (factory#134 review attempt 2
-		// F1). The position counts characters from 1; every one before it is
-		// ASCII, so it is the byte offset plus one.
+		// F1), checked first so every refusal names the character and its
+		// position, a control character and invalid UTF-8 included (review
+		// attempt 3 F1). The position counts characters from 1; every one
+		// before it is ASCII, so it is the byte offset plus one.
 		if off, r, bad := shconfig.NonPrintable(v); bad {
 			return nil, refused(path, fmt.Sprintf(": the value of %s from the environment holds a character outside printable ASCII at character %d (%s); a value holds only printable ASCII (0x20-0x7E)", k, off+1, shconfig.Describe(v, off, r)))
+		}
+		if shconfig.HasControl(v) {
+			return nil, refused(path, fmt.Sprintf(": the value of %s from the environment holds a control character (a newline included)", k))
 		}
 	}
 	return c, nil
@@ -244,10 +246,12 @@ assignments of literal values and comments (no command, expansion, $(...),
 backtick, unquoted ~ or single quote; a ~ inside double quotes is a literal
 character); FACTORY_REPOS is the only array; an unknown or repeated key, or a
 control character (a newline included) in a value or an entry, is refused
-(exit 3, naming the line). A value or an entry holds only printable ASCII
-(0x20-0x7E): any other character, all non-ASCII included, is refused (exit 3,
-naming its line and column); a comment may hold any character but a control
-character. A key the config leaves out is filled from the environment, under
+(exit 3). A value or an entry holds only printable ASCII (0x20-0x7E): any
+other character, all non-ASCII included, is refused (exit 3, naming its line
+and column). Invalid UTF-8, and a control character other than tab or
+newline, are refused on any line, comments included (exit 3, naming the line
+and column); otherwise a comment may hold any character except a newline,
+which ends it. A key the config leaves out is filled from the environment, under
 the same rules (exit 3 naming the key and the character's position). env and
 locate print values byte-identical to bash 5's printf %q (a leading ~ as \~);
 that holds over the accepted set, printable ASCII.

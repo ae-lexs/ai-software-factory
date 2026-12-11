@@ -48,11 +48,32 @@ func TestParseTildeInQuotes(t *testing.T) {
 }
 
 // TestParseNonASCIIComment: the printable-ASCII rule is for values and
-// entries; a comment may hold any character but a control character.
+// entries; a comment may hold any character except a newline (C1 and a tab
+// included), while invalid UTF-8 and other C0 controls or DEL are refused on
+// any line (factory#134 review attempt 3 F2).
 func TestParseNonASCIIComment(t *testing.T) {
 	got, err := Parse("cfg", []byte("# café \u2028\nFACTORY_HOME=/a # naïve\n"), rules)
 	if err != nil || len(got) != 1 || got[0].Value != "/a" {
 		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+// TestParseCommentRule pins the comment rule as documented (factory#134 review
+// attempt 3 F2): a tab and a C1 control in a comment are accepted; invalid
+// UTF-8 or an escape character in a comment is refused with its column.
+func TestParseCommentRule(t *testing.T) {
+	for _, src := range []string{"# tab\there\nFACTORY_HOME=/a\n", "# C1 \u0085 here\nFACTORY_HOME=/a\n"} {
+		if got, err := Parse("cfg", []byte(src), rules); err != nil || len(got) != 1 || got[0].Value != "/a" {
+			t.Errorf("Parse(%q) = %+v, %v; want FACTORY_HOME=/a", src, got, err)
+		}
+	}
+	for _, c := range []struct{ src, msg string }{
+		{"# bad \xff\nFACTORY_HOME=/a\n", "cfg:1: column 7: the byte 0xFF (not valid UTF-8)"},
+		{"FACTORY_HOME=/a # esc \x1b\n", "cfg:1: a control character on this line: column 23: U+001B (a control character)"},
+	} {
+		if _, err := Parse("cfg", []byte(c.src), rules); err == nil || !strings.Contains(err.Error(), c.msg) {
+			t.Errorf("Parse(%q) = %v; want %q", c.src, err, c.msg)
+		}
 	}
 }
 
