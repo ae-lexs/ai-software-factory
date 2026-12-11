@@ -71,6 +71,9 @@ func Run(ctx context.Context, stdin io.Reader, env config.Env, stderr io.Writer)
 	if strings.ContainsRune(tool, 0) {
 		return deny(stderr, "hook input's tool_name holds a NUL byte")
 	}
+	// $( ) also dropped trailing newlines: "Bash\n" was Bash to the shell, and
+	// "\n" no name at all (the #163 fuzz, run 3).
+	tool = strings.TrimRight(tool, "\n")
 	if tool == "" {
 		return deny(stderr, "no tool_name in hook input")
 	}

@@ -23,11 +23,14 @@ package hookreplay
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -276,4 +279,154 @@ func TestFixtureDecides(t *testing.T) {
 	if b, _ := os.ReadFile(ef); !strings.HasPrefix(string(b), "export TMPDIR=") { //nolint:gosec // the test's own file
 		t.Fatalf("Go tmpdir wrote %q", b)
 	}
+}
+
+// TestReplay is the ADR-001 D3 replay (#158 Proposed 4): every Bash command in
+// the operator's Claude Code transcripts, with its cwd and session id, runs
+// through main's shell guard and the Go guard on the fixture config; one
+// SessionStart payload per transcript runs through both tmpdir hooks. It runs
+// only when HOOKREPLAY=1, finds the transcripts through Claude Code's own
+// location (CLAUDE_CONFIG_DIR, else ~/.claude), and logs counts and reason
+// classes only, never a command. It fails on any input the shell refuses and
+// Go accepts, and when it finds no transcripts (K1).
+func TestReplay(t *testing.T) {
+	if os.Getenv("HOOKREPLAY") != "1" {
+		t.Skip("HOOKREPLAY=1 runs the replay over the local transcripts")
+	}
+	base := os.Getenv("CLAUDE_CONFIG_DIR")
+	if base == "" {
+		base = filepath.Join(os.Getenv("REPLAY_HOME"), ".claude")
+	}
+	files, _ := filepath.Glob(filepath.Join(base, "projects", "*", "*.jsonl"))
+	if len(files) == 0 {
+		t.Fatalf("no transcripts under %s/projects", base)
+	}
+	x := setup(t)
+	type job struct{ guard, tmp []byte }
+	jobs := make(chan job)
+	var mu sync.Mutex
+	counts := map[string]int{}
+	add := func(k string) { mu.Lock(); counts[k]++; mu.Unlock() }
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				if j.guard != nil {
+					var se bytes.Buffer
+					g := deleteguard.Run(context.Background(), bytes.NewReader(j.guard), goEnv(x), &se)
+					s := shell(t, x, "claude-delete-guard", "C.UTF-8", j.guard)
+					switch {
+					case g == 0 && s == 0:
+						add("guard agree allow")
+					case g == 2 && s == 2:
+						add("guard agree deny")
+					case g == 0:
+						add("guard GO ALLOWS, SHELL DENIES")
+					default:
+						add("guard go denies, shell allows: " + reason(se.String()))
+					}
+				}
+				if j.tmp != nil {
+					d := t.TempDir()
+					env := goEnv(x)
+					env["CLAUDE_ENV_FILE"] = filepath.Join(d, "go.env")
+					g := sessiontmp.Run(bytes.NewReader(j.tmp), env, io.Discard)
+					gl, _ := os.ReadFile(env["CLAUDE_ENV_FILE"]) //nolint:gosec // the test's own file
+					s := shell(t, x, "claude-session-tmpdir", "C.UTF-8", j.tmp, "CLAUDE_ENV_FILE="+filepath.Join(d, "sh.env"))
+					sl, _ := os.ReadFile(filepath.Join(d, "sh.env")) //nolint:gosec // the test's own file
+					switch {
+					case len(gl) > 0 && (s != 0 || len(sl) == 0):
+						add("tmpdir GO WRITES, SHELL DOES NOT")
+					case !bytes.Equal(gl, sl):
+						add("tmpdir lines differ")
+					default:
+						add("tmpdir agree, exit go=" + strconv.Itoa(g) + " shell=" + strconv.Itoa(s))
+					}
+				}
+			}
+		}()
+	}
+	for _, f := range files {
+		src, err := os.ReadFile(f) //nolint:gosec // the operator's transcript, read only
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sid, cwd string
+		for _, line := range bytes.Split(src, []byte("\n")) {
+			var l struct {
+				Type      string `json:"type"`
+				Cwd       string `json:"cwd"`
+				SessionID string `json:"sessionId"`
+				Message   struct {
+					Content json.RawMessage `json:"content"`
+				} `json:"message"`
+			}
+			if json.Unmarshal(line, &l) != nil {
+				continue
+			}
+			if sid == "" && l.SessionID != "" {
+				sid, cwd = l.SessionID, l.Cwd
+			}
+			var parts []struct {
+				Type  string `json:"type"`
+				Name  string `json:"name"`
+				Input struct {
+					Command *string `json:"command"`
+				} `json:"input"`
+			}
+			if l.Type != "assistant" || json.Unmarshal(l.Message.Content, &parts) != nil {
+				continue
+			}
+			for _, p := range parts {
+				if p.Type != "tool_use" || p.Name != "Bash" || p.Input.Command == nil {
+					continue
+				}
+				b, _ := json.Marshal(map[string]any{"session_id": l.SessionID, "cwd": l.Cwd, "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]string{"command": *p.Input.Command}})
+				jobs <- job{guard: b}
+			}
+		}
+		if sid != "" {
+			b, _ := json.Marshal(map[string]string{"session_id": sid, "cwd": cwd, "hook_event_name": "SessionStart", "source": "startup"})
+			jobs <- job{tmp: b}
+		}
+	}
+	close(jobs)
+	wg.Wait()
+	keys := make([]string, 0, len(counts))
+	total := 0
+	for k, n := range counts {
+		keys = append(keys, k)
+		if strings.HasPrefix(k, "guard") {
+			total += n
+		}
+	}
+	sort.Strings(keys)
+	t.Logf("transcripts: %d; guard commands compared: %d", len(files), total)
+	for _, k := range keys {
+		t.Logf("%8d  %s", counts[k], k)
+	}
+	if counts["guard GO ALLOWS, SHELL DENIES"] > 0 || counts["tmpdir GO WRITES, SHELL DOES NOT"] > 0 {
+		t.Fatal("Go accepts input the shell refused")
+	}
+}
+
+// reason is a deny message's class, never a command or a path: a leading
+// `word` (a command name such as rm) is kept, then the text up to the first
+// quote, slash, parenthesis or $.
+func reason(s string) string {
+	s = strings.TrimPrefix(strings.SplitN(s, "\n", 2)[0], "delete-guard: denied: ")
+	head := ""
+	if strings.HasPrefix(s, "`") {
+		if j := strings.Index(s[1:], "`"); j >= 0 && j < 24 && !strings.ContainsAny(s[1:j+1], "/$'\"") {
+			head, s = s[:j+2], s[j+2:]
+		} else {
+			return "(quoted command)"
+		}
+	}
+	if i := strings.IndexAny(s, "'`/($\""); i >= 0 {
+		s = s[:i]
+	}
+	return strings.TrimSpace(head + s)
 }

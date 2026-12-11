@@ -38,6 +38,8 @@ func TestBadPayload(t *testing.T) {
 		{"pre-parse: invalid UTF-8", func() io.Reader { return strings.NewReader("{\"tool_name\":\"Write\",\"x\":\"\xff\"}") }, regexp.MustCompile(`denied: hook input .*UTF-8`)},
 		{"NUL as the tool_name (#163 fuzz)", func() io.Reader { return strings.NewReader(`{"tool_name":"\u0000"}`) }, regexp.MustCompile(`denied: .*tool_name holds a NUL`)},
 		{"NUL inside Bash (#163 fuzz)", func() io.Reader { return strings.NewReader(`{"tool_name":"Ba\u0000sh","tool_input":{"command":"rm -rf /etc"}}`) }, regexp.MustCompile(`denied: .*tool_name holds a NUL`)},
+		{"a newline as the tool_name (#163 fuzz)", func() io.Reader { return strings.NewReader(`{"tool_name":"\n"}`) }, regexp.MustCompile(`denied: no tool_name`)},
+		{"Bash with a trailing newline is Bash (#163 fuzz)", func() io.Reader { return strings.NewReader(`{"tool_name":"Bash\n\n","tool_input":{"command":"rm -rf /etc"}}`) }, regexp.MustCompile(`denied: FACTORY_CLONE`)},
 		{"NUL in the command", func() io.Reader { return strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls\u0000rm -rf /etc"}}`) }, regexp.MustCompile(`denied: .*NUL`)},
 	}
 	for _, c := range cases {
