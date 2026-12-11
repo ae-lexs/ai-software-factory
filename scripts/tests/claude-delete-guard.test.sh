@@ -535,6 +535,14 @@ case_ "163 row 121 env rm -rf /etc/zz stays denied"  2 -- "env rm -rf /etc/zz" /
 case_ "163 a NUL in the command: denied" 2 'NUL' -- $'ls' /tmp '' '.tool_input.command = "ls\u0000rm -rf /etc"'
 case_ "163 a non-Bash tool: allowed untouched" 0 -- "rm -rf /etc" /tmp '' '.tool_name = "Write"'
 
+# Review attempt 1 F1: nesting of 256 levels and lone surrogates, which jq
+# refused, are refused through the real wrapper with their own reason.
+deep="$(printf '%*s' 300 '' | tr ' ' '[')$(printf '%*s' 300 '' | tr ' ' ']')"
+r="$(printf '{"tool_name":"Write","x":%s}' "${deep}" | pd)"; is "163 F1 Write with a field nested 301 levels: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'denied: hook input .*nesting' <<<"${r}"; is "163 F1 nesting: named" "$?" 0
+r="$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ls \ud800 x"}}' | pd)"; is "163 F1 a lone surrogate in the command: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'denied: hook input .*surrogate' <<<"${r}"; is "163 F1 lone surrogate: named" "$?" 0
+
 # ---- #163 A1: the wrapper turns any unexpected exit into a deny ----
 # A stub clone holding a copy of the wrapper: no bin/factory (missing binary,
 # 127), then a bin/factory that exits 3 (pin mismatch), then one that exits 1.
@@ -549,6 +557,17 @@ printf '#!/bin/sh\nexit 1\n' >"${WC}/bin/factory"
 r="$(wr)"; is "163 A1 exit 1: denied (2)" "$(head -1 <<<"${r}")" 2
 printf '#!/bin/sh\nexit 0\n' >"${WC}/bin/factory"
 r="$(wr)"; is "163 A1 the binary allows (0): allowed" "$(head -1 <<<"${r}")" 0
+# Review attempt 1 F2: a binary older than the hook subcommand (0.1.0, every
+# operator's before make install) prints usage and exits 2. That exit 2 is not
+# the guard's deny: the wrapper denies with "run make install".
+printf '#!/bin/sh\necho "usage: factory version | factory pin FACTORY_YAML | factory config <subcommand>" >&2\nexit 2\n' >"${WC}/bin/factory"
+r="$(wr)"; is "163 F2 a 0.1.0-style binary (usage, exit 2): denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'run make install' <<<"${r}"; is "163 F2 a 0.1.0-style binary: says run make install" "$?" 0
+printf '#!/bin/sh\nexit 2\n' >"${WC}/bin/factory"
+r="$(wr)"; is "163 F2 exit 2 with no deny reason: denied (2)" "$(head -1 <<<"${r}")" 2
+grep -q 'run make install' <<<"${r}"; is "163 F2 exit 2 with no deny reason: says run make install" "$?" 0
+printf '#!/bin/sh\necho "warning: x" >&2\necho "delete-guard: denied: stub2" >&2\nexit 2\n' >"${WC}/bin/factory"
+r="$(wr)"; is "163 F2 a deny line after another line: the guard's deny, no make install" "$(head -1 <<<"${r}")|$(grep -c 'denied: stub2' <<<"${r}")|$(grep -c 'make install' <<<"${r}")" "2|1|0"
 printf '#!/bin/sh\necho "delete-guard: denied: stub" >&2\nexit 2\n' >"${WC}/bin/factory"
 r="$(wr)"; is "163 A1 the binary denies (2): denied with its own message" "$(head -1 <<<"${r}")|$(grep -c 'denied: stub' <<<"${r}")" "2|1"
 

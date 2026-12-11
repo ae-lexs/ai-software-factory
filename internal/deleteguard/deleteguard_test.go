@@ -41,6 +41,20 @@ func TestBadPayload(t *testing.T) {
 		{"a newline as the tool_name (#163 fuzz)", func() io.Reader { return strings.NewReader(`{"tool_name":"\n"}`) }, regexp.MustCompile(`denied: no tool_name`)},
 		{"Bash with a trailing newline is Bash (#163 fuzz)", func() io.Reader { return strings.NewReader(`{"tool_name":"Bash\n\n","tool_input":{"command":"rm -rf /etc"}}`) }, regexp.MustCompile(`denied: FACTORY_CLONE`)},
 		{"NUL in the command", func() io.Reader { return strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls\u0000rm -rf /etc"}}`) }, regexp.MustCompile(`denied: .*NUL`)},
+		// Review attempt 1 F1: jq refused these, Go read them (#163).
+		{"Write with a field nested 300 levels", func() io.Reader {
+			return strings.NewReader(`{"tool_name":"Write","x":` + strings.Repeat("[", 299) + strings.Repeat("]", 299) + `}`)
+		}, regexp.MustCompile(`denied: hook input .*nesting`)},
+		{"Bash ls with a field nested 256 levels", func() io.Reader {
+			return strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls"},"x":` + strings.Repeat("[", 255) + strings.Repeat("]", 255) + `}`)
+		}, regexp.MustCompile(`denied: hook input .*nesting`)},
+		{"a lone surrogate in the command", func() io.Reader {
+			return strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls \ud800 x"}}`)
+		}, regexp.MustCompile(`denied: hook input .*surrogate`)},
+		{"a lone surrogate in tool_name", func() io.Reader { return strings.NewReader(`{"tool_name":"Bash\ud800"}`) }, regexp.MustCompile(`denied: hook input .*surrogate`)},
+		{"a lone low surrogate in another field", func() io.Reader {
+			return strings.NewReader(`{"tool_name":"Write","x":"\udc00"}`)
+		}, regexp.MustCompile(`denied: hook input .*surrogate`)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

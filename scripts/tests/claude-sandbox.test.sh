@@ -344,6 +344,16 @@ r="$(tw)"; is "163 A1 pin mismatch (3): exit 1" "$(head -1 <<<"${r}")" 1
 grep -q 'exit 3.*run make install' <<<"${r}"; is "163 A1 pin mismatch: names the exit and make install" "$?" 0
 printf '#!/bin/sh\nexit 2\n' >"${WC}/bin/factory"
 r="$(tw)"; is "163 A1 exit 2: exit 1" "$(head -1 <<<"${r}")" 1
+# Review attempt 1 F2: a 0.1.0-style binary (usage, exit 2) says run make install.
+printf '#!/bin/sh\necho "usage: factory version | factory pin FACTORY_YAML | factory config <subcommand>" >&2\nexit 2\n' >"${WC}/bin/factory"
+r="$(tw)"; is "163 F2 a 0.1.0-style binary: exit 1" "$(head -1 <<<"${r}")" 1
+grep -q 'run make install' <<<"${r}"; is "163 F2 a 0.1.0-style binary: says run make install" "$?" 0
+# Review attempt 1 F1: nesting and lone surrogates, exit 1 with their own reason.
+r="$(printf '{"session_id":"s-1","cwd":"/x","y":%s}' "$(printf '%*s' 300 '' | tr ' ' '[')$(printf '%*s' 300 '' | tr ' ' ']')" | tp)"; is "163 F1 a field nested 301 levels: exit 1" "$(head -1 <<<"${r}")" 1
+grep -q 'nesting' <<<"${r}"; is "163 F1 nesting: named" "$?" 0
+r="$(printf '%s' '{"session_id":"s-1","cwd":"/x\ud800"}' | tp)"; is "163 F1 a lone surrogate: exit 1" "$(head -1 <<<"${r}")" 1
+grep -q 'surrogate' <<<"${r}"; is "163 F1 lone surrogate: named" "$?" 0
+is "163 F1: nothing written" "$(wc -c <"${EF5}" | tr -d ' ')" 0
 
 echo "claude-sandbox: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

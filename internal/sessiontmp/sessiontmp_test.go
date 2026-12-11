@@ -53,6 +53,12 @@ func TestBadPayload(t *testing.T) {
 		{"session id with a path", func() io.Reader { return strings.NewReader(`{"session_id":"../../etc","cwd":"/x"}`) }, regexp.MustCompile(`session id`)},
 		{"NUL in the cwd", func() io.Reader { return strings.NewReader(`{"session_id":"s-1","cwd":"/x\u0000y"}`) }, regexp.MustCompile(`NUL`)},
 		{"pre-parse: control character", func() io.Reader { return strings.NewReader("{\"session_id\":\"s\"}\x01") }, regexp.MustCompile(`control character`)},
+		// Review attempt 1 F1 (#163): jq refused these, so the shell wrote nothing.
+		{"a field nested 256 levels", func() io.Reader {
+			return strings.NewReader(`{"session_id":"s-1","cwd":"/x","x":` + strings.Repeat("[", 255) + strings.Repeat("]", 255) + `}`)
+		}, regexp.MustCompile(`payload .*nesting`)},
+		{"a lone surrogate in the cwd", func() io.Reader { return strings.NewReader(`{"session_id":"s-1","cwd":"/x\ud800"}`) }, regexp.MustCompile(`payload .*surrogate`)},
+		{"a lone surrogate in another field", func() io.Reader { return strings.NewReader(`{"session_id":"s-1","cwd":"/x","y":"\udfff"}`) }, regexp.MustCompile(`payload .*surrogate`)},
 		{"pre-parse: invalid UTF-8", func() io.Reader { return strings.NewReader("{\"session_id\":\"s\",\"cwd\":\"\xff\"}") }, regexp.MustCompile(`UTF-8`)},
 	}
 	for _, c := range cases {
