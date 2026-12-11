@@ -32,7 +32,7 @@ schema admits: backlog_order (integer), appetite (half day | 1 day | 2 days;
 the budget recorded at the spec gate, up to 2 days with no approval and
 anything bigger split (#125), required to go from spec to execute),
 threat_class (mistakes | adversarial; recorded at the spec gate, required to
-close spec, #177), blocked_by (a list of OWNER/REPO#N), closed_as (completed |
+close spec and to enter execute, #177), blocked_by (a list of OWNER/REPO#N), closed_as (completed |
 duplicate | merged | wont-do; required on done, refused before it) and
 superseded_by (OWNER/REPO#N; required for duplicate and merged, else refused).
 A stage entry may carry `reopened: <reason>` instead of gate_evidence.
