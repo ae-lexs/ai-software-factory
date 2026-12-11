@@ -157,35 +157,91 @@ func TestQuoteMatchesBash(t *testing.T) {
 	}
 }
 
-// TestQuotePropertyMatchesBash compares Quote with bash 5's printf %q on
-// generated values over the characters that have broken it: newline and other
-// control characters, ~ (and the : and = before which it is special), both
-// quotes, $, backtick, backslash, space and #. The seed is fixed so a failure
-// reproduces; each run checks 2000 values.
+// TestQuotePropertyMatchesBash checks the reader's promise over generated
+// values drawn from all of Unicode (factory#134 review attempt 2 F1): each
+// value, put in the config as a double-quoted value and given through the
+// environment, is either refused with exit 3 or printed by env as bash 5's
+// printf %q prints it, byte for byte. Half the characters come from all code
+// points (U+0001 to U+10FFFF, surrogates included as invalid UTF-8 bytes) and
+// half from the characters that have broken Quote before (newline and other
+// control characters, ~ and the : and = before which it is special, both
+// quotes, $, backtick, backslash, space, #), so both outcomes are exercised.
+// The seed is fixed so a failure reproduces; each run checks 3000 values.
 func TestQuotePropertyMatchesBash(t *testing.T) {
 	bash := bash5(t)
-	alphabet := []string{"\n", "~", "'", "\"", "$", "`", "\\", " ", "\t", "#", ":", "=", "/", "a", "Z", "\r", "\x1b", "\x7f", "\x01", "!", "*", "{", "é"}
-	r := rand.New(rand.NewPCG(134, 1)) //nolint:gosec // G404: a reproducible test generator, not a secret
+	special := []string{"\n", "~", "'", "\"", "$", "`", "\\", " ", "\t", "#", ":", "=", "/", "a", "Z", "\r", "\x1b", "\x7f", "\x01", "!", "*", "{", "é"}
+	r := rand.New(rand.NewPCG(134, 2)) //nolint:gosec // G404: a reproducible test generator, not a secret
 	var ss []string
-	for range 2000 {
+	for range 3000 {
 		var b strings.Builder
 		for range r.IntN(12) {
-			b.WriteString(alphabet[r.IntN(len(alphabet))])
+			if r.IntN(2) == 0 {
+				b.WriteString(special[r.IntN(len(special))])
+				continue
+			}
+			c := rune(1 + r.IntN(0x10FFFF)) // no NUL: no argv or environment value holds one
+			if c >= 0xD800 && c <= 0xDFFF {
+				// A surrogate has no UTF-8 form: write the 3 bytes Go would
+				// refuse to encode, an invalid sequence.
+				b.Write([]byte{0xED, byte(0xA0 | (c>>6)&0x1F), byte(0x80 | c&0x3F)})
+				continue
+			}
+			b.WriteRune(c)
 		}
 		ss = append(ss, b.String())
 	}
 	want := bashQuote(t, bash, ss)
-	fails := 0
-	for i, s := range ss {
-		if got := Quote(s); got != want[i] {
+	fails, accepted := 0, 0
+	check := func(how, s, want string, code int, stdout, stderr string) {
+		switch {
+		case code == Refused && stdout == "":
+		case code == OK && stdout == "FACTORY_HOME="+want+"\n":
+			accepted++
+		default:
 			fails++
 			if fails <= 10 {
-				t.Errorf("Quote(%q) = %q, bash %q", s, got, want[i])
+				t.Errorf("%s %q: exit %d, stdout %q, stderr %q; want exit 3, or FACTORY_HOME=%s", how, s, code, stdout, stderr, want)
 			}
 		}
 	}
+	for i, s := range ss {
+		code, stdout, stderr := run(t, "FACTORY_REPOS=()\nFACTORY_HOME=\""+s+"\"\n", nil, "env")
+		check("config", s, want[i], code, lastLine(stdout), stderr)
+		code, stdout, stderr = run(t, "FACTORY_REPOS=()\n", mapEnv{"FACTORY_HOME": s}, "env")
+		check("environment", s, want[i], code, lastLine(stdout), stderr)
+	}
 	if fails > 0 {
-		t.Errorf("%d of %d generated values differ", fails, len(ss))
+		t.Errorf("%d of %d checks neither refused nor matched bash", fails, 2*len(ss))
+	}
+	if accepted == 0 {
+		t.Errorf("no generated value was accepted: the property checked only refusals")
+	}
+}
+
+// lastLine is env's last line (FACTORY_HOME is printed last, factory#114 D7),
+// with its newline, or "" when env printed nothing.
+func lastLine(s string) string {
+	if s == "" {
+		return ""
+	}
+	i := strings.LastIndex(strings.TrimSuffix(s, "\n"), "\n")
+	return s[i+1:]
+}
+
+// TestLoadRefusesNonASCIIInEnv: a value from the environment holds only
+// printable ASCII, like one in the file; any other character exits 3 naming
+// the key and the character's position (factory#134 review attempt 2 F1).
+func TestLoadRefusesNonASCIIInEnv(t *testing.T) {
+	for _, c := range []struct{ v, msg string }{
+		{"/a\u2028b", "character 3 (U+2028)"},
+		{"/a\ufdd0", "character 3 (U+FDD0)"},
+		{"/a\U000E0041", "character 3 (U+E0041)"},
+		{"/caf\u00e9", "character 5 (U+00E9)"},
+	} {
+		code, stdout, stderr := run(t, "FACTORY_REPOS=( \"a/b|/w|/c\" )\n", mapEnv{"FACTORY_SCRATCH_ROOT": c.v}, "env")
+		if code != Refused || stdout != "" || !strings.Contains(stderr, "FACTORY_SCRATCH_ROOT") || !strings.Contains(stderr, c.msg) {
+			t.Errorf("env with FACTORY_SCRATCH_ROOT=%q: exit %d, stdout %q, stderr %q; want 3 naming the key and %q", c.v, code, stdout, stderr, c.msg)
+		}
 	}
 }
 

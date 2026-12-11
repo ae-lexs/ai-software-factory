@@ -195,6 +195,35 @@ res "F1': a newline in a value from the environment: exit 3 naming the key, noth
 out="$(FACTORY_PROMPTS="/a$(printf '\033')b" FACTORY_CONFIG="${T}/nlenv.config" "${HERE}/factory-config.sh" roots 2>/dev/null)"; rc=$?
 if [[ ${rc} -eq 3 && -z "${out}" ]]; then r=0; else r=1; fi
 res "F1': an escape character in a value from the environment: exit 3 (got ${rc})" "${r}"
+# factory#134 review attempt 2 F1 (orchestrator decision, 2026-12-10): a value,
+# an entry and a value from the environment hold only printable ASCII
+# (0x20-0x7E). Every other character, all non-ASCII included, is refused
+# (exit 3) naming its line and column. The UTF-8 bytes are written with printf
+# so this file stays ASCII: U+2028 (line separator), U+FDD0 (a noncharacter),
+# U+E0041 (a tag character) and U+00E9 (e acute, to show plain non-ASCII is
+# refused too).
+cfg_case "F1'': U+2028 in a quoted value" 3 'case.config:1: column 17: U\+2028, a character outside printable ASCII, in the value of FACTORY_HOME' "$(printf 'FACTORY_HOME="/a\342\200\250b"')
+"
+cfg_case "F1'': a noncharacter in an entry" 3 'case.config:1: column 24: U\+FDD0, a character outside printable ASCII, in a FACTORY_REPOS entry' "$(printf 'FACTORY_REPOS=( "a/b|/w\357\267\220|/c" )')
+"
+cfg_case "F1'': a tag character in a bare word" 3 'case.config:1: column 16: U\+E0041, a character outside printable ASCII, in the value of FACTORY_HOME' "$(printf 'FACTORY_HOME=/a\363\240\201\201b')
+"
+cfg_case "F1'': e acute in a quoted value" 3 'case.config:1: column 19: U\+00E9, a character outside printable ASCII, in the value of FACTORY_HOME' "$(printf 'FACTORY_HOME="/caf\303\251"')
+"
+printf 'FACTORY_REPOS=( "a/b|/w\303\251|/c" "a/c|/w2|/c2" )\n' >"${T}/na.config"
+out="$(FACTORY_CONFIG="${T}/na.config" "${HERE}/factory-config.sh" roots 2>/dev/null)"; rc=$?
+if [[ ${rc} -eq 3 && -z "${out}" ]]; then r=0; else r=1; fi
+res "F1'': roots on an entry holding e acute: exit 3, no root printed (got ${rc})" "${r}"
+for v in '\342\200\250' '\357\267\220' '\363\240\201\201' '\303\251'; do
+  # shellcheck disable=SC2059  # v is a printf escape on purpose
+  out="$(FACTORY_SCRATCH_ROOT="$(printf "/a${v}")" FACTORY_CONFIG="${T}/nlenv.config" "${HERE}/factory-config.sh" env 2>"${T}/naenv.err")"; rc=$?
+  if [[ ${rc} -eq 3 && -z "${out}" ]] && grep -q 'FACTORY_SCRATCH_ROOT.*character 3 (U+' "${T}/naenv.err"; then r=0; else r=1; fi
+  res "F1'': ${v} in a value from the environment: exit 3 naming the key and position (got ${rc})" "${r}"
+done
+# A comment may hold any character but a control character: the rule is for
+# values and entries.
+cfg_case "F1'': non-ASCII in a comment is accepted" 0 '' "$(printf '# caf\303\251 \342\200\250\nFACTORY_REPOS=( "a/b|/w|/c" ) # na\303\257ve')
+"
 # factory#134 review attempt 1 F2: a ~ inside double quotes is a literal
 # character, as when main's reader sourced the file (bash does no tilde
 # expansion inside double quotes); env quotes it as bash 5's printf %q does

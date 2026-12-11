@@ -47,6 +47,15 @@ func TestParseTildeInQuotes(t *testing.T) {
 	}
 }
 
+// TestParseNonASCIIComment: the printable-ASCII rule is for values and
+// entries; a comment may hold any character but a control character.
+func TestParseNonASCIIComment(t *testing.T) {
+	got, err := Parse("cfg", []byte("# café \u2028\nFACTORY_HOME=/a # naïve\n"), rules)
+	if err != nil || len(got) != 1 || got[0].Value != "/a" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
 func TestParseRefuses(t *testing.T) {
 	cases := []struct {
 		name, src string
@@ -82,6 +91,14 @@ func TestParseRefuses(t *testing.T) {
 		{"newline in an entry", "FACTORY_REPOS=( \"a/b|/w|/c\n/injected\" )\n", 1, "a FACTORY_REPOS entry must be"},
 		{"newline in an entry on a continuation line", "FACTORY_REPOS=(\n  \"a/b|/w\n/x|/c\" )\n", 2, "a FACTORY_REPOS entry must be"},
 		{"backslash-newline in a word", "FACTORY_HOME=/a\\\n/b\n", 1, "FACTORY_HOME"},
+		// factory#134 review attempt 2 F1 (orchestrator decision, 2026-12-10):
+		// a value or an entry holds only printable ASCII (0x20-0x7E); every
+		// other character is refused, naming its line and column.
+		{"U+2028 in a quoted value", "FACTORY_HOME=\"/a\u2028b\"\n", 1, "column 17: U+2028, a character outside printable ASCII, in the value of FACTORY_HOME"},
+		{"a noncharacter in an entry", "FACTORY_REPOS=( \"a/b|/w\ufdd0|/c\" )\n", 1, "column 24: U+FDD0, a character outside printable ASCII, in a FACTORY_REPOS entry"},
+		{"a tag character in a bare word", "FACTORY_HOME=/a\U000E0041b\n", 1, "column 16: U+E0041, a character outside printable ASCII, in the value of FACTORY_HOME"},
+		{"e acute in a quoted value", "FACTORY_HOME=\"/caf\u00e9\"\n", 1, "column 19: U+00E9, a character outside printable ASCII, in the value of FACTORY_HOME"},
+		{"e acute in an entry on a continuation line", "FACTORY_REPOS=(\n  \"a/b|/w|/c\" \"a/c|/\u00e9|/d\"\n)\n", 2, "column 21: U+00E9, a character outside printable ASCII, in a FACTORY_REPOS entry"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
