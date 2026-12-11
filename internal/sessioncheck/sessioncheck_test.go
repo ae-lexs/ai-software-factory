@@ -1,0 +1,168 @@
+package sessioncheck
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type mapEnv map[string]string
+
+func (m mapEnv) Getenv(k string) string { return m[k] }
+
+func TestField(t *testing.T) {
+	const ph = "<session id>"
+	cases := []struct {
+		name, content, want string
+	}{
+		{name: "bare backticked id", content: "**Ran in session:** `aaaa-1111`\n", want: "aaaa-1111"},
+		{name: "prose before the id (#41 D1)", content: "**Ran in session:** a subagent of `aaaa-1111`, given only the spec\n", want: "aaaa-1111"},
+		{name: "prose after the id", content: "**Ran in session:** `bbbb-2222` (resumed after a checkpoint)\n", want: "bbbb-2222"},
+		{name: "two ids: the first after the label", content: "**Previous:** `cccc-3333` · **Ran in session:** `bbbb-2222`, then `dddd-4444`\n", want: "bbbb-2222"},
+		{name: "placeholder records none", content: "**Ran in session:** `<session id>`\n", want: ""},
+		{name: "no backticked value", content: "**Ran in session:** not recorded\n", want: ""},
+		{name: "no field", content: "# Prompt\n\nx\n", want: ""},
+		{name: "empty backticks", content: "**Ran in session:** `` x\n", want: ""},
+		{name: "Q1 E1: field after an unbackticked id is not read", content: "**Previous:** `none` · **Ran in session:** abc-123 · **Stage entered:** `2026-01-01T00:00:00Z`\n", want: ""},
+		{name: "Q1 E2: same, this session's id unbackticked", content: "**Ran in session:** fx-session · **Stage entered:** `2026-01-01T00:00:00Z`\n", want: ""},
+		{name: "D2 a: backticked id before the next field", content: "**Ran in session:** `bbbb-2222` · **Stage entered:** `2026-01-01T00:00:00Z`\n", want: "bbbb-2222"},
+		{name: "D2 a: a backtick pair across the next label", content: "**Ran in session:** `bbbb · **Stage entered:** x`\n", want: ""},
+		{name: "first line with the label only", content: "**Ran in session:** none here\n**Ran in session:** `late`\n", want: ""},
+		{name: "CRLF line: id read, CR outside the backticks", content: "**Ran in session:** `aaaa-1111`\r\n", want: "aaaa-1111"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Field(c.content, "Ran in session", ph); got != c.want {
+				t.Fatalf("Field = %q, want %q", got, c.want)
+			}
+		})
+	}
+	if got := Field("**Ran in session:** `x` · **Stage entered:** `2026-12-05T01:00:00Z`\n", "Stage entered", "<stage entered>"); got != "2026-12-05T01:00:00Z" {
+		t.Fatalf("Stage entered = %q", got)
+	}
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func prompt(session, entered string) string {
+	s := "# Fixture\n\n**Prompt id:** `p-1` · **Stage:** execute\n**Ran in session:** `" + session + "`\n"
+	if entered != "" {
+		s += "**Stage entered:** `" + entered + "`\n"
+	}
+	return s + "\n## Goal\n\nx\n"
+}
+
+func manifestWith(entries ...string) string {
+	s := "---\ntype: manifest\nschema_version: 1\nid: 7\nstage: execute\nstages:\n"
+	for _, e := range entries {
+		s += e
+	}
+	return s + "---\n\n# Work item\n"
+}
+
+func exec(entered string) string {
+	if entered == "" {
+		return "  - name: execute\n    left: null\n"
+	}
+	return "  - name: execute\n    entered: " + entered + "\n    left: null\n    gate_evidence: null\n"
+}
+
+func TestRun(t *testing.T) {
+	d := t.TempDir()
+	const e1, e2 = "2026-12-05T01:00:00Z", "2026-12-05T02:00:00Z"
+	write(t, d+"/same.md", prompt("aaaa-1111", ""))
+	write(t, d+"/q1.md", "**Ran in session:** fx-session · **Stage entered:** `2026-01-01T00:00:00Z`\n")
+	// --attempt fixtures.
+	write(t, d+"/a1/manifest.md", manifestWith(exec(e1)))
+	write(t, d+"/a1/prompt-execute-1.md", prompt("aaaa-1111", e1))
+	write(t, d+"/a2/manifest.md", manifestWith(exec(e1)))
+	write(t, d+"/a3/manifest.md", manifestWith(exec(e1), exec(e2)))
+	write(t, d+"/a3/prompt-execute-1.md", prompt("aaaa-1111", e1))
+	write(t, d+"/a3/prompt-execute-2.md", prompt("bbbb-2222", e2))
+	write(t, d+"/num/manifest.md", manifestWith(exec(e1)))
+	write(t, d+"/num/prompt-execute-2.md", prompt("aaaa-1111", e1))
+	write(t, d+"/num/prompt-execute-10.md", prompt("cccc-3333", e1))
+	write(t, d+"/q3/manifest.md", manifestWith(exec(e1), "  - name: review\n    entered: "+e2+"\n", exec("")))
+	write(t, d+"/q3/prompt-execute-1.md", prompt("aaaa-1111", e1))
+	write(t, d+"/nofm/manifest.md", "hello world\n")
+	write(t, d+"/nofm/prompt-execute-1.md", prompt("aaaa-1111", e1))
+	write(t, d+"/bad/manifest.md", "---\nstages: [\n---\n")
+	write(t, d+"/dupkey/manifest.md", "---\nstages:\n  - name: execute\n    entered: "+e1+"\n    entered: "+e2+"\n---\n")
+	write(t, d+"/review/manifest.md", manifestWith("  - name: review\n    entered: "+e1+"\n"))
+	write(t, d+"/notes/manifest.md", manifestWith(exec(e1)))
+	write(t, d+"/notes/prompt-execute-1.md", prompt("aaaa-1111", e1))
+	write(t, d+"/notes/prompt-execute-notes.md", "x\n")
+	write(t, d+"/dup/manifest.md", manifestWith(exec(e1)))
+	write(t, d+"/dup/prompt-execute-1.md", prompt("aaaa-1111", e1))
+	write(t, d+"/dup/prompt-execute-01.md", prompt("aaaa-1111", e1))
+	write(t, d+"/empty/manifest.md", "")
+	write(t, d+"/hello.md", "hello world\n")
+	write(t, d+"/tied/manifest.md", manifestWith(exec(e1), exec(e2)))
+	write(t, d+"/tied/prompt-execute-1.md", prompt("aaaa-1111", e1))
+
+	cases := []struct {
+		name string
+		env  mapEnv
+		args []string
+		code int
+		out  string
+	}{
+		{name: "first run of a chain", args: []string{"none", "s-1"}, code: 0, out: "first run of the chain"},
+		{name: "same session", args: []string{d + "/same.md", "aaaa-1111"}, code: 1, out: "which ran the previous run"},
+		{name: "other session", args: []string{d + "/same.md", "zzzz"}, code: 0, out: "fresh (previous aaaa-1111, current zzzz)"},
+		{name: "Q1 E2: this session, field after an unbackticked id", args: []string{d + "/q1.md", "fx-session"}, code: 1, out: "records no session"},
+		{name: "session id from FACTORY_SESSION_ID", env: mapEnv{"FACTORY_SESSION_ID": "aaaa-1111"}, args: []string{d + "/same.md"}, code: 1},
+		{name: "session id from CLAUDE_CODE_SESSION_ID", env: mapEnv{"CLAUDE_CODE_SESSION_ID": "aaaa-1111"}, args: []string{d + "/same.md"}, code: 1},
+		{name: "empty argument falls back to the environment", env: mapEnv{"FACTORY_SESSION_ID": "aaaa-1111"}, args: []string{d + "/same.md", ""}, code: 1},
+		{name: "no session id", args: []string{d + "/same.md"}, code: 2, out: "no current session id"},
+		{name: "unreadable prompt", args: []string{d + "/nope.md", "s"}, code: 2, out: "cannot read"},
+		{name: "a folder as the prompt", args: []string{d + "/a1", "s"}, code: 2, out: "cannot read"},
+		{name: "no arguments", code: 2, out: "usage"},
+		{name: "too many arguments", args: []string{"a", "b", "c"}, code: 2, out: "usage"},
+		{name: "--attempt alone", args: []string{"--attempt"}, code: 2, out: "usage"},
+		{name: "--help", args: []string{"--help"}, code: 0, out: "factory session-check"},
+		{name: "attempt: first prompt, this session", args: []string{"--attempt", d + "/a1/manifest.md", "aaaa-1111"}, code: 0, out: "first prompt of execute, prompt-execute-1.md"},
+		{name: "attempt: prompt ran in another session", args: []string{"--attempt", d + "/a1/manifest.md", "bbbb-2222"}, code: 1, out: "prompt-execute-2.md"},
+		{name: "attempt: no prompt", args: []string{"--attempt", d + "/a2/manifest.md", "aaaa-1111"}, code: 1, out: "No compiled prompt"},
+		{name: "attempt: second prompt, other session than the first", args: []string{"--attempt", d + "/a3/manifest.md", "bbbb-2222"}, code: 0, out: "fresh (previous aaaa-1111"},
+		{name: "attempt: 10 is newer than 2", args: []string{"--attempt", d + "/num/manifest.md", "cccc-3333"}, code: 0},
+		{name: "Q3 E7: no entered on the last execute entry", args: []string{"--attempt", d + "/q3/manifest.md", "aaaa-1111"}, code: 1, out: "no entered time"},
+		{name: "attempt: no frontmatter", args: []string{"--attempt", d + "/nofm/manifest.md", "aaaa-1111"}, code: 2, out: "has no execute entry"},
+		{name: "attempt: frontmatter not YAML", args: []string{"--attempt", d + "/bad/manifest.md", "aaaa-1111"}, code: 2, out: "can't be read as a manifest"},
+		{name: "attempt: repeated key refused", args: []string{"--attempt", d + "/dupkey/manifest.md", "aaaa-1111"}, code: 2, out: "can't be read as a manifest"},
+		{name: "attempt: no execute entry", args: []string{"--attempt", d + "/review/manifest.md", "aaaa-1111"}, code: 2, out: "has no execute entry"},
+		{name: "attempt: empty manifest (#101 row 30)", args: []string{"--attempt", d + "/empty/manifest.md", "aaaa-1111"}, code: 2, out: "manifest.md is empty"},
+		{name: "a prompt with no field (#101 row 24)", args: []string{d + "/hello.md", "fx-session"}, code: 1, out: "records no session"},
+		{name: "attempt: unreadable manifest", args: []string{"--attempt", d + "/nope/manifest.md", "aaaa-1111"}, code: 2, out: "cannot read"},
+		{name: "attempt: unnumbered prompt name", args: []string{"--attempt", d + "/notes/manifest.md", "aaaa-1111"}, code: 1, out: "prompt-execute-notes.md"},
+		{name: "attempt: duplicate numbers", args: []string{"--attempt", d + "/dup/manifest.md", "aaaa-1111"}, code: 1, out: "More than one"},
+		{name: "attempt: newest prompt tied to an earlier entry", args: []string{"--attempt", d + "/tied/manifest.md", "aaaa-1111"}, code: 1, out: "Stage entered"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			env := c.env
+			if env == nil {
+				env = mapEnv{}
+			}
+			var o, e bytes.Buffer
+			code := Run(context.Background(), c.args, env, &o, &e)
+			if code != c.code {
+				t.Fatalf("exit %d, want %d; stdout %q stderr %q", code, c.code, o.String(), e.String())
+			}
+			if c.out != "" && !strings.Contains(o.String()+e.String(), c.out) {
+				t.Fatalf("output %q lacks %q", o.String()+e.String(), c.out)
+			}
+		})
+	}
+}

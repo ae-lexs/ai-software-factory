@@ -88,7 +88,7 @@ msg_q1() { # name file session
   out="$(env -u FACTORY_SESSION_ID -u CLAUDE_CODE_SESSION_ID "${HERE}/session-check.sh" "$2" "$3" 2>&1)"; rc=$?
   if [[ ${rc} -eq 1 ]] && grep -qF 'records no session' <<<"${out}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
   printf '%-4s %-40s want=1 got=%s\n' "${s}" "$1" "${rc}"
-  [[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
+  [[ ${s} == PASS ]] || printf '       %s\n' "${out}"
 }
 msg_q1 "#102 Q1 E2: refused as 'records no session'" "${T}/q1-same.md" fx-session
 run_case "#102 D2 (a): backticked id before the next field: read (same)" 1 "${T}/q1-bt.md" bbbb-2222

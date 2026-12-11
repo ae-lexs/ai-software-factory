@@ -1,7 +1,10 @@
 # shellcheck shell=bash
-# The compiled prompts of one stage in a work item's folder: one listing for
-# scripts/session-check.sh and scripts/factory-new.sh, so both accept and
-# refuse the same names (#41 review attempt 2 N1, Alexis 2026-12-05; K1).
+# The compiled prompts of one stage in a work item's folder, for
+# scripts/factory-new.sh. `factory session-check` (scripts/session-check.sh
+# since #102) lists them with its Go port of this function
+# (internal/sessioncheck ListPrompts), with the same messages, so both accept and
+# refuse the same names (#41 review attempt 2 N1, Alexis 2026-12-05; K1); the
+# shell suites run the same names against both.
 #
 #   . "${BASH_SOURCE%/*}/lib/prompts.sh" || exit 2
 #   prompt_list DIR STAGE

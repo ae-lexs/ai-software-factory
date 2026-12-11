@@ -36,6 +36,10 @@ func TestRunPinCheck(t *testing.T) {
 		{name: "version needs no pin", own: "0.8.0", env: mapEnv{"FACTORY_CLONE": clone}, args: []string{"version"}, code: 0},
 		{name: "pin prints the version", own: "dev", env: mapEnv{}, args: []string{"pin", filepath.Join(clone, "factory.yaml")}, code: 0},
 		{name: "pin on a missing file: 3", own: "dev", env: mapEnv{}, args: []string{"pin", none}, code: 3, err: "REFUSED"},
+		{name: "session-check, pin differs: 3 before the check runs", own: "0.8.0", env: mapEnv{"FACTORY_CLONE": clone}, args: []string{"session-check", "none", "s-1"}, code: 3, err: "pins factory 0.9.0"},
+		{name: "session-check, pin matches: its own result", own: "0.9.0", env: mapEnv{"FACTORY_CLONE": clone}, args: []string{"session-check", "none", "s-1"}, code: 0},
+		{name: "session-check --help needs no pin", own: "0.8.0", env: mapEnv{"FACTORY_CLONE": clone}, args: []string{"session-check", "--help"}, code: 0},
+		{name: "session-check, unreadable prompt: 2", own: "dev", env: mapEnv{}, args: []string{"session-check", none, "s-1"}, code: 2, err: "cannot read"},
 		{name: "no arguments: usage", own: "dev", env: mapEnv{}, code: 2, err: "usage"},
 		{name: "an unknown subcommand: usage", own: "dev", env: mapEnv{}, args: []string{"nope"}, code: 2, err: "usage"},
 	}

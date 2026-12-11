@@ -1,0 +1,384 @@
+// Package sessioncheck is `factory session-check`, the fresh-session
+// precondition behind scripts/session-check.sh (factory#102, ADR-001 D7 item
+// 3). It keeps the script's contract (ADR-001 D2): the same arguments, the
+// same messages on the same streams, and the exit codes 0 fresh, 1 not
+// provably fresh, 2 usage or unreadable input; `factory` adds 3 for a refused
+// pin (ADR-001 D5).
+//
+// Two reads differ from the shell script on purpose (factory#102):
+//   - Q1, D2 (a): a field's value ends at the next **Label:** on its line, so a
+//     field after an unbackticked Ran in session id is never read as the id;
+//   - Q3: the manifest's frontmatter is decoded as YAML (ADR-001 D4), so an
+//     execute entry with no entered reads as none, never an earlier entry's.
+package sessioncheck
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/ae-lexs/ai-software-factory/internal/yamlio"
+)
+
+// Exit codes (scripts/session-check.sh's contract, ADR-001 D2).
+const (
+	Fresh    = 0
+	NotFresh = 1
+	Usage    = 2
+)
+
+// Env reads the environment (the caller passes os.Getenv's equivalent).
+type Env interface {
+	Getenv(key string) string
+}
+
+// Help is the contract scripts/session-check.sh documented, moved here by
+// ADR-001 D2 (v1.1).
+const Help = `factory session-check (scripts/session-check.sh): a run must not happen in the
+session that ran the previous one (templates/compiled-prompt.md, Ran in session).
+
+Usage: session-check.sh PREVIOUS_PROMPT [CURRENT_SESSION_ID]
+       session-check.sh --attempt MANIFEST [CURRENT_SESSION_ID]
+  PREVIOUS_PROMPT     the stored prompt of the previous run, or none for the
+                      first run of a chain
+  --attempt MANIFEST  at the start of an execute attempt (#41 D2), right after
+                      its prompt is written: the attempt's prompt is the newest
+                      prompt-execute-<n>.md in the manifest's folder (highest n,
+                      read as a number). It must record this session, its Stage
+                      entered must be the entered of the manifest's last execute
+                      entry, and the check above must pass against the prompt
+                      before it (the next lower number), if there is one. A name
+                      with no number, a non-regular file, a duplicate number or
+                      no prompt refuses with a message.
+  CURRENT_SESSION_ID  defaults to $FACTORY_SESSION_ID, then $CLAUDE_CODE_SESSION_ID
+
+The field (#41 D1 a; #102 D2 a): on the first line holding **Ran in session:**,
+the value runs from the label to the next **Label:** on that line, or the
+line's end; the id is the first backticked value in it. Prose before or after
+the id is allowed. The placeholder <session id>, or no backticked value,
+records no session. Stage entered is read the same way.
+
+The manifest's frontmatter is decoded as YAML; an execute entry with no
+entered reads as none (#102 Q3).
+
+Exit 0: different session (or no previous run). Exit 1: same session, the
+previous prompt records no session, or (--attempt) the attempt's own prompt is
+missing, ran in another session, or is not tied to the current execute entry,
+or the prompts can't be listed. Exit 2: usage, an unreadable file, an
+unreadable, empty or malformed manifest, or no current session id. Exit 3 (factory): the clone's
+pin differs from this binary's.
+`
+
+const usageLine = "usage: session-check.sh PREVIOUS_PROMPT|none [CURRENT_SESSION_ID] | --attempt MANIFEST [CURRENT_SESSION_ID]\n"
+
+// Placeholders the template leaves in an unfilled prompt.
+const (
+	sessionPlaceholder = "<session id>"
+	enteredPlaceholder = "<stage entered>"
+)
+
+// ErrUnreadable is returned when a file can't be read as a regular file.
+var ErrUnreadable = errors.New("cannot read")
+
+// ErrNoFrontmatter is returned when a manifest doesn't open with ---.
+var ErrNoFrontmatter = errors.New("no frontmatter")
+
+// labelRE matches any **Label:** on a line: where a field's value ends (D2 a).
+var labelRE = regexp.MustCompile(`\*\*[^*]+:\*\*`)
+
+// IsHelp reports whether args ask for the help text.
+func IsHelp(args []string) bool {
+	return len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help")
+}
+
+// Field returns a prompt's field from its content: on the first line holding
+// **label:**, the text up to the next **Label:** on that line (or the line's
+// end), and in it the first backticked value. It returns "" when there is no
+// such line, no backticked value in the field, or the value is placeholder.
+func Field(content, label, placeholder string) string {
+	tag := "**" + label + ":**"
+	for _, line := range strings.Split(content, "\n") {
+		i := strings.Index(line, tag)
+		if i < 0 {
+			continue
+		}
+		after := line[i+len(tag):]
+		if loc := labelRE.FindStringIndex(after); loc != nil {
+			after = after[:loc[0]]
+		}
+		return backticked(after, placeholder)
+	}
+	return ""
+}
+
+// backticked returns the first backticked value in s: the text between its
+// first backtick and the next one, "" when that is empty, missing or the
+// placeholder (the shell's sed 's/^[^`]*`([^`]+)`.*$/\1/').
+func backticked(s, placeholder string) string {
+	open := strings.IndexByte(s, '`')
+	if open < 0 {
+		return ""
+	}
+	rest := s[open+1:]
+	end := strings.IndexByte(rest, '`')
+	if end <= 0 {
+		return ""
+	}
+	if v := rest[:end]; v != placeholder {
+		return v
+	}
+	return ""
+}
+
+// readRegular reads a regular file, or returns ErrUnreadable.
+func readRegular(path string) (string, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("%w %s: %w", ErrUnreadable, path, err)
+	}
+	if !st.Mode().IsRegular() {
+		return "", fmt.Errorf("%w %s: not a regular file", ErrUnreadable, path)
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the path is the prompt or manifest the caller names
+	if err != nil {
+		return "", fmt.Errorf("%w %s: %w", ErrUnreadable, path, err)
+	}
+	return string(b), nil
+}
+
+// Prompt is one numbered compiled prompt in a work item's folder.
+type Prompt struct {
+	N    int
+	Path string
+}
+
+// ListPrompts lists dir's prompt-<stage>-<n>.md sorted by n read as a number,
+// refusing as scripts/lib/prompts.sh does (#41 review attempt 2 N1): dir not a
+// readable folder, a name with no number, a non-regular file, or two files
+// for one number. The error's text is the message to print.
+func ListPrompts(dir, stage string) ([]Prompt, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("prompts: %s is not a readable folder; can't list its prompts", dir)
+	}
+	prefix := "prompt-" + stage + "-"
+	numRE := regexp.MustCompile(`^[0-9]{1,9}$`)
+	var out []Prompt
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".md") || len(name) < len(prefix)+len(".md") {
+			continue
+		}
+		b := strings.TrimSuffix(strings.TrimPrefix(name, prefix), ".md")
+		if !numRE.MatchString(b) {
+			return nil, fmt.Errorf("prompts: %s in %s is not a numbered prompt (prompt-%s-<n>.md); rename or move it", name, dir, stage)
+		}
+		p := dir + "/" + name // as the shell prints it: dirname, then the name
+		st, err := os.Stat(p)
+		if err != nil || !st.Mode().IsRegular() {
+			return nil, fmt.Errorf("prompts: %s in %s is not a regular file; move it", name, dir)
+		}
+		n, err := strconv.Atoi(b)
+		if err != nil {
+			return nil, fmt.Errorf("prompts: %s in %s is not a numbered prompt (prompt-%s-<n>.md); rename or move it", name, dir, stage)
+		}
+		out = append(out, Prompt{N: n, Path: p})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].N < out[j].N })
+	for i := 1; i < len(out); i++ {
+		if out[i].N == out[i-1].N {
+			return nil, fmt.Errorf("prompts: More than one prompt-%s file for number %d in %s; can't tell which is the newest", stage, out[i].N, dir)
+		}
+	}
+	return out, nil
+}
+
+// manifest is the part of a manifest's frontmatter the check reads.
+type manifest struct {
+	Stages []struct {
+		Name    string `yaml:"name"`
+		Entered string `yaml:"entered"`
+	} `yaml:"stages"`
+}
+
+// frontmatter returns the text between a manifest's opening --- line and the
+// next --- line, or ErrNoFrontmatter.
+func frontmatter(content string) (string, error) {
+	lines := strings.Split(content, "\n")
+	if len(lines) == 0 || lines[0] != "---" {
+		return "", ErrNoFrontmatter
+	}
+	for i := 1; i < len(lines); i++ {
+		if lines[i] == "---" {
+			return strings.Join(lines[1:i], "\n"), nil
+		}
+	}
+	return "", ErrNoFrontmatter
+}
+
+// executeEntries returns the number of execute entries in a manifest and the
+// entered of the last one ("" when it has none: no carry-over, #102 Q3).
+func executeEntries(content string) (count int, entered string, err error) {
+	fm, err := frontmatter(content)
+	if err != nil {
+		return 0, "", err
+	}
+	var m manifest
+	if err := yamlio.Decode([]byte(fm), &m); err != nil {
+		return 0, "", fmt.Errorf("frontmatter is not valid YAML: %w", err)
+	}
+	for _, s := range m.Stages {
+		if s.Name == "execute" {
+			count++
+			entered = s.Entered
+		}
+	}
+	return count, entered, nil
+}
+
+type checker struct {
+	cur            string
+	stdout, stderr io.Writer
+}
+
+// checkPrev is the check against a previous prompt: Fresh, NotFresh or Usage.
+func (c checker) checkPrev(prev string) int {
+	content, err := readRegular(prev)
+	if err != nil {
+		fmt.Fprintf(c.stderr, "session-check: cannot read %s\n", prev)
+		return Usage
+	}
+	recorded := Field(content, "Ran in session", sessionPlaceholder)
+	if recorded == "" {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s records no session (no 'Ran in session' id), so a fresh session can't be proven.\n", prev)
+		return NotFresh
+	}
+	if recorded == c.cur {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. This is session %s, which ran the previous run (%s). Start a fresh session.\n", c.cur, prev)
+		return NotFresh
+	}
+	fmt.Fprintf(c.stdout, "session-check: fresh (previous %s, current %s)\n", recorded, c.cur)
+	return Fresh
+}
+
+// Run is `factory session-check ARGS`; it returns the exit code.
+func Run(ctx context.Context, args []string, env Env, stdout, stderr io.Writer) int {
+	if IsHelp(args) {
+		fmt.Fprint(stdout, Help)
+		return Fresh
+	}
+	if err := ctx.Err(); err != nil {
+		fmt.Fprintf(stderr, "session-check: %v\n", err)
+		return Usage
+	}
+	attempt := false
+	if len(args) >= 1 && args[0] == "--attempt" {
+		attempt = true
+		args = args[1:]
+	}
+	if len(args) < 1 || len(args) > 2 {
+		fmt.Fprint(stderr, usageLine)
+		return Usage
+	}
+	target := args[0]
+	cur := ""
+	if len(args) == 2 {
+		cur = args[1]
+	}
+	if cur == "" {
+		cur = env.Getenv("FACTORY_SESSION_ID")
+	}
+	if cur == "" {
+		cur = env.Getenv("CLAUDE_CODE_SESSION_ID")
+	}
+	if cur == "" {
+		fmt.Fprintln(stderr, "session-check: no current session id (pass it, or set FACTORY_SESSION_ID)")
+		return Usage
+	}
+	c := checker{cur: cur, stdout: stdout, stderr: stderr}
+	if !attempt {
+		if target == "none" {
+			fmt.Fprintf(stdout, "session-check: first run of the chain; current session %s\n", cur)
+			return Fresh
+		}
+		return c.checkPrev(target)
+	}
+	return c.attempt(target)
+}
+
+// attempt is --attempt MANIFEST.
+func (c checker) attempt(target string) int {
+	content, err := readRegular(target)
+	if err != nil {
+		fmt.Fprintf(c.stderr, "session-check: cannot read %s\n", target)
+		return Usage
+	}
+	if content == "" {
+		fmt.Fprintf(c.stderr, "session-check: %s is empty; an attempt starts in execute\n", target)
+		return Usage
+	}
+	n, entered, err := executeEntries(content)
+	if err != nil {
+		if errors.Is(err, ErrNoFrontmatter) {
+			fmt.Fprintf(c.stderr, "session-check: %s has no execute entry; an attempt starts in execute\n", target)
+		} else {
+			fmt.Fprintf(c.stderr, "session-check: %s can't be read as a manifest: %v\n", target, err)
+		}
+		return Usage
+	}
+	if n < 1 {
+		fmt.Fprintf(c.stderr, "session-check: %s has no execute entry; an attempt starts in execute\n", target)
+		return Usage
+	}
+	dir := filepath.Dir(target)
+	list, err := ListPrompts(dir, "execute")
+	if err != nil {
+		fmt.Fprintln(c.stderr, err)
+		fmt.Fprintf(c.stderr, "session-check: FAILED. The prompts in %s can't be read as prompt-execute-<n>.md (above); fix the folder, then run this check.\n", dir)
+		return NotFresh
+	}
+	if entered == "" {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s's last execute entry has no entered time; can't tie a prompt to it.\n", target)
+		return NotFresh
+	}
+	if len(list) == 0 {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. No compiled prompt in %s; write prompt-execute-1.md with scripts/factory-new.sh compiled-prompt, fill its Ran in session, then run this check.\n", dir)
+		return NotFresh
+	}
+	own := list[len(list)-1]
+	ownContent, err := readRegular(own.Path)
+	if err != nil {
+		fmt.Fprintf(c.stderr, "session-check: cannot read %s\n", own.Path)
+		return Usage
+	}
+	mine := Field(ownContent, "Ran in session", sessionPlaceholder)
+	if mine == "" {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s (the newest prompt) records no session; fill its Ran in session field with this session (%s), then run this check.\n", own.Path, c.cur)
+		return NotFresh
+	}
+	if mine != c.cur {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s (the newest prompt) already ran in session %s; this attempt (session %s) needs a new compiled prompt (prompt-execute-%d.md, scripts/factory-new.sh compiled-prompt).\n", own.Path, mine, c.cur, own.N+1)
+		return NotFresh
+	}
+	tied := Field(ownContent, "Stage entered", enteredPlaceholder)
+	if tied != entered {
+		shown := tied
+		if shown == "" {
+			shown = "none"
+		}
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s (the newest prompt) has Stage entered '%s', but the current execute entry was entered %s; this attempt needs a new compiled prompt (prompt-execute-%d.md, scripts/factory-new.sh compiled-prompt, written after the execute entry opens).\n", own.Path, shown, entered, own.N+1)
+		return NotFresh
+	}
+	if len(list) > 1 {
+		return c.checkPrev(list[len(list)-2].Path)
+	}
+	fmt.Fprintf(c.stdout, "session-check: first prompt of execute, %s in session %s\n", filepath.Base(own.Path), c.cur)
+	return Fresh
+}
