@@ -58,6 +58,7 @@ owner: null
 claimed_at: null
 backlog_order: 3
 appetite: 1 day
+threat_class: mistakes
 blocked_by: [acme/app#2]
 ${2:-}
 artifacts:
