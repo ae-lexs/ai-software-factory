@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -111,6 +112,47 @@ func TestRun(t *testing.T) {
 	write(t, d+"/tied/manifest.md", manifestWith(exec(e1), exec(e2)))
 	write(t, d+"/tied/prompt-execute-1.md", prompt("aaaa-1111", e1))
 
+	// #102 review attempt 2 I-1 (a), Alexis via the orchestrator, 2026-12-10:
+	// --attempt reads only the canonical form factory-new and manifest.sh write
+	// (K1, #107). Every shape main's line reader refuses and a YAML reading
+	// alone would accept is refused with exit 2, the newest prompt in this
+	// session (so exit 0 would be the fail-open).
+	nonCanonical := []struct{ name, stages string }{
+		{"flow-list stages", "stages: [{name: execute, entered: " + e1 + "}]\n"},
+		{"entries indented 4 spaces", "stages:\n    - name: execute\n      entered: " + e1 + "\n"},
+		{"quoted name", "stages:\n  - name: \"execute\"\n    entered: " + e1 + "\n"},
+		{"single-quoted name", "stages:\n  - name: 'execute'\n    entered: " + e1 + "\n"},
+		{"entries indented 0 spaces", "stages:\n- name: execute\n  entered: " + e1 + "\n"},
+		{"flow-map entry", "stages:\n  - {name: execute, entered: " + e1 + "}\n"},
+		{"name not the first key", "stages:\n  - entered: " + e1 + "\n    name: execute\n"},
+		{"comment after the name", "stages:\n  - name: execute # c\n    entered: " + e1 + "\n"},
+		{"trailing space after the name", "stages:\n  - name: execute \n    entered: " + e1 + "\n"},
+		{"tab after name:", "stages:\n  - name:\texecute\n    entered: " + e1 + "\n"},
+		{"tagged name", "stages:\n  - name: !!str execute\n    entered: " + e1 + "\n"},
+		{"quoted name key", "stages:\n  - \"name\": execute\n    entered: " + e1 + "\n"},
+		{"explicit name key", "stages:\n  - ? name\n    : execute\n    entered: " + e1 + "\n"},
+		{"anchored entry", "stages:\n  - &i\n    name: execute\n    entered: " + e1 + "\n"},
+		{"anchored name key", "stages:\n  - &i name: execute\n    entered: " + e1 + "\n"},
+		{"tagged entry", "stages:\n  - !!map\n    name: execute\n    entered: " + e1 + "\n"},
+		{"entry as an alias", "base: &b\n  name: execute\n  entered: " + e1 + "\nstages:\n  - *b\n"},
+		{"entry through a merge key", "base: &b\n  name: execute\n  entered: " + e1 + "\nstages:\n  - <<: *b\n"},
+		{"double-quoted entered (I5 row 8)", "stages:\n  - name: execute\n    entered: \"" + e1 + "\"\n"},
+		{"single-quoted entered (I5 row 8)", "stages:\n  - name: execute\n    entered: '" + e1 + "'\n"},
+		{"tagged entered", "stages:\n  - name: execute\n    entered: !!str " + e1 + "\n"},
+		{"block-scalar entered", "stages:\n  - name: execute\n    entered: |\n      " + e1 + "\n"},
+		{"tab after entered:", "stages:\n  - name: execute\n    entered:\t" + e1 + "\n"},
+		{"quoted entered key", "stages:\n  - name: execute\n    \"entered\": " + e1 + "\n"},
+		{"CR after entered", "stages:\n  - name: execute\n    entered: " + e1 + "\r\n"},
+		{"entered over two lines", "stages:\n  - name: execute\n    entered: " + e1 + "\n      more\n"},
+		{"a second, quoted execute entry", "stages:\n  - name: execute\n    entered: " + e2 + "\n  - name: \"execute\"\n    entered: " + e1 + "\n"},
+		{"an execute entry outside stages", "stages:\n  - name: execute\n    entered: " + e1 + "\nother:\n  - name: execute\n    entered: " + e2 + "\n"},
+	}
+	for i, nc := range nonCanonical {
+		dir := d + "/nc" + strconv.Itoa(i)
+		write(t, dir+"/manifest.md", "---\ntype: manifest\nid: 7\nstage: execute\n"+nc.stages+"---\n\n# Work item\n")
+		write(t, dir+"/prompt-execute-1.md", prompt("aaaa-1111", e1))
+	}
+
 	cases := []struct {
 		name string
 		env  mapEnv
@@ -152,6 +194,38 @@ func TestRun(t *testing.T) {
 		{name: "attempt: unnumbered prompt name", args: []string{"--attempt", d + "/notes/manifest.md", "aaaa-1111"}, code: 1, out: "prompt-execute-notes.md"},
 		{name: "attempt: duplicate numbers", args: []string{"--attempt", d + "/dup/manifest.md", "aaaa-1111"}, code: 1, out: "More than one"},
 		{name: "attempt: newest prompt tied to an earlier entry", args: []string{"--attempt", d + "/tied/manifest.md", "aaaa-1111"}, code: 1, out: "Stage entered"},
+	}
+	for i, nc := range nonCanonical {
+		cases = append(cases, struct {
+			name string
+			env  mapEnv
+			args []string
+			code int
+			out  string
+		}{name: "I-1 refused, same as main: " + nc.name, args: []string{"--attempt", d + "/nc" + strconv.Itoa(i) + "/manifest.md", "aaaa-1111"}, code: 2, out: "not in the canonical form"})
+	}
+	// Variants main's line reader reads the same way as YAML: unchanged.
+	same := []struct {
+		name, stages string
+		code         int
+		out          string
+	}{
+		{"comment after entered", "stages:\n  - name: execute\n    entered: " + e1 + " # c\n", 0, "first prompt of execute"},
+		{"spaces before the entered value", "stages:\n  - name: execute\n    entered:    " + e1 + "\n", 0, "first prompt of execute"},
+		{"entered: null (I5 row 4)", "stages:\n  - name: execute\n    entered: null\n", 1, "no entered time"},
+		{"entered: ~ (I5 row 5)", "stages:\n  - name: execute\n    entered: ~\n", 1, "no entered time"},
+	}
+	for i, s := range same {
+		dir := d + "/same" + strconv.Itoa(i)
+		write(t, dir+"/manifest.md", "---\ntype: manifest\nid: 7\nstage: execute\n"+s.stages+"---\n\n# Work item\n")
+		write(t, dir+"/prompt-execute-1.md", prompt("aaaa-1111", e1))
+		cases = append(cases, struct {
+			name string
+			env  mapEnv
+			args []string
+			code int
+			out  string
+		}{name: "read as main reads it: " + s.name, args: []string{"--attempt", dir + "/manifest.md", "aaaa-1111"}, code: s.code, out: s.out})
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
