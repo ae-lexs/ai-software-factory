@@ -74,24 +74,13 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 		return &Error{Name: name, Line: line, Msg: fmt.Sprintf(format, a...)}
 	}
 	// Encoding and control characters first, before any structure check
-	// (factory#134 review attempt 3 F1): on any line, comments included,
-	// invalid UTF-8 and a control character other than newline or tab (C0 or
-	// DEL) are refused naming their line and column. A newline or a tab is
-	// allowed only between words, which the value checks below enforce: a
-	// value or an entry holding one, or spanning lines, is refused
-	// (factory#114 F1, I1; factory#134 review attempt 1 F1: a newline inside
-	// double quotes added a root).
-	for at := 0; at < len(src); {
-		r, size := utf8.DecodeRune(src[at:])
-		switch {
-		case r == utf8.RuneError && size == 1:
-			line, col := position(src, at)
-			return nil, refuse(line, "column %d: %s; the file must be UTF-8", col, Describe(string(src), at, r))
-		case (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f:
-			line, col := position(src, at)
-			return nil, refuse(line, "a control character on this line: column %d: %s", col, Describe(string(src), at, r))
-		}
-		at += size
+	// (factory#134 review attempt 3 F1). A newline or a tab is allowed only
+	// between words, which the value checks below enforce: a value or an
+	// entry holding one, or spanning lines, is refused (factory#114 F1, I1;
+	// factory#134 review attempt 1 F1: a newline inside double quotes added
+	// a root).
+	if err := CheckText(name, src); err != nil {
+		return nil, err
 	}
 	f, err := syntax.NewParser(syntax.KeepComments(true), syntax.Variant(syntax.LangBash)).Parse(bytes.NewReader(src), name)
 	if err != nil {
@@ -179,6 +168,31 @@ func Parse(name string, src []byte, rules Rules) ([]Assign, error) {
 		return nil, refuse(n, "no key is set")
 	}
 	return out, nil
+}
+
+// CheckText is the pre-parse check: on any line, comments included, invalid
+// UTF-8 and a control character other than newline or tab (C0 or DEL) are
+// refused, naming the line and column, as an *Error. Parse runs it first;
+// `factory session-check` runs it on every prompt and manifest it reads
+// before reading a field (factory#102 review attempt 3 F1, closed as a class,
+// Alexis 2026-12-10).
+func CheckText(name string, src []byte) error {
+	refuse := func(line int, format string, a ...any) error {
+		return &Error{Name: name, Line: line, Msg: fmt.Sprintf(format, a...)}
+	}
+	for at := 0; at < len(src); {
+		r, size := utf8.DecodeRune(src[at:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			line, col := position(src, at)
+			return refuse(line, "column %d: %s; the file must be UTF-8", col, Describe(string(src), at, r))
+		case (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f:
+			line, col := position(src, at)
+			return refuse(line, "a control character on this line: column %d: %s", col, Describe(string(src), at, r))
+		}
+		at += size
+	}
+	return nil
 }
 
 // HasControl reports whether s holds a control character (C0, DEL or C1; a tab
