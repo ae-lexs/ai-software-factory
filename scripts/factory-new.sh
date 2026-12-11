@@ -21,8 +21,10 @@
 # check's output names the target file, not the temp file. An existing file is
 # never overwritten. Prints the path written.
 # Exit 0: written. Exit 1: the file exists, or the render is invalid.
-# Exit 2: usage, an unknown type, the repo is not configured, or the check
-# could not run.
+# Exit 2: usage, an unknown type, the repo is not configured, the check
+# could not run, or (compiled-prompt, #102 Q2) the item's manifest is missing,
+# unreadable, empty, not in an entry of the prompt's stage, or that entry has
+# no entered time.
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
@@ -69,8 +71,9 @@ prompt_id=""; sentered="<stage entered>"
 if [[ "${type}" == compiled-prompt ]]; then
   # The next prompt is numbered after the highest existing one, so it is the
   # newest prompt, the one session-check.sh --attempt reads (#41 review F1 a).
-  # The listing is the one session-check.sh uses (scripts/lib/prompts.sh,
-  # review attempt 2 N1): a name it doesn't expect refuses here too.
+  # The listing is scripts/lib/prompts.sh (review attempt 2 N1), which
+  # `factory session-check` mirrors in Go (internal/sessioncheck ListPrompts,
+  # #102): a name it doesn't expect refuses here too.
   hi=0; prevp=""
   if [[ -d "${work_dir}" ]]; then
     plist="$(prompt_list "${work_dir}" "${pstage}")" || { echo "factory-new: refused: the prompts in ${work_dir} can't be read as prompt-${pstage}-<n>.md (above); nothing written" >&2; exit 1; }
@@ -78,15 +81,28 @@ if [[ "${type}" == compiled-prompt ]]; then
   fi
   i=$((hi+1))
   # Stage entered (review attempt 2 N2): the `entered` of the manifest's
-  # current entry when it is this prompt's stage; otherwise the placeholder
-  # stays and session-check.sh --attempt refuses the prompt.
+  # current entry, which must be this prompt's stage. #102 Q2 (K1): a manifest
+  # that is missing, unreadable, empty, not in an entry of this stage, or whose
+  # entry has no entered refuses, nothing written: such a prompt could never
+  # pass session-check.sh --attempt. #102 Q3: `entered` is reset at each entry,
+  # so an earlier entry's is never carried over. This stays shell, an exception
+  # to ADR-001 D7 recorded on factory#102 (spec D1 b, 2026-12-10).
   man="$(sed -n 's/^manifest=//p' <<<"${loc}")"; eval "man=${man}"
-  if [[ -f "${man}" ]]; then
-    cur_entry="$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit}
-      /^  - name: / {n=$3} /^    entered: / {e=$2} END {print n" "e}' "${man}")"
-    if [[ "${cur_entry%% *}" == "${pstage}" && -n "${cur_entry#* }" ]]; then sentered="${cur_entry#* }"
-    else echo "factory-new: note: ${man##*/} is not in a ${pstage} entry; Stage entered left unfilled, so session-check.sh --attempt will refuse this prompt" >&2; fi
+  if [[ ! -e "${man}" && ! -L "${man}" ]]; then
+    echo "factory-new: REFUSED. cannot read the manifest ${man}: there is none (create it with factory-new manifest); nothing written" >&2; exit 2
   fi
+  if [[ ! -f "${man}" || ! -r "${man}" ]]; then
+    echo "factory-new: REFUSED. cannot read the manifest ${man}: not a readable regular file; nothing written" >&2; exit 2
+  fi
+  [[ -s "${man}" ]] || { echo "factory-new: REFUSED. the manifest ${man} is empty; nothing written" >&2; exit 2; }
+  cur_entry="$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit}
+    /^  - name: / {n=$3; e=""} /^    entered: / {e=$2} END {print n" "e}' "${man}")" \
+    || { echo "factory-new: REFUSED. cannot read the manifest ${man}; nothing written" >&2; exit 2; }
+  if [[ "${cur_entry%% *}" != "${pstage}" ]]; then
+    echo "factory-new: REFUSED. ${man##*/} is not in a ${pstage} entry (its last stage entry is '${cur_entry%% *}'); a ${pstage} prompt is written after the ${pstage} entry opens; nothing written" >&2; exit 2
+  fi
+  sentered="${cur_entry#* }"
+  [[ -n "${sentered}" ]] || { echo "factory-new: REFUSED. ${man##*/}'s current ${pstage} entry has no entered time; nothing written" >&2; exit 2; }
   out="prompt-${pstage}-${i}.md"; prompt_id="${num}-${pstage}-${i}"
   # #41 D2: an attempt starts with its prompt, so the fresh-session check runs
   # here: no new prompt in the session that ran the previous (highest) one.

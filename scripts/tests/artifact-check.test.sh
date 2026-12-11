@@ -143,9 +143,12 @@ has   "the new spec names its work item"              "${T}/work/5/spec.md" '^wo
 check "factory-new spec twice: refused"               1 'exists' -- "${NEW}" spec acme/app#5
 check "factory-new manifest needs a title"            2 -- "${NEW}" manifest acme/app#5
 check "factory-new manifest acme/app#5"               0 -- "${NEW}" manifest acme/app#5 'title=Colons: and #hashes'
-for t in context-packet review verify-report compiled-prompt; do
+for t in context-packet review verify-report; do
   check "factory-new ${t}: created"                   0 -- "${NEW}" "${t}" acme/app#5
 done
+# A compiled prompt is for the manifest's current stage (#102 Q2): the new
+# manifest is in context, so the prompt is a context one.
+check "factory-new compiled-prompt: created"          0 'prompt-context-1.md' -- "${NEW}" compiled-prompt acme/app#5 stage=context
 check "every rendered template in the work dir validates" 0 '6 checked' -- "${CHECK}" --require-type "${T}/work/5"
 has   "the manifest keeps its title"                  "${T}/work/5/manifest.md" '^title: "Colons: and #hashes"$'
 check "factory-new a key the type lacks: refused"     1 'nonsense' -- "${NEW}" review acme/app#6 nonsense=1
