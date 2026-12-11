@@ -56,6 +56,15 @@ check "${r}"; expect "no bump after a new file under internal/" 1 'needs a pin b
 # A deleted Go file counts too.
 r="$(repo deleted-file)"; git -C "${r}" rm -q internal/x/x.go; commit "${r}" rm
 check "${r}"; expect "no bump after a deleted file under internal/" 1 'needs a pin bump'
+# A Go path git would quote (core.quotePath: a non-ASCII byte, a `"`, a control
+# character) counts too, and so does one with a space (#167 review F1, K1).
+for p in 'internal/x/é.go' 'internal/x/a"b.go' $'internal/x/a\nb.go' 'internal/x/a b.go' 'cmd/é/main.go'; do
+  r="$(repo "odd-path-${#p}")"; mkdir -p "${r}/${p%/*}"; printf 'package x\n' >"${r}/${p}"; commit "${r}" add
+  check "${r}"; expect "no bump after a new file at $(printf '%q' "${p}")" 1 'needs a pin bump'
+done
+# A Go file moved out of the Go paths counts (renames are read as delete plus add).
+r="$(repo renamed-out)"; mkdir -p "${r}/docs"; git -C "${r}" mv internal/x/x.go docs/x.go; commit "${r}" mv
+check "${r}"; expect "no bump after a Go file moved to docs/" 1 'changed: internal/x/x.go'
 
 # A Go change with a bump passes.
 r="$(repo bump)"; printf '// changed\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" change
@@ -65,6 +74,7 @@ check "${r}"; expect "a Go change with a bump" 0 'pin bumped 0.1.0 -> 0.2.0'
 # only starts like one.
 r="$(repo outside)"; printf 'x\n' >>"${r}/README.md"; printf '# x\n' >>"${r}/scripts/a.sh"
 mkdir -p "${r}/docs/internal" "${r}/cmdx"; printf 'x\n' >"${r}/docs/internal/n.md"; printf 'x\n' >"${r}/cmdx/n"; printf 'x\n' >"${r}/go.mod.orig"
+printf 'x\n' >"${r}/docs/é.md"; printf 'x\n' >"${r}/docs/a"$'\n'"internal.md"
 commit "${r}" docs
 check "${r}"; expect "no Go change" 0 'no Go change'
 
@@ -102,6 +112,9 @@ check "${T}" main work; expect "not a git work tree" 2 'not a git work tree'
 # A pin checked without a Go change is still read: an unreadable pin refuses.
 r="$(repo outside-bad-pin)"; printf 'x\n' >>"${r}/README.md"; yaml v1 >"${r}/factory.yaml"; commit "${r}" c
 check "${r}"; expect "no Go change, unreadable head pin" 2 "can't read the pin at work"
+# No bin/factory next to the script: exit 127, naming make install (#167 review N1).
+mkdir -p "${T}/nobin/scripts" && cp "${HERE}/pin-bump-check.sh" "${T}/nobin/scripts/"
+"${T}/nobin/scripts/pin-bump-check.sh" --repo "${r}" main work >"${T}/out" 2>&1; expect "no bin/factory" 127 'run make install'
 
 # make pin-bump (the CI job's entry, #77 D2) reads BASE and HEAD from the
 # environment as shell variables (K5): a failing check fails the target, and a
