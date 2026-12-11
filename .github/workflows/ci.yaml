@@ -2,9 +2,8 @@
 # standards/hooks-and-checks.md). The same targets run locally before a push
 # (make ci-local, from .githooks/pre-push). No third-party action beyond
 # actions/checkout; no token beyond read. Runner labels are pinned, since the
-# -latest labels move. The job names are required status checks on main (the
-# go job, factory#134, and the pin-bump job, #167, once Alexis adds them to the
-# branch rule).
+# -latest labels move. The job names are required status checks on main; the
+# pin-bump job (#167) once Alexis adds it to the branch rule.
 name: CI
 
 on:

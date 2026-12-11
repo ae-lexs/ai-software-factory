@@ -12,6 +12,7 @@ help:
 	@echo "make lint    ShellCheck v0.11.0 against .shellcheck-baseline, then mktemp-check (temp paths only via scripts/lib/tmp.sh)"
 	@echo "make lint-baseline  Rewrite .shellcheck-baseline from today's findings"
 	@echo "make ci-local  make test, make lint and make go, as CI does (the pre-push hook runs it for refs other than main)"
+	@echo "make pin-bump  A Go change bumps the factory pin: PIN_BUMP_BASE, PIN_BUMP_HEAD (and PIN_BUMP_REPO) from the environment (CI job pin-bump)"
 	@echo "make install  Build bin/factory, stamped with factory.yaml's tooling.factory.version (Docker; FACTORY_BUILD=host: the host Go, version-checked)"
 	@echo "make go      The go job: go build, go test -race, golangci-lint (pinned containers)"
 	@echo "make install-skill  Link the /factory-run and /factory-new skills into ~/.claude/skills"

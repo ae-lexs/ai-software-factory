@@ -5,7 +5,8 @@
 #
 # Go code is any path under cmd/ or internal/, and go.mod and go.sum, changed
 # between the merge base of BASE and HEAD and HEAD (`git diff BASE...HEAD`,
-# added, changed, deleted or renamed). When there is such a change, the pin
+# added, changed, deleted or renamed; read with -z, so a name git would quote
+# still counts). When there is such a change, the pin
 # in HEAD's factory.yaml (tooling.factory.version) must differ from the pin in
 # BASE's: BASE is the base branch tip, not the merge base, so a branch that only
 # matches a bump main made since it forked still needs its own.
@@ -54,18 +55,31 @@ pin() {
   printf '%s' "${v}"
 }
 
+# goonly: read NUL-separated paths (git diff -z) on stdin and print each one
+# under cmd/ or internal/, or go.mod or go.sum, as "  changed: PATH". -z paths
+# are never quoted (core.quotePath), so a non-ASCII byte, a quote or a newline
+# in a name can't hide it from the match (#167 review F1, K1).
+goonly() {
+  local p
+  while IFS= read -r -d '' p || [[ -n "${p}" ]]; do
+    case "${p}" in
+      cmd/*|internal/*|go.mod|go.sum) printf '  changed: %s\n' "${p}" ;;
+    esac
+  done
+}
+
 hpin="$(pin "${head}")" || exit 2
-changed="$(git -C "${repo}" diff --name-only --no-renames "${base}...${head}" --)" || die "can't read the diff ${base}...${head}"
-gofiles="$(printf '%s\n' "${changed}" | grep -E '^(cmd/|internal/|go\.mod$|go\.sum$)')"
-case $? in
-  0) ;;
-  1) echo "pin-bump-check: no Go change in ${base}...${head}; pin ${hpin}"; exit 0 ;;
-  *) die "can't filter the diff ${base}...${head}" ;;
-esac
+# pipefail: a git failure fails the pipeline, whatever goonly prints (K3).
+gofiles="$(git -C "${repo}" diff -z --name-only --no-renames "${base}...${head}" -- | goonly)" \
+  || die "can't read the diff ${base}...${head}"
+if [[ -z "${gofiles}" ]]; then
+  echo "pin-bump-check: no Go change in ${base}...${head}; pin ${hpin}"
+  exit 0
+fi
 bpin="$(pin "${base}")" || exit 2
 if [[ "${bpin}" == "${hpin}" ]]; then
   echo "pin-bump-check: FAIL. a Go change needs a pin bump (tooling.factory.version in factory.yaml): base ${bpin}, head ${hpin}" >&2
-  printf '%s\n' "${gofiles}" | sed 's/^/  changed: /' >&2
+  printf '%s\n' "${gofiles}" >&2
   exit 1
 fi
 echo "pin-bump-check: pin bumped ${bpin} -> ${hpin} with a Go change in ${base}...${head}"

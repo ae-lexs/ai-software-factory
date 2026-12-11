@@ -109,6 +109,9 @@ check "${r}"; expect "an unreadable base pin" 2 "can't read the pin at main"
 r="$(repo unknown-base)"; check "${r}" nosuch work; expect "a base that doesn't resolve" 2 "'nosuch' is not a commit"
 r="$(repo unknown-head)"; check "${r}" main nosuch; expect "a head that doesn't resolve" 2 "'nosuch' is not a commit"
 r="$(repo empty-base)"; check "${r}" "" work; expect "an empty base" 2 'usage'
+# No merge base: git can't produce the diff, and the pipeline that reads it fails (K3).
+r="$(repo no-merge-base)"; git -C "${r}" checkout -q --orphan lone; commit "${r}" lone
+check "${r}" main lone; expect "an unreadable diff" 2 "can't read the diff main...lone"
 check "${T}" main work; expect "not a git work tree" 2 'not a git work tree'
 "${HERE}/pin-bump-check.sh" --repo "${r}" main >"${T}/out" 2>&1; expect "one argument" 2 'usage'
 # A pin checked without a Go change is still read: an unreadable pin refuses.
