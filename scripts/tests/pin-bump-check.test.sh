@@ -12,6 +12,14 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 tmp_dir T
 trap 'rm -rf "${T}"' EXIT
+# Clear the caller's git environment before any git runs (#167 review attempt 3
+# F1): GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and every other GIT_* variable
+# (GIT_CONFIG_COUNT and GIT_CONFIG_PARAMETERS included), so a hook's GIT_DIR
+# can't point the fixtures' git at another repo. The suite then sets its own.
+names="$(compgen -e)" || { echo "pin-bump-check: can't list the environment" >&2; exit 2; }
+while IFS= read -r v; do
+  if [[ "${v}" == GIT_* ]]; then unset "${v}" || exit 2; fi
+done <<<"${names}"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 pass=0; fail=0

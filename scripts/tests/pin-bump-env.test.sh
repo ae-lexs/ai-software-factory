@@ -25,9 +25,10 @@ ok()  { pass=$((pass+1)); }
 bad() { fail=$((fail+1)); echo "FAIL $*"; }
 
 V="${W}/victim"
-mkdir "${V}" && git -C "${V}" init -q -b main && printf 'x\n' >"${V}/f" && git -C "${V}" add f \
-  && git -C "${V}" -c user.name=v -c user.email=v@example.invalid commit -q -m one \
-  || { echo "pin-bump-env: can't build the victim repo" >&2; exit 2; }
+if ! { mkdir "${V}" && git -C "${V}" init -q -b main && printf 'x\n' >"${V}/f" && git -C "${V}" add f \
+  && git -C "${V}" -c user.name=v -c user.email=v@example.invalid commit -q -m one; }; then
+  echo "pin-bump-env: can't build the victim repo" >&2; exit 2
+fi
 # snap: a checksum of every file under the victim, .git included, sorted by name.
 snap() { ( cd "${V}" && find . -type f -print0 | sort -z | xargs -0 cksum ) || echo "snap failed"; }
 before="$(snap)"

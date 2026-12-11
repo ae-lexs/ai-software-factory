@@ -20,15 +20,36 @@
 # instead of printing it, so it never runs in a $( ) subshell whose exit would
 # end only the subshell. commit, stage_blob and commit_staged act only on the
 # top level of a git repo under T; anything else stops the suite before git runs.
+# The helpers also stop before git runs while the environment holds a GIT_*
+# variable other than the author and committer identity, GIT_CONFIG_NOSYSTEM and
+# GIT_CONFIG_GLOBAL=/dev/null: git follows GIT_DIR, GIT_WORK_TREE,
+# GIT_INDEX_FILE, GIT_CONFIG_COUNT and the rest whatever folder `git -C` names
+# (#167 review attempt 3 F1). An allow-list, so a variable this list doesn't
+# know stops too (K1).
 
 stop() { echo "fixture: STOPPED. $*" >&2; exit 2; }
 run() { "$@" >/dev/null || stop "step failed: $*"; }
 
 yaml() { printf 'stages: {}\ntooling:\n  factory:\n    version: %s\n' "$1"; }
 
-# in_t DIR: stop unless DIR is absolute, under T (resolved) and its repo's top level.
+# git_env_ok: stop while an exported GIT_* variable could point git elsewhere.
+git_env_ok() {
+  local names v
+  names="$(compgen -e)" || stop "can't list the environment"
+  while IFS= read -r v; do
+    case "${v}" in
+      GIT_AUTHOR_NAME|GIT_AUTHOR_EMAIL|GIT_COMMITTER_NAME|GIT_COMMITTER_EMAIL|GIT_CONFIG_NOSYSTEM) ;;
+      GIT_CONFIG_GLOBAL) [[ "${GIT_CONFIG_GLOBAL}" == /dev/null ]] || stop "GIT_CONFIG_GLOBAL is not /dev/null" ;;
+      GIT_*) stop "${v} is set: git would follow it out of T (unset it)" ;;
+    esac
+  done <<<"${names}"
+}
+
+# in_t DIR: stop unless no GIT_* variable redirects git, and DIR is absolute,
+# under T (resolved) and its repo's top level.
 in_t() {
   local d t top
+  git_env_ok
   [[ -n "${T:-}" && "${T}" == /* && -d "${T}" ]] || stop "T is not set to a folder"
   [[ "$1" == /* ]] || stop "not an absolute path: $1"
   t="$(cd "${T}" && pwd -P)" || stop "can't resolve T"
@@ -42,6 +63,7 @@ in_t() {
 n=0
 repo() {
   local name="$1" f
+  git_env_ok
   [[ -n "${name}" && "${name}" != */* ]] || stop "bad repo name: ${name}"
   [[ -n "${T:-}" && "${T}" == /* && -d "${T}" ]] || stop "T is not set to a folder"
   n=$((n+1)); r="${T}/r${n}-${name}"

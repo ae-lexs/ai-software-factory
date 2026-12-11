@@ -13,6 +13,14 @@ LIB="${HERE}/lib/pin-bump-fixture.sh"
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 tmp_dir W
 trap 'rm -rf "${W}"' EXIT
+# Clear the caller's git environment before any git runs (#167 review attempt 3
+# F1): GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and every other GIT_* variable
+# (GIT_CONFIG_COUNT and GIT_CONFIG_PARAMETERS included), so a hook's GIT_DIR
+# can't point the fixtures' git at another repo. The suite then sets its own.
+names="$(compgen -e)" || { echo "pin-bump-fixture: can't list the environment" >&2; exit 2; }
+while IFS= read -r v; do
+  if [[ "${v}" == GIT_* ]]; then unset "${v}" || exit 2; fi
+done <<<"${names}"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 pass=0; fail=0
@@ -70,6 +78,10 @@ expect "commit in a folder that isn't a repo top level"
 # commit stops when the commit fails (nothing to commit).
 child nothing 'repo a; commit "${r}" again; echo AFTER'
 expect "commit with nothing to commit"
+# envstop VAR: the last child stopped on the environment check, naming VAR.
+envstop() {
+  if grep -q "STOPPED. $1 is set" "${D}/err"; then ok; else bad "$1: not stopped by the environment check: $(cat "${D}/err")"; fi
+}
 # A caller's git environment never reaches git (#167 review attempt 3 F1). Each
 # variable points git at the child's cwd repo (the victim): its .git, its work
 # tree, its index, its objects, or core.worktree through GIT_CONFIG_COUNT. The
@@ -79,12 +91,23 @@ for e in 'GIT_DIR="${PWD}/.git"' 'GIT_WORK_TREE="${PWD}"' 'GIT_INDEX_FILE="${PWD
   'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0="${PWD}"'; do
   child "env-${e%%=*}" "export ${e}; repo a; printf y >>\"\${r}/README.md\"; commit \"\${r}\" c; echo AFTER"
   expect "repo and commit with ${e%%=*} set"
+  envstop "${e%%=*}"
 done
 # The variable set after the fixture repo exists (the review's reproduction): commit stops.
 child env-after-repo 'repo a; export GIT_DIR="${PWD}/.git"; printf y >>"${r}/README.md"; commit "${r}" c; echo AFTER'
 expect "commit with GIT_DIR set after repo"
+envstop GIT_DIR
 child env-stage-blob 'repo a; export GIT_INDEX_FILE="${PWD}/.git/index"; stage_blob "${r}" internal/x/e.go; echo AFTER'
 expect "stage_blob with GIT_INDEX_FILE set"
+envstop GIT_INDEX_FILE
+# An unknown GIT_* variable stops too (an allow-list, K1), and so does
+# GIT_CONFIG_GLOBAL other than /dev/null.
+child env-unknown 'export GIT_NOT_A_REAL_VAR=1; repo a; echo AFTER'
+expect "repo with an unknown GIT_* variable set"
+envstop GIT_NOT_A_REAL_VAR
+child env-global 'export GIT_CONFIG_GLOBAL="${PWD}/f"; repo a; echo AFTER'
+expect "repo with GIT_CONFIG_GLOBAL not /dev/null"
+if grep -q 'GIT_CONFIG_GLOBAL is not /dev/null' "${D}/err"; then ok; else bad "GIT_CONFIG_GLOBAL message: $(cat "${D}/err")"; fi
 
 # The helpers' happy path: repo sets r under T, on branch work; commit commits.
 child happy 'repo a; [[ "${r}" == "${T}"/r1-a ]] || exit 3; printf y >>"${r}/README.md"; commit "${r}" c; git -C "${r}" rev-parse --abbrev-ref HEAD; echo AFTER'

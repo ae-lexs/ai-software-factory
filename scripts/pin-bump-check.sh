@@ -19,6 +19,10 @@
 # Run by `make pin-bump` (PIN_BUMP_BASE, PIN_BUMP_HEAD, PIN_BUMP_REPO from the
 # environment), which the CI job `pin-bump` runs on every pull request.
 #
+# The caller's GIT_* variables are cleared first (GIT_DIR, GIT_WORK_TREE,
+# GIT_CONFIG_COUNT and the rest), so git reads the repo --repo names, never one
+# a hook's GIT_DIR points at (#167 attempt 4, K1).
+#
 # Exit 0: no Go change, or the pin bumped. Exit 1: a Go change and the same pin
 # (both named). Exit 2: usage; the repo is not a git work tree; BASE or HEAD
 # is not a commit; the diff can't be read; factory.yaml or its pin can't be read
@@ -29,6 +33,11 @@ set -uo pipefail
 
 usage() { echo "usage: scripts/pin-bump-check.sh [--repo DIR] BASE HEAD" >&2; exit 2; }
 die() { echo "pin-bump-check: REFUSED. $*" >&2; exit 2; }
+
+names="$(compgen -e)" || die "can't list the environment"
+while IFS= read -r v; do
+  if [[ "${v}" == GIT_* ]]; then unset "${v}" || die "can't unset ${v}"; fi
+done <<<"${names}"
 
 repo="."
 if [[ $# -ge 1 && "$1" == "--repo" ]]; then
