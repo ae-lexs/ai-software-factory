@@ -9,8 +9,10 @@
 #
 # A1 (Alexis, 2026-12-10, factory#158): the wrapper runs the binary instead of
 # exec'ing it, and turns every exit but 0 and 1 into 1, Claude Code's
-# non-blocking error (SessionStart never blocks): a missing binary (127), a
-# stale one (3, pin mismatch), a crash. The message says to run make install.
+# non-blocking error (SessionStart never blocks): a missing binary (127), one
+# stamped with another pin (3), a binary older than the hook subcommand (0.1.0:
+# usage, exit 2; it never reads the pin, so a pin bump can't catch it), a
+# crash. The message says to run make install.
 set -u
 s="${BASH_SOURCE[0]}"
 while [[ -L "${s}" ]]; do t="$(readlink "${s}")"; [[ "${t}" == /* ]] || t="$(dirname "${s}")/${t}"; s="${t}"; done

@@ -40,9 +40,13 @@ config, read as data.
 Exit 0 allows; exit 2 denies, the reason on stderr, which Claude sees. Each bad
 input has its own reason: "cannot read hook input", "empty hook input",
 "hook input fails the pre-parse check", "hook input is not JSON",
-"no tool_name in hook input", a NUL in a value. Any exit of the analysis but
-0 and 2 is a deny. The wrapper maps any exit of this binary but 0 and 2, a
-missing or stale binary included, to 2 with "run make install" (factory#163, A1).
+"no tool_name in hook input", a NUL in a value, "hook input is refused" for
+nesting of 256 levels or more or a lone surrogate escape (jq's limits). Any
+exit of the analysis but 0 and 2 is a deny. The wrapper maps any exit of this
+binary but 0, and 2 with a "delete-guard: denied: " line, to 2 with "run make
+install": a missing binary, one stamped with another pin (3), and one older
+than this subcommand (0.1.0 prints usage and exits 2, never reading the pin)
+(factory#163, A1).
 `
 
 // Analysis is the shell analysis, relative to the factory clone.
@@ -143,6 +147,8 @@ func refusal(stderr io.Writer, err error) int {
 		return deny(stderr, "empty hook input")
 	case hookinput.PreParse:
 		return deny(stderr, "hook input fails the pre-parse check: %v", err)
+	case hookinput.TooDeep, hookinput.LoneSurrogate:
+		return deny(stderr, "hook input is refused: %v", err)
 	default:
 		return deny(stderr, "hook input is not JSON of the expected shape (%v)", err)
 	}

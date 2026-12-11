@@ -41,10 +41,12 @@ as ->/<id>/. The folder is created.
 Exit 0: written, or not set up here (no CLAUDE_ENV_FILE, no local config, no
 scratch root, no cwd and no existing session folder, a folder it can't create).
 Exit 1 (Claude Code reports it; the session still starts): stdin can't be read,
-is empty, fails the pre-parse check, isn't one JSON object of the expected
-shape, or has no plain session id; the config is present but refused; the env
-file can't be read or written. The wrapper maps any other exit, a missing or
-stale binary included, to 1 with "run make install" (factory#163, A1).
+is empty, fails the pre-parse check, nests 256 levels or more, holds a lone
+surrogate escape, isn't one JSON object of the expected shape, or has no plain
+session id; the config is present but refused; the env
+file can't be read or written. The wrapper maps any other exit to 1 with "run make
+install": a missing binary, one stamped with another pin (3), and one older
+than this subcommand (0.1.0: usage, exit 2) (factory#163, A1).
 `
 
 const name = "claude-session-tmpdir"
@@ -76,6 +78,8 @@ func Run(stdin io.Reader, env config.Env, stderr io.Writer) int {
 			return msg(1, "the payload is empty")
 		case hookinput.PreParse:
 			return msg(1, "the payload fails the pre-parse check: %v", err)
+		case hookinput.TooDeep, hookinput.LoneSurrogate:
+			return msg(1, "the payload is refused: %v", err)
 		default:
 			return msg(1, "the payload isn't JSON of the expected shape (%v)", err)
 		}

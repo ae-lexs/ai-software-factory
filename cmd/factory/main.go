@@ -99,7 +99,9 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 
 // hook runs one Claude Code hook. Its exit codes are the hook's (0 and 2 for
 // delete-guard, 0 and 1 for session-tmpdir); usage (2) and a pin mismatch (3)
-// are mapped by the hook's wrapper to the hook's fail-closed code (A1).
+// are mapped by the hook's wrapper to the hook's fail-closed code (A1). The
+// guard's wrapper keeps an exit 2 as a deny only with a "delete-guard: denied: "
+// line, so usage, from this binary or one without `hook`, says make install.
 func hook(ctx context.Context, args []string, env config.Env, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || len(args) > 2 || (len(args) == 2 && !config.IsHelp(args[1:])) {
 		fmt.Fprint(stderr, usage)

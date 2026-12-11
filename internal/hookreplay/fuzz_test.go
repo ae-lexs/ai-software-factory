@@ -230,6 +230,14 @@ var seeds = []string{
 	`{"session_id":"../../etc","cwd":"/x"}`, `{"session_id":"","cwd":"/x"}`, `{"session_id":5}`,
 	`{"cwd":"/x"}`, `{"session_id":"s-1"}`, `{"session_id":"s-1","cwd":"/a b/c"}`,
 	"{\"session_id\":\"s-1\",\"cwd\":\"/x\"}\x01",
+	// Review attempt 1 F1: shapes jq 1.7.1 refused and encoding/json read.
+	`{"tool_name":"Write","x":` + strings.Repeat("[", 255) + strings.Repeat("]", 255) + `}`,
+	`{"tool_name":"Bash","tool_input":{"command":"ls"},"x":` + strings.Repeat("[", 254) + strings.Repeat("]", 254) + `}`,
+	`{"tool_name":"Bash","tool_input":{"command":"ls \ud800 x"},"cwd":"/tmp"}`,
+	`{"tool_name":"Bash\ud800","tool_input":{"command":"rm -rf /etc/zz"}}`,
+	`{"tool_name":"Write","x":"\udc00"}`, `{"tool_name":"Write","x":"\ud800\udc00"}`,
+	`{"session_id":"s-1","cwd":"/x\ud800"}`, `{"session_id":"s-1","cwd":"/x\ud83d\ude00"}`,
+	`{"session_id":"s-1","cwd":"/x","y":` + strings.Repeat("[", 255) + strings.Repeat("]", 255) + `}`,
 }
 
 func expand(x world, s string) []byte {
@@ -284,20 +292,45 @@ func TestFixtureDecides(t *testing.T) {
 // TestReplay is the ADR-001 D3 replay (#158 Proposed 4): every Bash command in
 // the operator's Claude Code transcripts, with its cwd and session id, runs
 // through main's shell guard and the Go guard on the fixture config; one
-// SessionStart payload per transcript runs through both tmpdir hooks. It runs
-// only when HOOKREPLAY=1, finds the transcripts through Claude Code's own
-// location (CLAUDE_CONFIG_DIR, else ~/.claude), and logs counts and reason
-// classes only, never a command. It fails on any input the shell refuses and
-// Go accepts, and when it finds no transcripts (K1).
+// SessionStart payload per session transcript runs through both tmpdir hooks.
+// It runs only when HOOKREPLAY=1. The transcripts are every *.jsonl under
+// <dir>/projects, at any depth, so a subagent's transcript
+// (projects/<p>/<session>/subagents/*.jsonl) is read too (review attempt 1
+// F4); <dir> is CLAUDE_CONFIG_DIR, else $REPLAY_HOME/.claude (the fixture
+// replaces HOME, so the real home is passed as REPLAY_HOME). A subagent runs
+// no SessionStart, so its transcript gives guard inputs only. It logs counts
+// and reason classes only, never a command, and counts the lines it could not
+// read (not JSON, or a Bash call with no string command) instead of skipping
+// them unseen. It fails on any input the shell refuses and Go accepts, when
+// neither location is set, and when it finds no transcripts (K1).
 func TestReplay(t *testing.T) {
 	if os.Getenv("HOOKREPLAY") != "1" {
 		t.Skip("HOOKREPLAY=1 runs the replay over the local transcripts")
 	}
 	base := os.Getenv("CLAUDE_CONFIG_DIR")
 	if base == "" {
+		if os.Getenv("REPLAY_HOME") == "" {
+			t.Fatal("set CLAUDE_CONFIG_DIR, or REPLAY_HOME to the home holding .claude")
+		}
 		base = filepath.Join(os.Getenv("REPLAY_HOME"), ".claude")
 	}
-	files, _ := filepath.Glob(filepath.Join(base, "projects", "*", "*.jsonl"))
+	var files []string
+	sub := 0
+	werr := filepath.WalkDir(filepath.Join(base, "projects"), func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && strings.HasSuffix(p, ".jsonl") {
+			files = append(files, p)
+			if isSubagent(p) {
+				sub++
+			}
+		}
+		return nil
+	})
+	if werr != nil {
+		t.Fatalf("the transcripts under %s/projects can't be listed: %v", base, werr)
+	}
 	if len(files) == 0 {
 		t.Fatalf("no transcripts under %s/projects", base)
 	}
@@ -354,7 +387,11 @@ func TestReplay(t *testing.T) {
 			t.Fatal(err)
 		}
 		var sid, cwd string
+		isSub := isSubagent(f)
 		for _, line := range bytes.Split(src, []byte("\n")) {
+			if len(bytes.TrimSpace(line)) == 0 {
+				continue
+			}
 			var l struct {
 				Type      string `json:"type"`
 				Cwd       string `json:"cwd"`
@@ -364,6 +401,7 @@ func TestReplay(t *testing.T) {
 				} `json:"message"`
 			}
 			if json.Unmarshal(line, &l) != nil {
+				add("read: transcript line not JSON")
 				continue
 			}
 			if sid == "" && l.SessionID != "" {
@@ -376,18 +414,34 @@ func TestReplay(t *testing.T) {
 					Command *string `json:"command"`
 				} `json:"input"`
 			}
-			if l.Type != "assistant" || json.Unmarshal(l.Message.Content, &parts) != nil {
+			if l.Type != "assistant" {
+				continue
+			}
+			if json.Unmarshal(l.Message.Content, &parts) != nil {
+				// A string content (text, no tool calls) is not a parts list.
+				if len(l.Message.Content) == 0 || l.Message.Content[0] != '"' {
+					add("read: assistant content not read")
+				}
 				continue
 			}
 			for _, p := range parts {
-				if p.Type != "tool_use" || p.Name != "Bash" || p.Input.Command == nil {
+				if p.Type != "tool_use" || p.Name != "Bash" {
 					continue
+				}
+				if p.Input.Command == nil {
+					add("read: Bash call with no string command")
+					continue
+				}
+				if isSub {
+					add("source: subagent Bash calls")
+				} else {
+					add("source: session Bash calls")
 				}
 				b, _ := json.Marshal(map[string]any{"session_id": l.SessionID, "cwd": l.Cwd, "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]string{"command": *p.Input.Command}})
 				jobs <- job{guard: b}
 			}
 		}
-		if sid != "" {
+		if sid != "" && !isSub {
 			b, _ := json.Marshal(map[string]string{"session_id": sid, "cwd": cwd, "hook_event_name": "SessionStart", "source": "startup"})
 			jobs <- job{tmp: b}
 		}
@@ -403,13 +457,19 @@ func TestReplay(t *testing.T) {
 		}
 	}
 	sort.Strings(keys)
-	t.Logf("transcripts: %d; guard commands compared: %d", len(files), total)
+	t.Logf("transcripts: %d (%d session, %d subagent); guard commands compared: %d", len(files), len(files)-sub, sub, total)
 	for _, k := range keys {
 		t.Logf("%8d  %s", counts[k], k)
 	}
 	if counts["guard GO ALLOWS, SHELL DENIES"] > 0 || counts["tmpdir GO WRITES, SHELL DOES NOT"] > 0 {
 		t.Fatal("Go accepts input the shell refused")
 	}
+}
+
+// isSubagent reports whether a transcript is a subagent's
+// (projects/<p>/<session>/subagents/*.jsonl).
+func isSubagent(p string) bool {
+	return filepath.Base(filepath.Dir(p)) == "subagents"
 }
 
 // reason is a deny message's class, never a command or a path: a leading
