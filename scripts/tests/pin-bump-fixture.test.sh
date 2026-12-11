@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # file-wide: each case's script reaches the child bash literally
 # Tests for the pin-bump suite's fixture helpers, scripts/tests/lib/pin-bump-fixture.sh
 # (#167 review attempt 2 F1): a helper stops the suite on any failed step, and
 # never writes or commits outside the suite's temp folder T. Each case runs the
@@ -26,14 +27,16 @@ c=0
 child() {
   c=$((c+1)); D="${W}/c${c}-$1"
   mkdir "${D}" "${D}/t" "${D}/cwd" || { bad "$1: setup"; return 1; }
-  git -C "${D}/cwd" init -q -b main && printf 'x\n' >"${D}/cwd/f" && git -C "${D}/cwd" add f && git -C "${D}/cwd" commit -q -m one \
-    || { bad "$1: setup"; return 1; }
+  if ! { git -C "${D}/cwd" init -q -b main && printf 'x\n' >"${D}/cwd/f" && git -C "${D}/cwd" add f && git -C "${D}/cwd" commit -q -m one; }; then
+    bad "$1: setup"; return 1
+  fi
   ( cd "${D}/cwd" && T="${D}/t" LIB="${LIB}" bash -c 'set -uo pipefail; . "${LIB}" || exit 9; '"$2" ) >"${D}/out" 2>"${D}/err"
   echo $? >"${D}/rc"
 }
-# untouched: the child's cwd repo still has one commit and a clean tree.
+# untouched: the child's cwd repo still has its one commit and nothing staged
+# (a case may write a file there as its setup; a stray add or commit is the harm).
 untouched() {
-  [[ "$(git -C "${D}/cwd" rev-list --count HEAD)" == 1 && -z "$(git -C "${D}/cwd" status --porcelain)" ]]
+  [[ "$(git -C "${D}/cwd" rev-list --count HEAD)" == 1 ]] && git -C "${D}/cwd" diff --cached --quiet
 }
 expect() { # name: the child stopped (rc != 0), printed no AFTER, left cwd untouched
   local rc; rc="$(cat "${D}/rc")"

@@ -3,36 +3,72 @@
 # caller sets T (its temp folder) first.
 #
 #   yaml VERSION        a factory.yaml holding that pin, on stdout
-#   repo NAME           a fixture repo under T: main holds factory.yaml at 0.1.0
-#                       and some Go, checked out on branch work; prints its path
+#   repo NAME           a new fixture repo at ${T}/r<n>-NAME: main holds
+#                       factory.yaml at 0.1.0 and some Go, checked out on branch
+#                       work. Sets r to its path; prints nothing
 #   commit DIR MSG      git add -A and commit in DIR
 #   stage_blob DIR PATH put a one-line Go file at PATH in DIR's index only (no
 #                       worktree file), so the path's case is git's, not the
 #                       file system's
 #   commit_staged DIR MSG  commit what is staged in DIR
+#   run CMD...          run CMD with stdout discarded; stop if it fails
+#
+# Every step is checked and a failed one stops the whole suite (exit 2, "fixture:
+# STOPPED."), so no later step runs on a half-built fixture (K3; #167 review
+# attempt 2 F1: a failed commit printed git output that a caller then used as a
+# relative path, and the next commit landed in the real checkout). repo sets r
+# instead of printing it, so it never runs in a $( ) subshell whose exit would
+# end only the subshell. commit, stage_blob and commit_staged act only on the
+# top level of a git repo under T; anything else stops the suite before git runs.
+
+stop() { echo "fixture: STOPPED. $*" >&2; exit 2; }
+run() { "$@" >/dev/null || stop "step failed: $*"; }
 
 yaml() { printf 'stages: {}\ntooling:\n  factory:\n    version: %s\n' "$1"; }
 
+# in_t DIR: stop unless DIR is absolute, under T (resolved) and its repo's top level.
+in_t() {
+  local d t top
+  [[ -n "${T:-}" && "${T}" == /* && -d "${T}" ]] || stop "T is not set to a folder"
+  [[ "$1" == /* ]] || stop "not an absolute path: $1"
+  t="$(cd "${T}" && pwd -P)" || stop "can't resolve T"
+  d="$(cd "$1" 2>/dev/null && pwd -P)" || stop "not a folder: $1"
+  [[ "${d}" == "${t}"/* ]] || stop "outside T: $1"
+  top="$(git -C "${d}" rev-parse --show-toplevel 2>/dev/null)" || stop "not a git repo: $1"
+  top="$(cd "${top}" && pwd -P)" || stop "can't resolve the top level of $1"
+  [[ "${top}" == "${d}" ]] || stop "not its repo's top level: $1 (top level ${top})"
+}
+
 n=0
 repo() {
-  n=$((n+1)); local r="${T}/r${n}-$1"
-  mkdir -p "${r}/cmd/factory" "${r}/internal/x" "${r}/scripts"
-  git -C "${r}" init -q -b main
-  yaml 0.1.0 >"${r}/factory.yaml"
-  printf 'package main\n' >"${r}/cmd/factory/main.go"
-  printf 'package x\n' >"${r}/internal/x/x.go"
-  printf 'module example.invalid/f\n' >"${r}/go.mod"
-  printf '\n' >"${r}/go.sum"
-  printf '#!/usr/bin/env bash\n' >"${r}/scripts/a.sh"
-  printf 'readme\n' >"${r}/README.md"
-  git -C "${r}" add -A && git -C "${r}" commit -q -m base
-  git -C "${r}" checkout -q -b work
-  printf '%s' "${r}"
+  local name="$1" f
+  [[ -n "${name}" && "${name}" != */* ]] || stop "bad repo name: ${name}"
+  [[ -n "${T:-}" && "${T}" == /* && -d "${T}" ]] || stop "T is not set to a folder"
+  n=$((n+1)); r="${T}/r${n}-${name}"
+  mkdir "${r}" || stop "can't create ${r} (exists?)"
+  run mkdir -p "${r}/cmd/factory" "${r}/internal/x" "${r}/scripts"
+  run git -C "${r}" init -q -b main
+  in_t "${r}"
+  yaml 0.1.0 >"${r}/factory.yaml" || stop "write factory.yaml in ${r}"
+  for f in cmd/factory/main.go:'package main' internal/x/x.go:'package x' go.mod:'module example.invalid/f' \
+    go.sum: scripts/a.sh:'#!/usr/bin/env bash' README.md:readme; do
+    printf '%s\n' "${f#*:}" >"${r}/${f%%:*}" || stop "write ${f%%:*} in ${r}"
+  done
+  commit "${r}" base
+  run git -C "${r}" checkout -q -b work
 }
-commit() { git -C "$1" add -A && git -C "$1" commit -q -m "$2"; }
+commit() {
+  in_t "$1"
+  run git -C "$1" add -A
+  run git -C "$1" commit -q -m "$2"
+}
 stage_blob() {
   local h
-  h="$(printf 'package x\n' | git -C "$1" hash-object -w --stdin)"
-  git -C "$1" update-index --add --cacheinfo "100644,${h},$2"
+  in_t "$1"
+  h="$(printf 'package x\n' | git -C "$1" hash-object -w --stdin)" || stop "hash-object in $1"
+  run git -C "$1" update-index --add --cacheinfo "100644,${h},$2"
 }
-commit_staged() { git -C "$1" commit -q -m "$2"; }
+commit_staged() {
+  in_t "$1"
+  run git -C "$1" commit -q -m "$2"
+}

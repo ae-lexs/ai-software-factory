@@ -30,20 +30,20 @@ expect() { # name want-rc pattern
 
 # A Go change without a bump fails, naming both pins.
 for p in cmd/factory/main.go internal/x/x.go go.mod go.sum; do
-  r="$(repo "nobump-${p//\//-}")"; printf '// changed\n' >>"${r}/${p}"; commit "${r}" change
+  repo "nobump-${p//\//-}"; printf '// changed\n' >>"${r}/${p}"; commit "${r}" change
   check "${r}"; expect "no bump after a change to ${p}" 1 'base 0.1.0, head 0.1.0'
 done
 # A new Go file counts too.
-r="$(repo new-file)"; printf 'package y\n' >"${r}/internal/x/y.go"; commit "${r}" add
+repo new-file; printf 'package y\n' >"${r}/internal/x/y.go"; commit "${r}" add
 check "${r}"; expect "no bump after a new file under internal/" 1 'needs a pin bump'
 # A deleted Go file counts too.
-r="$(repo deleted-file)"; git -C "${r}" rm -q internal/x/x.go; commit "${r}" rm
+repo deleted-file; run git -C "${r}" rm -q internal/x/x.go; commit "${r}" rm
 check "${r}"; expect "no bump after a deleted file under internal/" 1 'needs a pin bump'
 # A Go path git would quote (core.quotePath: a non-ASCII byte, a `"`, a control
 # character) counts too, and so does one with a space (#167 review F1, K1).
 i=0
 for p in 'internal/x/é.go' 'internal/x/a"b.go' $'internal/x/a\nb.go' 'internal/x/a b.go' 'cmd/é/main.go'; do
-  i=$((i+1)); r="$(repo "odd-path-${i}")"; mkdir -p "${r}/${p%/*}"; printf 'package x\n' >"${r}/${p}"; commit "${r}" add
+  i=$((i+1)); repo "odd-path-${i}"; mkdir -p "${r}/${p%/*}"; printf 'package x\n' >"${r}/${p}"; commit "${r}" add
   q="$(printf '%q' "${p}")"  # before check: a $() in expect's arguments would reset $?
   check "${r}"; expect "no bump after a new file at ${q}" 1 'needs a pin bump'
 done
@@ -51,25 +51,25 @@ done
 # Internal/x/evil.go as internal/x (#167 review attempt 2 N1). The path is put in
 # the index directly, so the case is git's, not the file system's.
 for p in 'Internal/x/evil.go' 'CMD/factory/main.go' 'Go.mod' 'GO.SUM' 'iNtErNaL/a.go'; do
-  r="$(repo "case-${p//\//-}")"; stage_blob "${r}" "${p}"; commit_staged "${r}" add
+  repo "case-${p//\//-}"; stage_blob "${r}" "${p}"; commit_staged "${r}" add
   check "${r}"; expect "no bump after a new file at ${p}" 1 'needs a pin bump'
 done
 # diff.relative in the repo's config, run from a subfolder, still reads the
 # whole tree (git diff --no-relative; #167 review attempt 2 N3).
-r="$(repo relative)"; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
-git -C "${r}" config diff.relative true
+repo relative; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
+run git -C "${r}" config diff.relative true
 check "${r}/scripts"; expect "diff.relative, run from a subfolder" 1 'needs a pin bump'
 # A Go file moved out of the Go paths counts (renames are read as delete plus add).
-r="$(repo renamed-out)"; mkdir -p "${r}/docs"; git -C "${r}" mv internal/x/x.go docs/x.go; commit "${r}" mv
+repo renamed-out; mkdir -p "${r}/docs"; run git -C "${r}" mv internal/x/x.go docs/x.go; commit "${r}" mv
 check "${r}"; expect "no bump after a Go file moved to docs/" 1 'changed: internal/x/x.go'
 
 # A Go change with a bump passes.
-r="$(repo bump)"; printf '// changed\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" change
+repo bump; printf '// changed\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" change
 check "${r}"; expect "a Go change with a bump" 0 'pin bumped 0.1.0 -> 0.2.0'
 
 # A change outside the Go paths passes without one, and so does a path that
 # only starts like one.
-r="$(repo outside)"; printf 'x\n' >>"${r}/README.md"; printf '# x\n' >>"${r}/scripts/a.sh"
+repo outside; printf 'x\n' >>"${r}/README.md"; printf '# x\n' >>"${r}/scripts/a.sh"
 mkdir -p "${r}/docs/internal" "${r}/cmdx"; printf 'x\n' >"${r}/docs/internal/n.md"; printf 'x\n' >"${r}/cmdx/n"; printf 'x\n' >"${r}/go.mod.orig"
 printf 'x\n' >"${r}/docs/é.md"; printf 'x\n' >"${r}/docs/a"$'\n'"internal.md"
 commit "${r}" docs
@@ -77,40 +77,40 @@ check "${r}"; expect "no Go change" 0 'no Go change'
 
 # The pin is compared with the base branch tip, not the merge base: a branch
 # that only matches a bump made on main since it forked still needs its own.
-r="$(repo base-moved)"; printf '// changed\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" change
-git -C "${r}" checkout -q main; printf '// main\n' >>"${r}/cmd/factory/main.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" main-bump
-git -C "${r}" checkout -q work
+repo base-moved; printf '// changed\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" change
+run git -C "${r}" checkout -q main; printf '// main\n' >>"${r}/cmd/factory/main.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" main-bump
+run git -C "${r}" checkout -q work
 check "${r}"; expect "head equals the moved base" 1 'base 0.2.0, head 0.2.0'
 
 # The CI job's refs: HEAD^1 and HEAD^2 of the PR's merge commit (base tip, head).
-r="$(repo merge-commit)"; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
-git -C "${r}" checkout -q main; printf 'x\n' >>"${r}/README.md"; commit "${r}" main-moves
-git -C "${r}" merge -q --no-ff --no-edit work
+repo merge-commit; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
+run git -C "${r}" checkout -q main; printf 'x\n' >>"${r}/README.md"; commit "${r}" main-moves
+run git -C "${r}" merge -q --no-ff --no-edit work
 check "${r}" 'HEAD^1' 'HEAD^2'; expect "merge commit, Go change, no bump" 1 'base 0.1.0, head 0.1.0'
-r="$(repo merge-commit-bump)"; printf '// changed\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" change
-git -C "${r}" checkout -q main; git -C "${r}" merge -q --no-ff --no-edit work
+repo merge-commit-bump; printf '// changed\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" change
+run git -C "${r}" checkout -q main; run git -C "${r}" merge -q --no-ff --no-edit work
 check "${r}" 'HEAD^1' 'HEAD^2'; expect "merge commit, Go change, bump" 0 'pin bumped 0.1.0 -> 0.2.0'
-r="$(repo not-a-merge)"; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
+repo not-a-merge; printf '// changed\n' >>"${r}/internal/x/x.go"; commit "${r}" change
 check "${r}" 'HEAD^1' 'HEAD^2'; expect "a checkout that isn't a merge commit" 2 "'HEAD^2' is not a commit"
 
 # Refusals (K1), exit 2, each with its own message.
-r="$(repo bad-head-pin)"; printf '// c\n' >>"${r}/internal/x/x.go"; yaml v0.2.0 >"${r}/factory.yaml"; commit "${r}" c
+repo bad-head-pin; printf '// c\n' >>"${r}/internal/x/x.go"; yaml v0.2.0 >"${r}/factory.yaml"; commit "${r}" c
 check "${r}"; expect "an unreadable head pin" 2 "can't read the pin at work"
-r="$(repo no-head-yaml)"; printf '// c\n' >>"${r}/internal/x/x.go"; git -C "${r}" rm -q factory.yaml; commit "${r}" c
+repo no-head-yaml; printf '// c\n' >>"${r}/internal/x/x.go"; run git -C "${r}" rm -q factory.yaml; commit "${r}" c
 check "${r}"; expect "no factory.yaml at head" 2 "can't read factory.yaml at work"
-r="$(repo bad-base-pin)"; git -C "${r}" checkout -q main; yaml '""' >"${r}/factory.yaml"; commit "${r}" c
-git -C "${r}" checkout -q work; printf '// c\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" c
+repo bad-base-pin; run git -C "${r}" checkout -q main; yaml '""' >"${r}/factory.yaml"; commit "${r}" c
+run git -C "${r}" checkout -q work; printf '// c\n' >>"${r}/internal/x/x.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" c
 check "${r}"; expect "an unreadable base pin" 2 "can't read the pin at main"
-r="$(repo unknown-base)"; check "${r}" nosuch work; expect "a base that doesn't resolve" 2 "'nosuch' is not a commit"
-r="$(repo unknown-head)"; check "${r}" main nosuch; expect "a head that doesn't resolve" 2 "'nosuch' is not a commit"
-r="$(repo empty-base)"; check "${r}" "" work; expect "an empty base" 2 'usage'
+repo unknown-base; check "${r}" nosuch work; expect "a base that doesn't resolve" 2 "'nosuch' is not a commit"
+repo unknown-head; check "${r}" main nosuch; expect "a head that doesn't resolve" 2 "'nosuch' is not a commit"
+repo empty-base; check "${r}" "" work; expect "an empty base" 2 'usage'
 # No merge base: git can't produce the diff, and the pipeline that reads it fails (K3).
-r="$(repo no-merge-base)"; git -C "${r}" checkout -q --orphan lone; commit "${r}" lone
+repo no-merge-base; run git -C "${r}" checkout -q --orphan lone; commit "${r}" lone
 check "${r}" main lone; expect "an unreadable diff" 2 "can't read the diff main...lone"
 check "${T}" main work; expect "not a git work tree" 2 'not a git work tree'
 "${HERE}/pin-bump-check.sh" --repo "${r}" main >"${T}/out" 2>&1; expect "one argument" 2 'usage'
 # A pin checked without a Go change is still read: an unreadable pin refuses.
-r="$(repo outside-bad-pin)"; printf 'x\n' >>"${r}/README.md"; yaml v1 >"${r}/factory.yaml"; commit "${r}" c
+repo outside-bad-pin; printf 'x\n' >>"${r}/README.md"; yaml v1 >"${r}/factory.yaml"; commit "${r}" c
 check "${r}"; expect "no Go change, unreadable head pin" 2 "can't read the pin at work"
 # No bin/factory next to the script: exit 127, naming make install (#167 review N1).
 mkdir -p "${T}/nobin/scripts" && cp "${HERE}/pin-bump-check.sh" "${T}/nobin/scripts/"
@@ -119,7 +119,7 @@ mkdir -p "${T}/nobin/scripts" && cp "${HERE}/pin-bump-check.sh" "${T}/nobin/scri
 # make pin-bump (the CI job's entry, #77 D2) reads BASE and HEAD from the
 # environment as shell variables (K5): a failing check fails the target, and a
 # ref holding `$(...)` reaches the script unchanged.
-r="$(repo make)"; printf '// c\n' >>"${r}/internal/x/x.go"; commit "${r}" c
+repo make; printf '// c\n' >>"${r}/internal/x/x.go"; commit "${r}" c
 ( cd "${HERE}/.." && unset MAKEFLAGS MFLAGS GNUMAKEFLAGS && PIN_BUMP_REPO="${r}" PIN_BUMP_BASE=main PIN_BUMP_HEAD=work make --no-print-directory pin-bump ) >"${T}/out" 2>&1
 expect "make pin-bump fails on a missing bump" 2 'needs a pin bump'
 # shellcheck disable=SC2016  # the $(...) is the fixture value, passed literally
