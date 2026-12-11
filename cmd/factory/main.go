@@ -4,6 +4,7 @@
 // factory#102: `factory session-check`, behind scripts/session-check.sh.
 // factory#163: `factory hook session-tmpdir|delete-guard`, behind the two
 // Claude Code hook wrappers in hooks/.
+// factory#178: `factory preflight`, behind scripts/preflight.sh.
 package main
 
 import (
@@ -15,6 +16,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/config"
 	"github.com/ae-lexs/ai-software-factory/internal/deleteguard"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
+	"github.com/ae-lexs/ai-software-factory/internal/preflight"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 	"github.com/ae-lexs/ai-software-factory/internal/sessiontmp"
 )
@@ -24,7 +26,7 @@ import (
 var version = "dev"
 
 const usage = `usage: factory version | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
-       factory hook session-tmpdir|delete-guard
+       factory hook session-tmpdir|delete-guard | factory preflight
 
   factory version            print this binary's version (no pin check)
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
@@ -32,10 +34,12 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
   factory config ...         the local config; factory config --help
   factory session-check ...  the fresh-session check; factory session-check --help
   factory hook NAME          a Claude Code hook, the payload on stdin; factory hook NAME --help
+  factory preflight          is this session's setup ready for a run; factory preflight --help
 
 With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
 version and pin first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
 versions, when its pin differs from this binary's or can't be read (ADR-001 D5).
+preflight runs that check itself, as its fourth check, and needs FACTORY_CLONE.
 `
 
 type osEnv struct{}
@@ -89,6 +93,19 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 		return sessioncheck.Run(ctx, args[1:], env, stdout, stderr)
 	case "hook":
 		return hook(ctx, args[1:], env, stdin, stdout, stderr)
+	case "preflight":
+		// Preflight runs the pin check itself, as its step 4, so the checks
+		// keep #178's order; its not-ready is the same exit 3 (ADR-001 D5).
+		if preflight.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, preflight.Help)
+			return config.OK
+		}
+		clone := env.Getenv("FACTORY_CLONE")
+		if clone == "" {
+			fmt.Fprintln(stderr, "preflight: usage: run it through scripts/preflight.sh, which sets FACTORY_CLONE")
+			return config.Usage
+		}
+		return preflight.Run(ctx, args[1:], preflight.Opts{Clone: clone, Own: version, Env: env, Runner: preflight.Exec{}}, stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
 		return config.OK

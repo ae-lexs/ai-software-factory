@@ -1,14 +1,29 @@
 // Package preflight is `factory preflight` (factory#178, R2 of #176): a
-// session's setup, checked before a run starts. Red skeleton: every check is
-// still missing.
+// session's setup, checked before a run starts, so a wrong account or a stale
+// binary is found at once rather than late. scripts/resume.sh and /factory-run
+// refuse to start when it fails.
+//
+// The checks run in the order #178 lists them, and the first failure is the
+// one reported, on one line. Preflight runs the version-pin check itself, as
+// its step 4 (ADR-001 D5's check, the same exit 3), so main.go does not run
+// it first for this subcommand.
 package preflight
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/ae-lexs/ai-software-factory/internal/config"
+	"github.com/ae-lexs/ai-software-factory/internal/pin"
 )
 
 // Exit codes: 0 ready, 2 usage, 3 not ready.
@@ -21,9 +36,52 @@ const (
 // ErrNotReady wraps every reason a setup is not ready.
 var ErrNotReady = errors.New("not ready")
 
+// Help is the contract of scripts/preflight.sh and `factory preflight`.
+const Help = `factory preflight (scripts/preflight.sh): is this session's setup ready for a
+run? (factory#178). Run through scripts/preflight.sh, which sets FACTORY_CLONE.
+
+Usage: preflight.sh    (no arguments)
+
+The checks, in order; the first that fails is reported:
+  1. the gh account (gh api user) is the config's FACTORY_AGENT_ACCOUNT
+     (GitHub logins compare without case);
+  2. the local config (FACTORY_CONFIG, or the default path) can be read, and
+     its FACTORY_HOME is this clone (symlinks resolved);
+  3. the clone is on main, its tree is clean (git status --porcelain prints
+     nothing), and after git fetch origin main, main is origin/main;
+  4. bin/factory's version is the clone's pin (factory.yaml
+     tooling.factory.version); else "run make install in <clone>";
+  5. PUBLIC_ARTIFACT_DENY_FILE names a readable regular file (symlinks followed);
+  6. this session (FACTORY_SESSION_ID, else CLAUDE_CODE_SESSION_ID) holds no
+     claim: no <work root>/*/manifest.md under the config's FACTORY_REPOS has
+     it as owner (the frontmatter's owner line, as manifest.sh get reads it).
+     A manifest that can't be read is not ready.
+
+Exit 0: ready ("preflight: ready" on stdout). Exit 3: not ready, one line on
+stderr: "preflight: not ready: <reason>". Exit 2: usage. The wrapper also turns
+a missing binary, a binary built before this subcommand (it prints usage) and a
+crash into exit 3 with "run make install in <clone>".
+`
+
 // Runner runs an external command (gh, git) in dir and returns its stdout.
 type Runner interface {
 	Output(ctx context.Context, dir, name string, args ...string) (string, error)
+}
+
+// Exec is the Runner that runs the command.
+type Exec struct{}
+
+// Output runs name with args in dir; a non-zero exit is an error.
+func (Exec) Output(ctx context.Context, dir, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return string(out), fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return string(out), nil
 }
 
 // Opts is what one preflight run reads.
@@ -34,14 +92,209 @@ type Opts struct {
 	Runner Runner
 }
 
+func notReady(format string, a ...any) error {
+	return fmt.Errorf("%w: %s", ErrNotReady, fmt.Sprintf(format, a...))
+}
+
 // Check runs the checks in order and returns the first failure, wrapping ErrNotReady.
-func Check(_ context.Context, _ Opts) error { return nil }
+func Check(ctx context.Context, o Opts) error {
+	cfg, cfgErr := config.Load(config.Path(o.Env), o.Env)
+	// 1. The account needs the config's value; a config that can't be read is
+	// reported as check 2, the config's own check.
+	if cfgErr == nil {
+		if err := checkAccount(ctx, o, cfg); err != nil {
+			return err
+		}
+	}
+	if err := checkHome(o, cfg, cfgErr); err != nil {
+		return err
+	}
+	if err := checkMain(ctx, o); err != nil {
+		return err
+	}
+	if err := pin.Check(ctx, o.Clone, o.Own); err != nil {
+		return notReady("%v", err)
+	}
+	if err := checkDenyFile(cfg); err != nil {
+		return err
+	}
+	return checkClaims(o, cfg)
+}
+
+func checkAccount(ctx context.Context, o Opts, cfg *config.Config) error {
+	want := cfg.Values["FACTORY_AGENT_ACCOUNT"]
+	if want == "" {
+		return notReady("FACTORY_AGENT_ACCOUNT is not set in the local config %s (the gh account agents work as)", cfg.Path)
+	}
+	out, err := o.Runner.Output(ctx, o.Clone, "gh", "api", "user", "--jq", ".login")
+	got := strings.TrimSpace(out)
+	if err != nil || got == "" {
+		return notReady("can't read the gh account (gh api user): %v", err)
+	}
+	if !strings.EqualFold(got, want) {
+		return notReady("the gh account is %s, the config's FACTORY_AGENT_ACCOUNT is %s (gh auth switch)", got, want)
+	}
+	return nil
+}
+
+func checkHome(o Opts, cfg *config.Config, cfgErr error) error {
+	if cfgErr != nil {
+		return notReady("the local config: %v", cfgErr)
+	}
+	home := cfg.Values["FACTORY_HOME"]
+	if home == "" {
+		return notReady("FACTORY_HOME is not set in the local config %s", cfg.Path)
+	}
+	h, herr := filepath.EvalSymlinks(home)
+	c, cerr := filepath.EvalSymlinks(o.Clone)
+	if herr != nil || cerr != nil || h != c {
+		return notReady("FACTORY_HOME is %s, not this clone %s (local config %s)", home, o.Clone, cfg.Path)
+	}
+	return nil
+}
+
+func checkMain(ctx context.Context, o Opts) error {
+	git := func(args ...string) (string, error) {
+		out, err := o.Runner.Output(ctx, o.Clone, "git", args...)
+		return strings.TrimSpace(out), err
+	}
+	branch, err := git("symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil {
+		return notReady("the clone %s is not on a branch (detached HEAD); check out main", o.Clone)
+	}
+	if branch != "main" {
+		return notReady("the clone %s is on %s, not main", o.Clone, branch)
+	}
+	st, err := git("status", "--porcelain")
+	if err != nil {
+		return notReady("can't read the clone's status: %v", err)
+	}
+	if st != "" {
+		return notReady("the clone %s is not clean (git status --porcelain)", o.Clone)
+	}
+	if _, err = git("fetch", "--quiet", "origin", "main"); err != nil {
+		return notReady("can't fetch origin main in %s: %v", o.Clone, err)
+	}
+	local, err := git("rev-parse", "--verify", "--quiet", "refs/heads/main^{commit}")
+	if err != nil || local == "" {
+		return notReady("can't read main in %s", o.Clone)
+	}
+	remote, err := git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}")
+	if err != nil || remote == "" {
+		return notReady("can't read origin/main in %s", o.Clone)
+	}
+	if local != remote {
+		return notReady("main in %s is not level with origin/main (git pull --ff-only, then make install)", o.Clone)
+	}
+	return nil
+}
+
+func checkDenyFile(cfg *config.Config) error {
+	p := cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"]
+	if p == "" {
+		return notReady("PUBLIC_ARTIFACT_DENY_FILE is not set (local config %s)", cfg.Path)
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		return notReady("PUBLIC_ARTIFACT_DENY_FILE %s can't be read: %v", p, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return notReady("PUBLIC_ARTIFACT_DENY_FILE %s is not a regular file", p)
+	}
+	f, err := os.Open(p) //nolint:gosec // G304: the operator's configured deny file, opened to check it can be read
+	if err != nil {
+		return notReady("PUBLIC_ARTIFACT_DENY_FILE %s can't be read: %v", p, err)
+	}
+	if err := f.Close(); err != nil {
+		return notReady("PUBLIC_ARTIFACT_DENY_FILE %s: %v", p, err)
+	}
+	return nil
+}
+
+func checkClaims(o Opts, cfg *config.Config) error {
+	sid := o.Env.Getenv("FACTORY_SESSION_ID")
+	if sid == "" {
+		sid = o.Env.Getenv("CLAUDE_CODE_SESSION_ID")
+	}
+	if sid == "" {
+		return notReady("no session id (FACTORY_SESSION_ID or CLAUDE_CODE_SESSION_ID)")
+	}
+	for _, r := range cfg.Repos {
+		ms, err := filepath.Glob(filepath.Join(r.Root, "*", "manifest.md"))
+		if err != nil {
+			return notReady("can't list the work items under %s: %v", r.Root, err)
+		}
+		sort.Strings(ms)
+		for _, m := range ms {
+			owner, err := frontmatterOwner(m)
+			if err != nil {
+				return notReady("can't read %s: %v", m, err)
+			}
+			if owner == sid {
+				return notReady("this session (%s) holds a claim on %s; release it first (scripts/claim.sh release)", sid, m)
+			}
+		}
+	}
+	return nil
+}
+
+// frontmatterOwner reads the owner line between the first two '---' lines the
+// way manifest.sh get does: a trailing ' # comment' dropped, then surrounding
+// quotes. Single quotes are dropped too, so a quoted owner still matches.
+func frontmatterOwner(path string) (string, error) {
+	b, err := os.ReadFile(path) //nolint:gosec // G304: a manifest under a configured work root
+	if err != nil {
+		return "", err
+	}
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
+	in := false
+	for n := 0; sc.Scan(); n++ {
+		line := strings.TrimSuffix(sc.Text(), "\r")
+		if line == "---" {
+			if n == 0 {
+				in = true
+				continue
+			}
+			break
+		}
+		if !in {
+			break
+		}
+		v, ok := strings.CutPrefix(line, "owner:")
+		if !ok {
+			continue
+		}
+		if i := strings.Index(v, " #"); i >= 0 {
+			v = v[:i]
+		}
+		v = strings.TrimSpace(v)
+		v = strings.Trim(v, `"'`)
+		return v, nil
+	}
+	if err := sc.Err(); err != nil {
+		return "", err
+	}
+	return "", nil
+}
 
 // Run is the subcommand: no arguments; prints the result, returns the exit code.
-func Run(ctx context.Context, args []string, o Opts, stdout, _ io.Writer) int {
-	_ = ctx
-	_ = args
-	_ = o
-	_, _ = io.WriteString(stdout, "preflight: ready\n")
+func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) int {
+	if len(args) != 0 {
+		_, _ = fmt.Fprintln(stderr, "preflight: usage: factory preflight (no arguments); factory preflight --help")
+		return Usage
+	}
+	if err := Check(ctx, o); err != nil {
+		reason := strings.TrimPrefix(err.Error(), ErrNotReady.Error()+": ")
+		reason = strings.ReplaceAll(reason, "\n", " ")
+		_, _ = fmt.Fprintf(stderr, "preflight: not ready: %s\n", reason)
+		return NotReady
+	}
+	_, _ = fmt.Fprintln(stdout, "preflight: ready")
 	return Ready
+}
+
+// IsHelp reports whether args ask for the help text.
+func IsHelp(args []string) bool {
+	return len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help")
 }
