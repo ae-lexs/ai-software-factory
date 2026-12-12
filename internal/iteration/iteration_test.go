@@ -181,9 +181,11 @@ func TestEarlierRunsCountTowardCapAndKinds(t *testing.T) {
 
 // TestBacktest134 runs #134's three review rounds (PR #135, context E4) as
 // fixtures: blocking 3 → 1 with a repeated kind, then 1 → 3. With Alexis's
-// override for attempt 3 (as #134 had), N = 2 stops it at attempt 3.
+// overrides past the cap (#134 had one for attempt 3), N = 2 alone stops it
+// at attempt 3.
 func TestBacktest134(t *testing.T) {
-	over := func(n int) bool { return n == 3 }
+	// Overrides for every later attempt: only N = 2 can stop round 3.
+	over := func(n int) bool { return n >= 3 }
 	rows := play(t, 2, over,
 		step{"execute", shaA, pass()},
 		step{"review", shaA, fail([]string{"review:open-blocking"}, 3, "fail-open", "test-gap", "claim-without-proof")},
@@ -321,6 +323,7 @@ func TestReviewFindings(t *testing.T) {
 		"empty id":                    review("o/r#1", "findings:\n  - {id: '', severity: important, kind: other, status: open}\n"),
 		"findings not a list":         review("o/r#1", "findings: none\n"),
 		"no frontmatter":              []byte("# Review\n"),
+		"a critical finding deferred":  review("o/r#1", "findings:\n  - {id: F1, severity: critical, kind: other, status: deferred}\n"),
 	}
 	for name, b := range bad {
 		if _, err := ReviewFindings(b, "o/r#1"); err == nil {

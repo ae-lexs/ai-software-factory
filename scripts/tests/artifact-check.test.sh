@@ -143,7 +143,8 @@ for k in ${kinds}; do
   reviewf "${T}/rf/ok-${k}/review.md" "findings:
   - {id: F1, severity: important, kind: ${k}, status: open}
   - {id: N1, severity: nice-to-have, kind: ${k}, status: fixed}
-  - {id: N2, severity: critical, kind: ${k}, status: deferred}
+  - {id: N2, severity: important, kind: ${k}, status: deferred}
+  - {id: N3, severity: critical, kind: ${k}, status: fixed}
 "
   check "review finding kind ${k}: 0"                  0 '0 violations' -- "${CHECK}" "${T}/rf/ok-${k}/review.md"
 done
@@ -170,6 +171,10 @@ reviewf "${T}/rf/extra/review.md" "findings:
   - {id: F1, severity: important, kind: other, status: open, note: x}
 "
 check "review finding with an extra field: 1"         1 'note' -- "${CHECK}" "${T}/rf/extra/review.md"
+reviewf "${T}/rf/critdef/review.md" "findings:
+  - {id: F1, severity: critical, kind: other, status: deferred}
+"
+check "review finding critical and deferred: 1 (a critical finding is never deferred, #139 review 1 F1)" 1 'deferred|critical' -- "${CHECK}" "${T}/rf/critdef/review.md"
 reviewf "${T}/rf/scalar/review.md" "findings: none
 "
 check "review findings not a list: 1"                 1 'findings' -- "${CHECK}" "${T}/rf/scalar/review.md"
