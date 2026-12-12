@@ -182,10 +182,74 @@ func TestSandboxRefusals(t *testing.T) {
 			f.workdir = wd
 			return append(f.args(), "--sandbox", "reviewer")
 		}, NotReady, "overlaps the denied root"},
-		{"claude temp missing", func(_ *testing.T, f *fx, o *Opts) []string {
-			o.ClaudeTemp = filepath.Join(f.dir, "no-such")
+		// Attempt 2, review 1 F2: OUT holds the child's --settings file and
+		// its FACTORY_HOME, and the working folder is always writable.
+		{"out is the workdir", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			f.out = f.workdir
 			return append(f.args(), "--sandbox", "reviewer")
-		}, NotReady, "can't be resolved"},
+		}, Usage, "overlaps the working folder"},
+		{"out inside the workdir", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			f.out = filepath.Join(f.workdir, "run")
+			if err := os.MkdirAll(f.out, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			return append(f.args(), "--sandbox", "reviewer")
+		}, Usage, "overlaps the working folder"},
+		{"workdir inside out", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			f.workdir = filepath.Join(f.out, "wd")
+			if err := os.MkdirAll(f.workdir, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			return append(f.args(), "--sandbox", "reviewer")
+		}, Usage, "overlaps the working folder"},
+		{"overlay sandbox null", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			write(t, f.overlay, `{"permissions":{"allow":["Read"]},"sandbox":null}`, 0o600)
+			return append(f.args(), "--sandbox", "reviewer")
+		}, Usage, "has its own sandbox block"},
+		// Attempt 2, review 1 F1: what Claude Code adds to the sandbox's
+		// write scope from the permissions.
+		{"overlay additionalDirectories", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			write(t, f.overlay, `{"permissions":{"allow":["Read"],"additionalDirectories":["/elsewhere"]}}`, 0o600)
+			return append(f.args(), "--sandbox", "reviewer")
+		}, Usage, "additionalDirectories"},
+		{"overlay Edit rule outside the workdir", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			write(t, f.overlay, `{"permissions":{"allow":["Read","Edit(//elsewhere/**)"]}}`, 0o600)
+			return append(f.args(), "--sandbox", "reviewer")
+		}, Usage, "outside the working folder"},
+		{"overlay Write rule with ..", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			wd := resolved(t, f.workdir)
+			write(t, f.overlay, `{"permissions":{"allow":["Read","Write(/`+wd+`/../x/**)"]}}`, 0o600)
+			return append(f.args(), "--sandbox", "reviewer")
+		}, Usage, "outside the working folder"},
+		// Attempt 2, review 1 F3: --setting-sources user merges the user's
+		// sandbox and permission lists into the child.
+		{"user settings with a sandbox block", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"sandbox":{"excludedCommands":["docker *"]}}`, 0o600)
+			return append(f.args(), "--sandbox", "reviewer")
+		}, NotReady, "user settings"},
+		{"user settings with additionalDirectories", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"permissions":{"additionalDirectories":["/x"]}}`, 0o600)
+			return append(f.args(), "--sandbox", "reviewer")
+		}, NotReady, "user settings"},
+		{"user settings with an Edit rule", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"permissions":{"allow":["Edit(/x/**)"]}}`, 0o600)
+			return append(f.args(), "--sandbox", "reviewer")
+		}, NotReady, "user settings"},
+		{"user settings unreadable JSON", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
+			write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{`, 0o600)
+			return append(f.args(), "--sandbox", "reviewer")
+		}, NotReady, "user settings"},
 		{"out already holds scratch", func(t *testing.T, f *fx, _ *Opts) []string {
 			t.Helper()
 			if err := os.MkdirAll(filepath.Join(f.out, "scratch"), 0o750); err != nil {
@@ -216,5 +280,21 @@ func TestSandboxRefusals(t *testing.T) {
 				t.Error("a snapshot was made")
 			}
 		})
+	}
+}
+
+// Attempt 2: an Edit rule inside the working folder (#140's out/ allow), no
+// user settings at all, and a Claude Code temp folder that doesn't exist yet
+// are all accepted.
+func TestSandboxAccepts(t *testing.T) {
+	f, o := sandboxFx(t)
+	wd := resolved(t, f.workdir)
+	write(t, f.overlay, `{"permissions":{"allow":["Read","Edit(/`+wd+`/**)","Write"]}}`, 0o600)
+	if err := os.Remove(filepath.Join(f.dir, ".claude", "settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	o.ClaudeTemp = filepath.Join(f.dir, "not-yet")
+	if code, errs := f.runOpts(t, o, append(f.args(), "--sandbox", "reviewer")...); code != OK {
+		t.Fatalf("exit %d: %s", code, errs)
 	}
 }

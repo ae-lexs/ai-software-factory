@@ -36,7 +36,8 @@ type Roots struct {
 	ChildScratch string // the child's own scratch, holding its tmp/: a write root
 	UserTemp     string // the per-user temp folder: denied write (revision 1 D2, #69)
 	ClaudeTemp   string // Claude Code's sandbox temp folder, /tmp/claude-<uid>: denied write (p4a)
-	Home         string // the home folder: never a root
+	Home         string // the home folder ($HOME): never a root
+	AccountHome  string // the account's home folder (from the user database): never a root (review 1 F5)
 }
 
 // Block is the overlay's `sandbox` block (Claude Code settings, "Configure

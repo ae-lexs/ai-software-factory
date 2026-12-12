@@ -39,6 +39,7 @@ func newRoots(t *testing.T) *roots {
 		UserTemp:     mk("usertemp"),
 		ClaudeTemp:   mk("claude-501"),
 		Home:         mk("home"),
+		AccountHome:  mk("account"),
 	}}
 }
 
@@ -74,7 +75,9 @@ func TestReviewerFragment(t *testing.T) {
 	}{
 		{"denyRead", b.Filesystem.DenyRead, both(f.r.NotesRepo, f.r.Scratch, f.r.Clone)},
 		{"allowWrite", b.Filesystem.AllowWrite, both(f.r.Workdir, f.r.ChildScratch)},
-		{"denyWrite", b.Filesystem.DenyWrite, both(f.r.UserTemp, f.r.ClaudeTemp, f.r.NotesRepo, f.r.Scratch, f.r.Clone)},
+		// Attempt 2 (review 1 F1): Claude Code's other default write paths
+		// (/tmp/claude, ~/.npm/_logs) are denied too, existing or not.
+		{"denyWrite", b.Filesystem.DenyWrite, both(f.r.UserTemp, f.r.ClaudeTemp, "/tmp/claude", filepath.Join(f.r.Home, ".npm", "_logs"), f.r.NotesRepo, f.r.Scratch, f.r.Clone)},
 	} {
 		if !slices.Equal(c.got, c.want) {
 			t.Errorf("%s = %q, want %q", c.list, c.got, c.want)
@@ -136,6 +139,11 @@ func TestRefusals(t *testing.T) {
 		{"child scratch not set", "reviewer", func(f *roots) { f.r.ChildScratch = "" }, "the child's scratch is not set"},
 		{"user temp not set", "reviewer", func(f *roots) { f.r.UserTemp = "" }, "the per-user temp folder is not set"},
 		{"claude temp not set", "reviewer", func(f *roots) { f.r.ClaudeTemp = "" }, "Claude Code's sandbox temp folder is not set"},
+		{"claude temp relative", "reviewer", func(f *roots) { f.r.ClaudeTemp = "tmp/claude-501" }, "is not an absolute path"},
+		{"root on the Data volume spelling", "reviewer", func(f *roots) { f.r.NotesRepo = "/System/Volumes/Data/Users/a/notes" }, "/System/Volumes/Data"},
+		{"write root on the Data volume spelling", "reviewer", func(f *roots) { f.r.Workdir = "/System/Volumes/Data/Users/a/out" }, "/System/Volumes/Data"},
+		{"root is the account's home", "reviewer", func(f *roots) { f.r.Clone = f.r.AccountHome }, "is / or the home folder"},
+		{"account home not set", "reviewer", func(f *roots) { f.r.AccountHome = "" }, "the account's home folder is not set"},
 		{"home not set", "reviewer", func(f *roots) { f.r.Home = "" }, "the home folder is not set"},
 		{"relative root", "reviewer", func(f *roots) { f.r.NotesRepo = "notes" }, "is not an absolute path"},
 		{"missing root", "reviewer", func(f *roots) { f.r.Clone = filepath.Join(f.base, "nope") }, "can't be resolved"},
@@ -205,5 +213,19 @@ func TestCaseVariantOverlap(t *testing.T) {
 	f.r.Workdir = up
 	if _, err := ForRole("reviewer", f.r); err == nil {
 		t.Fatal("a case-variant spelling of the notes repo was accepted as a write root")
+	}
+}
+
+// Attempt 2 (review 1 F6): the deny-only temp folders may not exist yet
+// (Claude Code makes /tmp/claude-<uid> on its first run).
+func TestMissingClaudeTempAccepted(t *testing.T) {
+	f := newRoots(t)
+	f.r.ClaudeTemp = filepath.Join(f.base, "not-yet")
+	b, err := ForRole("reviewer", f.r)
+	if err != nil {
+		t.Fatalf("a missing Claude Code temp folder was refused: %v", err)
+	}
+	if !slices.Contains(b.Filesystem.DenyWrite, f.r.ClaudeTemp) {
+		t.Errorf("denyWrite %q lacks %s", b.Filesystem.DenyWrite, f.r.ClaudeTemp)
 	}
 }
