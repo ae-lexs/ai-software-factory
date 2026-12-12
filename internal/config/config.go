@@ -314,7 +314,7 @@ func fail(stderr io.Writer, err error) int {
 // accepts, which are printable ASCII (0x20-0x7E) only (factory#134 review
 // attempt 2 F1; pinned against bash 5 in tests over a corpus, and by a
 // property test that generates values across all of Unicode and wants each
-// refused with exit 3 or quoted as bash 5 does): '' for the empty string;
+// refused with exit 3 or quoted as bash 5 does): two single quotes for the empty string;
 // otherwise a backslash before each character bash escapes, before a # that
 // starts the string, and before a ~ at the start or after : or =, so a caller
 // that evals the output never turns it into home. bash 3.2 leaves that ~

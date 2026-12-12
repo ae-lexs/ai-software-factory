@@ -5,6 +5,12 @@
 
 version: "2"
 
+# The gofmt formatter (#148; #79 spec D4; handbook: code is gofmt-formatted):
+# `golangci-lint run`, so the go job, fails on an unformatted file.
+formatters:
+  enable:
+    - gofmt
+
 run:
   modules-download-mode: readonly
 
@@ -21,6 +27,13 @@ linters:
     - gocritic
     - misspell
     - depguard
+    # Handbook rules with a linter (#148; #79 spec D4). wrapcheck, interfacebloat
+    # and nilerr stay off: wrapcheck contradicts the %w rule, interfacebloat's
+    # threshold isn't the handbook's, and nilerr has no handbook rule.
+    - containedctx   # handbook, context: never store a context.Context in a struct
+    - ireturn        # handbook: accept interfaces, return structs (the "return structs" half)
+    - thelper        # handbook, testing: a test helper calls t.Helper() first (thelper also checks the order and name of its testing parameter)
+    - contextcheck   # handbook, context: a context is created at the boundary and passed down, never made anew mid-call
 
   settings:
     depguard:

@@ -89,6 +89,7 @@ var locales = []string{"C.UTF-8", "C"}
 
 // shellRefuses reports whether the shell reader exits non-zero under any locale.
 func shellRefuses(tb testing.TB, ref string, args ...string) bool {
+	tb.Helper()
 	for _, l := range locales {
 		if code, _ := runShell(tb, ref, l, args...); code != 0 {
 			return true
@@ -100,6 +101,7 @@ func shellRefuses(tb testing.TB, ref string, args ...string) bool {
 // sessions are the current-session ids to try for a prompt: a probe no prompt
 // holds, the id the shell reads (under each locale) and the id Go reads.
 func sessions(tb testing.TB, ref, promptPath string, content []byte) []string {
+	tb.Helper()
 	ids := []string{fuzzProbe}
 	add := func(id string) {
 		if id == "" || strings.ContainsRune(id, 0) {

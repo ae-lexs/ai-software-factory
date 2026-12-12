@@ -33,12 +33,12 @@ type Kind int
 
 // The kinds, in the order they are checked.
 const (
-	Unreadable Kind = iota + 1 // stdin can't be read (closed, a folder)
-	Empty                      // nothing, or only blanks
-	PreParse                   // invalid UTF-8 or a control character other than tab and newline
-	NotJSON                    // not one JSON object, or a field of the wrong type
-	TooDeep                    // nesting of MaxDepth levels or more
-	LoneSurrogate              // a \u escape of a surrogate that is not half of a pair
+	Unreadable    Kind = iota + 1 // stdin can't be read (closed, a folder)
+	Empty                         // nothing, or only blanks
+	PreParse                      // invalid UTF-8 or a control character other than tab and newline
+	NotJSON                       // not one JSON object, or a field of the wrong type
+	TooDeep                       // nesting of MaxDepth levels or more
+	LoneSurrogate                 // a \u escape of a surrogate that is not half of a pair
 )
 
 // MaxDepth is jq 1.7.1's parsing limit (MAX_PARSING_DEPTH, src/jv_parse.c):
