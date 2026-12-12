@@ -17,7 +17,9 @@
 # two sessions claiming at the same moment.
 #
 # Exit 0: done. Exit 1: refused (held by another session, or this session holds
-# another item, or a release by a non-owner). Exit 2: usage or no session id.
+# another item, or another manifest under a work root can't be read, or a
+# release by a non-owner). Exit 2: usage, no session id, or MANIFEST is one
+# `manifest.sh get` refuses (factory#168).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 M="${HERE}/manifest.sh"
@@ -26,7 +28,9 @@ M="${HERE}/manifest.sh"
 op="$1"; f="$2"; arg="${3:-}"
 [[ -r "${f}" ]] || { echo "claim: cannot read ${f}" >&2; exit 2; }
 if [[ "${op}" == status ]]; then
-  echo "owner=$("${M}" get "${f}" owner) claimed_at=$("${M}" get "${f}" claimed_at)"; exit 0
+  # Read before the echo, so a refused read exits with get's 2 (factory#168).
+  o="$("${M}" get "${f}" owner)"; c="$("${M}" get "${f}" claimed_at)"
+  echo "owner=${o} claimed_at=${c}"; exit 0
 fi
 by_alexis=0
 if [[ "${arg}" == --by-alexis ]]; then by_alexis=1; sid="alexis"; else sid="${arg:-${FACTORY_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}}"; fi
@@ -57,7 +61,11 @@ case "${op}" in
         [[ -d "${root}" ]] || continue
         while IFS= read -r other; do
           [[ "$(cd "$(dirname "${other}")" && pwd -P)" == "$(cd "$(dirname "${f}")" && pwd -P)" ]] && continue
-          if [[ "$("${M}" get "${other}" owner)" == "${sid}" ]]; then
+          # A manifest get can't read may be this session's: refused, never
+          # read as unowned (factory#168).
+          o="$("${M}" get "${other}" owner)" \
+            || { echo "claim: REFUSED. ${other} can't be read, so whether this session holds it is unknown; fix it, then claim." >&2; exit 1; }
+          if [[ "${o}" == "${sid}" ]]; then
             echo "claim: REFUSED. This session already holds ${other}. One work item per session: release it or use a fresh session." >&2; exit 1
           fi
         done < <(find "${root}" -mindepth 2 -maxdepth 2 -name manifest.md 2>/dev/null)

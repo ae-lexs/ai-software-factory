@@ -114,5 +114,16 @@ has   "#134 the refused claim wrote no owner"            "${m4}" '^owner: null$'
 check "#134 no config at all (exit 2) is still tolerated" 0 env FACTORY_CONFIG="${T}/none" "${HERE}/claim.sh" claim "${m4}" sess-C
 check "#134 release after the tolerated claim"           0 "${HERE}/claim.sh" release "${m4}" sess-C
 
+# factory#168: get refuses a manifest it can't read; claim never reads one as
+# unowned. status exits with get's 2; a claim with an unreadable manifest under
+# a work root (it may be this session's) is refused, nothing written.
+mkdir -p "${T}/work/5"; : >"${T}/work/5/manifest.md"
+check "#168 status of an empty manifest: 2"              2 "${HERE}/claim.sh" status "${T}/work/5/manifest.md"
+check "#168 an unreadable manifest under a root refuses the claim" 1 "${HERE}/claim.sh" claim "${m4}" sess-F168
+has   "#168 the refused claim wrote no owner"            "${m4}" '^owner: null$'
+rm -r "${T}/work/5"
+check "#168 the same claim once it is gone"              0 "${HERE}/claim.sh" claim "${m4}" sess-F168
+check "#168 release"                                     0 "${HERE}/claim.sh" release "${m4}" sess-F168
+
 echo "claim: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
