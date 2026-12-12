@@ -133,4 +133,4 @@ stages:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.4.1
+    version: 0.4.2

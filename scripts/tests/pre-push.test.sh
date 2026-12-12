@@ -3,6 +3,11 @@
 # remote, from a fixture repo that runs this hook and has a Makefile whose
 # `ci-local` passes or fails on demand. The hook is the real one; only the
 # fixture's ci-local is made up. Usage: scripts/tests/pre-push.test.sh
+# #172: the hook refuses a push whose new commits have an author or committer
+# email outside the local config's FACTORY_COMMIT_IDENTITIES. Each fixture's
+# scripts/factory-config.sh is a symlink to this clone's real wrapper, so the
+# real reader (bin/factory) reads the fixture config named by FACTORY_CONFIG;
+# the fixtures commit as t@example.invalid, which that config allows.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -12,10 +17,18 @@ HOOK="${HERE}/../.githooks/pre-push"
 tmp_dir T
 trap 'rm -rf "${T}"' EXIT
 
+# A session may export git identity variables; they override -c user.email, so
+# the fixtures' identities would not be the ones the cases name (#172).
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE
 g() { git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+cfg() { printf 'FACTORY_REPOS=()\n%s\n' "$1" >"${T}/config"; }
+cfg 'FACTORY_COMMIT_IDENTITIES="t@example.invalid"'
+export FACTORY_CONFIG="${T}/config"
+fixture_config() { mkdir -p "$1/scripts"; ln -s "${HERE}/factory-config.sh" "$1/scripts/factory-config.sh"; }
 git init -q --bare "${T}/remote.git"
 git init -q "${T}/w"; W="${T}/w"
 mkdir -p "${W}/.githooks"; cp "${HOOK}" "${W}/.githooks/pre-push" 2>/dev/null; chmod +x "${W}/.githooks/pre-push" 2>/dev/null
+fixture_config "${W}"
 # shellcheck disable=SC2016  # make syntax, written literally into the fixture Makefile
 printf 'ci-local:\n\t@echo ci-local ran; test "$${CI_RC:-0}" = 0\n' >"${W}/Makefile"
 g -C "${W}" add -A; g -C "${W}" commit -q -m one
@@ -67,6 +80,7 @@ M="${T}/m"; git init -q "${M}"
 mkdir -p "${M}/.githooks" "${M}/scripts/lib"
 cp "${HOOK}" "${M}/.githooks/pre-push"; chmod +x "${M}/.githooks/pre-push"
 cp "${HERE}/lib/tmp.sh" "${M}/scripts/lib/"; cp "${HERE}/lib/gate-log.sh" "${M}/scripts/lib/" 2>/dev/null
+fixture_config "${M}"
 # shellcheck disable=SC2016  # make syntax, written literally into the fixture Makefile
 printf 'ci-local:\n\t@echo ci-local ran; test "$${CI_RC:-0}" = 0\ntest:\n\t@echo test ok\n' >"${M}/Makefile"
 printf 'repos:\n  acme/app:\n    merge: direct-push\n    gate: [test]\n' >"${M}/factory.yaml"
@@ -114,6 +128,71 @@ g -C "${M}" worktree add -q -b wt72 "${T}/mwt" "${TWO}"
 "${GC}" --repo "${T}/mwt" --out "${LOGS}" "${TWO}" >/dev/null 2>&1; is "72 D1: gate-check from a worktree passes" "$?" 0
 pushm "${M}"; is "72 D1: the main checkout finds the worktree's log" "$?" 0
 is "72 D1: the remote has two" "$(rmain)" "${TWO}"
+
+# ---- #172: only allowed identities may be pushed ------------------------------
+A="${T}/a"; git init -q "${A}"; git init -q --bare "${T}/aremote.git"
+mkdir -p "${A}/.githooks"; cp "${HOOK}" "${A}/.githooks/pre-push"; chmod +x "${A}/.githooks/pre-push"
+fixture_config "${A}"
+printf 'ci-local:\n\t@true\n' >"${A}/Makefile"
+git -C "${A}" config core.hooksPath .githooks
+git -C "${A}" remote add origin "${T}/aremote.git"
+gi() { # name email committer-email -- git args (an identity for one commit)
+  local n="$1" e="$2" c="$3"; shift 4
+  GIT_COMMITTER_NAME=c GIT_COMMITTER_EMAIL="${c}" git -c user.name="${n}" -c user.email="${e}" -c commit.gpgsign=false "$@"
+}
+pa() { git -C "${A}" push -q origin "HEAD:refs/heads/$1" >"${T}/out" 2>&1; }
+ra() { git -C "${T}/aremote.git" rev-parse -q --verify "refs/heads/$1" || echo none; }
+cfg 'FACTORY_COMMIT_IDENTITIES="bot@example.invalid Alexis@Example.Invalid"'
+gi bot bot@example.invalid bot@example.invalid -- -C "${A}" add -A
+gi bot bot@example.invalid bot@example.invalid -- -C "${A}" commit -q -m base
+pa base; is "172: allowed author and committer: the push goes through" "$?" 0
+is "172: the remote has base" "$(ra base)" "$(git -C "${A}" rev-parse HEAD)"
+gi a alexis@example.invalid alexis@example.invalid -- -C "${A}" commit -q --allow-empty -m by-alexis
+pa base; is "172: an allowed identity in another case: goes through" "$?" 0
+gi t t@example.invalid t@example.invalid -- -C "${A}" commit -q --allow-empty -m "fixture leak"
+BAD="$(git -C "${A}" rev-parse --short HEAD)"
+pa base; is "172: a t@example.invalid commit: refused" "$?" 1
+is "172: the remote didn't get it" "$(ra base)" "$(git -C "${A}" rev-parse HEAD~1)"
+grep -q "${BAD}.*t@example.invalid.*fixture leak" "${T}/out"; is "172: the refusal names the commit, its author and subject" "$?" 0
+pa other; is "172: the same commit on a new branch: refused" "$?" 1
+is "172: the remote has no new branch" "$(ra other)" none
+git -C "${A}" reset -q --hard HEAD~1
+gi bot bot@example.invalid t@example.invalid -- -C "${A}" commit -q --allow-empty -m "bad committer"
+pa base; is "172: an allowed author with a committer outside the list: refused" "$?" 1
+grep -q 'committer t@example.invalid' "${T}/out"; is "172: the refusal names the committer" "$?" 0
+git -C "${A}" reset -q --hard HEAD~1
+# Review attempt 1, F1: an empty email is never allowed, and each field is read
+# from its own column, even when one is empty. Each case pushes a new branch,
+# so a wrongly accepted push can't move base under the cases after it.
+GIT_AUTHOR_NAME=e GIT_AUTHOR_EMAIL='' GIT_COMMITTER_NAME=c GIT_COMMITTER_EMAIL='' git -C "${A}" -c commit.gpgsign=false commit -q --allow-empty --allow-empty-message -m ''
+pa f1a; is "172 F1: empty author and committer, empty subject: refused" "$?" 1
+git -C "${A}" reset -q --hard HEAD~1
+GIT_AUTHOR_NAME=e GIT_AUTHOR_EMAIL='' GIT_COMMITTER_NAME=c GIT_COMMITTER_EMAIL='' git -C "${A}" -c commit.gpgsign=false commit -q --allow-empty -m 'bot@example.invalid'
+pa f1b; is "172 F1: empty emails, subject an allowed address: refused" "$?" 1
+git -C "${A}" reset -q --hard HEAD~1
+GIT_AUTHOR_NAME=e GIT_AUTHOR_EMAIL='' GIT_COMMITTER_NAME=c GIT_COMMITTER_EMAIL=bot@example.invalid git -C "${A}" -c commit.gpgsign=false commit -q --allow-empty -m 'empty author'
+pa f1c; is "172 F1: empty author, allowed committer: refused" "$?" 1
+grep -q "author <none> committer bot@example.invalid 'empty author'" "${T}/out"; is "172 F1: the refusal reads each field from its own column" "$?" 0
+git -C "${A}" reset -q --hard HEAD~1
+cfg ''
+gi bot bot@example.invalid bot@example.invalid -- -C "${A}" commit -q --allow-empty -m "no key"
+pa base; is "172: no FACTORY_COMMIT_IDENTITIES in the config: refused" "$?" 1
+grep -q 'FACTORY_COMMIT_IDENTITIES' "${T}/out"; is "172: the refusal names the key" "$?" 0
+cfg 'FACTORY_COMMIT_IDENTITIES=""'
+pa base; is "172: an empty FACTORY_COMMIT_IDENTITIES: refused" "$?" 1
+FACTORY_CONFIG="${T}/none" git -C "${A}" push -q origin HEAD:refs/heads/base >"${T}/out" 2>&1
+is "172: no config at all: refused" "$?" 1
+# Commits the remote already has are not checked again: put a foreign commit on
+# the remote with a permissive config, then push a good commit on top of it.
+cfg 'FACTORY_COMMIT_IDENTITIES="bot@example.invalid t@example.invalid"'
+git -C "${A}" reset -q --hard HEAD~1
+gi t t@example.invalid t@example.invalid -- -C "${A}" commit -q --allow-empty -m "old foreign"
+pa base; is "172: (setup) the foreign commit reaches the remote while allowed" "$?" 0
+cfg 'FACTORY_COMMIT_IDENTITIES="bot@example.invalid"'
+gi bot bot@example.invalid bot@example.invalid -- -C "${A}" commit -q --allow-empty -m "new good"
+pa base; is "172: a commit already on the remote is not checked again" "$?" 0
+pa fresh; is "172: a new branch whose foreign commits the remote already has: goes through" "$?" 0
+cfg 'FACTORY_COMMIT_IDENTITIES="t@example.invalid"'
 
 echo "pre-push: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
