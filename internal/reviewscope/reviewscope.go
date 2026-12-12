@@ -9,7 +9,7 @@
 package reviewscope
 
 import (
-	"archive/tar"
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -38,8 +38,9 @@ folder, exists) with the parts stages.review.scope in factory.yaml names:
   spec      spec.md, from the manifest's folder
   pr-body   pr-body.md, a copy of --pr-body (the coordinator fetched it)
   diff      diff.patch, git diff origin/main...SHA in DIR
-  head      head/, the tree at SHA (git archive): folders and regular files
-            only, no .git, so nothing in it points into the clone
+  head      head/, the tree at SHA (git ls-tree and cat-file): regular files
+            and their folders only, byte for byte; no .git, no symlink, no
+            submodule, and the tree's own .gitattributes doesn't apply
   earlier   earlier/, the item's earlier reviews (review.md, review-N.md,
             review-N.log in the manifest's folder)
   checks    checks/, gate-<SHA>.log from the manifest's folder and each --check
@@ -292,6 +293,16 @@ func check(in Inputs) (plan, error) {
 	if p.overlay, err = Overlay(p.folder, in.Roots); err != nil {
 		return p, err
 	}
+	// ROOT itself must not be, hold or sit in a denied root (review 1 F4).
+	rs, err := resolveRoots(in.Roots)
+	if err != nil {
+		return p, err
+	}
+	for _, x := range rs {
+		if sandbox.Overlap(rootReal, x.real) {
+			return p, fmt.Errorf("--root %s overlaps %s %s", in.Root, x.name, x.path)
+		}
+	}
 	for _, f := range []string{p.folder, p.folder + ".partial"} {
 		if _, serr := os.Lstat(f); serr == nil {
 			return p, fmt.Errorf("%s exists already; each attempt gets a new folder", f)
@@ -325,9 +336,15 @@ func check(in Inputs) (plan, error) {
 	if has("checks") {
 		names := map[string]bool{}
 		gate := filepath.Join(work, "gate-"+in.Head+".log")
-		if _, serr := os.Stat(gate); serr == nil {
+		if fi, serr := os.Lstat(gate); serr == nil {
+			// Checked here, before staging, and never followed (review 1 F5).
+			if !fi.Mode().IsRegular() {
+				return p, fmt.Errorf("the gate log %s is not a regular file", gate)
+			}
 			p.checks = append(p.checks, gate)
 			names[filepath.Base(gate)] = true
+		} else if !errors.Is(serr, os.ErrNotExist) {
+			return p, fmt.Errorf("the gate log %s can't be read: %w", gate, serr)
 		}
 		for _, c := range in.Checks {
 			if err = regular("--check", c); err != nil {
@@ -439,42 +456,74 @@ func fill(in Inputs, p plan, stage string) error {
 	return os.WriteFile(filepath.Join(stage, "overlay.json"), append(p.overlay, '\n'), 0o600)
 }
 
-// exportTree writes the tree at sha into dst from `git archive`: folders and
-// regular files only. A symlink or any other entry is skipped, and a path
-// that would leave dst is an error.
+// exportTree writes the tree at sha into dst from `git ls-tree` and `git
+// cat-file --batch`: regular files (modes 100644 and 100755) and their
+// folders only. A symlink or a submodule is skipped, a path that would leave
+// dst is an error, and no attribute applies: `git archive` would apply the
+// tree's own .gitattributes (export-ignore drops a file, export-subst
+// rewrites one), so the PR under review would shape its own head/ (review 1
+// F1).
 func exportTree(repo, sha, dst string) error {
-	b, err := git(repo, "archive", "--format=tar", sha)
+	list, err := git(repo, "ls-tree", "-r", "-z", "--full-tree", sha)
 	if err != nil {
 		return err
+	}
+	type blob struct{ id, path string }
+	var blobs []blob
+	for _, rec := range strings.Split(string(list), "\x00") {
+		if rec == "" {
+			continue
+		}
+		meta, path, ok := strings.Cut(rec, "\t")
+		f := strings.Fields(meta)
+		if !ok || len(f) != 3 {
+			return fmt.Errorf("git ls-tree record %q can't be read", rec)
+		}
+		if f[1] != "blob" || (f[0] != "100644" && f[0] != "100755") {
+			continue
+		}
+		name := filepath.Clean(path)
+		if filepath.IsAbs(name) || name == "." || name == ".." || strings.HasPrefix(name, "../") {
+			return fmt.Errorf("git ls-tree path %q leaves the tree", path)
+		}
+		blobs = append(blobs, blob{f[2], name})
 	}
 	if err = os.Mkdir(dst, 0o750); err != nil {
 		return err
 	}
-	tr := tar.NewReader(bytes.NewReader(b))
-	for {
-		h, terr := tr.Next()
-		if errors.Is(terr, io.EOF) {
-			return nil
+	var in bytes.Buffer
+	for _, b := range blobs {
+		in.WriteString(b.id + "\n")
+	}
+	var errb bytes.Buffer
+	cmd := exec.Command("git", "-C", repo, "cat-file", "--batch") //nolint:gosec,noctx // G204: git, fixed arguments
+	cmd.Stdin, cmd.Stderr = &in, &errb
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("git cat-file --batch: %w: %s", err, strings.TrimSpace(errb.String()))
+	}
+	r := bufio.NewReader(bytes.NewReader(out))
+	for _, b := range blobs {
+		hdr, rerr := r.ReadString('\n')
+		if rerr != nil {
+			return fmt.Errorf("git cat-file --batch ended early at %s", b.path)
 		}
-		if terr != nil {
-			return terr
+		h := strings.Fields(hdr)
+		if len(h) != 3 || h[0] != b.id || h[1] != "blob" {
+			return fmt.Errorf("git cat-file --batch answered %q for %s", strings.TrimSpace(hdr), b.path)
 		}
-		name := filepath.Clean(h.Name)
-		if filepath.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") {
-			return fmt.Errorf("git archive entry %q leaves the tree", h.Name)
+		size, perr := strconv.ParseInt(h[2], 10, 64)
+		if perr != nil || size < 0 {
+			return fmt.Errorf("git cat-file --batch size %q for %s", h[2], b.path)
 		}
-		p := filepath.Join(dst, name)
-		switch h.Typeflag {
-		case tar.TypeDir:
-			if err = os.MkdirAll(p, 0o750); err != nil {
-				return err
-			}
-		case tar.TypeReg:
-			if err = writeEntry(p, tr, h.Size); err != nil {
-				return err
-			}
+		if err = writeEntry(filepath.Join(dst, b.path), r, size); err != nil {
+			return err
+		}
+		if _, err = r.Discard(1); err != nil { // the newline after each object
+			return err
 		}
 	}
+	return nil
 }
 
 func writeEntry(p string, r io.Reader, size int64) error {
@@ -485,7 +534,10 @@ func writeEntry(p string, r io.Reader, size int64) error {
 	if err != nil {
 		return err
 	}
-	_, cerr := io.Copy(f, io.LimitReader(r, size))
+	n, cerr := io.CopyN(f, r, size)
+	if cerr == nil && n != size {
+		cerr = io.ErrUnexpectedEOF
+	}
 	return errors.Join(cerr, f.Close())
 }
 
