@@ -82,7 +82,10 @@ SIGKILL 10 s later. It logs run (attempt) rows when the attempt starts and
 ends (outcome exit:N or killed, from its own clock); after a kill or an end
 past SOFT it releases the claim if the child holds it, and at the item limit
 it logs a park row. A killed attempt is exit 1, and counts toward
-retry_budget. Targets (target_minutes, run.item_target_minutes) are not
+retry_budget. A launch row that can't be written stops the attempt before
+the child (exit 3); an end, release or park row that can't be written leaves
+the attempt unrecorded (exit 3). When the child exits, anything still in its
+process group is stopped. A signal to run-attempt stops the group too. Targets (target_minutes, run.item_target_minutes) are not
 enforced: they are flow.csv's over_target columns.
 
 Steps: check the inputs; read PUBLIC_ARTIFACT_DENY_FILE from the local config
@@ -284,6 +287,15 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	})
 	settings := f.overlay
 	if ck != nil {
+		// Found before the launch row, so a PATH mistake isn't counted as an
+		// attempt (review 1 F7).
+		if o.Claude == "" {
+			p, lerr := exec.LookPath("claude")
+			if lerr != nil {
+				return "", "", fail(Refused, "can't start the child: no claude on PATH: %v", lerr)
+			}
+			o.Claude = p
+		}
 		if settings, err = writeClockOverlay(f, snap, ck.d.Soft); err != nil {
 			return "", "", err
 		}
@@ -898,6 +910,11 @@ func (e *childExitError) Error() string { return e.msg }
 // child started is stopped too.
 func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration) (bool, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// The child is out of the coordinator's group, so a signal to the
+	// coordinator no longer reaches it: on cancel (main's signal context),
+	// stop the whole group (review 1 F3). A SIGKILL of the coordinator itself
+	// can't be caught; macOS has no parent-death signal.
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	if err := cmd.Start(); err != nil {
 		return false, err
 	}
@@ -925,8 +942,14 @@ func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration) (bool, error) {
 		killed <- true
 	}()
 	err := cmd.Wait()
+	// A child that ends just as the timer fires may be reported killed and
+	// its result dropped: at the limit the clock errs toward stopping (F8).
 	close(done)
-	return <-killed, err
+	k := <-killed
+	// The attempt is over: a tool process the child left running in its group
+	// is stopped too (review 1 F2). ESRCH, an empty group, is the usual case.
+	_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	return k, err
 }
 
 // attemptClock is one attempt's clock (#138): its deadlines and where its
@@ -936,6 +959,7 @@ type attemptClock struct {
 	o         Opts
 	manifest  string
 	stage     string
+	launched  time.Time // the instant the deadlines were computed from (F11)
 	killGrace time.Duration
 }
 
@@ -966,6 +990,9 @@ func prepareClock(f flags, o Opts) (*attemptClock, error) {
 			return nil, fail(Usage, "the clock hook: %v", qerr)
 		}
 	}
+	if _, herr := clockHooks(f.overlay); herr != nil {
+		return nil, herr
+	}
 	b, err := clock.ReadBudgets(filepath.Join(o.Clone, "factory.yaml"))
 	if err != nil {
 		return nil, fail(NotReady, "the budgets: %v", err)
@@ -995,32 +1022,38 @@ func prepareClock(f flags, o Opts) (*attemptClock, error) {
 	if minute == 0 {
 		minute = time.Minute
 	}
-	now := o.now()
-	ck.d = clock.Compute(b, f.stage, now, itemStarted, minute)
-	if !now.Before(ck.d.Soft) {
-		ck.logPark(fmt.Sprintf("parked: the item limit (%d min from its first claim in this run, %s) was reached before the attempt; item budget spent (#138 D8)", b.ItemMinutes, itemStarted.Format(rfc)))
+	ck.launched = o.now()
+	ck.d = clock.Compute(b, f.stage, ck.launched, itemStarted, minute)
+	if !ck.launched.Before(ck.d.Soft) {
+		if err := ck.log(fmt.Sprintf("parked: the item limit (%d min from its first claim in this run, %s) was reached before the attempt; item budget spent (#138 D8)", b.ItemMinutes, itemStarted.Format(rfc))); err != nil {
+			return nil, fail(NotReady, "item budget spent: the item's soft deadline %s has passed, and its park row could not be written: %v", ck.d.Soft.Format(rfc), err)
+		}
 		return nil, fail(NotReady, "item budget spent: the item's soft deadline %s has passed; the item is parked", ck.d.Soft.Format(rfc))
 	}
 	return ck, nil
 }
 
-func (c *attemptClock) log(text string) {
+// log appends one run (attempt) row; its error is the caller's to act on
+// (review 1 F1: a lost row would lose an attempt's count or a park).
+func (c *attemptClock) log(text string) error {
 	lg := c.o.Log
 	if lg == nil {
 		lg = func(m, stage, text string) error { return script(c.o.Clone, "manifest.sh", "log", m, stage, text) }
 	}
-	_ = lg(c.manifest, clock.AttemptStage, text)
+	return lg(c.manifest, clock.AttemptStage, text)
 }
-
-func (c *attemptClock) logPark(text string) { c.log(text) }
 
 // run writes the launch row, runs the attempt, writes the exit row from the
 // coordinator's own clock (D5), and after a kill or a stop past the soft
 // deadline releases the child's claim and, at the item limit, parks the
 // item (step 6, D8).
 func (c *attemptClock) run(f flags, id string, attempt func() ([]byte, error)) ([]byte, error) {
-	c.log(fmt.Sprintf("attempt_started=%s stage=%s session=%s soft=%s hard=%s", c.o.now().Format(rfc), c.stage, id, c.d.Soft.Format(rfc), c.d.Hard.Format(rfc)))
+	// No launch row, no child: an attempt that isn't counted can't run.
+	if err := c.log(fmt.Sprintf("attempt_started=%s stage=%s session=%s soft=%s hard=%s", c.launched.Format(rfc), c.stage, id, c.d.Soft.Format(rfc), c.d.Hard.Format(rfc))); err != nil {
+		return nil, fail(NotReady, "the attempt's launch row could not be written to %s (%v); the child was not started", c.manifest, err)
+	}
 	res, err := attempt()
+	var lost []error
 	ended := c.o.now()
 	outcome := "exit:0"
 	var ke *killedError
@@ -1033,18 +1066,25 @@ func (c *attemptClock) run(f flags, id string, attempt func() ([]byte, error)) (
 	case err != nil:
 		outcome = "exit:start-failed"
 	}
-	c.log(fmt.Sprintf("attempt_ended=%s outcome=%s", ended.Format(rfc), outcome))
+	lost = append(lost, c.log(fmt.Sprintf("attempt_ended=%s outcome=%s", ended.Format(rfc), outcome)))
 	if ke != nil || !ended.Before(c.d.Soft) {
 		rel := c.o.Release
 		if rel == nil {
 			rel = func(m, session string) (bool, error) { return releaseIfHeld(c.o.Clone, m, session) }
 		}
-		if ok, rerr := rel(c.manifest, id); rerr == nil && ok {
-			c.log("released after clock limit (session " + id + ")")
+		ok, rerr := rel(c.manifest, id)
+		lost = append(lost, rerr)
+		if rerr == nil && ok {
+			lost = append(lost, c.log("released after clock limit (session "+id+")"))
 		}
 		if c.d.ItemBound {
-			c.logPark(fmt.Sprintf("parked: the item limit was reached (soft %s); the attempt ended %s (#138 D8)", c.d.Soft.Format(rfc), outcome))
+			lost = append(lost, c.log(fmt.Sprintf("parked: the item limit was reached (soft %s); the attempt ended %s (#138 D8)", c.d.Soft.Format(rfc), outcome)))
 		}
+	}
+	// A row or release that failed is reported, and the attempt's result is
+	// not recorded: the manifest no longer says what happened.
+	if lerr := errors.Join(lost...); lerr != nil {
+		return nil, fail(NotReady, "the attempt ended (%s) but the manifest %s was not updated: %v; nothing recorded, fix the manifest by hand", outcome, c.manifest, errors.Join(err, lerr))
 	}
 	return res, err
 }
@@ -1085,13 +1125,9 @@ func shellWord(p string) (string, error) {
 // clock hook (D1: the entry with --deadline is the flag; user settings never
 // get it), appended to its own PreToolUse hooks.
 func writeClockOverlay(f flags, snap string, soft time.Time) (string, error) {
-	b, err := readRegular("overlay", f.overlay)
+	top, err := clockHooks(f.overlay)
 	if err != nil {
-		return "", fail(Usage, "%v", err)
-	}
-	var top map[string]any
-	if err = json.Unmarshal(b, &top); err != nil || top == nil {
-		return "", fail(Usage, "overlay %s is not a JSON object", f.overlay)
+		return "", err
 	}
 	bin, e1 := shellWord(filepath.Join(snap, "bin", "factory"))
 	man, e2 := shellWord(f.manifest)
@@ -1104,16 +1140,10 @@ func writeClockOverlay(f flags, snap string, soft time.Time) (string, error) {
 		"command": bin + " hook clock --deadline " + soft.Format(rfc) + " --manifest " + man + " --factory-home " + home,
 	}}}
 	hooks, _ := top["hooks"].(map[string]any)
-	if top["hooks"] != nil && hooks == nil {
-		return "", fail(Usage, "overlay %s: hooks must be an object", f.overlay)
-	}
 	if hooks == nil {
 		hooks = map[string]any{}
 	}
 	pre, _ := hooks["PreToolUse"].([]any)
-	if hooks["PreToolUse"] != nil && pre == nil {
-		return "", fail(Usage, "overlay %s: hooks.PreToolUse must be a list", f.overlay)
-	}
 	hooks["PreToolUse"] = append(pre, entry)
 	top["hooks"] = hooks
 	out, err := json.MarshalIndent(top, "", "  ")
@@ -1130,4 +1160,29 @@ func writeClockOverlay(f flags, snap string, soft time.Time) (string, error) {
 		return "", fail(Refused, "can't write %s: %v", p, err)
 	}
 	return p, nil
+}
+
+// clockHooks reads the stage overlay as an object whose hooks, if any, can
+// take the clock's entry; prepareClock calls it before anything is written
+// (review 1 F5).
+func clockHooks(path string) (map[string]any, error) {
+	b, err := readRegular("overlay", path)
+	if err != nil {
+		return nil, fail(Usage, "%v", err)
+	}
+	var top map[string]any
+	if err = json.Unmarshal(b, &top); err != nil || top == nil {
+		return nil, fail(Usage, "overlay %s is not a JSON object", path)
+	}
+	if top["hooks"] == nil {
+		return top, nil
+	}
+	hooks, ok := top["hooks"].(map[string]any)
+	if !ok {
+		return nil, fail(Usage, "overlay %s: hooks must be an object", path)
+	}
+	if _, ok := hooks["PreToolUse"].([]any); hooks["PreToolUse"] != nil && !ok {
+		return nil, fail(Usage, "overlay %s: hooks.PreToolUse must be a list", path)
+	}
+	return top, nil
 }

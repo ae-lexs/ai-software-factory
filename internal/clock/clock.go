@@ -62,6 +62,9 @@ func ReadBudgets(path string) (Budgets, error) {
 		if n <= 0 {
 			return 0, fmt.Errorf("%s: %s is %d; it must be more than 0", path, key, n)
 		}
+		if n > maxMinutes {
+			return 0, fmt.Errorf("%s: %s is %d, over %d (a week)", path, key, n, maxMinutes)
+		}
 		return n, nil
 	}
 	out := Budgets{Clock: map[string]int{}, Target: map[string]int{}}
@@ -110,6 +113,13 @@ func Compute(b Budgets, stage string, attemptStarted, itemStarted time.Time, min
 }
 
 // rowRE is one manifest log row: | <UTC> | <stage> | <change> |.
+// maxMinutes caps a budget, so minutes stay far inside time.Duration.
+const maxMinutes = 7 * 24 * 60
+
+// legacyRE is an older manifest's date-only row (| YYYY-MM-DD | change |):
+// not one of the clock's rows, skipped.
+var legacyRE = regexp.MustCompile(`^\| \d{4}-\d\d-\d\d \|`)
+
 var rowRE = regexp.MustCompile(`^\| (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) \| ([^|]+?) \| (.*) \|$`)
 
 // Row is one manifest log row.
@@ -123,7 +133,7 @@ type Row struct {
 func Rows(manifest []byte) ([]Row, error) {
 	var out []Row
 	for i, l := range strings.Split(string(manifest), "\n") {
-		if !strings.HasPrefix(l, "| 2") {
+		if !strings.HasPrefix(l, "| 2") || legacyRE.MatchString(l) {
 			continue
 		}
 		m := rowRE.FindStringSubmatch(l)
@@ -196,13 +206,17 @@ func Hook(args []string, stdin io.Reader, now time.Time, stderr io.Writer) int {
 	var deadline, manifest, home string
 	dst := map[string]*string{"--deadline": &deadline, "--manifest": &manifest, "--factory-home": &home}
 	seen := map[string]bool{}
-	for i := 0; i < len(args); i += 2 {
-		p, ok := dst[args[i]]
-		if !ok || seen[args[i]] || i+1 >= len(args) || args[i+1] == "" {
+	if len(args)%2 != 0 {
+		return deny("usage: hook clock --deadline T --manifest PATH --factory-home DIR (each once); the hook fails closed")
+	}
+	for i := 0; i+1 < len(args); i += 2 {
+		k, v := args[i], args[i+1]
+		p, ok := dst[k]
+		if !ok || seen[k] || v == "" {
 			return deny("usage: hook clock --deadline T --manifest PATH --factory-home DIR (each once); the hook fails closed")
 		}
-		seen[args[i]] = true
-		*p = args[i+1]
+		seen[k] = true
+		*p = v
 	}
 	if len(seen) != len(dst) {
 		return deny("usage: hook clock --deadline T --manifest PATH --factory-home DIR (each once); the hook fails closed")
@@ -235,7 +249,8 @@ func Hook(args []string, stdin io.Reader, now time.Time, stderr io.Writer) int {
 	if tool == "Bash" && Allowed(cmd, home, manifest) {
 		return 0
 	}
-	return deny("the attempt's soft deadline %s has passed; only %s/scripts/checkpoint.sh and claim.sh release on this item run now", deadline, home)
+	return deny("the attempt's soft deadline %s has passed; only these two commands run now, exactly as written: %s release %s, and %s %s '<text>'",
+		deadline, word(home+"/scripts/claim.sh"), word(manifest), word(home+"/scripts/checkpoint.sh"), word(manifest))
 }
 
 // safeWord is a word the shell reads as itself, with no quoting.

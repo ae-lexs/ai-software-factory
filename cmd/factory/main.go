@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/ae-lexs/ai-software-factory/internal/clock"
@@ -57,7 +59,12 @@ type osEnv struct{}
 func (osEnv) Getenv(k string) string { return os.Getenv(k) }
 
 func main() {
-	os.Exit(run(context.Background(), os.Args[1:], osEnv{}, os.Stdin, os.Stdout, os.Stderr))
+	// A signal cancels the context, so run-attempt stops its child's whole
+	// process group instead of leaving it to run (factory#138 review 1 F3).
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	code := run(ctx, os.Args[1:], osEnv{}, os.Stdin, os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
 func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, stdout, stderr io.Writer) int {
