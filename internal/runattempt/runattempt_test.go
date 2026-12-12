@@ -547,7 +547,7 @@ func TestWorkdirAndOut(t *testing.T) {
 		}, "not a folder"},
 		{"workdir is the clone", func(_ *testing.T, f *fx) []string {
 			return []string{"--prompt", f.prompt, "--overlay", f.overlay, "--workdir", f.clone, "--out", f.out}
-		}, "is the factory clone itself"},
+		}, "is inside the factory clone"},
 		{"workdir inside the clone", func(_ *testing.T, f *fx) []string {
 			return []string{"--prompt", f.prompt, "--overlay", f.overlay, "--workdir", filepath.Join(f.clone, "scripts"), "--out", f.out}
 		}, "is inside the factory clone"},

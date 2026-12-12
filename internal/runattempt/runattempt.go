@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ae-lexs/ai-software-factory/internal/config"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
@@ -53,13 +54,13 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
                    permissions, hooks, sandbox, model; permissions.allow a
                    non-empty list of rules; no permissions.ask; defaultMode
                    absent or dontAsk
-  --workdir DIR    the child's own worktree (not the clone itself)
+  --workdir DIR    the child's own worktree (not the clone, nor inside it)
   --out DIR        the attempt's folder: gets snapshot/ and, if accepted,
                    result.json; refused if it already holds either
 
 Steps: check the inputs; read PUBLIC_ARTIFACT_DENY_FILE from the local config
-(as factory-config.sh env resolves it: the file, else the environment) and
-check it is a readable regular file; check the clone is on main, clean, level
+file only (never the caller's environment) and check it is a readable regular
+file; check the clone is on main, clean, level
 with origin/main after a fetch, and has bin/factory; add a detached worktree
 of main at OUT/snapshot with the clone's bin/factory, read-only; pick a
 session id U and write it into the prompt; run, in DIR, with the prompt on stdin:
@@ -75,12 +76,13 @@ TERM TMPDIR (when set), FACTORY_HOME (the snapshot), FACTORY_CONFIG,
 PUBLIC_ARTIFACT_DENY_FILE and FACTORY_SESSION_ID (U). Never --bare, never
 bypassPermissions.
 
-Exit 0: accepted; the child's JSON is written to OUT/result.json. Exit 1: the
-child could not start, exited non-zero, printed no or unreadable JSON (one
-object, no duplicate key), a session_id other than U, or is_error true;
-nothing is recorded. Exit 2: usage or a bad input. Exit 3: not ready (the
-clone, the config, the deny file), or (factory) the clone's pin differs from
-this binary's.
+Exit 0: accepted; the child's JSON is written to OUT/result.json. Exit 1: no
+session id could be picked; the prompt could not be filled; the child could
+not start, exited non-zero, printed no or unreadable JSON (one object, no
+duplicate key), a session_id other than U, or is_error true; or result.json
+appeared during the attempt; nothing is recorded. Exit 2: usage or a bad
+input. Exit 3: not ready (the clone, a failed fetch, the config, the deny
+file, the snapshot), or (factory) the clone's pin differs from this binary's.
 `
 
 // IsHelp reports whether args ask for the help text.
@@ -94,6 +96,21 @@ type Opts struct {
 	Env    config.Env             // the process environment
 	Claude string                 // the claude binary; "" looks claude up on PATH
 	NewID  func() (string, error) // the session id; nil is a random UUID v4
+}
+
+const denyKey = "PUBLIC_ARTIFACT_DENY_FILE"
+
+// withoutKey is an environment that hides one variable.
+type withoutKey struct {
+	config.Env
+	key string
+}
+
+func (w withoutKey) Getenv(k string) string {
+	if k == w.key {
+		return ""
+	}
+	return w.Env.Getenv(k)
 }
 
 type exitError struct {
@@ -175,9 +192,15 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if err != nil {
 		return "", "", fail(Usage, "%v", err)
 	}
-	cfg, err := config.Load(config.Path(o.Env), o.Env)
+	// The deny file is the config file's own value: config.Load would take a
+	// key the file leaves out from the environment, and a caller's stale
+	// value must not reach the child (review 1 F2).
+	cfg, err := config.Load(config.Path(o.Env), withoutKey{o.Env, denyKey})
 	if err != nil {
 		return "", "", fail(NotReady, "the local config: %v", err)
+	}
+	if cfg.Values[denyKey] == "" {
+		return "", "", fail(NotReady, "%s is not set in the local config %s (the environment's value is not used)", denyKey, cfg.Path)
 	}
 	if err = preflight.CheckDenyFile(cfg); err != nil {
 		return "", "", fail(NotReady, "%s", strings.TrimPrefix(err.Error(), preflight.ErrNotReady.Error()+": "))
@@ -228,8 +251,8 @@ func checkDirs(f flags, clone string) error {
 			return fail(Usage, "%s %s is not a folder", d.flag, d.path)
 		}
 	}
-	if w, c := realPath(f.workdir), realPath(clone); w != "" && w == c {
-		return fail(Usage, "--workdir %s is the factory clone itself; a child works in its own worktree", f.workdir)
+	if w, c := realPath(f.workdir), realPath(clone); w != "" && c != "" && (w == c || strings.HasPrefix(w, c+string(filepath.Separator))) {
+		return fail(Usage, "--workdir %s is inside the factory clone %s; a child works in its own worktree (review 1 F1)", f.workdir, clone)
 	}
 	for _, name := range []string{"result.json", "snapshot"} {
 		if _, err := os.Lstat(filepath.Join(f.out, name)); err == nil {
@@ -320,7 +343,7 @@ func checkPrompt(path string) (string, error) {
 	if got := sessioncheck.Field(s, "Ran in session", placeholder); got != "" {
 		return "", fail(Usage, "prompt %s already records session %s; a prompt is filled once", path, got)
 	}
-	if strings.Count(field, "`") != 2 || !strings.Contains(field, "`"+placeholder+"`") {
+	if strings.TrimSpace(field) != "`"+placeholder+"`" {
 		return "", fail(Usage, "prompt %s: its Ran in session value is not the placeholder `%s` alone", path, placeholder)
 	}
 	return s, nil
@@ -669,6 +692,7 @@ func launch(ctx context.Context, claude string, f flags, id, prompt string, tool
 	cmd.Stdin = strings.NewReader(prompt)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.WaitDelay = 10 * time.Second // a grandchild holding the pipes can't hang the coordinator
 	err := cmd.Run()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
