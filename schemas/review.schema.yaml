@@ -35,6 +35,16 @@ properties:
       type: object
       additionalProperties: false
       required: [id, severity, kind, status]
+      # A critical finding stops the item for Alexis (stages/review.md, landing
+      # condition): it is open or fixed, never deferred (#139 review 1 F1).
+      if:
+        properties:
+          severity:
+            const: critical
+      then:
+        properties:
+          status:
+            enum: [open, fixed]
       properties:
         id:
           description: the finding's ID in this review (F1, N2); IDs restart each round
@@ -45,5 +55,5 @@ properties:
         kind:
           enum: [fail-open, injection, claim-without-proof, docs-code-mismatch, test-gap, scope-drift, other]
         status:
-          description: open (blocks when critical or important), fixed on this head, or deferred under a written rule (a follow-up, the landing condition)
+          description: open (blocks when critical or important), fixed on this head, or deferred under a written rule (a follow-up, the landing condition); a critical finding is never deferred
           enum: [open, fixed, deferred]

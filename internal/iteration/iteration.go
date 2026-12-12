@@ -56,6 +56,10 @@ in a run moved. next=done when the predicate passes; stop after two
 not-moved failures in a row (N = 2), or when the failed iterations of the
 item, across runs, reach stages.execute.retry_budget with no Alexis override
 line for the next attempt; otherwise retry.
+Call it only once the head's checks have finished: a pending CI check fails
+the predicate, and that failed iteration counts toward the cap and the streak.
+A critical finding with status deferred makes the review's list unreadable
+(review:findings-unreadable): a critical finding is never deferred.
 Exit 0 with next=… printed; 2 usage; 3 refused (unreadable manifest, row,
 config, head, check output, or a row that can't be written), with no next=.
 `
@@ -379,7 +383,8 @@ type Finding struct{ ID, Severity, Kind, Status string }
 // ReviewFindings reads the findings list from a review's frontmatter. It
 // refuses a review for another item, one without the list (from before
 // template v0.4), and any entry that is not exactly {id, severity, kind,
-// status} with values from the fixed lists: the schema's rules.
+// status} with values from the fixed lists, or a critical finding with
+// status deferred: the schema's rules.
 func ReviewFindings(b []byte, item string) ([]Finding, error) {
 	fm, err := manifest.Frontmatter("review.md", b)
 	if err != nil {
@@ -417,6 +422,11 @@ func ReviewFindings(b []byte, item string) ([]Finding, error) {
 				return nil, fmt.Errorf("finding %d: %s %q is not one of %s", i+1, p.k, s, strings.Join(p.allowed, ", "))
 			}
 			*p.dst = s
+		}
+		// A critical finding stops the item for Alexis (landing condition):
+		// it is open or fixed, never deferred (review 1 F1).
+		if f.Severity == "critical" && f.Status == "deferred" {
+			return nil, fmt.Errorf("finding %d (%s): a critical finding can't be deferred", i+1, f.ID)
 		}
 		out = append(out, f)
 	}

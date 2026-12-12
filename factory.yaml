@@ -81,6 +81,11 @@ adapters:
 # `manifest`. permission is toward code and
 # infrastructure; every stage may write its own artifacts (docs/work/<id>/,
 # the tracker issue, the manifest).
+# `exit` (execute and review) is the stage's exit predicate (factory#139 D2):
+# names from a fixed set implemented in Go (gate-pass, ci-green,
+# review-on-head, no-open-blocking), evaluated by `factory iteration` from the
+# checks' own output after each child; nothing in the list runs, and an
+# unknown or empty list refuses. `factory iteration --help` gives each name.
 # Order rules: execute owns green checks, and review starts only on a green
 # head; review completes, with review.md committed, before the merge; Alexis
 # merges, or the agent under stages/review.md Agent merge (#125); verify

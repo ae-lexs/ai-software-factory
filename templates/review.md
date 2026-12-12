@@ -85,8 +85,9 @@ record `factory iteration` reads (factory#139 D1):
     - {id: F1, severity: important, kind: test-gap, status: open}
 severity: critical, important or nice-to-have. kind: one value from the fixed
 list in stages/review.md (**Finding kinds**); artifact-check refuses any other.
-status: open, fixed (on this head) or deferred (under a written rule). A review
-with no findings keeps `findings: []`.>
+status: open, fixed (on this head) or deferred (under a written rule); a
+critical finding is never deferred. A review with no findings keeps
+`findings: []`.>
 
 <Every instance of each kind of finding, in this one pass: a kind found in several places lists each place (stages/review.md, #125).>
 

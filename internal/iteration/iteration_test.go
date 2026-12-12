@@ -323,7 +323,7 @@ func TestReviewFindings(t *testing.T) {
 		"empty id":                    review("o/r#1", "findings:\n  - {id: '', severity: important, kind: other, status: open}\n"),
 		"findings not a list":         review("o/r#1", "findings: none\n"),
 		"no frontmatter":              []byte("# Review\n"),
-		"a critical finding deferred":  review("o/r#1", "findings:\n  - {id: F1, severity: critical, kind: other, status: deferred}\n"),
+		"a critical finding deferred": review("o/r#1", "findings:\n  - {id: F1, severity: critical, kind: other, status: deferred}\n"),
 	}
 	for name, b := range bad {
 		if _, err := ReviewFindings(b, "o/r#1"); err == nil {
