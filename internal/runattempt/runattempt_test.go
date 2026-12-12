@@ -215,7 +215,7 @@ func TestChildArguments(t *testing.T) {
 	}
 	args := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(f.childLog, "args"))), "\n")
 	want := []string{"-p", "--session-id", fixedID, "--output-format", "json", "--settings", f.overlay,
-		"--permission-mode", "dontAsk", "--permission-prompts", "none", "--setting-sources", "user", "--strict-mcp-config"}
+		"--permission-mode", "dontAsk", "--permission-prompts", "none", "--setting-sources", "user", "--strict-mcp-config", "--tools", "Read,Grep"}
 	if strings.Join(args, " ") != strings.Join(want, " ") {
 		t.Fatalf("child args\n got %q\nwant %q", args, want)
 	}
@@ -472,6 +472,9 @@ func TestOverlayRefused(t *testing.T) {
 		{"ask list", `{"permissions":{"allow":["Read"],"ask":["Bash"]}}`, "permissions.ask"},
 		{"unknown permissions key", `{"permissions":{"allow":["Read"],"skipAll":true}}`, "permissions.skipAll"},
 		{"env key", `{"permissions":{"allow":["Read"]},"env":{"X":"1"}}`, "top-level key env"},
+		{"rule not a tool", `{"permissions":{"allow":["Read","bash(git *)"]}}`, "is not a built-in tool rule"},
+		{"rule unclosed", `{"permissions":{"allow":["Bash(git *"]}}`, "is not a built-in tool rule"},
+		{"MCP tool rule", `{"permissions":{"allow":["mcp__x__y"]}}`, "is not a built-in tool rule"},
 		{"apiKeyHelper", `{"permissions":{"allow":["Read"]},"apiKeyHelper":"x"}`, "top-level key apiKeyHelper"},
 	}
 	for _, c := range cases {
@@ -505,10 +508,22 @@ func TestOverlayRefused(t *testing.T) {
 	})
 }
 
+func TestToolsFromAllowRules(t *testing.T) {
+	f := newFx(t)
+	write(t, f.overlay, `{"permissions":{"allow":["Bash(git *)","Read","Bash(make *)","Edit"]}}`, 0o600)
+	if code, _, errs := f.run(t); code != OK {
+		t.Fatalf("exit %d; %s", code, errs)
+	}
+	args := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(f.childLog, "args"))), "\n")
+	if got := args[len(args)-1]; got != "Bash,Read,Edit" || args[len(args)-2] != "--tools" {
+		t.Errorf("--tools %q, want Bash,Read,Edit (each tool once, in rule order)", got)
+	}
+}
+
 func TestShippedOverlaysPass(t *testing.T) {
 	for _, stage := range []string{"execute", "review"} {
 		p := filepath.Join("..", "..", "stages", "overlays", stage+".json")
-		if err := checkOverlay(p); err != nil {
+		if _, err := checkOverlay(p); err != nil {
 			t.Errorf("%s: %v", p, err)
 		}
 	}

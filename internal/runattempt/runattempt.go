@@ -65,7 +65,11 @@ of main at OUT/snapshot with the clone's bin/factory, read-only; pick a
 session id U and write it into the prompt; run, in DIR, with the prompt on stdin:
   claude -p --session-id U --output-format json --settings OVERLAY
     --permission-mode dontAsk --permission-prompts none
-    --setting-sources user --strict-mcp-config
+    --setting-sources user --strict-mcp-config --tools TOOLS
+where TOOLS are the tools the allow rules name (Bash for Bash(git *)), so a
+tool with no rule is not available to the child at all; dontAsk alone lets
+Bash run a command Claude Code treats as read-only, such as echo, with no
+rule. A rule is Tool or Tool(specifier), Tool a built-in tool's name.
 The child's environment holds only HOME PATH USER LOGNAME SHELL LANG LC_ALL
 TERM TMPDIR (when set), FACTORY_HOME (the snapshot), FACTORY_CONFIG,
 PUBLIC_ARTIFACT_DENY_FILE and FACTORY_SESSION_ID (U). Never --bare, never
@@ -167,7 +171,8 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if err != nil {
 		return "", "", err
 	}
-	if err = checkOverlay(f.overlay); err != nil {
+	tools, err := checkOverlay(f.overlay)
+	if err != nil {
 		return "", "", fail(Usage, "%v", err)
 	}
 	cfg, err := config.Load(config.Path(o.Env), o.Env)
@@ -200,7 +205,7 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 		"FACTORY_HOME": snap, "FACTORY_CONFIG": cfg.Path,
 		"PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"], "FACTORY_SESSION_ID": id,
 	})
-	res, err := launch(ctx, o.Claude, f, id, filled, env)
+	res, err := launch(ctx, o.Claude, f, id, filled, tools, env)
 	if err != nil {
 		return "", "", err
 	}
@@ -412,57 +417,74 @@ var (
 	overlayPerms = map[string]bool{"allow": true, "deny": true, "defaultMode": true, "additionalDirectories": true}
 )
 
+// toolRE is a built-in tool's name, the part of a rule before its "(".
+var toolRE = regexp.MustCompile(`^[A-Z][A-Za-z]*$`)
+
 // checkOverlay refuses an overlay that could let a child be prompted, skip
-// permissions, or run anything beyond an explicit allowlist (#82 D10).
-func checkOverlay(path string) error {
+// permissions, or run anything beyond an explicit allowlist (#82 D10). It
+// returns the tools the allow rules name, in order, once each: the child gets
+// only those (--tools), because dontAsk alone still lets Bash run commands
+// Claude Code treats as read-only, such as echo, with no allow rule (#137
+// live check, 2026-12-12).
+func checkOverlay(path string) ([]string, error) {
 	b, err := readRegular("overlay", path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err = strictJSON(b); err != nil {
 		if errors.Is(err, errDuplicate) {
-			return fmt.Errorf("overlay %s: %w", path, err)
+			return nil, fmt.Errorf("overlay %s: %w", path, err)
 		}
-		return fmt.Errorf("overlay %s is not valid JSON: %w", path, err)
+		return nil, fmt.Errorf("overlay %s is not valid JSON: %w", path, err)
 	}
 	var top map[string]json.RawMessage
 	if err = json.Unmarshal(b, &top); err != nil || top == nil {
-		return fmt.Errorf("overlay %s is not a JSON object", path)
+		return nil, fmt.Errorf("overlay %s is not a JSON object", path)
 	}
 	for _, k := range sortedKeys(top) {
 		if !overlayTop[k] {
-			return fmt.Errorf("overlay %s: top-level key %s is not allowed (only permissions, hooks, sandbox, model)", path, k)
+			return nil, fmt.Errorf("overlay %s: top-level key %s is not allowed (only permissions, hooks, sandbox, model)", path, k)
 		}
 	}
 	raw, ok := top["permissions"]
 	if !ok {
-		return fmt.Errorf("overlay %s has no permissions.allow (an explicit allowlist, #82 D10)", path)
+		return nil, fmt.Errorf("overlay %s has no permissions.allow (an explicit allowlist, #82 D10)", path)
 	}
 	var perms map[string]json.RawMessage
 	if err = json.Unmarshal(raw, &perms); err != nil || perms == nil {
-		return fmt.Errorf("overlay %s: permissions must be an object", path)
+		return nil, fmt.Errorf("overlay %s: permissions must be an object", path)
 	}
 	for _, k := range sortedKeys(perms) {
 		if k == "ask" {
-			return fmt.Errorf("overlay %s: permissions.ask is not allowed: a child's prompts are denied, never answered (#82 D10)", path)
+			return nil, fmt.Errorf("overlay %s: permissions.ask is not allowed: a child's prompts are denied, never answered (#82 D10)", path)
 		}
 		if !overlayPerms[k] {
-			return fmt.Errorf("overlay %s: permissions.%s is not allowed (only allow, deny, defaultMode, additionalDirectories)", path, k)
+			return nil, fmt.Errorf("overlay %s: permissions.%s is not allowed (only allow, deny, defaultMode, additionalDirectories)", path, k)
 		}
 	}
 	if raw, ok = perms["allow"]; !ok {
-		return fmt.Errorf("overlay %s has no permissions.allow (an explicit allowlist, #82 D10)", path)
+		return nil, fmt.Errorf("overlay %s has no permissions.allow (an explicit allowlist, #82 D10)", path)
 	}
 	var allow []string
 	if err = json.Unmarshal(raw, &allow); err != nil {
-		return fmt.Errorf("overlay %s: permissions.allow must be a list of tool rules", path)
+		return nil, fmt.Errorf("overlay %s: permissions.allow must be a list of tool rules", path)
 	}
 	if len(allow) == 0 {
-		return fmt.Errorf("overlay %s: permissions.allow is empty", path)
+		return nil, fmt.Errorf("overlay %s: permissions.allow is empty", path)
 	}
+	var tools []string
+	seenTool := map[string]bool{}
 	for i, r := range allow {
 		if strings.TrimSpace(r) == "" {
-			return fmt.Errorf("overlay %s: permissions.allow[%d] is empty", path, i)
+			return nil, fmt.Errorf("overlay %s: permissions.allow[%d] is empty", path, i)
+		}
+		name, rest, hasArgs := strings.Cut(r, "(")
+		if !toolRE.MatchString(name) || (hasArgs && !strings.HasSuffix(rest, ")")) {
+			return nil, fmt.Errorf("overlay %s: permissions.allow[%d] %q is not a built-in tool rule (Tool or Tool(specifier))", path, i, r)
+		}
+		if !seenTool[name] {
+			seenTool[name] = true
+			tools = append(tools, name)
 		}
 	}
 	if raw, ok := perms["defaultMode"]; ok {
@@ -471,10 +493,10 @@ func checkOverlay(path string) error {
 			if err != nil {
 				mode = string(raw)
 			}
-			return fmt.Errorf("overlay %s: permissions.defaultMode %s is refused; only dontAsk (never bypassPermissions, #82 D10)", path, mode)
+			return nil, fmt.Errorf("overlay %s: permissions.defaultMode %s is refused; only dontAsk (never bypassPermissions, #82 D10)", path, mode)
 		}
 	}
-	return nil
+	return tools, nil
 }
 
 func sortedKeys(m map[string]json.RawMessage) []string {
@@ -630,7 +652,7 @@ func childEnv(env config.Env, set map[string]string) []string {
 	return out
 }
 
-func launch(ctx context.Context, claude string, f flags, id, prompt string, env []string) ([]byte, error) {
+func launch(ctx context.Context, claude string, f flags, id, prompt string, tools, env []string) ([]byte, error) {
 	if claude == "" {
 		p, err := exec.LookPath("claude")
 		if err != nil {
@@ -641,7 +663,7 @@ func launch(ctx context.Context, claude string, f flags, id, prompt string, env 
 	cmd := exec.CommandContext(ctx, claude, //nolint:gosec // G204: claude, with the arguments #82 D2 and D10 fix
 		"-p", "--session-id", id, "--output-format", "json", "--settings", f.overlay,
 		"--permission-mode", "dontAsk", "--permission-prompts", "none",
-		"--setting-sources", "user", "--strict-mcp-config")
+		"--setting-sources", "user", "--strict-mcp-config", "--tools", strings.Join(tools, ","))
 	cmd.Dir = f.workdir
 	cmd.Env = env
 	cmd.Stdin = strings.NewReader(prompt)
