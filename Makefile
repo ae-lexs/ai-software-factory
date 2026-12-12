@@ -1,7 +1,7 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: hook-diff install pin-bump go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
+.PHONY: hook-diff manifest-diff install pin-bump go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
 
 help:
 	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
@@ -15,6 +15,7 @@ help:
 	@echo "make pin-bump  A Go change bumps the factory pin: PIN_BUMP_BASE, PIN_BUMP_HEAD (and PIN_BUMP_REPO) from the environment (CI job pin-bump)"
 	@echo "make install  Build bin/factory, stamped with factory.yaml's tooling.factory.version (Docker; FACTORY_BUILD=host: the host Go, version-checked)"
 	@echo "make go      The go job: go build, go test -race, golangci-lint (pinned containers)"
+	@echo "make manifest-diff  D3 for factory manifest get: the shell get at a fixed commit against Go, on every real manifest (local config; counts only)"
 	@echo "make install-skill  Link the /factory-run and /factory-new skills into ~/.claude/skills"
 	@echo "make install-notes-hook  Link the artifact hook into the notes repo (FACTORY_NOTES_REPO)"
 	@echo "make install-claude-hook  Add the deletion guard to the user's Claude Code settings"
@@ -104,6 +105,13 @@ go-lint:
 ## generated inputs: the -fuzz commands in internal/hookreplay/doc.go.
 hook-diff:
 	docker run --rm -v "$$PWD":/src -w /src $(GO_IMAGE) sh -c 'apt-get -qq update >/dev/null && apt-get -qq install -y jq >/dev/null && git config --global --add safe.directory /src && go test -tags hookdiff -buildvcs=false -run "Fuzz|TestFixture" ./internal/hookreplay'
+
+## The D3 comparison for `factory manifest get` (factory#168, ADR-001 D3): the
+## shell get (git show at internal/manifest's RefCommit) against Go on every
+## real manifest under the local config's work roots. Mounts $$HOME read-only
+## at its own path, for the config and the roots; prints counts only.
+manifest-diff:
+	docker run --rm -v "$$HOME":"$$HOME":ro -v "$$PWD":"$$PWD":ro -w "$$PWD" -e HOME="$$HOME" -e GOCACHE=/tmp/gocache -e GOFLAGS=-buildvcs=false -e GIT_CONFIG_GLOBAL=/tmp/gitconfig $(GO_IMAGE) sh -c 'git config --global --add safe.directory "*" && go test -tags manifestdiff -count=1 -v -run TestD3Get ./internal/manifest'
 
 ## Install the entry command for Claude Code on this machine (a symlink, once)
 install-skill:

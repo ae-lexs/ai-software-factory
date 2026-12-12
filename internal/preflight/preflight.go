@@ -54,7 +54,7 @@ The checks, in order; the first that fails is reported:
   5. PUBLIC_ARTIFACT_DENY_FILE names a readable regular file (symlinks followed);
   6. this session (FACTORY_SESSION_ID, else CLAUDE_CODE_SESSION_ID) holds no
      claim: no <work root>/*/manifest.md under the config's FACTORY_REPOS has
-     it as owner (the frontmatter's owner line, as manifest.sh get reads it).
+     it as owner (the frontmatter's owner line, read the way the shell get read it before factory#168).
      A manifest that can't be read is not ready.
 
 Exit 0: ready ("preflight: ready" on stdout). Exit 3: not ready, one line on
@@ -239,7 +239,7 @@ func checkClaims(o Opts, cfg *config.Config) error {
 }
 
 // frontmatterOwner reads the owner line between the first two '---' lines the
-// way manifest.sh get does: a trailing ' # comment' dropped, then surrounding
+// way the shell get did before factory#168: a trailing ' # comment' dropped, then surrounding
 // quotes. Single quotes are dropped too, so a quoted owner still matches.
 func frontmatterOwner(path string) (string, error) {
 	b, err := os.ReadFile(path) //nolint:gosec // G304: a manifest under a configured work root

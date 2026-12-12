@@ -17,4 +17,5 @@ f="$1"; text="$2"; sid="${3:-${FACTORY_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}}
 [[ -n "${sid}" ]] || { echo "checkpoint: no session id" >&2; exit 2; }
 owner="$("${M}" get "${f}" owner)"
 [[ "${owner}" == "${sid}" ]] || { echo "checkpoint: REFUSED. ${f} is held by '${owner:-nobody}', not ${sid}; claim it first." >&2; exit 1; }
-"${M}" log "${f}" "$("${M}" get "${f}" stage) (checkpoint)" "${text}"
+stage="$("${M}" get "${f}" stage)"   # read first: a refused read exits with get's code (factory#168)
+"${M}" log "${f}" "${stage} (checkpoint)" "${text}"

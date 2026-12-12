@@ -33,9 +33,11 @@ fi
 stage="$("${M}" get "${f}" stage)"; repo="$("${M}" get "${f}" repo)"
 # The current stage's entry: the last `- name: <stage>` entry's `entered`.
 entered="$(awk -v s="${stage}" '$0 ~ "^  - name: "s"$" {want=1; next} want && /^    entered:/ {sub(/^    entered: */,""); sub(/[ \t]+#.*$/,""); e=$0; want=0} END {print e}' "${f}")"
+# Read before the echos, so a refused read exits with get's code (factory#168).
+owner="$("${M}" get "${f}" owner)"; claimed="$("${M}" get "${f}" claimed_at)"
 echo "stage=${stage}"
-echo "owner=$("${M}" get "${f}" owner)"
-echo "claimed_at=$("${M}" get "${f}" claimed_at)"
+echo "owner=${owner}"
+echo "claimed_at=${claimed}"
 echo "entered=${entered}"
 cp="$("${M}" last-log "${f}" '\(checkpoint\)')"
 # A checkpoint counts only if it belongs to the current stage visit.
