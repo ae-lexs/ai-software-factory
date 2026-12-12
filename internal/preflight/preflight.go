@@ -115,7 +115,7 @@ func Check(ctx context.Context, o Opts) error {
 	if err := pin.Check(ctx, o.Clone, o.Own); err != nil {
 		return notReady("%v", err)
 	}
-	if err := checkDenyFile(cfg); err != nil {
+	if err := CheckDenyFile(cfg); err != nil {
 		return err
 	}
 	return checkClaims(o, cfg)
@@ -189,7 +189,9 @@ func checkMain(ctx context.Context, o Opts) error {
 	return nil
 }
 
-func checkDenyFile(cfg *config.Config) error {
+// CheckDenyFile is check 5: PUBLIC_ARTIFACT_DENY_FILE names a readable regular
+// file. factory run-attempt runs it too, before a child gets the file (factory#137).
+func CheckDenyFile(cfg *config.Config) error {
 	p := cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"]
 	if p == "" {
 		return notReady("PUBLIC_ARTIFACT_DENY_FILE is not set (local config %s)", cfg.Path)

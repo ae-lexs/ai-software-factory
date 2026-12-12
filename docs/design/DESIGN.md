@@ -104,6 +104,12 @@ Triggered by the deploy event, not by memory. Runs the measurement plan for that
 - **MCPs as declared dependencies.** Each MCP is listed with name, version, scope and read/write; a stage gets only the MCPs its contract names.
 - **Redaction is a gate.** Evidence records, issues and PR text pass redaction (project numbers, billing IDs, IPs, tokens, personal data) before they are committed, because the repos are public. They also pass the public-boundary check (`scripts/public-artifact-check.sh`): no vault paths, wiki-links, local file paths or vault note names.
 - **Hooks and checks are never disabled, in any copy.** Not in a worktree or a throwaway test repo either; checks are tested against fixtures. CI's gitleaks scan is the server-side backstop: it runs the same `scripts/gitleaks-scan.sh history` as `make scan`, so it fails on fewer commits scanned than exist and on a shallow clone (v0.6). A rule, not a check, because an agent's local git config is out of a check's sight. Standard: `standards/hooks-and-checks.md`. (v0.5, from a correction.)
+- **A fresh child gets an explicit allowlist and nothing else.** `factory run-attempt` (factory#137, #82 D1, D2, D4, D10) runs one attempt as one headless `claude -p` child.
+  - **Session.** The coordinator picks the session id, writes it into the prompt's `Ran in session` field, and refuses the result unless the child reports that id.
+  - **Clone and snapshot.** It starts only from a clone that is on `main`, clean, and level with `origin/main`. The child's `FACTORY_HOME` is a read-only detached snapshot of that commit.
+  - **Permissions.** Prompts are denied, never answered (`dontAsk`), and never `bypassPermissions`. Only the tools that the stage overlay's allow rules name are available (`--tools`). Settings files in the worktree are not loaded.
+  - **Environment.** The child's environment is an allowlist that carries `PUBLIC_ARTIFACT_DENY_FILE` and no API key.
+  - **Known limit.** Claude Code approves a read-only Bash command, such as `echo`, without a rule whenever Bash is available. The sandbox overlay (#51) confines Bash.
 - **A stale hook warns.** A branch cut from an old `main` runs that `main`'s hook; `scripts/hook-check.sh` warns at every commit when `main`'s hook files changed after the fork. (v0.6, from a correction.)
 - **Cost guard.** A budget alert at 1,000 MXN per month; cost is estimated before every deploy; no always-on infrastructure for learning projects.
 

@@ -15,6 +15,8 @@ context → spec → split → execute → review → merge → verify → done
 | review | [review.md](review.md) | read-only |
 | verify | [verify.md](verify.md) | read-only |
 
+**Overlays.** `overlays/<stage>.json` is the settings overlay that `scripts/run-attempt.sh` gives a stage's headless child (factory#137, #82 D10): an explicit allowlist under `dontAsk`. The child gets only the tools the allow rules name. #51 adds the sandbox, and #140 narrows the reviewer's scope.
+
 "Read-only" is toward code and infrastructure. Every stage may write its own artifacts (`docs/work/<id>/`, the tracker issue, the manifest).
 
 **Order rules:**
