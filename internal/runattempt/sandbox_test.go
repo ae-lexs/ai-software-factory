@@ -148,20 +148,24 @@ func TestSandboxRefusals(t *testing.T) {
 			return append(f.args(), "--sandbox", "reviewer", "--sandbox", "reviewer")
 		}, Usage, "usage"},
 		{"overlay has its own sandbox", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
 			write(t, f.overlay, `{"permissions":{"allow":["Read"]},"sandbox":{"enabled":false}}`, 0o600)
 			return append(f.args(), "--sandbox", "reviewer")
 		}, Usage, "has its own sandbox block"},
 		{"notes repo only in the environment", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
 			write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, filepath.Join(f.dir, "scratch")), 0o600)
 			f.env["FACTORY_NOTES_REPO"] = filepath.Join(f.dir, "notes")
 			return append(f.args(), "--sandbox", "reviewer")
 		}, NotReady, "FACTORY_NOTES_REPO) is not set"},
 		{"scratch root only in the environment", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
 			write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\n", f.deny, filepath.Join(f.dir, "notes")), 0o600)
 			f.env["FACTORY_SCRATCH_ROOT"] = filepath.Join(f.dir, "scratch")
 			return append(f.args(), "--sandbox", "reviewer")
 		}, NotReady, "FACTORY_SCRATCH_ROOT) is not set"},
 		{"out under the scratch root", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
 			out := filepath.Join(f.dir, "scratch", "run")
 			if err := os.MkdirAll(out, 0o750); err != nil {
 				t.Fatal(err)
@@ -170,6 +174,7 @@ func TestSandboxRefusals(t *testing.T) {
 			return append(f.args(), "--sandbox", "reviewer")
 		}, NotReady, "overlaps the denied root"},
 		{"workdir under the notes repo", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
 			wd := filepath.Join(f.dir, "notes", "wd")
 			if err := os.MkdirAll(wd, 0o750); err != nil {
 				t.Fatal(err)
@@ -182,12 +187,14 @@ func TestSandboxRefusals(t *testing.T) {
 			return append(f.args(), "--sandbox", "reviewer")
 		}, NotReady, "can't be resolved"},
 		{"out already holds scratch", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
 			if err := os.MkdirAll(filepath.Join(f.out, "scratch"), 0o750); err != nil {
 				t.Fatal(err)
 			}
 			return append(f.args(), "--sandbox", "reviewer")
 		}, Usage, "already holds scratch"},
 		{"out already holds overlay.json", func(t *testing.T, f *fx, _ *Opts) []string {
+			t.Helper()
 			write(t, filepath.Join(f.out, "overlay.json"), "{}", 0o600)
 			return append(f.args(), "--sandbox", "reviewer")
 		}, Usage, "already holds overlay.json"},
