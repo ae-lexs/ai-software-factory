@@ -160,7 +160,7 @@ sleep 30`)
 	if code != Refused || !strings.Contains(errs, "killed") {
 		t.Fatalf("exit %d, want 1 killed; stderr %q", code, errs)
 	}
-	if el := time.Since(start); el > 5*time.Second {
+	if el := time.Since(start); el > 3*time.Second {
 		t.Errorf("took %v; the watchdog did not stop the child near hard", el)
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(readFile(t, gpid)))
@@ -171,7 +171,7 @@ sleep 30`)
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 		t.Error("the grandchild outlived the watchdog")
 	}
-	if len(rec.rows) != 2 || !strings.HasSuffix(rec.rows[1], "outcome=killed") {
+	if len(rec.rows) != 3 || !strings.HasSuffix(rec.rows[1], "outcome=killed") || !strings.Contains(rec.rows[2], "released after clock limit") {
 		t.Errorf("rows = %q", rec.rows)
 	}
 	if !slices.Equal(rec.released, []string{fixedID}) {
@@ -189,7 +189,7 @@ sleep 30`)
 
 // D8: a stop at the item limit parks the item, with the reason logged.
 func TestItemLimitParks(t *testing.T) {
-	f, o, rec, m := clockFx(t, 5, 1, 1, 100*time.Millisecond)
+	f, o, rec, m := clockFx(t, 5, 2, 1, time.Second)
 	o.Now = time.Now
 	write(t, m, "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n", 0o600)
 	f.stub(t, `sleep 30`)

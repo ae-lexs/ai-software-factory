@@ -14,7 +14,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
+	"github.com/ae-lexs/ai-software-factory/internal/clock"
 	"github.com/ae-lexs/ai-software-factory/internal/config"
 	"github.com/ae-lexs/ai-software-factory/internal/deleteguard"
 	"github.com/ae-lexs/ai-software-factory/internal/manifest"
@@ -30,7 +32,7 @@ import (
 var version = "dev"
 
 const usage = `usage: factory version | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
-       factory hook session-tmpdir|delete-guard | factory preflight | factory manifest get ...
+       factory hook session-tmpdir|delete-guard|clock | factory preflight | factory manifest get ...
        factory run-attempt ...
 
   factory version            print this binary's version (no pin check)
@@ -159,6 +161,9 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 // guard's wrapper keeps an exit 2 as a deny only with a "delete-guard: denied: "
 // line, so usage, from this binary or one without `hook`, says make install.
 func hook(ctx context.Context, args []string, env config.Env, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "clock" {
+		return hookClock(ctx, args[1:], env, stdin, stdout, stderr)
+	}
 	if len(args) == 0 || len(args) > 2 || (len(args) == 2 && !config.IsHelp(args[1:])) {
 		fmt.Fprint(stderr, usage)
 		return config.Usage
@@ -182,4 +187,21 @@ func hook(ctx context.Context, args []string, env config.Env, stdin io.Reader, s
 		return sessiontmp.Run(stdin, env, stderr)
 	}
 	return deleteguard.Run(ctx, stdin, env, stderr)
+}
+
+// hookClock is `factory hook clock` (#138 D1, D2). A PreToolUse hook lets
+// the call through on any exit but 2, so every failure here, a refused pin
+// included, is 2: the hook fails closed.
+func hookClock(ctx context.Context, args []string, env config.Env, stdin io.Reader, stdout, stderr io.Writer) int {
+	if config.IsHelp(args) {
+		fmt.Fprint(stdout, clock.HookHelp)
+		return config.OK
+	}
+	if clone := env.Getenv("FACTORY_CLONE"); clone != "" {
+		if err := pin.Check(ctx, clone, version); err != nil {
+			fmt.Fprintf(stderr, "clock: denied: %v; the hook fails closed\n", err)
+			return 2
+		}
+	}
+	return clock.Hook(args, stdin, time.Now(), stderr)
 }

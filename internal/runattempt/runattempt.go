@@ -25,8 +25,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/ae-lexs/ai-software-factory/internal/clock"
 	"github.com/ae-lexs/ai-software-factory/internal/config"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
@@ -47,6 +49,7 @@ const Help = `factory run-attempt (scripts/run-attempt.sh): run one attempt as o
 child in a fresh session (factory#137, #82 D1, D2, D4, D10).
 
 Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
+         [--stage execute|review --manifest FILE --run-started TIME]
   --prompt FILE    the stored compiled prompt; exactly one **Ran in session:**
                    line, whose value is the placeholder ` + "`<session id>`" + ` alone
   --overlay FILE   the stage's settings overlay (stages/overlays/<stage>.json):
@@ -57,6 +60,30 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
   --workdir DIR    the child's own worktree (not the clone, nor inside it)
   --out DIR        the attempt's folder: gets snapshot/ and, if accepted,
                    result.json; refused if it already holds either
+The clock (factory#138; the three flags come together or not at all):
+  --stage S        execute or review: picks stages.S.clock_minutes
+  --manifest FILE  the item's manifest: its log rows give the item's first
+                   claim and the attempts so far; run (attempt) rows go there
+  --run-started T  when this run started, RFC 3339 in UTC (…Z); the item's
+                   clock starts at its first "Claimed by session" row at or
+                   after T (D3)
+With the clock, run-attempt reads stages.S.clock_minutes, run.item_minutes,
+run.grace_minutes and stages.execute.retry_budget from the clone's
+factory.yaml (each a positive integer, else exit 3) and computes
+  soft = min(launch + clock_minutes, item start + item_minutes)
+  hard = soft + grace_minutes
+It refuses (exit 3, no child) a third or later execute attempt without
+Alexis's override line, and an attempt whose soft deadline has already passed
+(it logs a park row). It writes OUT/overlay.json, the overlay plus a
+PreToolUse hook, ` + "`factory hook clock --deadline SOFT`" + `, that denies every tool
+call after SOFT except releasing the claim and writing a checkpoint; and it
+runs the child in its own process group, which gets SIGTERM at HARD and
+SIGKILL 10 s later. It logs run (attempt) rows when the attempt starts and
+ends (outcome exit:N or killed, from its own clock); after a kill or an end
+past SOFT it releases the claim if the child holds it, and at the item limit
+it logs a park row. A killed attempt is exit 1, and counts toward
+retry_budget. Targets (target_minutes, run.item_target_minutes) are not
+enforced: they are flow.csv's over_target columns.
 
 Steps: check the inputs; read PUBLIC_ARTIFACT_DENY_FILE from the local config
 file only (never the caller's environment) and check it is a readable regular
@@ -96,12 +123,12 @@ type Opts struct {
 	Env    config.Env             // the process environment
 	Claude string                 // the claude binary; "" looks claude up on PATH
 	NewID  func() (string, error) // the session id; nil is a random UUID v4
-	// red stubs (#138)
-	Now       func() time.Time
-	Minute    time.Duration
-	KillGrace time.Duration
-	Log       func(manifest, stage, text string) error
-	Release   func(manifest, session string) (bool, error)
+	// The clock (#138); each nil or zero is the real one.
+	Now       func() time.Time                             // the coordinator's clock
+	Minute    time.Duration                                // one budget minute (tests shorten it)
+	KillGrace time.Duration                                // SIGTERM to SIGKILL (D4: 10 s)
+	Log       func(manifest, stage, text string) error     // appends a log row: scripts/manifest.sh log
+	Release   func(manifest, session string) (bool, error) // releases session's claim, if it holds one: scripts/claim.sh
 }
 
 const denyKey = "PUBLIC_ARTIFACT_DENY_FILE"
@@ -158,11 +185,17 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 	return e.code
 }
 
-type flags struct{ prompt, overlay, workdir, out string }
+type flags struct{ prompt, overlay, workdir, out, stage, manifest, runStarted string }
 
+// clockOn reports whether the clock flags were given (all three or none).
+func (f flags) clockOn() bool { return f.stage != "" }
+
+// parseFlags reads the four required path flags and the clock's three
+// (#138), which come all together or not at; each at most once, none empty.
 func parseFlags(args []string) (flags, error) {
 	var f flags
-	dst := map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out}
+	dst := map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out,
+		"--stage": &f.stage, "--manifest": &f.manifest, "--run-started": &f.runStarted}
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i += 2 {
 		p, ok := dst[args[i]]
@@ -170,13 +203,22 @@ func parseFlags(args []string) (flags, error) {
 			return f, errUsage
 		}
 		seen[args[i]] = true
+		if args[i] == "--stage" || args[i] == "--run-started" {
+			*p = args[i+1]
+			continue
+		}
 		abs, err := filepath.Abs(args[i+1])
 		if err != nil {
 			return f, errUsage
 		}
 		*p = abs
 	}
-	if len(seen) != len(dst) {
+	for _, k := range []string{"--prompt", "--overlay", "--workdir", "--out"} {
+		if !seen[k] {
+			return f, errUsage
+		}
+	}
+	if n := len(seen) - 4; n != 0 && n != 3 {
 		return f, errUsage
 	}
 	return f, nil
@@ -211,6 +253,12 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if err = preflight.CheckDenyFile(cfg); err != nil {
 		return "", "", fail(NotReady, "%s", strings.TrimPrefix(err.Error(), preflight.ErrNotReady.Error()+": "))
 	}
+	var ck *attemptClock
+	if f.clockOn() {
+		if ck, err = prepareClock(f, o); err != nil {
+			return "", "", err
+		}
+	}
 	sha, err := checkClone(ctx, o.Clone)
 	if err != nil {
 		return "", "", err
@@ -234,7 +282,20 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 		"FACTORY_HOME": snap, "FACTORY_CONFIG": cfg.Path,
 		"PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"], "FACTORY_SESSION_ID": id,
 	})
-	res, err := launch(ctx, o.Claude, f, id, filled, tools, env)
+	settings := f.overlay
+	if ck != nil {
+		if settings, err = writeClockOverlay(f, snap, ck.d.Soft); err != nil {
+			return "", "", err
+		}
+	}
+	var res []byte
+	if ck == nil {
+		res, err = launch(ctx, o.Claude, f, settings, id, filled, tools, env, 0, 0)
+	} else {
+		res, err = ck.run(f, id, func() ([]byte, error) {
+			return launch(ctx, o.Claude, f, settings, id, filled, tools, env, ck.d.Hard.Sub(o.now()), ck.killGrace)
+		})
+	}
 	if err != nil {
 		return "", "", err
 	}
@@ -263,7 +324,11 @@ func checkDirs(f flags, clone string) error {
 		}
 		return fail(Usage, "--workdir %s is inside the factory clone %s; a child works in its own worktree (review 1 F1)", f.workdir, clone)
 	}
-	for _, name := range []string{"result.json", "snapshot"} {
+	names := []string{"result.json", "snapshot"}
+	if f.clockOn() {
+		names = append(names, "overlay.json")
+	}
+	for _, name := range names {
 		if _, err := os.Lstat(filepath.Join(f.out, name)); err == nil {
 			return fail(Usage, "--out %s already holds %s; each attempt has its own folder", f.out, name)
 		} else if !errors.Is(err, fs.ErrNotExist) {
@@ -700,7 +765,13 @@ func childEnv(env config.Env, set map[string]string) []string {
 	return out
 }
 
-func launch(ctx context.Context, claude string, f flags, id, prompt string, tools, env []string) ([]byte, error) {
+// errKilled marks a child the watchdog stopped at its hard deadline.
+var errKilled = errors.New("killed")
+
+// launch runs the child. With a hard deadline (#138 D4) the child runs in its
+// own process group; at hard the group gets SIGTERM, then SIGKILL after
+// killGrace, and the outcome is killed whatever the child printed.
+func launch(ctx context.Context, claude string, f flags, settings, id, prompt string, tools, env []string, hardIn, killGrace time.Duration) ([]byte, error) {
 	if claude == "" {
 		p, err := exec.LookPath("claude")
 		if err != nil {
@@ -709,7 +780,7 @@ func launch(ctx context.Context, claude string, f flags, id, prompt string, tool
 		claude = p
 	}
 	cmd := exec.CommandContext(ctx, claude, //nolint:gosec // G204: claude, with the arguments #82 D2 and D10 fix
-		"-p", "--session-id", id, "--output-format", "json", "--settings", f.overlay,
+		"-p", "--session-id", id, "--output-format", "json", "--settings", settings,
 		"--permission-mode", "dontAsk", "--permission-prompts", "none",
 		"--setting-sources", "user", "--strict-mcp-config", "--tools", strings.Join(tools, ","))
 	cmd.Dir = f.workdir
@@ -718,10 +789,18 @@ func launch(ctx context.Context, claude string, f flags, id, prompt string, tool
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = 10 * time.Second // a grandchild holding the pipes can't hang the coordinator
-	err := cmd.Run()
+	var err error
+	if hardIn == 0 {
+		err = cmd.Run()
+	} else {
+		var killed bool
+		if killed, err = runWatched(cmd, max(hardIn, time.Millisecond), killGrace); killed {
+			return nil, &killedError{}
+		}
+	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
-		return nil, fail(Refused, "the child exited %d: %s; nothing recorded", ee.ExitCode(), lastLine(stderr.String()))
+		return nil, &childExitError{ee.ExitCode(), fmt.Sprintf("the child exited %d: %s; nothing recorded", ee.ExitCode(), lastLine(stderr.String()))}
 	}
 	if err != nil {
 		return nil, fail(Refused, "can't start the child %s: %v", claude, err)
@@ -796,4 +875,252 @@ func uuid4() (string, error) {
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+
+// killedError is a child the watchdog stopped (#138 D4).
+type killedError struct{}
+
+func (e *killedError) Error() string {
+	return "the child was killed at its hard deadline (#138 D4); nothing recorded"
+}
+
+// childExitError is a child that exited non-zero.
+type childExitError struct {
+	code int
+	msg  string
+}
+
+func (e *childExitError) Error() string { return e.msg }
+
+// runWatched starts cmd in its own process group and waits for it; after
+// hardIn (measured from the coordinator's clock at launch) it sends SIGTERM to
+// the group, then SIGKILL after grace (#138 D4), so a tool subprocess the
+// child started is stopped too.
+func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration) (bool, error) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		return false, err
+	}
+	pgid := cmd.Process.Pid
+	done := make(chan struct{})
+	killed := make(chan bool, 1)
+	go func() {
+		t := time.NewTimer(hardIn)
+		defer t.Stop()
+		select {
+		case <-done:
+			killed <- false
+			return
+		case <-t.C:
+		}
+		_ = syscall.Kill(-pgid, syscall.SIGTERM)
+		g := time.NewTimer(grace)
+		defer g.Stop()
+		select {
+		case <-done:
+		case <-g.C:
+		}
+		// The group, not just the child: a grandchild may outlive it.
+		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		killed <- true
+	}()
+	err := cmd.Wait()
+	close(done)
+	return <-killed, err
+}
+
+// attemptClock is one attempt's clock (#138): its deadlines and where its
+// rows go.
+type attemptClock struct {
+	d         clock.Deadlines
+	o         Opts
+	manifest  string
+	stage     string
+	killGrace time.Duration
+}
+
+func (o Opts) now() time.Time {
+	if o.Now != nil {
+		return o.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+const rfc = "2006-01-02T15:04:05Z"
+
+// prepareClock reads the budgets and the manifest, refuses an attempt past
+// the retry budget or past its soft deadline (parking the item for the item
+// limit), and returns the deadlines (D3, D8). It writes only a park row.
+func prepareClock(f flags, o Opts) (*attemptClock, error) {
+	if f.stage != "execute" && f.stage != "review" {
+		return nil, fail(Usage, "--stage %q: an attempt's stage is execute or review", f.stage)
+	}
+	runStarted, err := time.Parse(time.RFC3339, f.runStarted)
+	if err != nil || !strings.HasSuffix(f.runStarted, "Z") {
+		return nil, fail(Usage, "--run-started %q is not an RFC 3339 UTC time", f.runStarted)
+	}
+	b, err := clock.ReadBudgets(filepath.Join(o.Clone, "factory.yaml"))
+	if err != nil {
+		return nil, fail(NotReady, "the budgets: %v", err)
+	}
+	mb, err := os.ReadFile(f.manifest) //nolint:gosec // G304: the item's manifest, named by the caller
+	if err != nil {
+		return nil, fail(NotReady, "the manifest %s can't be read: %v", f.manifest, err)
+	}
+	rows, err := clock.Rows(mb)
+	if err != nil {
+		return nil, fail(NotReady, "the manifest %s: %v", f.manifest, err)
+	}
+	itemStarted, err := clock.ItemStarted(rows, runStarted)
+	if err != nil {
+		return nil, fail(NotReady, "the manifest %s: %v", f.manifest, err)
+	}
+	ck := &attemptClock{o: o, manifest: f.manifest, stage: f.stage, killGrace: o.KillGrace}
+	if ck.killGrace == 0 {
+		ck.killGrace = 10 * time.Second
+	}
+	if f.stage == "execute" {
+		if n := clock.Attempts(rows, "execute") + 1; n > b.RetryBudget && !clock.HasOverride(mb, n) {
+			return nil, fail(NotReady, "this would be execute attempt %d; factory.yaml retry_budget is %d, and an attempt stopped at its limit counts (#138 D8). A later attempt needs Alexis's override line 'Override: execute attempt %d, Alexis <YYYY-MM-DD>, <https link>'", n, b.RetryBudget, n)
+		}
+	}
+	minute := o.Minute
+	if minute == 0 {
+		minute = time.Minute
+	}
+	now := o.now()
+	ck.d = clock.Compute(b, f.stage, now, itemStarted, minute)
+	if !now.Before(ck.d.Soft) {
+		ck.logPark(fmt.Sprintf("parked: the item limit (%d min from its first claim in this run, %s) was reached before the attempt; item budget spent (#138 D8)", b.ItemMinutes, itemStarted.Format(rfc)))
+		return nil, fail(NotReady, "item budget spent: the item's soft deadline %s has passed; the item is parked", ck.d.Soft.Format(rfc))
+	}
+	return ck, nil
+}
+
+func (c *attemptClock) log(text string) {
+	lg := c.o.Log
+	if lg == nil {
+		lg = func(m, stage, text string) error { return script(c.o.Clone, "manifest.sh", "log", m, stage, text) }
+	}
+	_ = lg(c.manifest, clock.AttemptStage, text)
+}
+
+func (c *attemptClock) logPark(text string) { c.log(text) }
+
+// run writes the launch row, runs the attempt, writes the exit row from the
+// coordinator's own clock (D5), and after a kill or a stop past the soft
+// deadline releases the child's claim and, at the item limit, parks the
+// item (step 6, D8).
+func (c *attemptClock) run(f flags, id string, attempt func() ([]byte, error)) ([]byte, error) {
+	c.log(fmt.Sprintf("attempt_started=%s stage=%s session=%s soft=%s hard=%s", c.o.now().Format(rfc), c.stage, id, c.d.Soft.Format(rfc), c.d.Hard.Format(rfc)))
+	res, err := attempt()
+	ended := c.o.now()
+	outcome := "exit:0"
+	var ke *killedError
+	var ce *childExitError
+	switch {
+	case errors.As(err, &ke):
+		outcome = "killed"
+	case errors.As(err, &ce):
+		outcome = "exit:" + strconv.Itoa(ce.code)
+	case err != nil:
+		outcome = "exit:start-failed"
+	}
+	c.log(fmt.Sprintf("attempt_ended=%s outcome=%s", ended.Format(rfc), outcome))
+	if ke != nil || !ended.Before(c.d.Soft) {
+		rel := c.o.Release
+		if rel == nil {
+			rel = func(m, session string) (bool, error) { return releaseIfHeld(c.o.Clone, m, session) }
+		}
+		if ok, rerr := rel(c.manifest, id); rerr == nil && ok {
+			c.log("released after clock limit (session " + id + ")")
+		}
+		if c.d.ItemBound {
+			c.logPark(fmt.Sprintf("parked: the item limit was reached (soft %s); the attempt ended %s (#138 D8)", c.d.Soft.Format(rfc), outcome))
+		}
+	}
+	return res, err
+}
+
+// script runs one of the clone's scripts with the coordinator's environment.
+func script(clone, name string, args ...string) error {
+	cmd := exec.Command(filepath.Join(clone, "scripts", name), args...) //nolint:gosec,noctx // G204: the clone's own script
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}
+
+// releaseIfHeld releases the claim when session holds it (claim.sh status,
+// then claim.sh release).
+func releaseIfHeld(clone, manifest, session string) (bool, error) {
+	out, err := exec.Command(filepath.Join(clone, "scripts", "claim.sh"), "status", manifest).Output() //nolint:gosec,noctx // G204: the clone's own script
+	if err != nil {
+		return false, err
+	}
+	if !strings.Contains(" "+string(out), " owner="+session+" ") {
+		return false, nil
+	}
+	return true, script(clone, "claim.sh", "release", manifest, session)
+}
+
+// shellWord quotes p as one shell word.
+func shellWord(p string) (string, error) {
+	if strings.ContainsAny(p, "'\n\r") {
+		return "", fmt.Errorf("%q can't be quoted as one shell word", p)
+	}
+	return "'" + p + "'", nil
+}
+
+// writeClockOverlay writes OUT/overlay.json: the stage overlay plus the
+// clock hook (D1: the entry with --deadline is the flag; user settings never
+// get it), appended to its own PreToolUse hooks.
+func writeClockOverlay(f flags, snap string, soft time.Time) (string, error) {
+	b, err := readRegular("overlay", f.overlay)
+	if err != nil {
+		return "", fail(Usage, "%v", err)
+	}
+	var top map[string]any
+	if err := json.Unmarshal(b, &top); err != nil || top == nil {
+		return "", fail(Usage, "overlay %s is not a JSON object", f.overlay)
+	}
+	bin, e1 := shellWord(filepath.Join(snap, "bin", "factory"))
+	man, e2 := shellWord(f.manifest)
+	home, e3 := shellWord(snap)
+	if err := errors.Join(e1, e2, e3); err != nil {
+		return "", fail(Usage, "the clock hook: %v", err)
+	}
+	entry := map[string]any{"matcher": "*", "hooks": []any{map[string]any{
+		"type": "command", "timeout": 10,
+		"command": bin + " hook clock --deadline " + soft.Format(rfc) + " --manifest " + man + " --factory-home " + home,
+	}}}
+	hooks, _ := top["hooks"].(map[string]any)
+	if top["hooks"] != nil && hooks == nil {
+		return "", fail(Usage, "overlay %s: hooks must be an object", f.overlay)
+	}
+	if hooks == nil {
+		hooks = map[string]any{}
+	}
+	pre, _ := hooks["PreToolUse"].([]any)
+	if hooks["PreToolUse"] != nil && pre == nil {
+		return "", fail(Usage, "overlay %s: hooks.PreToolUse must be a list", f.overlay)
+	}
+	hooks["PreToolUse"] = append(pre, entry)
+	top["hooks"] = hooks
+	out, err := json.MarshalIndent(top, "", "  ")
+	if err != nil {
+		return "", fail(Refused, "can't write the overlay: %v", err)
+	}
+	p := filepath.Join(f.out, "overlay.json")
+	fh, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: OUT, checked by checkDirs
+	if err != nil {
+		return "", fail(Refused, "can't write %s: %v", p, err)
+	}
+	_, werr := fh.Write(append(out, '\n'))
+	if err := errors.Join(werr, fh.Close()); err != nil {
+		return "", fail(Refused, "can't write %s: %v", p, err)
+	}
+	return p, nil
 }

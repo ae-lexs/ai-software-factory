@@ -18,10 +18,11 @@
 #
 # Exit 0: done. Exit 1: refused (held by another session, or this session holds
 # another item, or another manifest under a work root can't be read, or a
-# release by a non-owner). Exit 2: usage, no session id, or MANIFEST is one
-# `manifest.sh get` refuses (factory#168). get's own 3 (a refused pin) and 127
-# (no bin/factory) pass through from status; in claim's check over other
-# manifests every non-zero read is the refusal above, exit 1.
+# release by a non-owner). Exit 2: usage, no session id, MANIFEST can't be
+# read, or MANIFEST is one `manifest.sh get` refuses (factory#168). Exit 3 (a
+# refused pin) and 127 (no bin/factory; run make install): get's own, passed
+# through from every subcommand that reads MANIFEST (factory#138); in claim's
+# check over other manifests every non-zero read is the refusal above, exit 1.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 M="${HERE}/manifest.sh"
