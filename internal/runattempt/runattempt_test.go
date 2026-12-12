@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"go.uber.org/goleak"
+
+	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 )
 
 // TestMain checks that no test leaves a goroutine behind: launching the child
@@ -605,5 +607,26 @@ func TestNoClaudeBinary(t *testing.T) {
 	code, _, errs := f.run(t)
 	if code != Refused || !strings.Contains(errs, "can't start the child") {
 		t.Fatalf("exit %d stderr %q", code, errs)
+	}
+}
+
+// The filled prompt records the child's id, so session-check --attempt passes
+// for the child and refuses the coordinator's own id (#137 Done, #82 D2).
+func TestSessionCheckAttemptOnFilledPrompt(t *testing.T) {
+	f := newFx(t)
+	if code, _, errs := f.run(t); code != OK {
+		t.Fatalf("exit %d; %s", code, errs)
+	}
+	m := filepath.Join(filepath.Dir(f.prompt), "manifest.md")
+	write(t, m, "---\nid: 137\nstage: execute\nstages:\n  - name: execute\n    entered: 2026-12-12T00:00:00Z\n---\n", 0o600)
+	for _, c := range []struct {
+		current string
+		code    int
+	}{{fixedID, 0}, {"parent-session", 1}} {
+		var o, e bytes.Buffer
+		got := sessioncheck.Run(context.Background(), []string{"--attempt", m, c.current}, mapEnv{}, &o, &e)
+		if got != c.code {
+			t.Errorf("session-check --attempt as %s: exit %d, want %d; %s%s", c.current, got, c.code, o.String(), e.String())
+		}
 	}
 }
