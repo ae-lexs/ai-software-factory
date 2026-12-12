@@ -161,6 +161,19 @@ gi bot bot@example.invalid t@example.invalid -- -C "${A}" commit -q --allow-empt
 pa base; is "172: an allowed author with a committer outside the list: refused" "$?" 1
 grep -q 'committer t@example.invalid' "${T}/out"; is "172: the refusal names the committer" "$?" 0
 git -C "${A}" reset -q --hard HEAD~1
+# Review attempt 1, F1: an empty email is never allowed, and each field is read
+# from its own column, even when one is empty. Each case pushes a new branch,
+# so a wrongly accepted push can't move base under the cases after it.
+GIT_AUTHOR_NAME=e GIT_AUTHOR_EMAIL= GIT_COMMITTER_NAME=c GIT_COMMITTER_EMAIL= git -C "${A}" -c commit.gpgsign=false commit -q --allow-empty --allow-empty-message -m ''
+pa f1a; is "172 F1: empty author and committer, empty subject: refused" "$?" 1
+git -C "${A}" reset -q --hard HEAD~1
+GIT_AUTHOR_NAME=e GIT_AUTHOR_EMAIL= GIT_COMMITTER_NAME=c GIT_COMMITTER_EMAIL= git -C "${A}" -c commit.gpgsign=false commit -q --allow-empty -m 'bot@example.invalid'
+pa f1b; is "172 F1: empty emails, subject an allowed address: refused" "$?" 1
+git -C "${A}" reset -q --hard HEAD~1
+GIT_AUTHOR_NAME=e GIT_AUTHOR_EMAIL= GIT_COMMITTER_NAME=c GIT_COMMITTER_EMAIL=bot@example.invalid git -C "${A}" -c commit.gpgsign=false commit -q --allow-empty -m 'empty author'
+pa f1c; is "172 F1: empty author, allowed committer: refused" "$?" 1
+grep -q "author <none> committer bot@example.invalid 'empty author'" "${T}/out"; is "172 F1: the refusal reads each field from its own column" "$?" 0
+git -C "${A}" reset -q --hard HEAD~1
 cfg ''
 gi bot bot@example.invalid bot@example.invalid -- -C "${A}" commit -q --allow-empty -m "no key"
 pa base; is "172: no FACTORY_COMMIT_IDENTITIES in the config: refused" "$?" 1
