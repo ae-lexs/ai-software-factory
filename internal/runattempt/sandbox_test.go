@@ -1,0 +1,211 @@
+package runattempt
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// sandboxFx is newFx plus what --sandbox reviewer reads: the notes repo and
+// the scratch root in the config file, the two temp folders, and a user
+// settings file that must not change (A8).
+func sandboxFx(t *testing.T) (*fx, Opts) {
+	t.Helper()
+	f := newFx(t)
+	notes, scratch := filepath.Join(f.dir, "notes"), filepath.Join(f.dir, "scratch")
+	userTemp, claudeTemp := filepath.Join(f.dir, "usertemp"), filepath.Join(f.dir, "claude-501")
+	for _, d := range []string{notes, scratch, userTemp, claudeTemp} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, notes, scratch), 0o600)
+	write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"permissions":{"allow":["Bash(ls)"]}}`+"\n", 0o600)
+	return f, Opts{Clone: f.clone, Env: f.env, Claude: f.claude, UserTemp: userTemp, ClaudeTemp: claudeTemp,
+		NewID: func() (string, error) { return fixedID, nil }}
+}
+
+func (f *fx) runOpts(t *testing.T, o Opts, args ...string) (int, string) {
+	t.Helper()
+	o.Claude = f.claude
+	var out, errs strings.Builder
+	code := Run(t.Context(), args, o, &out, &errs)
+	return code, errs.String()
+}
+
+func resolved(t *testing.T, p string) string {
+	t.Helper()
+	r, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestSandboxReviewer(t *testing.T) {
+	f, o := sandboxFx(t)
+	settings := filepath.Join(f.dir, ".claude", "settings.json")
+	before := readFile(t, settings)
+	overlayBefore := readFile(t, f.overlay)
+	code, errs := f.runOpts(t, o, append(f.args(), "--sandbox", "reviewer")...)
+	if code != OK {
+		t.Fatalf("exit %d, want 0; stderr %q", code, errs)
+	}
+	// A8: the user settings are byte-identical; the stage overlay is untouched.
+	if got := readFile(t, settings); got != before {
+		t.Errorf("user settings changed:\n%s", got)
+	}
+	if got := readFile(t, f.overlay); got != overlayBefore {
+		t.Errorf("the --overlay file changed:\n%s", got)
+	}
+	// The child is given the merged overlay in OUT, not the stage overlay.
+	args := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(f.childLog, "args"))), "\n")
+	merged := filepath.Join(f.out, "overlay.json")
+	if i := slices.Index(args, "--settings"); i < 0 || i+1 >= len(args) || args[i+1] != merged {
+		t.Fatalf("child args %q: --settings is not %s", args, merged)
+	}
+	if fi, err := os.Stat(merged); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("merged overlay mode: %v %v, want 0600", fi, err)
+	}
+	var m struct {
+		Permissions json.RawMessage `json:"permissions"`
+		Sandbox     struct {
+			Enabled    bool `json:"enabled"`
+			Filesystem struct {
+				DenyRead   []string `json:"denyRead"`
+				AllowWrite []string `json:"allowWrite"`
+				DenyWrite  []string `json:"denyWrite"`
+			} `json:"filesystem"`
+		} `json:"sandbox"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, merged)), &m); err != nil {
+		t.Fatal(err)
+	}
+	if string(m.Permissions) != `{"allow":["Read","Grep"],"defaultMode":"dontAsk"}` {
+		t.Errorf("permissions not carried over: %s", m.Permissions)
+	}
+	if !m.Sandbox.Enabled {
+		t.Error("sandbox not enabled")
+	}
+	scratch := filepath.Join(resolved(t, f.out), "scratch")
+	wantDeny := []string{resolved(t, filepath.Join(f.dir, "notes")), resolved(t, filepath.Join(f.dir, "scratch")), resolved(t, f.clone)}
+	for _, p := range wantDeny {
+		if !slices.Contains(m.Sandbox.Filesystem.DenyRead, p) || !slices.Contains(m.Sandbox.Filesystem.DenyWrite, p) {
+			t.Errorf("%s is not in denyRead and denyWrite: %+v", p, m.Sandbox.Filesystem)
+		}
+	}
+	for _, p := range []string{resolved(t, f.workdir), scratch} {
+		if !slices.Contains(m.Sandbox.Filesystem.AllowWrite, p) {
+			t.Errorf("%s is not in allowWrite %q", p, m.Sandbox.Filesystem.AllowWrite)
+		}
+	}
+	// D4: TMPDIR is the child's own scratch/tmp, made by the launcher.
+	env := readFile(t, filepath.Join(f.childLog, "env"))
+	if !strings.Contains(env, "TMPDIR="+filepath.Join(f.out, "scratch", "tmp")+"\n") {
+		t.Errorf("child TMPDIR is not OUT/scratch/tmp:\n%s", env)
+	}
+	if fi, err := os.Stat(filepath.Join(f.out, "scratch", "tmp")); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+		t.Errorf("OUT/scratch/tmp: %v %v, want a 0700 folder", fi, err)
+	}
+}
+
+// Without --sandbox nothing changes: the stage overlay is passed as is.
+func TestNoSandboxUnchanged(t *testing.T) {
+	f, o := sandboxFx(t)
+	if code, errs := f.runOpts(t, o, f.args()...); code != OK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if !strings.Contains(readFile(t, filepath.Join(f.childLog, "args")), "--settings\n"+f.overlay+"\n") {
+		t.Error("without --sandbox the child did not get the stage overlay")
+	}
+	for _, p := range []string{"overlay.json", "scratch"} {
+		if _, err := os.Lstat(filepath.Join(f.out, p)); err == nil {
+			t.Errorf("OUT/%s written without --sandbox", p)
+		}
+	}
+}
+
+// Each refusal of --sandbox: its exit code, a message naming the cause, and
+// no child, no snapshot (fail-closed rows, factory#101 convention).
+func TestSandboxRefusals(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		mod  func(t *testing.T, f *fx, o *Opts) []string
+		code int
+		want string
+	}{
+		{"unknown role", func(_ *testing.T, f *fx, _ *Opts) []string { return append(f.args(), "--sandbox", "builder") },
+			NotReady, `unknown role "builder"`},
+		{"empty role", func(_ *testing.T, f *fx, _ *Opts) []string { return append(f.args(), "--sandbox", "") }, Usage, "usage"},
+		{"role missing", func(_ *testing.T, f *fx, _ *Opts) []string { return append(f.args(), "--sandbox") }, Usage, "usage"},
+		{"sandbox twice", func(_ *testing.T, f *fx, _ *Opts) []string {
+			return append(f.args(), "--sandbox", "reviewer", "--sandbox", "reviewer")
+		}, Usage, "usage"},
+		{"overlay has its own sandbox", func(t *testing.T, f *fx, _ *Opts) []string {
+			write(t, f.overlay, `{"permissions":{"allow":["Read"]},"sandbox":{"enabled":false}}`, 0o600)
+			return append(f.args(), "--sandbox", "reviewer")
+		}, Usage, "has its own sandbox block"},
+		{"notes repo only in the environment", func(t *testing.T, f *fx, _ *Opts) []string {
+			write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, filepath.Join(f.dir, "scratch")), 0o600)
+			f.env["FACTORY_NOTES_REPO"] = filepath.Join(f.dir, "notes")
+			return append(f.args(), "--sandbox", "reviewer")
+		}, NotReady, "FACTORY_NOTES_REPO) is not set"},
+		{"scratch root only in the environment", func(t *testing.T, f *fx, _ *Opts) []string {
+			write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\n", f.deny, filepath.Join(f.dir, "notes")), 0o600)
+			f.env["FACTORY_SCRATCH_ROOT"] = filepath.Join(f.dir, "scratch")
+			return append(f.args(), "--sandbox", "reviewer")
+		}, NotReady, "FACTORY_SCRATCH_ROOT) is not set"},
+		{"out under the scratch root", func(t *testing.T, f *fx, _ *Opts) []string {
+			out := filepath.Join(f.dir, "scratch", "run")
+			if err := os.MkdirAll(out, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			f.out = out
+			return append(f.args(), "--sandbox", "reviewer")
+		}, NotReady, "overlaps the denied root"},
+		{"workdir under the notes repo", func(t *testing.T, f *fx, _ *Opts) []string {
+			wd := filepath.Join(f.dir, "notes", "wd")
+			if err := os.MkdirAll(wd, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			f.workdir = wd
+			return append(f.args(), "--sandbox", "reviewer")
+		}, NotReady, "overlaps the denied root"},
+		{"claude temp missing", func(_ *testing.T, f *fx, o *Opts) []string {
+			o.ClaudeTemp = filepath.Join(f.dir, "no-such")
+			return append(f.args(), "--sandbox", "reviewer")
+		}, NotReady, "can't be resolved"},
+		{"out already holds scratch", func(t *testing.T, f *fx, _ *Opts) []string {
+			if err := os.MkdirAll(filepath.Join(f.out, "scratch"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			return append(f.args(), "--sandbox", "reviewer")
+		}, Usage, "already holds scratch"},
+		{"out already holds overlay.json", func(t *testing.T, f *fx, _ *Opts) []string {
+			write(t, filepath.Join(f.out, "overlay.json"), "{}", 0o600)
+			return append(f.args(), "--sandbox", "reviewer")
+		}, Usage, "already holds overlay.json"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, o := sandboxFx(t)
+			args := c.mod(t, f, &o)
+			code, errs := f.runOpts(t, o, args...)
+			if code != c.code {
+				t.Fatalf("exit %d, want %d; stderr %q", code, c.code, errs)
+			}
+			if !strings.Contains(errs, c.want) {
+				t.Errorf("stderr %q does not name %q", errs, c.want)
+			}
+			if f.childRan() {
+				t.Error("the child ran")
+			}
+			if _, err := os.Lstat(filepath.Join(f.out, "snapshot")); err == nil {
+				t.Error("a snapshot was made")
+			}
+		})
+	}
+}

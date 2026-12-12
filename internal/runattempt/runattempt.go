@@ -92,10 +92,12 @@ func IsHelp(args []string) bool {
 
 // Opts is what one run reads.
 type Opts struct {
-	Clone  string                 // the factory clone (FACTORY_CLONE, set by the wrapper)
-	Env    config.Env             // the process environment
-	Claude string                 // the claude binary; "" looks claude up on PATH
-	NewID  func() (string, error) // the session id; nil is a random UUID v4
+	Clone      string                 // the factory clone (FACTORY_CLONE, set by the wrapper)
+	Env        config.Env             // the process environment
+	Claude     string                 // the claude binary; "" looks claude up on PATH
+	NewID      func() (string, error) // the session id; nil is a random UUID v4
+	UserTemp   string                 // red stub
+	ClaudeTemp string                 // red stub
 }
 
 const denyKey = "PUBLIC_ARTIFACT_DENY_FILE"
