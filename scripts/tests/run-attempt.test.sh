@@ -21,6 +21,7 @@ is() { # name got want
   if [[ "$2" == "$3" ]]; then pass=$((pass+1)); printf 'PASS %s\n' "$1"; else fail=$((fail+1)); printf 'FAIL %s (got %s, want %s)\n' "$1" "$2" "$3"; fi
 }
 
+# shellcheck disable=SC2016  # the backticks are the prompt's literal text
 printf '**Ran in session:** `<session id>`\n' >"${T}/prompt.md"
 printf '{"permissions":{"allow":["Read"]}}\n' >"${T}/overlay.json"
 mkdir -p "${T}/out"
@@ -44,6 +45,7 @@ else
   echo "SKIP a case-variant path into the clone: case-sensitive file system (${variant} does not exist)"
 fi
 
+# shellcheck disable=SC2016  # a literal backticked placeholder
 grep -qF '`<session id>`' "${T}/prompt.md"; is "the refused runs left the prompt unfilled" "$?" 0
 
 echo "run-attempt: ${pass} passed, ${fail} failed"
