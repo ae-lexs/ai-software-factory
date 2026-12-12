@@ -43,7 +43,7 @@
 - **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold:
   - all required checks are green on the head;
   - the branch is up to date with `main`;
-  - a fresh-context review passes, with `review.md` committed;
+  - a fresh-context review is committed as `review.md`, and its findings meet the landing condition below (Standing rules): it passes at attempt 1; from review attempt 2 on, nothing critical and no in-class safety finding;
   - the PR description passes the link check: the public-artifact check, and every claim links its source (lens L2);
   - **the red-commit proof lives on the PR**: the squash leaves only the green result on `main`, so the PR body links the red commit and its failing output; the red commit stays reachable through the PR, so the link keeps resolving after the merge deletes the branch.
 - **After every merge, verify on the merge commit** (`stages/verify.md`). If `main`'s CI goes red or verify fails, open a revert PR at once, merge it when its checks are green, then stop that run's lane and report.
@@ -55,7 +55,9 @@ Set by Alexis in run prompts and recorded here so a fresh session finds them (#1
 
 **Threat model** (Alexis, 2026-12-11). Safety is judged against honest-but-mistaken agents, inputs the factory itself produces, and untrusted content agents read. States that need deliberate local write access to craft (symlinks into unreadable folders, crafted submodules, crafted config paths) are out of scope; those findings go to the follow-up. Each item records its threat class as `threat_class` in its manifest (`mistakes` or `adversarial`); a safety finding counts only if it is in the item's class. `scripts/manifest.sh advance` refuses to close spec, and `advance` and `reopen` refuse to enter execute, without it (#177).
 
-**What a safety finding is** (Alexis, 2026-12-10, #166). A safety finding means the item's own guarantee can be bypassed, input is read wrongly, or input that should be refused for a stated reason is accepted. Input that `main` refused only because of shell argument parsing, and that the Go code provably reads correctly, is a contract difference to list, not a safety finding. First applied: #102 review attempt 4, F1.
+**What a safety finding is** (Alexis, 2026-12-12, #188; narrows the 2026-12-10 wording below). A finding is safety only if it can lose data, leak a secret or credential, change repos or infrastructure destructively, or get around a protective guard (the deletion guard, branch protection, the sandbox, the attempt cap). Cost and quality gaps are important or critical, never safety. A safety finding blocks a merge only if it is also in the item's threat class. First applied: #51 review 2, F1 ([decision](https://github.com/ae-lexs/ai-software-factory/issues/51#issuecomment-7656476149)).
+
+Within that definition (Alexis, 2026-12-10, #166): a safety finding means the item's own guarantee can be bypassed, input is read wrongly, or input that should be refused for a stated reason is accepted. Input that `main` refused only because of shell argument parsing, and that the Go code provably reads correctly, is a contract difference to list, not a safety finding. First applied: #102 review attempt 4, F1.
 
 **Landing condition** (Alexis, 2026-12-10, #166; standard from review attempt 2 on). An item merges if its fresh review finds nothing critical and nothing that affects safety: nothing accepted that should be refused, and no fail-open. A critical or safety finding stops the item for Alexis.
 
@@ -88,4 +90,5 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-12 | What a safety finding is: lose data, leak a secret, destructive change, or a guard got around; cost and quality gaps never safety (Alexis, 2026-12-12). Agent merge: the review condition points to the landing condition (#188). |
 | 2026-12-11 | Standing rules: threat model and `threat_class`, what a safety finding is, landing condition, two execute attempts then merge or park, follow-ups, ADR versions at merge, security bumps, stored prompts and reports never edited, finish line with #149 as the first supervised job (Alexis, 2026-12-10 and 2026-12-11; #161, #166, #177). |

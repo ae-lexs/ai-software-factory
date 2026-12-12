@@ -111,7 +111,10 @@ if [[ "${type}" == compiled-prompt ]]; then
   out="prompt-${pstage}-${i}.md"; prompt_id="${num}-${pstage}-${i}"
   # #41 D2: an attempt starts with its prompt, so the fresh-session check runs
   # here: no new prompt in the session that ran the previous (highest) one.
-  if [[ -n "${prevp}" ]]; then
+  # Except execute (#188): attempt 2 runs in the same session (rule 7, Alexis
+  # 2026-12-11); session-check.sh --attempt, run right after, still checks the
+  # previous prompt records a session. A review prompt stays fresh.
+  if [[ -n "${prevp}" && "${pstage}" != execute ]]; then
     src=0
     "${HERE}/session-check.sh" "${prevp}" >&2 || src=$?
     [[ ${src} -eq 0 ]] || { echo "factory-new: refused: the fresh-session check failed against ${prevp##*/} (exit ${src}); nothing written" >&2; exit "${src}"; }
