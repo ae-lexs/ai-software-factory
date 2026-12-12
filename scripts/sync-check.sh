@@ -11,7 +11,11 @@
 # Test seams: TRACKER_ITEMS_JSON and TRACKER_PROJECT (see tracker-gh.sh),
 # SYNC_PR_STATE and SYNC_ISSUE_STATE replace the two gh reads with a fixture value.
 #
-# Exit 0: in sync. Exit 1: out of sync (each mismatch printed). Exit 2: usage.
+# Exit 0: in sync. Exit 1: out of sync (each mismatch printed). Exit 2: usage,
+# a manifest without repo, id and stage, or MANIFEST is one
+# `manifest.sh get` refuses (factory#168): its 2 (a manifest it can't read)
+# and its 3 (a refused pin) and 127 (no bin/factory; run make install) pass
+# through unchanged (factory#138).
 # Exit 4: the tracker read was deferred (the session's GraphQL budget is spent, or
 # a rate limit; scripts/tracker-gh.sh): sync is unknown, so don't act on the item.
 set -euo pipefail

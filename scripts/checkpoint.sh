@@ -8,7 +8,11 @@
 # milestone the stage contract names (for example, red committed, green
 # pushed, CI read), and always before anything slow or risky.
 #
-# Exit 0: written. Exit 1: this session does not hold the item. Exit 2: usage.
+# Exit 0: written. Exit 1: this session does not hold the item. Exit 2: usage,
+# no session id, or MANIFEST is one
+# `manifest.sh get` refuses (factory#168): its 2 (a manifest it can't read)
+# and its 3 (a refused pin) and 127 (no bin/factory; run make install) pass
+# through unchanged (factory#138).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 M="${HERE}/manifest.sh"

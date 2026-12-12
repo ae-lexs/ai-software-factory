@@ -112,6 +112,8 @@ stages:
     permission: write
     retry_budget: 2    # execute attempts per item, then merge or park (Alexis, 2026-12-11; stages/review.md, Standing rules); manifest.sh refuses a later attempt without Alexis's override line (#177)
     infra_reruns: 1    # one re-run for an infrastructure failure, recorded in the manifest
+    clock_minutes: 90  # hard limit per attempt, wall-clock: run-attempt's soft hook, then its watchdog after run.grace_minutes (#138 D8)
+    target_minutes: 30 # target, not enforced: overruns go to metrics/flow.csv execute_over_target (#138 D8)
   review:
     contract: stages/review.md
     inputs: [spec]
@@ -119,12 +121,26 @@ stages:
     next: verify       # via the merge, which needs review.md on the PR head
     permission: read-only
     merge_by: alexis   # or the agent, in a run whose prompt from Alexis allows it (stages/review.md, Agent merge; #125); squash merges
+    clock_minutes: 45  # hard limit per attempt, wall-clock (#138 D8)
+    target_minutes: 15 # target, not enforced: review_over_target (#138 D8)
   verify:
     contract: stages/verify.md
     inputs: [spec, review]
     outputs: [verify-report]
     next: done
     permission: read-only
+
+# Run-time limits of one item (factory#138 D6, D8; read by `factory
+# run-attempt` through internal/clock, which refuses a missing, zero, negative
+# or non-integer value). The item limit runs wall-clock from the item's first
+# claim in this run (D3); a stop there parks the item. An attempt stopped at
+# its stage's clock_minutes counts toward retry_budget. No attempt waits on
+# Alexis, so no gate wait is subtracted. Targets are recorded, never enforced;
+# revisit the limits after B7 from metrics/flow.csv.
+run:
+  item_minutes: 240        # hard limit, from the first claim in the run
+  item_target_minutes: 90  # target, not enforced: item_over_target
+  grace_minutes: 3         # from the soft deadline (the hook denies) to the hard one (the watchdog kills)
 
 # The version of `factory` (cmd/factory) this clone expects (ADR-001 D5). make
 # install stamps bin/factory with it; with FACTORY_CLONE set (every wrapper sets
@@ -133,4 +149,4 @@ stages:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.6.0
+    version: 0.7.0

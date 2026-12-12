@@ -16,7 +16,11 @@
 # those itself (skills/factory-run/SKILL.md, step 2).
 # Test seam: RESUME_SKIP_CHECKS=1 skips the connection checks.
 #
-# Exit 0: ready. Exit 1: a check failed (fix it before continuing). Exit 2: usage.
+# Exit 0: ready. Exit 1: a check failed (fix it before continuing). Exit 2: usage,
+# MANIFEST can't be read, or MANIFEST is one
+# `manifest.sh get` refuses (factory#168): its 2 (a manifest it can't read)
+# and its 3 (a refused pin) and 127 (no bin/factory; run make install) pass
+# through unchanged (factory#138).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 M="${HERE}/manifest.sh"
