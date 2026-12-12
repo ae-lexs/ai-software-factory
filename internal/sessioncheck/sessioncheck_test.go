@@ -147,6 +147,14 @@ func TestRun(t *testing.T) {
 	write(t, d+"/a3/manifest.md", manifestWith(exec(e1), exec(e2)))
 	write(t, d+"/a3/prompt-execute-1.md", prompt("aaaa-1111", e1))
 	write(t, d+"/a3/prompt-execute-2.md", prompt("bbbb-2222", e2))
+	// #188: attempt 2 in the session that ran attempt 1 (rule 7, Alexis 2026-12-11).
+	write(t, d+"/cont/manifest.md", manifestWith(exec(e1), exec(e2)))
+	write(t, d+"/cont/prompt-execute-1.md", prompt("aaaa-1111", e1))
+	write(t, d+"/cont/prompt-execute-2.md", prompt("aaaa-1111", e2))
+	// #188: the prompt before records no session: still refused.
+	write(t, d+"/nosess/manifest.md", manifestWith(exec(e1), exec(e2)))
+	write(t, d+"/nosess/prompt-execute-1.md", prompt("", e1))
+	write(t, d+"/nosess/prompt-execute-2.md", prompt("aaaa-1111", e2))
 	write(t, d+"/num/manifest.md", manifestWith(exec(e1)))
 	write(t, d+"/num/prompt-execute-2.md", prompt("aaaa-1111", e1))
 	write(t, d+"/num/prompt-execute-10.md", prompt("cccc-3333", e1))
@@ -208,6 +216,9 @@ func TestRun(t *testing.T) {
 		{name: "attempt: prompt ran in another session", args: []string{"--attempt", d + "/a1/manifest.md", "bbbb-2222"}, code: 1, out: "prompt-execute-2.md"},
 		{name: "attempt: no prompt", args: []string{"--attempt", d + "/a2/manifest.md", "aaaa-1111"}, code: 1, out: "No compiled prompt"},
 		{name: "attempt: second prompt, other session than the first", args: []string{"--attempt", d + "/a3/manifest.md", "bbbb-2222"}, code: 0, out: "fresh (previous aaaa-1111"},
+		{name: "attempt: second prompt, same session as the first (#188 continuation)", args: []string{"--attempt", d + "/cont/manifest.md", "aaaa-1111"}, code: 0, out: "continuation (previous aaaa-1111"},
+		{name: "attempt: own prompt from another session, continuation or not", args: []string{"--attempt", d + "/cont/manifest.md", "bbbb-2222"}, code: 1, out: "prompt-execute-3.md"},
+		{name: "attempt: prompt before records no session (#188 keeps it)", args: []string{"--attempt", d + "/nosess/manifest.md", "aaaa-1111"}, code: 1, out: "records no session"},
 		{name: "attempt: 10 is newer than 2", args: []string{"--attempt", d + "/num/manifest.md", "cccc-3333"}, code: 0},
 		{name: "Q3 E7: no entered on the last execute entry", args: []string{"--attempt", d + "/q3/manifest.md", "aaaa-1111"}, code: 1, out: "no entered time"},
 		{name: "attempt: no frontmatter", args: []string{"--attempt", d + "/nofm/manifest.md", "aaaa-1111"}, code: 2, out: "has no execute entry"},

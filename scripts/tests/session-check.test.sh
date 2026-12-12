@@ -97,8 +97,9 @@ run_case "#102 D2 (a): a backtick pair across the next label: refused" 1 "${T}/q
 
 # ---- #41 D2: enforced where an attempt starts.
 # session-check.sh --attempt MANIFEST: the n-th execute entry needs its own
-# prompt-execute-<n>.md, not yet run by another session, and the previous
-# prompt must have run in another session.
+# prompt-execute-<n>.md, not yet run by another session. The previous prompt
+# must record a session: this one (a continuation, rule 7, Alexis 2026-12-11,
+# #188) or another.
 mkm() { # dir n-execute-entries
   mkdir -p "$1"; { printf -- '---\ntype: manifest\nschema_version: 1\nid: 7\nstage: execute\nstages:\n'
     for ((k=1; k<=$2; k++)); do printf '  - name: execute\n    entered: 2026-12-05T0%s:00:00Z\n    left: null\n    gate_evidence: null\n' "${k}"; done
@@ -123,7 +124,7 @@ out="$(env -u FACTORY_SESSION_ID -u CLAUDE_CODE_SESSION_ID "${HERE}/session-chec
 if grep -q 'prompt-execute-2' <<<"${out}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-40s %s\n' "${s}" "the refusal names the missing prompt" "${out}"
 P "${A}/3/prompt-execute-2.md" aaaa-1111
-run_case "--attempt: new prompt, same session as the previous" 1 --attempt "${A}/3/manifest.md" aaaa-1111
+run_case "--attempt: new prompt, same session as the previous (#188 continuation)" 0 --attempt "${A}/3/manifest.md" aaaa-1111
 P "${A}/3/prompt-execute-2.md" bbbb-2222
 run_case "--attempt: new prompt from another session" 0 --attempt "${A}/3/manifest.md" bbbb-2222
 run_case "--attempt: unreadable manifest" 2 --attempt "${A}/nope/manifest.md" aaaa-1111
@@ -140,7 +141,7 @@ mkm "${A}/num" 2; P "${A}/num/prompt-execute-2.md" aaaa-1111; P "${A}/num/prompt
 run_case "numeric order: 10 is newer than 2 (this session)" 0 --attempt "${A}/num/manifest.md" cccc-3333
 run_case "numeric order: 10 is newer than 2 (2's session refused)" 1 --attempt "${A}/num/manifest.md" aaaa-1111
 mkm "${A}/gap" 2; P "${A}/gap/prompt-execute-1.md" aaaa-1111; P "${A}/gap/prompt-execute-3.md" aaaa-1111
-run_case "a gap in numbering: the next lower prompt ran in this session: refused" 1 --attempt "${A}/gap/manifest.md" aaaa-1111
+run_case "a gap in numbering: the next lower prompt ran in this session (#188 continuation)" 0 --attempt "${A}/gap/manifest.md" aaaa-1111
 
 # ---- #41 review F2 (K4): the attempt check runs after the prompt exists: not
 # in SKILL step 2, and in step 7 after factory-new compiled-prompt.
