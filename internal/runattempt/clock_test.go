@@ -274,6 +274,28 @@ func TestClockRefusals(t *testing.T) {
 			write(t, m, readFile(t, m)+"| 2026-12-12T10:01:00Z | broken\n", 0o600)
 			return clockArgs(f, m)
 		}, NotReady, "can't be read"},
+		{"empty stage", func(_ *testing.T, f *fx, m string) []string {
+			return append(f.args(), "--stage", "", "--manifest", m, "--run-started", "2026-12-12T09:59:00Z")
+		}, Usage, "usage"},
+		{"manifest twice", func(_ *testing.T, f *fx, m string) []string {
+			return append(clockArgs(f, m), "--manifest", m)
+		}, Usage, "usage"},
+		{"overlay hooks not an object", func(t *testing.T, f *fx, m string) []string {
+			t.Helper()
+			write(t, f.overlay, `{"permissions":{"allow":["Read"]},"hooks":[]}`, 0o600)
+			return clockArgs(f, m)
+		}, Usage, "hooks"},
+		{"overlay PreToolUse not a list", func(t *testing.T, f *fx, m string) []string {
+			t.Helper()
+			write(t, f.overlay, `{"permissions":{"allow":["Read"]},"hooks":{"PreToolUse":{}}}`, 0o600)
+			return clockArgs(f, m)
+		}, Usage, "PreToolUse"},
+		{"manifest path with a quote", func(t *testing.T, f *fx, m string) []string {
+			t.Helper()
+			q := filepath.Join(f.dir, "it's.md")
+			write(t, q, readFile(t, m), 0o600)
+			return append(f.args(), "--stage", "execute", "--manifest", q, "--run-started", "2026-12-12T09:59:00Z")
+		}, Usage, "one shell word"},
 		{"budget missing", func(t *testing.T, f *fx, m string) []string {
 			t.Helper()
 			write(t, filepath.Join(f.clone, "factory.yaml"), strings.Replace(fmt.Sprintf(budgetsYAML, 90, 240, 3), "  grace_minutes: 3\n", "", 1), 0o600)
@@ -290,6 +312,11 @@ func TestClockRefusals(t *testing.T) {
 			}
 			if f.childRan() {
 				t.Error("the child ran")
+			}
+			if c.code != Usage || !strings.Contains(c.name, "overlay") {
+				if _, err := os.Stat(filepath.Join(f.out, "snapshot")); err == nil {
+					t.Error("refused after the snapshot was made")
+				}
 			}
 		})
 	}

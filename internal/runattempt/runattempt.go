@@ -959,6 +959,13 @@ func prepareClock(f flags, o Opts) (*attemptClock, error) {
 	if err != nil || !strings.HasSuffix(f.runStarted, "Z") {
 		return nil, fail(Usage, "--run-started %q is not an RFC 3339 UTC time", f.runStarted)
 	}
+	// The hook's command names the manifest and the snapshot as shell words:
+	// refuse a path that can't be one before anything is written.
+	for _, p := range []string{f.manifest, filepath.Join(f.out, "snapshot")} {
+		if _, qerr := shellWord(p); qerr != nil {
+			return nil, fail(Usage, "the clock hook: %v", qerr)
+		}
+	}
 	b, err := clock.ReadBudgets(filepath.Join(o.Clone, "factory.yaml"))
 	if err != nil {
 		return nil, fail(NotReady, "the budgets: %v", err)
