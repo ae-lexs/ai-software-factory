@@ -18,7 +18,7 @@ import (
 )
 
 // TestMain checks that no test leaves a goroutine behind: launching the child
-// copies its stdin and output on goroutines of os/exec (MVP-REQUIREMENTS Q9 a,
+// copies its stdin and output on goroutines of os/exec (decided by Alexis 2026-12-11:
 // goleak in tests only).
 func TestMain(m *testing.M) {
 	goleak.VerifyTestMain(m)

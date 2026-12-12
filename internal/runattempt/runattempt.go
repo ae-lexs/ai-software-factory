@@ -251,7 +251,10 @@ func checkDirs(f flags, clone string) error {
 			return fail(Usage, "%s %s is not a folder", d.flag, d.path)
 		}
 	}
-	if w, c := realPath(f.workdir), realPath(clone); w != "" && c != "" && (w == c || strings.HasPrefix(w, c+string(filepath.Separator))) {
+	if in, err := insideClone(f.workdir, clone); err != nil || in {
+		if err != nil {
+			return fail(Usage, "--workdir %s: can't tell whether it is inside the factory clone: %v", f.workdir, err)
+		}
 		return fail(Usage, "--workdir %s is inside the factory clone %s; a child works in its own worktree (review 1 F1)", f.workdir, clone)
 	}
 	for _, name := range []string{"result.json", "snapshot"} {
@@ -262,6 +265,15 @@ func checkDirs(f flags, clone string) error {
 		}
 	}
 	return nil
+}
+
+// insideClone reports whether workdir is the clone or a folder inside it.
+func insideClone(workdir, clone string) (bool, error) {
+	w, c := realPath(workdir), realPath(clone)
+	if w == "" || c == "" {
+		return false, fmt.Errorf("can't resolve %s or %s", workdir, clone)
+	}
+	return w == c || strings.HasPrefix(w, c+string(filepath.Separator)), nil
 }
 
 func realPath(p string) string {
