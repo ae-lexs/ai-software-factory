@@ -21,8 +21,11 @@
 # Every ref, first (#172): each commit the push sends that the remote doesn't
 # have (`git log <local sha> --not --remotes=<remote> [<remote sha>]`) must
 # have an author email and a committer email in the local config's
-# FACTORY_COMMIT_IDENTITIES (space-separated, compared lower-cased), read
-# through scripts/factory-config.sh env. A commit outside it is named (short
+# FACTORY_COMMIT_IDENTITIES (space-separated, compared lower-cased; an empty
+# email never matches), read through scripts/factory-config.sh env, which, as
+# for every key, takes it from the environment when the config leaves it out
+# (factory#114 D6). A push to a remote given by URL, or from a clone without
+# its remote-tracking refs, checks the whole history (fails closed). A commit outside it is named (short
 # SHA, author, committer, subject) and the push is stopped; so is a config that
 # can't be read, or a key that is unset or empty. There is no bypass. Case: PR
 # #171, where a test fixture committed as t@example.invalid into the real
@@ -41,19 +44,28 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY G
 # The allowed identities (#172), from the local config through the Go reader;
 # its env output is shell-quoted for eval (factory-config.sh --help).
 remote="${1:-}"
-ids=""
-if cfg="$("${top}/scripts/factory-config.sh" env 2>&1)"; then
-  ids="$(eval "${cfg}"; printf '%s' "${FACTORY_COMMIT_IDENTITIES:-}")" || ids=""
-else
-  echo "pre-push: the local config can't be read (scripts/factory-config.sh env: ${cfg%%$'\n'*}); the push is stopped." >&2
+# Only the reader's stdout is evaluated; its stderr is read again for the
+# message only when it fails (review attempt 1, N3).
+if ! cfg="$("${top}/scripts/factory-config.sh" env 2>/dev/null)"; then
+  err="$("${top}/scripts/factory-config.sh" env 2>&1 >/dev/null || true)"
+  echo "pre-push: the local config can't be read (scripts/factory-config.sh env: ${err%%$'\n'*}); the push is stopped." >&2
   exit 1
 fi
-ids=" $(tr '[:upper:]' '[:lower:]' <<<"${ids}" | tr -s '[:space:]' ' ') "
-if [[ -z "${ids// /}" ]]; then
+ids="$(eval "${cfg}"; printf '%s' "${FACTORY_COMMIT_IDENTITIES:-}")" || ids=""
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+read -r -a id_list <<<"$(lower "${ids}")" || true
+if [[ ${#id_list[@]} -eq 0 ]]; then
   echo "pre-push: FACTORY_COMMIT_IDENTITIES is unset or empty in the local config, so no commit author can be checked (#172); the push is stopped." >&2
   exit 1
 fi
-allowed() { [[ "${ids}" == *" $(tr '[:upper:]' '[:lower:]' <<<"$1") "* ]]; }
+# An exact match against one listed address; an empty email never matches
+# (review attempt 1, F1).
+allowed() {
+  local e i; e="$(lower "$1")"
+  [[ -n "${e}" ]] || return 1
+  for i in "${id_list[@]}"; do [[ "${i}" == "${e}" ]] && return 0; done
+  return 1
+}
 
 # git's stdin: one line per ref, `<local ref> <local sha> <remote ref> <remote sha>`.
 zero="0000000000000000000000000000000000000000"
@@ -64,15 +76,17 @@ while read -r _lref lsha rref rsha; do
   [[ "${lsha}" == "${zero}" ]] && continue          # removing a remote branch
   excl=(--not "--remotes=${remote}")
   if [[ -n "${rsha:-}" && "${rsha}" != "${zero}" ]] && git cat-file -e "${rsha}^{commit}" 2>/dev/null; then excl+=("${rsha}"); fi
-  if ! new="$(git log --format='%h%x09%ae%x09%ce%x09%s' "${lsha}" "${excl[@]}")"; then
+  if ! new="$(git log --format='%h%x1f%ae%x1f%ce%x1f%s' "${lsha}" "${excl[@]}")"; then
     echo "pre-push: can't list the commits pushed to ${rref}; the push is stopped." >&2
     refused=1; continue
   fi
   bad=0
-  while IFS=$'\t' read -r h ae ce subj; do
+  # Fields are split on the unit separator (0x1f), not whitespace, so an empty
+  # field stays in its own column (review attempt 1, F1).
+  while IFS=$'\x1f' read -r h ae ce subj; do
     [[ -n "${h}" ]] || continue
     if ! allowed "${ae}" || ! allowed "${ce}"; then
-      echo "pre-push: ${h} author ${ae} committer ${ce} '${subj}': not in FACTORY_COMMIT_IDENTITIES (#172)" >&2
+      echo "pre-push: ${h} author ${ae:-<none>} committer ${ce:-<none>} '${subj}': not in FACTORY_COMMIT_IDENTITIES (#172)" >&2
       bad=1
     fi
   done <<<"${new}"
