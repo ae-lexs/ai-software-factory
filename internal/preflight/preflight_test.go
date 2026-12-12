@@ -130,10 +130,11 @@ func TestPreflight(t *testing.T) {
 		{name: "1 no FACTORY_AGENT_ACCOUNT in the config", change: func(_ *testing.T, s *setup) { delete(s.cfg, "FACTORY_AGENT_ACCOUNT") }, code: NotReady, err: "FACTORY_AGENT_ACCOUNT is not set"},
 		// 2. the config resolves to this clone
 		{name: "2 no config at the path", change: func(_ *testing.T, s *setup) { s.env["FACTORY_CONFIG"] = filepath.Join(s.root, "none") }, code: NotReady, err: "no local config"},
-		{name: "2 a refused config", change: func(t *testing.T, s *setup) { s.cfg["FACTORY_HOME"] = "$HOME/x" }, code: NotReady, err: "REFUSED"},
-		{name: "2 FACTORY_HOME is another clone", change: func(_ *testing.T, s *setup) { s.cfg["FACTORY_HOME"] = s.root }, code: NotReady, err: "FACTORY_HOME is " },
+		{name: "2 a refused config", change: func(_ *testing.T, s *setup) { s.cfg["FACTORY_HOME"] = "$HOME/x" }, code: NotReady, err: "REFUSED"},
+		{name: "2 FACTORY_HOME is another clone", change: func(_ *testing.T, s *setup) { s.cfg["FACTORY_HOME"] = s.root }, code: NotReady, err: "FACTORY_HOME is "},
 		{name: "2 no FACTORY_HOME", change: func(_ *testing.T, s *setup) { delete(s.cfg, "FACTORY_HOME") }, code: NotReady, err: "FACTORY_HOME is not set"},
 		{name: "2 FACTORY_HOME through a symlink to this clone: ready", change: func(t *testing.T, s *setup) {
+			t.Helper()
 			l := filepath.Join(filepath.Dir(s.clone), "link")
 			if err := os.Symlink(s.clone, l); err != nil {
 				t.Fatal(err)
@@ -149,12 +150,16 @@ func TestPreflight(t *testing.T) {
 		{name: "3 no origin/main", change: func(_ *testing.T, s *setup) { s.run.fail[gitOrigin] = true }, code: NotReady, err: "can't read origin/main"},
 		// 4. the binary matches the clone's pin
 		{name: "4 the binary is older than the clone's pin", change: func(_ *testing.T, s *setup) { s.own = "0.8.0" }, code: NotReady, err: "run make install in "},
-		{name: "4 the pin can't be read", change: func(t *testing.T, s *setup) { write(t, filepath.Join(s.clone, "factory.yaml"), "stages: {}\n") }, code: NotReady, err: "the pin can't be read"},
+		{name: "4 the pin can't be read", change: func(t *testing.T, s *setup) {
+			t.Helper()
+			write(t, filepath.Join(s.clone, "factory.yaml"), "stages: {}\n")
+		}, code: NotReady, err: "the pin can't be read"},
 		// 5. the deny file
 		{name: "5 no PUBLIC_ARTIFACT_DENY_FILE", change: func(_ *testing.T, s *setup) { delete(s.cfg, "PUBLIC_ARTIFACT_DENY_FILE") }, code: NotReady, err: "PUBLIC_ARTIFACT_DENY_FILE is not set"},
 		{name: "5 the deny file is missing", change: func(_ *testing.T, s *setup) { s.cfg["PUBLIC_ARTIFACT_DENY_FILE"] = filepath.Join(s.root, "none") }, code: NotReady, err: "PUBLIC_ARTIFACT_DENY_FILE"},
 		{name: "5 the deny file is a directory", change: func(_ *testing.T, s *setup) { s.cfg["PUBLIC_ARTIFACT_DENY_FILE"] = s.root }, code: NotReady, err: "not a regular file"},
 		{name: "5 the deny file through a symlink: ready", change: func(t *testing.T, s *setup) {
+			t.Helper()
 			l := filepath.Join(filepath.Dir(s.deny), "deny-link")
 			if err := os.Symlink(s.deny, l); err != nil {
 				t.Fatal(err)
@@ -168,13 +173,16 @@ func TestPreflight(t *testing.T) {
 			s.env["CLAUDE_CODE_SESSION_ID"] = "other-session"
 		}, code: NotReady, err: "holds a claim"},
 		{name: "6 this session holds an item", change: func(t *testing.T, s *setup) {
+			t.Helper()
 			write(t, filepath.Join(s.root, "8", "manifest.md"), "---\nid: 8\nowner: s-1\n---\n")
 		}, code: NotReady, err: filepath.Join("8", "manifest.md")},
 		{name: "6 this session holds an item, owner quoted", change: func(t *testing.T, s *setup) {
+			t.Helper()
 			write(t, filepath.Join(s.root, "8", "manifest.md"), "---\nid: 8\nowner: \"s-1\"\n---\n")
 		}, code: NotReady, err: "holds a claim"},
 		{name: "6 an owner line in the body is not a claim: ready", code: Ready},
 		{name: "6 an unreadable manifest: not ready", change: func(t *testing.T, s *setup) {
+			t.Helper()
 			if err := os.Mkdir(filepath.Join(s.root, "9"), 0o750); err != nil {
 				t.Fatal(err)
 			}
