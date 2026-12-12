@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/ae-lexs/ai-software-factory/internal/config"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
+	"github.com/ae-lexs/ai-software-factory/internal/sandbox"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 	"github.com/ae-lexs/ai-software-factory/internal/shconfig"
 )
@@ -47,6 +49,7 @@ const Help = `factory run-attempt (scripts/run-attempt.sh): run one attempt as o
 child in a fresh session (factory#137, #82 D1, D2, D4, D10).
 
 Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
+                      [--sandbox ROLE]
   --prompt FILE    the stored compiled prompt; exactly one **Ran in session:**
                    line, whose value is the placeholder ` + "`<session id>`" + ` alone
   --overlay FILE   the stage's settings overlay (stages/overlays/<stage>.json):
@@ -57,6 +60,24 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
   --workdir DIR    the child's own worktree (not the clone, nor inside it)
   --out DIR        the attempt's folder: gets snapshot/ and, if accepted,
                    result.json; refused if it already holds either
+  --sandbox ROLE   run every Bash command of the child in Claude Code's OS
+                   sandbox (factory#51); ROLE is reviewer. The launcher adds
+                   the sandbox block to a copy of the overlay, OUT/overlay.json,
+                   and passes that copy: Bash can't read or write the notes
+                   repo, the coordinator scratch or the clone
+                   (FACTORY_NOTES_REPO and FACTORY_SCRATCH_ROOT, from the
+                   config file only), can't write the per-user temp folder or
+                   Claude Code's /tmp/claude-<uid>, and may write only DIR
+                   (always writable in the sandbox, so for a reviewer DIR is
+                   its out/) and OUT/scratch, whose tmp/ is the child's
+                   TMPDIR. No network, no excluded command,
+                   failIfUnavailable, allowUnsandboxedCommands false. User
+                   settings are never written. Refused (exit 2) when the
+                   overlay has its own sandbox block or OUT holds scratch or
+                   overlay.json; refused (exit 3, naming the root) for an
+                   unknown role, a root that is unset, relative, missing, not a
+                   folder, / or home, and a write root that is, holds or sits
+                   in a denied one
 
 Steps: check the inputs; read PUBLIC_ARTIFACT_DENY_FILE from the local config
 file only (never the caller's environment) and check it is a readable regular
@@ -72,7 +93,7 @@ tool with no rule is not available to the child at all; dontAsk alone lets
 Bash run a command Claude Code treats as read-only, such as echo, with no
 rule. A rule is Tool or Tool(specifier), Tool a built-in tool's name.
 The child's environment holds only HOME PATH USER LOGNAME SHELL LANG LC_ALL
-TERM TMPDIR (when set), FACTORY_HOME (the snapshot), FACTORY_CONFIG,
+TERM TMPDIR (when set; OUT/scratch/tmp with --sandbox), FACTORY_HOME (the snapshot), FACTORY_CONFIG,
 PUBLIC_ARTIFACT_DENY_FILE and FACTORY_SESSION_ID (U). Never --bare, never
 bypassPermissions.
 
@@ -96,20 +117,24 @@ type Opts struct {
 	Env        config.Env             // the process environment
 	Claude     string                 // the claude binary; "" looks claude up on PATH
 	NewID      func() (string, error) // the session id; nil is a random UUID v4
-	UserTemp   string                 // red stub
-	ClaudeTemp string                 // red stub
+	UserTemp   string                 // --sandbox: the per-user temp folder; "" asks getconf (macOS) or takes /tmp
+	ClaudeTemp string                 // --sandbox: Claude Code's sandbox temp folder; "" is /tmp/claude-<uid>
 }
 
 const denyKey = "PUBLIC_ARTIFACT_DENY_FILE"
 
-// withoutKey is an environment that hides one variable.
-type withoutKey struct {
+// fileOnly are the config keys read from the config file alone, never filled
+// from the caller's environment.
+var fileOnly = map[string]bool{denyKey: true, "FACTORY_NOTES_REPO": true, "FACTORY_SCRATCH_ROOT": true}
+
+// withoutKeys is an environment that hides some variables.
+type withoutKeys struct {
 	config.Env
-	key string
+	keys map[string]bool
 }
 
-func (w withoutKey) Getenv(k string) string {
-	if k == w.key {
+func (w withoutKeys) Getenv(k string) string {
+	if w.keys[k] {
 		return ""
 	}
 	return w.Env.Getenv(k)
@@ -154,11 +179,13 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 	return e.code
 }
 
-type flags struct{ prompt, overlay, workdir, out string }
+type flags struct{ prompt, overlay, workdir, out, sandbox string }
 
+// parseFlags reads the four required path flags and the optional --sandbox
+// ROLE; each at most once, none empty.
 func parseFlags(args []string) (flags, error) {
 	var f flags
-	dst := map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out}
+	dst := map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out, "--sandbox": &f.sandbox}
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i += 2 {
 		p, ok := dst[args[i]]
@@ -166,14 +193,20 @@ func parseFlags(args []string) (flags, error) {
 			return f, errUsage
 		}
 		seen[args[i]] = true
+		if args[i] == "--sandbox" {
+			*p = args[i+1]
+			continue
+		}
 		abs, err := filepath.Abs(args[i+1])
 		if err != nil {
 			return f, errUsage
 		}
 		*p = abs
 	}
-	if len(seen) != len(dst) {
-		return f, errUsage
+	for _, k := range []string{"--prompt", "--overlay", "--workdir", "--out"} {
+		if !seen[k] {
+			return f, errUsage
+		}
 	}
 	return f, nil
 }
@@ -194,10 +227,16 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if err != nil {
 		return "", "", fail(Usage, "%v", err)
 	}
-	// The deny file is the config file's own value: config.Load would take a
-	// key the file leaves out from the environment, and a caller's stale
-	// value must not reach the child (review 1 F2).
-	cfg, err := config.Load(config.Path(o.Env), withoutKey{o.Env, denyKey})
+	var top map[string]json.RawMessage
+	if f.sandbox != "" {
+		if top, err = overlayWithoutSandbox(f.overlay); err != nil {
+			return "", "", err
+		}
+	}
+	// The deny file and the sandbox roots are the config file's own values:
+	// config.Load would take a key the file leaves out from the environment,
+	// and a caller's stale value must not reach the child (review 1 F2).
+	cfg, err := config.Load(config.Path(o.Env), withoutKeys{o.Env, fileOnly})
 	if err != nil {
 		return "", "", fail(NotReady, "the local config: %v", err)
 	}
@@ -206,6 +245,12 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	}
 	if err = preflight.CheckDenyFile(cfg); err != nil {
 		return "", "", fail(NotReady, "%s", strings.TrimPrefix(err.Error(), preflight.ErrNotReady.Error()+": "))
+	}
+	var settings []byte
+	if f.sandbox != "" {
+		if settings, err = sandboxOverlay(f, o, cfg, top); err != nil {
+			return "", "", err
+		}
 	}
 	sha, err := checkClone(ctx, o.Clone)
 	if err != nil {
@@ -222,15 +267,22 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if err = snapshot(ctx, o.Clone, sha, snap); err != nil {
 		return "", "", err
 	}
+	set := map[string]string{
+		"FACTORY_HOME": snap, "FACTORY_CONFIG": cfg.Path,
+		"PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"], "FACTORY_SESSION_ID": id,
+	}
+	settingsPath := f.overlay
+	if f.sandbox != "" {
+		if settingsPath, set["TMPDIR"], err = writeSandbox(f.out, settings); err != nil {
+			return "", "", err
+		}
+	}
 	filled, err := fillPrompt(f.prompt, prompt, id)
 	if err != nil {
 		return "", "", err
 	}
-	env := childEnv(o.Env, map[string]string{
-		"FACTORY_HOME": snap, "FACTORY_CONFIG": cfg.Path,
-		"PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"], "FACTORY_SESSION_ID": id,
-	})
-	res, err := launch(ctx, o.Claude, f, id, filled, tools, env)
+	env := childEnv(o.Env, set)
+	res, err := launch(ctx, o.Claude, f.workdir, settingsPath, id, filled, tools, env)
 	if err != nil {
 		return "", "", err
 	}
@@ -259,7 +311,11 @@ func checkDirs(f flags, clone string) error {
 		}
 		return fail(Usage, "--workdir %s is inside the factory clone %s; a child works in its own worktree (review 1 F1)", f.workdir, clone)
 	}
-	for _, name := range []string{"result.json", "snapshot"} {
+	names := []string{"result.json", "snapshot"}
+	if f.sandbox != "" {
+		names = append(names, "overlay.json", "scratch")
+	}
+	for _, name := range names {
 		if _, err := os.Lstat(filepath.Join(f.out, name)); err == nil {
 			return fail(Usage, "--out %s already holds %s; each attempt has its own folder", f.out, name)
 		} else if !errors.Is(err, fs.ErrNotExist) {
@@ -681,6 +737,9 @@ var passThrough = []string{"HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "
 func childEnv(env config.Env, set map[string]string) []string {
 	var out []string
 	for _, k := range passThrough {
+		if _, over := set[k]; over {
+			continue
+		}
 		if v := env.Getenv(k); v != "" {
 			out = append(out, k+"="+v)
 		}
@@ -696,7 +755,7 @@ func childEnv(env config.Env, set map[string]string) []string {
 	return out
 }
 
-func launch(ctx context.Context, claude string, f flags, id, prompt string, tools, env []string) ([]byte, error) {
+func launch(ctx context.Context, claude, workdir, settings, id, prompt string, tools, env []string) ([]byte, error) {
 	if claude == "" {
 		p, err := exec.LookPath("claude")
 		if err != nil {
@@ -705,10 +764,10 @@ func launch(ctx context.Context, claude string, f flags, id, prompt string, tool
 		claude = p
 	}
 	cmd := exec.CommandContext(ctx, claude, //nolint:gosec // G204: claude, with the arguments #82 D2 and D10 fix
-		"-p", "--session-id", id, "--output-format", "json", "--settings", f.overlay,
+		"-p", "--session-id", id, "--output-format", "json", "--settings", settings,
 		"--permission-mode", "dontAsk", "--permission-prompts", "none",
 		"--setting-sources", "user", "--strict-mcp-config", "--tools", strings.Join(tools, ","))
-	cmd.Dir = f.workdir
+	cmd.Dir = workdir
 	cmd.Env = env
 	cmd.Stdin = strings.NewReader(prompt)
 	var stdout, stderr bytes.Buffer
@@ -792,4 +851,98 @@ func uuid4() (string, error) {
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+
+// overlayWithoutSandbox reads the (already checked) overlay as an object and
+// refuses one with its own sandbox block: with --sandbox the launcher writes
+// that block, from one source.
+func overlayWithoutSandbox(path string) (map[string]json.RawMessage, error) {
+	b, err := readRegular("overlay", path)
+	if err != nil {
+		return nil, fail(Usage, "%v", err)
+	}
+	var top map[string]json.RawMessage
+	if err = json.Unmarshal(b, &top); err != nil || top == nil {
+		return nil, fail(Usage, "overlay %s is not a JSON object", path)
+	}
+	if _, ok := top["sandbox"]; ok {
+		return nil, fail(Usage, "overlay %s has its own sandbox block; with --sandbox the launcher writes it", path)
+	}
+	return top, nil
+}
+
+// sandboxOverlay builds the role's sandbox block from the config file's roots
+// and returns the overlay with it added. It writes nothing.
+func sandboxOverlay(f flags, o Opts, cfg *config.Config, top map[string]json.RawMessage) ([]byte, error) {
+	userTemp, claudeTemp := o.UserTemp, o.ClaudeTemp
+	if userTemp == "" {
+		var err error
+		if userTemp, err = perUserTemp(); err != nil {
+			return nil, fail(NotReady, "sandbox: can't read the per-user temp folder: %v", err)
+		}
+	}
+	if claudeTemp == "" {
+		claudeTemp = filepath.Join("/tmp", "claude-"+strconv.Itoa(os.Getuid()))
+	}
+	b, err := sandbox.ForRole(f.sandbox, sandbox.Roots{
+		NotesRepo: cfg.Values["FACTORY_NOTES_REPO"], Scratch: cfg.Values["FACTORY_SCRATCH_ROOT"], Clone: o.Clone,
+		Workdir: f.workdir, ChildScratch: filepath.Join(f.out, "scratch"),
+		UserTemp: userTemp, ClaudeTemp: claudeTemp, Home: o.Env.Getenv("HOME"),
+	})
+	if err != nil {
+		return nil, fail(NotReady, "%v", err)
+	}
+	raw, err := json.Marshal(b)
+	if err != nil {
+		return nil, fail(NotReady, "sandbox: can't write the block: %v", err)
+	}
+	merged := make(map[string]json.RawMessage, len(top)+1)
+	for k, v := range top {
+		merged[k] = v
+	}
+	merged["sandbox"] = raw
+	out, err := json.MarshalIndent(merged, "", "  ")
+	if err != nil {
+		return nil, fail(NotReady, "sandbox: can't write the overlay: %v", err)
+	}
+	return append(out, '\n'), nil
+}
+
+// perUserTemp is the per-user temp folder: getconf DARWIN_USER_TEMP_DIR on
+// macOS (revision 1 D2), /tmp elsewhere.
+func perUserTemp() (string, error) {
+	if runtime.GOOS != "darwin" {
+		return "/tmp", nil
+	}
+	out, err := exec.Command("getconf", "DARWIN_USER_TEMP_DIR").Output() //nolint:gosec,noctx // G204: a fixed command
+	if err != nil {
+		return "", err
+	}
+	p := strings.TrimSpace(string(out))
+	if p == "" {
+		return "", errors.New("getconf printed nothing")
+	}
+	return p, nil
+}
+
+// writeSandbox makes OUT/scratch/tmp (0700) and writes OUT/overlay.json
+// (0600); it returns the overlay's path and the child's TMPDIR.
+func writeSandbox(out string, settings []byte) (string, string, error) {
+	tmp := filepath.Join(out, "scratch", "tmp")
+	if err := os.Mkdir(filepath.Join(out, "scratch"), 0o700); err != nil {
+		return "", "", fail(NotReady, "sandbox: can't make the child's scratch: %v", err)
+	}
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		return "", "", fail(NotReady, "sandbox: can't make the child's TMPDIR: %v", err)
+	}
+	p := filepath.Join(out, "overlay.json")
+	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: OUT, checked by checkDirs
+	if err != nil {
+		return "", "", fail(NotReady, "sandbox: can't write %s: %v", p, err)
+	}
+	_, werr := f.Write(settings)
+	if err := errors.Join(werr, f.Close()); err != nil {
+		return "", "", fail(NotReady, "sandbox: can't write %s: %v", p, err)
+	}
+	return p, tmp, nil
 }

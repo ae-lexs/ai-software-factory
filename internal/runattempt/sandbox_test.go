@@ -1,6 +1,7 @@
 package runattempt
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -85,8 +86,9 @@ func TestSandboxReviewer(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, merged)), &m); err != nil {
 		t.Fatal(err)
 	}
-	if string(m.Permissions) != `{"allow":["Read","Grep"],"defaultMode":"dontAsk"}` {
-		t.Errorf("permissions not carried over: %s", m.Permissions)
+	var perms bytes.Buffer
+	if err := json.Compact(&perms, m.Permissions); err != nil || perms.String() != `{"allow":["Read","Grep"],"defaultMode":"dontAsk"}` {
+		t.Errorf("permissions not carried over: %s (%v)", m.Permissions, err)
 	}
 	if !m.Sandbox.Enabled {
 		t.Error("sandbox not enabled")

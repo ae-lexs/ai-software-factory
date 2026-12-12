@@ -42,6 +42,16 @@ func newRoots(t *testing.T) *roots {
 	}}
 }
 
+// both is every spelling of each path, in order (the fixture's temp folder is
+// under /tmp or /var, so each root has two).
+func both(ps ...string) []string {
+	var out []string
+	for _, p := range ps {
+		out = append(out, spellings(p)...)
+	}
+	return out
+}
+
 func TestReviewerFragment(t *testing.T) {
 	f := newRoots(t)
 	b, err := ForRole("reviewer", f.r)
@@ -62,9 +72,9 @@ func TestReviewerFragment(t *testing.T) {
 		got  []string
 		want []string
 	}{
-		{"denyRead", b.Filesystem.DenyRead, []string{f.r.NotesRepo, f.r.Scratch, f.r.Clone}},
-		{"allowWrite", b.Filesystem.AllowWrite, []string{f.r.Workdir, f.r.ChildScratch}},
-		{"denyWrite", b.Filesystem.DenyWrite, []string{f.r.UserTemp, f.r.ClaudeTemp, f.r.NotesRepo, f.r.Scratch, f.r.Clone}},
+		{"denyRead", b.Filesystem.DenyRead, both(f.r.NotesRepo, f.r.Scratch, f.r.Clone)},
+		{"allowWrite", b.Filesystem.AllowWrite, both(f.r.Workdir, f.r.ChildScratch)},
+		{"denyWrite", b.Filesystem.DenyWrite, both(f.r.UserTemp, f.r.ClaudeTemp, f.r.NotesRepo, f.r.Scratch, f.r.Clone)},
 	} {
 		if !slices.Equal(c.got, c.want) {
 			t.Errorf("%s = %q, want %q", c.list, c.got, c.want)
