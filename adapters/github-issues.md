@@ -42,6 +42,8 @@ Run [`scripts/public-artifact-check.sh`](../scripts/public-artifact-check.sh) on
 | **read changes** | `gh issue view "$ID" --repo "$REPO" --json updatedAt,state,title,body,labels,comments` and filter `comments` by `createdAt > since`. The stage mirror: `scripts/tracker-gh.sh get-stage "$REPO" "$ID"` (a narrow GraphQL read) | `updatedAt` is the external last-updated timestamp |
 | **set stage** | `scripts/tracker-gh.sh set-stage "$REPO" "$ID" "$S"` (a GraphQL `updateProjectV2ItemFieldValue` on the item found by repo and number). It never closes the issue | The field, read back narrowly; exit 1 if it differs, 4 if deferred |
 | **close** | `scripts/tracker-gh.sh close "$REPO" "$ID" [REASON]` (`gh issue close --reason`; REASON is `completed`, the default, `not planned` or `duplicate`). From a manifest's `closed_as`: completed → `completed`; duplicate and merged → `duplicate`; wont-do → `not planned` | `CLOSED`, read back; called by verify after `set stage done`, and after `manifest.sh close-unfinished` |
+| **list queue fields** | `scripts/tracker-gh.sh queue-fields "$REPO"`: one GraphQL query over the Project's items, 100 a page, asking each item's issue number, repo, `subIssuesSummary.total`, and the `Phase` (single select) and `Order` (number) values. Each page is checked by a jq filter that stops on any shape it does not expect (a GraphQL `errors` key, no `pageInfo`, a field of the wrong type); rows print only after every page passed. Pull requests, draft issues and other repos' issues are skipped | `NUMBER<TAB>PHASE<TAB>ORDER<TAB>SUB_ISSUES` lines (ORDER as jq prints GitHub's number, `30.0` or `30`; the reader parses a decimal); exit 2 and nothing printed on an empty, malformed or failed read; 4 if deferred |
+| **list sub-issues** | `scripts/tracker-gh.sh sub-issues "$REPO" "$ID"`: one GraphQL query for `subIssues(first:100)`; more than 100, or a count that disagrees with the list, is refused | `OWNER/REPO#N` lines (none for a leaf); exit 2 and nothing printed when refused; 4 if deferred |
 
 ### Cost and budget (#26)
 
@@ -51,6 +53,7 @@ GraphQL costs come from the nodes a query requests (5,000 points an hour per use
 |---|---|
 | `gh project item-list --limit 1000` (every field of every item) | ≈101 points. The adapter no longer uses it |
 | The adapter's narrow item read (id, repo and number, `Stage`), per page of 100 | ≈1 point |
+| `queue-fields`, per page of 100 (each item's issue number, repo, sub-issue count, `Phase`, `Order`) | 1 point a page: 2 pages for the factory's 159 issues, measured 2026-12-12 |
 | The Project's fixed ids (number, id, `Stage` field and options) | ≈1 point, then cached 24 h per repo |
 | `set-stage` on a warm cache: item pages, the write, the narrow read-back | ≈3–4 points (was ≈303) |
 
@@ -84,6 +87,7 @@ The `stage:*` label definitions are **retired, not deleted** (Alexis, 2026-11-29
 
 | Date | Change |
 |---|---|
+| 2026-12-12 | v0.6. `queue-fields` and `sub-issues`, the run queue's two reads: every read of the response is a jq filter, all or nothing, exit 2 on an empty, malformed or failed read (factory#141, A2 a; Alexis, 2026-12-10). |
 | 2026-12-05 | `comment` and body `update` go through `tracker-gh.sh comment` and `edit-body`; `set-stage`, `close`, `comment` and `edit-body` refuse an item another session owns (exit 1, nothing sent); `manifest.sh advance`, `reopen` and `close-unfinished` call `set-stage` and `close` themselves (#55). |
 | 2026-12-05 | `close` takes a reason, mapped from the manifest's `closed_as` (#64). |
 | 2026-11-29 | v0.5. Narrow GraphQL reads, cached ids, a per-session budget and bounded back-off; `close` is its own operation and `set stage` never closes (#26). |

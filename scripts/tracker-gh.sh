@@ -22,6 +22,14 @@
 #   scripts/tracker-gh.sh edit-body OWNER/REPO NUMBER FILE   -> replace the issue body with FILE; the issue URL
 #   scripts/tracker-gh.sh pr-state  PR_URL                   -> OPEN|MERGED|CLOSED
 #   scripts/tracker-gh.sh issue-state OWNER/REPO NUMBER      -> OPEN|CLOSED
+#   scripts/tracker-gh.sh queue-fields OWNER/REPO            -> one line per issue of REPO on its Project:
+#                                    NUMBER<TAB>PHASE<TAB>ORDER<TAB>SUB_ISSUES (an unset field is empty)
+#   scripts/tracker-gh.sh sub-issues OWNER/REPO NUMBER       -> OWNER/REPO#N per sub-issue (none: no lines)
+#
+# The two queue reads (factory#141, A2 a) refuse with exit 2 and print nothing
+# on an empty, malformed or failed read (a GraphQL error included); a spent
+# budget or a deferred rate limit is still exit 4. Every read of the response
+# is a jq filter: no hand-rolled parsing.
 #
 # The GraphQL budget (#26; adapters/github-issues.md has the cost table):
 #   - Reads are narrow: one query asks for each item's id, its issue's repo and
@@ -254,6 +262,88 @@ write_stage() { # repo item stage -> 0, or 1 (prints the error)
   call write 1 -- api graphql -f p="${pid}" -f i="${iid}" -f f="${fid}" -f o="${opt}" -f query="${M_SET}" >/dev/null
 }
 
+# ---- the queue reads (factory#141, A2 a) ----------------------------------
+# One paged query; each page is checked by jq (error() on any shape it does not
+# expect) and printed only when every page passed, so a refusal prints nothing.
+Q_QUEUE='query($pid:ID!,$after:String){ node(id:$pid){ ... on ProjectV2{
+  items(first:100, after:$after){ pageInfo{ hasNextPage endCursor }
+    nodes{ content{ __typename ... on Issue{ number repository{ nameWithOwner } subIssuesSummary{ total } } }
+      phase: fieldValueByName(name:"Phase"){ ... on ProjectV2ItemFieldSingleSelectValue{ name } }
+      order: fieldValueByName(name:"Order"){ ... on ProjectV2ItemFieldNumberValue{ number } } } } } }
+  rateLimit{ cost resetAt } }'
+# The page's shape, then its pageInfo as one JSON value: {"next":bool,"cursor":string|null}.
+JQ_PAGE='def bad(m): error(m);
+  if type != "object" then bad("the response is not an object") else . end
+  | if has("errors") then bad("the response carries GraphQL errors") else . end
+  | (.data.node.items // bad("the response has no Project items")) as $it
+  | if ($it.nodes | type) != "array" then bad("items.nodes is not a list") else . end
+  | if ($it.pageInfo.hasNextPage | type) != "boolean" then bad("pageInfo.hasNextPage is missing") else . end
+  | if $it.pageInfo.hasNextPage and (($it.pageInfo.endCursor | type) != "string") then bad("a next page with no endCursor") else . end
+  | {next: $it.pageInfo.hasNextPage, cursor: $it.pageInfo.endCursor}'
+# The page's issues of repo $r, as TSV rows; a field of the wrong type is an error.
+JQ_ROWS='def bad(m): error(m);
+  def int: type == "number" and . == floor;
+  .data.node.items.nodes[]
+  | if type != "object" then bad("an item is not an object") else . end
+  | select((.content | type) == "object" and .content.__typename == "Issue")
+  | if (.content.repository.nameWithOwner | type) != "string" then bad("an issue with no repository") else . end
+  | select((.content.repository.nameWithOwner | ascii_downcase) == ($r | ascii_downcase))
+  | if (.content.number | int) | not then bad("an issue number is not an integer") else . end
+  | if (.content.subIssuesSummary.total | int) | not then bad("issue #\(.content.number): no sub-issue count") else . end
+  | if .phase != null and ((.phase.name | type) != "string") then bad("issue #\(.content.number): Phase is set but not a single-select value") else . end
+  | if .order != null and ((.order.number | type) != "number") then bad("issue #\(.content.number): Order is set but not a number") else . end
+  | [.content.number, (.phase.name // ""), (.order.number // ""), .content.subIssuesSummary.total] | @tsv'
+
+refuse() { echo "tracker-gh: $1: REFUSED. $2; nothing printed (exit 2)" >&2; exit 2; }
+# read_rc RC OP WHAT: a failed call keeps exit 4 (deferred, budget); anything else refuses.
+read_rc() { [[ "$1" -eq 4 ]] && exit 4; refuse "$2" "$3"; }
+
+queue_fields() { # repo -> TSV rows on stdout, all or nothing
+  local repo="$1" j pid out info rows="" page after="" rc
+  j="$(ids "${repo}")" || read_rc $? queue-fields "the Project of ${repo} can't be read"
+  pid="$(jq -er '.id | strings' <<<"${j}")" || refuse queue-fields "the cached Project id of ${repo} is unreadable"
+  while :; do
+    rc=0
+    if [[ -n "${after}" ]]; then
+      out="$(call queue-fields response -- api graphql -f pid="${pid}" -f after="${after}" -f query="${Q_QUEUE}")" || rc=$?
+    else
+      out="$(call queue-fields response -- api graphql -f pid="${pid}" -f query="${Q_QUEUE}")" || rc=$?
+    fi
+    [[ ${rc} -eq 0 ]] || read_rc "${rc}" queue-fields "the Project read failed"
+    info="$(jq -ec "${JQ_PAGE}" <<<"${out}" 2>&1)" || refuse queue-fields "malformed Project page (${info:-not JSON})"
+    page="$(jq -er --arg r "${repo}" "${JQ_ROWS}" <<<"${out}" 2>&1)" || {
+      # jq -e exits 4 when the filter printed nothing: a page with none of this repo's issues.
+      [[ -z "${page}" ]] || refuse queue-fields "malformed Project page (${page})"; }
+    [[ -z "${page}" ]] || rows+="${page}"$'\n'
+    [[ "$(jq -r '.next' <<<"${info}")" == true ]] || break
+    after="$(jq -r '.cursor' <<<"${info}")"
+  done
+  [[ -n "${rows}" ]] || refuse queue-fields "the Project holds no issue of ${repo} (an empty read)"
+  printf '%s' "${rows}"
+}
+
+Q_SUBS='query($owner:String!,$name:String!,$n:Int!){ repository(owner:$owner,name:$name){
+  issue(number:$n){ subIssues(first:100){ totalCount nodes{ number repository{ nameWithOwner } } } } }
+  rateLimit{ cost resetAt } }'
+JQ_SUBS='def bad(m): error(m);
+  if type != "object" then bad("the response is not an object") else . end
+  | if has("errors") then bad("the response carries GraphQL errors") else . end
+  | (.data.repository.issue // bad("no such issue")) as $i
+  | ($i.subIssues // bad("no sub-issue list")) as $s
+  | if ($s.nodes | type) != "array" or ($s.totalCount | type) != "number" then bad("a malformed sub-issue list") else . end
+  | if $s.totalCount > 100 then bad("more than 100 sub-issues (one page is read)") else . end
+  | if ($s.nodes | length) != $s.totalCount then bad("totalCount and the list disagree") else . end
+  | $s.nodes[]
+  | if (.number | type) != "number" or (.repository.nameWithOwner | type) != "string" then bad("a malformed sub-issue") else . end
+  | "\(.repository.nameWithOwner)#\(.number)"'
+sub_issues() { # repo number -> OWNER/REPO#N lines, all or nothing
+  local repo="$1" n="$2" out list rc=0
+  out="$(call sub-issues response -- api graphql -f owner="${repo%%/*}" -f name="${repo#*/}" -F n="${n}" -f query="${Q_SUBS}")" || rc=$?
+  [[ ${rc} -eq 0 ]] || read_rc "${rc}" sub-issues "the read of ${repo}#${n} failed"
+  list="$(jq -r "${JQ_SUBS}" <<<"${out}" 2>&1)" || refuse sub-issues "${repo}#${n}: ${list:-not JSON}"
+  [[ -z "${list}" ]] || printf '%s\n' "${list}"
+}
+
 case "${op}" in
   project)   valid_repo "$1"; project "$1" ;;
   item)      [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"; hit="$(find_item "$1" "$2")" || exit $?; cut -f1 <<<"${hit}" ;;
@@ -308,5 +398,7 @@ case "${op}" in
     ;;
   pr-state)  call pr-state 1 -- pr view "$1" --json state --jq .state ;;
   issue-state) [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"; call issue-state 1 -- issue view "$2" --repo "$1" --json state --jq .state ;;
+  queue-fields) [[ $# -eq 1 ]] || usage; valid_repo "$1"; queue_fields "$1" ;;
+  sub-issues) [[ $# -eq 2 ]] || usage; valid_repo "$1"; valid_num "$2"; sub_issues "$1" "$2" ;;
   *) usage ;;
 esac

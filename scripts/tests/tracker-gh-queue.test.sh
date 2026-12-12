@@ -42,6 +42,7 @@ run() {
   # usage: an exit 2 alone could be either.
   local why=ok
   if [[ "${name}" == *usage* ]]; then grep -q '^Usage:' "${STUB}/err" || why=no-usage
+  elif [[ "${name}" == *"bad input"* ]]; then grep -q 'must be' "${STUB}/err" || why=no-must-be
   elif [[ ${want} -eq 2 ]]; then grep -q 'REFUSED' "${STUB}/err" || why=no-REFUSED; fi
   if [[ ${rc} -eq ${want} && "${out}" == "${wout}" && "${why}" == ok ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s="FAIL(${why})"; fi
   printf '%-4s %-60s want=%s/[%s] got=%s/[%s] %s\n' "${s}" "${name}" "${want}" "${wout//$'\n'/|}" "${rc}" "${out//$'\n'/|}" "$(tr '\n' ' ' <"${STUB}/err" | cut -c1-120)"
@@ -105,13 +106,14 @@ run "budget spent -> 4, no call" 4 "" "${G}" queue-fields acme/factory
 fresh 16
 run "queue-fields with no repo -> usage 2" 2 "" "${G}" queue-fields
 run "queue-fields with two args -> usage 2" 2 "" "${G}" queue-fields acme/factory 5
-run "queue-fields bad repo -> usage 2" 2 "" "${G}" queue-fields 'acme factory'
+run "queue-fields bad repo -> 2, bad input" 2 "" "${G}" queue-fields 'acme factory'
 
 # A2 (a)'s condition: every read of the response goes through jq, no
 # hand-rolled parsing (awk, sed, cut, grep, read, IFS splitting) in the two ops.
 body="$(sed -n '/^queue_fields() {/,/^}/p; /^sub_issues() {/,/^}/p' "${G}")"
-if [[ -n "${body}" ]] && ! grep -Eq '\b(awk|sed|cut|grep|read|IFS)\b' <<<"${body}"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-printf '%-4s %-60s\n' "${s}" "queue_fields, sub_issues: parsing only through jq"
+cmd='(^|[|;&(]|\$\()[[:space:]]*(awk|sed|cut|grep|read|tr|head|tail)([[:space:]]|$)|IFS='
+if [[ -n "${body}" ]] && ! grep -Eq "${cmd}" <<<"${body}" && grep -Eq "${cmd}" <<<'x="$(cut -f1 <<<"$y")"'; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-60s\n' "${s}" "queue_fields, sub_issues: parsing only through jq (the check catches a cut)"
 
 # ---- sub-issues ---------------------------------------------------------------
 fresh 20; printf '{"data":{"repository":{"issue":{"subIssues":{"totalCount":2,"nodes":[{"number":104,"repository":{"nameWithOwner":"acme/factory"}},{"number":24,"repository":{"nameWithOwner":"acme/factory"}}]}}}},%s}\n' "${rl}" >"${STUB}/subs"
@@ -129,7 +131,7 @@ run "sub-issues: count and list disagree -> 2" 2 "" "${G}" sub-issues acme/facto
 fresh 26; echo 'GraphQL: Something went wrong' >"${STUB}/subs.err"
 run "sub-issues: GraphQL error -> 2" 2 "" "${G}" sub-issues acme/factory 16
 fresh 27
-run "sub-issues: number not a number -> usage 2" 2 "" "${G}" sub-issues acme/factory x
+run "sub-issues: number not a number -> 2, bad input" 2 "" "${G}" sub-issues acme/factory x
 
 echo "tracker-gh-queue: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
