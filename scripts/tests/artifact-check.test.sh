@@ -130,6 +130,59 @@ mkdir -p "${T}/schemas"; cp "${ROOT}"/schemas/*.schema.yaml "${T}/schemas/" 2>/d
 check "schema file missing: 2"                        2 'spec' -- env ARTIFACT_SCHEMA_DIR="${T}/schemas" "${CHECK}" "${T}/work/1/spec.md"
 check "no path: usage, 2"                             2 -- "${CHECK}"
 
+# 6b. Review findings (factory#139 D1, D8): each listed kind passes; an
+# unlisted or missing kind, an unknown severity or status, an extra field and
+# a findings value that is not a list fail. A review without findings (from
+# before template v0.4) still passes (section 1).
+reviewf() { # file findings-yaml
+  mkdir -p "$(dirname "$1")"
+  printf -- '---\ntype: review\nschema_version: 1\nwork_item: acme/app#1\ncreated: 2000-01-01\n%s---\n\n# Body\n' "$2" >"$1"
+}
+kinds="fail-open injection claim-without-proof docs-code-mismatch test-gap scope-drift other"
+for k in ${kinds}; do
+  reviewf "${T}/rf/ok-${k}/review.md" "findings:
+  - {id: F1, severity: important, kind: ${k}, status: open}
+  - {id: N1, severity: nice-to-have, kind: ${k}, status: fixed}
+  - {id: N2, severity: important, kind: ${k}, status: deferred}
+  - {id: N3, severity: critical, kind: ${k}, status: fixed}
+"
+  check "review finding kind ${k}: 0"                  0 '0 violations' -- "${CHECK}" "${T}/rf/ok-${k}/review.md"
+done
+reviewf "${T}/rf/empty/review.md" "findings: []
+"
+check "review findings: [] (a PASS): 0"               0 '0 violations' -- "${CHECK}" "${T}/rf/empty/review.md"
+reviewf "${T}/rf/kind/review.md" "findings:
+  - {id: F1, severity: important, kind: typo, status: open}
+"
+check "review finding kind not on the list: 1"        1 'typo' -- "${CHECK}" "${T}/rf/kind/review.md"
+reviewf "${T}/rf/nokind/review.md" "findings:
+  - {id: F1, severity: important, status: open}
+"
+check "review finding without a kind: 1"              1 'kind' -- "${CHECK}" "${T}/rf/nokind/review.md"
+reviewf "${T}/rf/sev/review.md" "findings:
+  - {id: F1, severity: major, kind: other, status: open}
+"
+check "review finding severity major: 1"              1 'major' -- "${CHECK}" "${T}/rf/sev/review.md"
+reviewf "${T}/rf/status/review.md" "findings:
+  - {id: F1, severity: important, kind: other, status: closed}
+"
+check "review finding status closed: 1"               1 'closed' -- "${CHECK}" "${T}/rf/status/review.md"
+reviewf "${T}/rf/extra/review.md" "findings:
+  - {id: F1, severity: important, kind: other, status: open, note: x}
+"
+check "review finding with an extra field: 1"         1 'note' -- "${CHECK}" "${T}/rf/extra/review.md"
+reviewf "${T}/rf/critdef/review.md" "findings:
+  - {id: F1, severity: critical, kind: other, status: deferred}
+"
+check "review finding critical and deferred: 1 (a critical finding is never deferred, #139 review 1 F1)" 1 'deferred|critical' -- "${CHECK}" "${T}/rf/critdef/review.md"
+reviewf "${T}/rf/scalar/review.md" "findings: none
+"
+check "review findings not a list: 1"                 1 'findings' -- "${CHECK}" "${T}/rf/scalar/review.md"
+reviewf "${T}/rf/noid/review.md" "findings:
+  - {id: '', severity: important, kind: other, status: open}
+"
+check "review finding with an empty id: 1"            1 'id' -- "${CHECK}" "${T}/rf/noid/review.md"
+
 # The schema's stages are factory.yaml's stages plus done.
 want="$(awk '/^stages:/{s=1;next} s&&/^[^ #]/{s=0} s&&/^  [a-z]+:$/{sub(/:$/,"");print $1}' "${ROOT}/factory.yaml"; echo done)"
 got="$(awk '/^  stage:/{s=1;next} s&&/enum:/{gsub(/.*\[|\].*/,"");gsub(/, */,"\n");print;exit}' "${ROOT}/schemas/manifest.schema.yaml" 2>/dev/null)"
@@ -147,6 +200,7 @@ check "factory-new manifest acme/app#5"               0 -- "${NEW}" manifest acm
 for t in context-packet review verify-report; do
   check "factory-new ${t}: created"                   0 -- "${NEW}" "${t}" acme/app#5
 done
+has   "factory-new review: template v0.4 starts an empty findings list" "${T}/work/5/review.md" '^findings: \[\]$'
 # A compiled prompt is for the manifest's current stage (#102 Q2): the new
 # manifest is in context, so the prompt is a context one.
 check "factory-new compiled-prompt: created"          0 'prompt-context-1.md' -- "${NEW}" compiled-prompt acme/app#5 stage=context

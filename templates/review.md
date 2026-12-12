@@ -3,12 +3,13 @@ type: review
 schema_version: 1
 work_item: <OWNER/REPO#N>
 created: <YYYY-MM-DD>
+findings: []
 ---
 
 # Work item <id>: review against the ticket
 
 <!--
-Review template v0.3 (v0.3: every instance of each kind of finding in one pass, #125). Lives at docs/work/<id>/review.md and is committed to the
+Review template v0.4 (v0.4: the findings list in the frontmatter, each finding's kind from stages/review.md's fixed list, factory#139; v0.3: every instance of each kind of finding in one pass, #125). Lives at docs/work/<id>/review.md and is committed to the
 Frontmatter: checked against schemas/review.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh review OWNER/REPO#N),
 never by hand.
@@ -74,9 +75,19 @@ Rules:
 
 ## Findings
 
-| # | Severity | Finding | Evidence | Disposition |
-|---|---|---|---|---|
-| F1 | | | | |
+| # | Severity | Kind | Finding | Evidence | Disposition |
+|---|---|---|---|---|---|
+| F1 | | | | | |
+
+<Every row here is also an entry of the frontmatter's findings list, the
+record `factory iteration` reads (factory#139 D1):
+  findings:
+    - {id: F1, severity: important, kind: test-gap, status: open}
+severity: critical, important or nice-to-have. kind: one value from the fixed
+list in stages/review.md (**Finding kinds**); artifact-check refuses any other.
+status: open, fixed (on this head) or deferred (under a written rule); a
+critical finding is never deferred. A review with no findings keeps
+`findings: []`.>
 
 <Every instance of each kind of finding, in this one pass: a kind found in several places lists each place (stages/review.md, #125).>
 

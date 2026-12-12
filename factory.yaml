@@ -81,6 +81,11 @@ adapters:
 # `manifest`. permission is toward code and
 # infrastructure; every stage may write its own artifacts (docs/work/<id>/,
 # the tracker issue, the manifest).
+# `exit` (execute and review) is the stage's exit predicate (factory#139 D2):
+# names from a fixed set implemented in Go (gate-pass, ci-green,
+# review-on-head, no-open-blocking), evaluated by `factory iteration` from the
+# checks' own output after each child; nothing in the list runs, and an
+# unknown or empty list refuses. `factory iteration --help` gives each name.
 # Order rules: execute owns green checks, and review starts only on a green
 # head; review completes, with review.md committed, before the merge; Alexis
 # merges, or the agent under stages/review.md Agent merge (#125); verify
@@ -114,6 +119,7 @@ stages:
     infra_reruns: 1    # one re-run for an infrastructure failure, recorded in the manifest
     clock_minutes: 90  # hard limit per attempt, wall-clock: run-attempt's soft hook, then its watchdog after run.grace_minutes (#138 D8)
     target_minutes: 30 # target, not enforced: overruns go to metrics/flow.csv execute_over_target (#138 D8)
+    exit: [gate-pass, ci-green]   # the exit predicate: names from a fixed set, read by `factory iteration`; nothing here runs (#139 D2)
   review:
     contract: stages/review.md
     inputs: [spec]
@@ -123,6 +129,7 @@ stages:
     merge_by: alexis   # or the agent, in a run whose prompt from Alexis allows it (stages/review.md, Agent merge; #125); squash merges
     clock_minutes: 45  # hard limit per attempt, wall-clock (#138 D8)
     target_minutes: 15 # target, not enforced: review_over_target (#138 D8)
+    exit: [review-on-head, no-open-blocking]   # review.md on the head, no open critical or important finding (#139 D2)
   verify:
     contract: stages/verify.md
     inputs: [spec, review]
@@ -149,4 +156,4 @@ run:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.9.0
+    version: 0.10.0

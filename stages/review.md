@@ -15,7 +15,9 @@
   - **public artifacts:** the PR body and every tracker comment written for the work item pass `scripts/public-artifact-check.sh` ([standard](../standards/public-artifacts.md)); a vault path, `[[` wiki-link, local file path or vault note name in any of them is an important finding;
   - **ADR amendments:** `scripts/adr-amendment-check.sh <base> <head>` passes on the diff ([standard](../standards/adr-amendments.md)); an ADR decision change without a dated, versioned amendment (reason, evidence, security flag, original text kept visible) is an important finding;
   - findings ranked critical, important or nice-to-have; **every instance of each kind of finding is reported in one pass**: when a kind of defect appears in several places, each place is listed, not one example (Alexis, 2026-12-05, #125);
-  - "raise the bar" as a separate list.
+  - "raise the bar" as a separate list;
+  - **the findings list** in the frontmatter (template v0.4; Alexis, 2026-12-10, factory#139 D1): one entry `{id, severity, kind, status}` per finding in the table, `findings: []` when there are none. It is the record a program reads; the Markdown table stays for people. `status` is `open`, `fixed` (on this head) or `deferred` (under a written rule: a follow-up, the landing condition); a critical finding is never `deferred`, because it stops the item for Alexis (the schema and `factory iteration` refuse it). `kind` is one value from the list below.
+- **Finding kinds** (Alexis, 2026-12-10, factory#139 D8; extended only by a PR): `fail-open`, `injection`, `claim-without-proof`, `docs-code-mismatch`, `test-gap`, `scope-drift`, `other`. `schemas/review.schema.yaml` holds the same values as an enum, so `artifact-check` refuses any other, and a test keeps this line, the enum and `internal/iteration` equal. Two reviews of one item compare kinds by value: an open critical or important finding of a kind an earlier review reported means the attempt did not move.
 - Template: [`templates/review.md`](../templates/review.md). First instance: RMP `docs/work/34/review.md`, which ran after the merge; RMP #40's is the first before a merge.
 
 ## Context loaded
@@ -36,6 +38,7 @@
 - The public-artifact check passes on the PR body and the work item's tracker comments.
 - The ADR amendment check passes on the PR's diff.
 - No open critical or important findings.
+- **The exit predicate** is `stages.review.exit` in `factory.yaml` (`review-on-head`, `no-open-blocking`), evaluated by `factory iteration` from the review's findings list on the head, never from the reviewer's or executor's report (factory#139 D2). After each failed iteration it records whether the attempt moved, and stops the item after two in a row that did not (N = 2), inside the attempt cap (`--help` gives the rule).
 - The head is still green after `review.md` is committed.
 - **Approver: Alexis, who merges**, except under the agent-merge policy below.
 
@@ -77,6 +80,7 @@ Within that definition (Alexis, 2026-12-10, #166): a safety finding means the it
 - Critical or important findings go back to execute: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`. No label.
 - **A finding fixable with no new commit** (the PR description only) is fixed in the same session instead (`stages/execute.md` rule 7, exception; Alexis, 2026-12-05, #125). The re-check is a fresh context given the spec, the diff and the PR body, and it checks the PR body against the code.
 - Spec gaps go back to spec: `scripts/manifest.sh reopen MANIFEST <stage> "<reason>"`. Add `needs-human-approval` only when the gap raises a decision nobody has made.
+- **The stop rule in a coordinator run** is `factory iteration`'s `next=stop` (N = 2, or the attempt cap; factory#139); the rules below apply after it.
 - **A limited verification** (a narrow re-check after a stop rule ended the review loop, not a new review attempt) **reverts its commits only on a critical or important finding.** Nice-to-haves go to the work item's list (Alexis, 2026-12-05, #71; as clarified on #68). "If it finds anything" in a stop rule means a critical or important finding.
 - **A fallback landing of the fixed parts** (the retry budget is spent and Alexis allows the fixed parts to land, the rest going to a follow-up issue) **is allowed only when the result is no worse than `main`** (Alexis, 2026-12-05). A finding the attempt itself introduced, a way to fail that `main` doesn't have, is fixed before landing, never moved to the follow-up. Case: #41 review attempt 3 Q1, where the attempt's template line opened a way past the same-session check, which `main` did not have.
 
@@ -90,5 +94,6 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-12 | Outputs: the findings list in the review frontmatter and the fixed **Finding kinds** list (Alexis, 2026-12-10, factory#139 D1, D8); Gate: the exit predicate in `factory.yaml`, evaluated by `factory iteration`, with N = 2 (factory#139). |
 | 2026-12-12 | What a safety finding is: lose data, leak a secret, destructive change, or a guard got around; cost and quality gaps never safety (Alexis, 2026-12-12). Agent merge: the review condition points to the landing condition (#188). |
 | 2026-12-11 | Standing rules: threat model and `threat_class`, what a safety finding is, landing condition, two execute attempts then merge or park, follow-ups, ADR versions at merge, security bumps, stored prompts and reports never edited, finish line with #149 as the first supervised job (Alexis, 2026-12-10 and 2026-12-11; #161, #166, #177). |
