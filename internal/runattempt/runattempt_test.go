@@ -549,6 +549,9 @@ func TestWorkdirAndOut(t *testing.T) {
 		{"out missing", func(_ *testing.T, f *fx) []string {
 			return []string{"--prompt", f.prompt, "--overlay", f.overlay, "--workdir", f.workdir, "--out", f.dir + "/nope"}
 		}, "--out"},
+		{"out a file", func(_ *testing.T, f *fx) []string {
+			return []string{"--prompt", f.prompt, "--overlay", f.overlay, "--workdir", f.workdir, "--out", f.prompt}
+		}, "is not a folder"},
 		{"out holds a result", func(t *testing.T, f *fx) []string {
 			t.Helper()
 			write(t, filepath.Join(f.out, "result.json"), "{}", 0o600)
