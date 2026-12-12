@@ -1,0 +1,236 @@
+package preflight
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type mapEnv map[string]string
+
+func (m mapEnv) Getenv(k string) string { return m[k] }
+
+// fakeRunner answers each command line ("name arg arg") from a table; a line
+// it doesn't know fails, so a check that runs an unexpected command fails.
+type fakeRunner struct {
+	out   map[string]string
+	fail  map[string]bool
+	calls []string
+}
+
+func (f *fakeRunner) Output(_ context.Context, _, name string, args ...string) (string, error) {
+	line := strings.Join(append([]string{name}, args...), " ")
+	f.calls = append(f.calls, line)
+	if f.fail[line] {
+		return "", fmt.Errorf("%s: exit status 1", line)
+	}
+	o, ok := f.out[line]
+	if !ok {
+		return "", fmt.Errorf("unexpected command %q", line)
+	}
+	return o, nil
+}
+
+const (
+	ghUser     = "gh api user --jq .login"
+	gitBranch  = "git symbolic-ref --quiet --short HEAD"
+	gitStatus  = "git status --porcelain"
+	gitFetch   = "git fetch --quiet origin main"
+	gitMain    = "git rev-parse --verify --quiet refs/heads/main^{commit}"
+	gitOrigin  = "git rev-parse --verify --quiet refs/remotes/origin/main^{commit}"
+	sessionID  = "s-1"
+	agentLogin = "bot-account"
+)
+
+// setup is a ready machine: every check passes until a case changes one thing.
+type setup struct {
+	clone, root, deny, cfgPath string
+	cfg                        map[string]string
+	env                        mapEnv
+	run                        *fakeRunner
+	own                        string
+}
+
+func newSetup(t *testing.T) *setup {
+	t.Helper()
+	d := t.TempDir()
+	s := &setup{
+		clone: filepath.Join(d, "clone"), root: filepath.Join(d, "work"),
+		deny: filepath.Join(d, "deny.txt"), cfgPath: filepath.Join(d, "config"), own: "0.9.0",
+	}
+	for _, p := range []string{s.clone, filepath.Join(s.root, "7"), filepath.Join(s.root, "8")} {
+		if err := os.MkdirAll(p, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(s.clone, "factory.yaml"), "tooling:\n  factory:\n    version: 0.9.0\n")
+	write(t, s.deny, "private-name\n")
+	write(t, filepath.Join(s.root, "7", "manifest.md"), "---\nid: 7\nowner: other-session  # a comment\nclaimed_at: x\n---\n\nowner: s-1\n")
+	write(t, filepath.Join(s.root, "8", "manifest.md"), "---\nid: 8\nowner: null\n---\n")
+	s.cfg = map[string]string{
+		"FACTORY_HOME":              s.clone,
+		"FACTORY_AGENT_ACCOUNT":     agentLogin,
+		"PUBLIC_ARTIFACT_DENY_FILE": s.deny,
+	}
+	s.env = mapEnv{"FACTORY_CONFIG": s.cfgPath, "FACTORY_SESSION_ID": sessionID}
+	s.run = &fakeRunner{out: map[string]string{
+		ghUser: agentLogin + "\n", gitBranch: "main\n", gitStatus: "", gitFetch: "",
+		gitMain: "abc123\n", gitOrigin: "abc123\n",
+	}, fail: map[string]bool{}}
+	return s
+}
+
+func write(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (s *setup) writeConfig(t *testing.T) {
+	t.Helper()
+	var b strings.Builder
+	fmt.Fprintf(&b, "FACTORY_REPOS=(\n  \"acme/app|%s|/src/app\"\n)\n", s.root)
+	for _, k := range []string{"FACTORY_HOME", "FACTORY_AGENT_ACCOUNT", "PUBLIC_ARTIFACT_DENY_FILE"} {
+		if v, ok := s.cfg[k]; ok {
+			fmt.Fprintf(&b, "%s=%q\n", k, v)
+		}
+	}
+	write(t, s.cfgPath, b.String())
+}
+
+func (s *setup) run1(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	s.writeConfig(t)
+	var o, e bytes.Buffer
+	code := Run(context.Background(), args, Opts{Clone: s.clone, Own: s.own, Env: s.env, Runner: s.run}, &o, &e)
+	return code, o.String(), e.String()
+}
+
+func TestPreflight(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(t *testing.T, s *setup)
+		args   []string
+		code   int
+		err    string // a substring of stderr; "" means stdout is "preflight: ready"
+	}{
+		{name: "ready: every check passes", code: Ready},
+		{name: "an argument: usage", args: []string{"x"}, code: Usage, err: "usage"},
+		// 1. the gh account
+		{name: "1 the gh account is another one", change: func(_ *testing.T, s *setup) { s.run.out[ghUser] = "ae-lexs\n" }, code: NotReady, err: "gh account is ae-lexs, the config's FACTORY_AGENT_ACCOUNT is bot-account"},
+		{name: "1 the gh account differs only in case: ready (GitHub logins ignore case)", change: func(_ *testing.T, s *setup) { s.run.out[ghUser] = "Bot-Account\n" }, code: Ready},
+		{name: "1 gh fails", change: func(_ *testing.T, s *setup) { s.run.fail[ghUser] = true }, code: NotReady, err: "can't read the gh account"},
+		{name: "1 gh prints nothing", change: func(_ *testing.T, s *setup) { s.run.out[ghUser] = "\n" }, code: NotReady, err: "can't read the gh account"},
+		{name: "1 no FACTORY_AGENT_ACCOUNT in the config", change: func(_ *testing.T, s *setup) { delete(s.cfg, "FACTORY_AGENT_ACCOUNT") }, code: NotReady, err: "FACTORY_AGENT_ACCOUNT is not set"},
+		// 2. the config resolves to this clone
+		{name: "2 no config at the path", change: func(_ *testing.T, s *setup) { s.env["FACTORY_CONFIG"] = filepath.Join(s.root, "none") }, code: NotReady, err: "no local config"},
+		{name: "2 a refused config", change: func(t *testing.T, s *setup) { s.cfg["FACTORY_HOME"] = "$HOME/x" }, code: NotReady, err: "REFUSED"},
+		{name: "2 FACTORY_HOME is another clone", change: func(_ *testing.T, s *setup) { s.cfg["FACTORY_HOME"] = s.root }, code: NotReady, err: "FACTORY_HOME is " },
+		{name: "2 no FACTORY_HOME", change: func(_ *testing.T, s *setup) { delete(s.cfg, "FACTORY_HOME") }, code: NotReady, err: "FACTORY_HOME is not set"},
+		{name: "2 FACTORY_HOME through a symlink to this clone: ready", change: func(t *testing.T, s *setup) {
+			l := filepath.Join(filepath.Dir(s.clone), "link")
+			if err := os.Symlink(s.clone, l); err != nil {
+				t.Fatal(err)
+			}
+			s.cfg["FACTORY_HOME"] = l
+		}, code: Ready},
+		// 3. main clean and level with origin/main
+		{name: "3 the clone is on another branch", change: func(_ *testing.T, s *setup) { s.run.out[gitBranch] = "feat/x\n" }, code: NotReady, err: "on feat/x, not main"},
+		{name: "3 a detached HEAD", change: func(_ *testing.T, s *setup) { s.run.fail[gitBranch] = true }, code: NotReady, err: "not on a branch"},
+		{name: "3 a dirty tree", change: func(_ *testing.T, s *setup) { s.run.out[gitStatus] = " M factory.yaml\n" }, code: NotReady, err: "not clean"},
+		{name: "3 the fetch fails", change: func(_ *testing.T, s *setup) { s.run.fail[gitFetch] = true }, code: NotReady, err: "can't fetch origin main"},
+		{name: "3 main differs from origin/main", change: func(_ *testing.T, s *setup) { s.run.out[gitOrigin] = "def456\n" }, code: NotReady, err: "not level with origin/main"},
+		{name: "3 no origin/main", change: func(_ *testing.T, s *setup) { s.run.fail[gitOrigin] = true }, code: NotReady, err: "can't read origin/main"},
+		// 4. the binary matches the clone's pin
+		{name: "4 the binary is older than the clone's pin", change: func(_ *testing.T, s *setup) { s.own = "0.8.0" }, code: NotReady, err: "run make install in "},
+		{name: "4 the pin can't be read", change: func(t *testing.T, s *setup) { write(t, filepath.Join(s.clone, "factory.yaml"), "stages: {}\n") }, code: NotReady, err: "the pin can't be read"},
+		// 5. the deny file
+		{name: "5 no PUBLIC_ARTIFACT_DENY_FILE", change: func(_ *testing.T, s *setup) { delete(s.cfg, "PUBLIC_ARTIFACT_DENY_FILE") }, code: NotReady, err: "PUBLIC_ARTIFACT_DENY_FILE is not set"},
+		{name: "5 the deny file is missing", change: func(_ *testing.T, s *setup) { s.cfg["PUBLIC_ARTIFACT_DENY_FILE"] = filepath.Join(s.root, "none") }, code: NotReady, err: "PUBLIC_ARTIFACT_DENY_FILE"},
+		{name: "5 the deny file is a directory", change: func(_ *testing.T, s *setup) { s.cfg["PUBLIC_ARTIFACT_DENY_FILE"] = s.root }, code: NotReady, err: "not a regular file"},
+		{name: "5 the deny file through a symlink: ready", change: func(t *testing.T, s *setup) {
+			l := filepath.Join(filepath.Dir(s.deny), "deny-link")
+			if err := os.Symlink(s.deny, l); err != nil {
+				t.Fatal(err)
+			}
+			s.cfg["PUBLIC_ARTIFACT_DENY_FILE"] = l
+		}, code: Ready},
+		// 6. no claim held by this session
+		{name: "6 no session id", change: func(_ *testing.T, s *setup) { delete(s.env, "FACTORY_SESSION_ID") }, code: NotReady, err: "no session id"},
+		{name: "6 CLAUDE_CODE_SESSION_ID is the fallback", change: func(_ *testing.T, s *setup) {
+			delete(s.env, "FACTORY_SESSION_ID")
+			s.env["CLAUDE_CODE_SESSION_ID"] = "other-session"
+		}, code: NotReady, err: "holds a claim"},
+		{name: "6 this session holds an item", change: func(t *testing.T, s *setup) {
+			write(t, filepath.Join(s.root, "8", "manifest.md"), "---\nid: 8\nowner: s-1\n---\n")
+		}, code: NotReady, err: filepath.Join("8", "manifest.md")},
+		{name: "6 this session holds an item, owner quoted", change: func(t *testing.T, s *setup) {
+			write(t, filepath.Join(s.root, "8", "manifest.md"), "---\nid: 8\nowner: \"s-1\"\n---\n")
+		}, code: NotReady, err: "holds a claim"},
+		{name: "6 an owner line in the body is not a claim: ready", code: Ready},
+		{name: "6 an unreadable manifest: not ready", change: func(t *testing.T, s *setup) {
+			if err := os.Mkdir(filepath.Join(s.root, "9"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(filepath.Join(s.root, "9", "manifest.md"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+		}, code: NotReady, err: "can't read"},
+		// order: the first failing check is the one reported
+		{name: "order: account and dirty tree both fail, the account is named", change: func(_ *testing.T, s *setup) {
+			s.run.out[ghUser] = "ae-lexs\n"
+			s.run.out[gitStatus] = "?? x\n"
+		}, code: NotReady, err: "gh account"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSetup(t)
+			if c.change != nil {
+				c.change(t, s)
+			}
+			code, stdout, stderr := s.run1(t, c.args...)
+			if code != c.code {
+				t.Fatalf("exit %d, want %d; stdout %q stderr %q", code, c.code, stdout, stderr)
+			}
+			if c.err == "" {
+				if stdout != "preflight: ready\n" || stderr != "" {
+					t.Fatalf("stdout %q stderr %q, want ready", stdout, stderr)
+				}
+				return
+			}
+			if !strings.Contains(stderr, c.err) {
+				t.Fatalf("stderr %q, want it to contain %q", stderr, c.err)
+			}
+			if c.code == NotReady && (!strings.HasPrefix(stderr, "preflight: not ready: ") || strings.Count(stderr, "\n") != 1) {
+				t.Fatalf("stderr %q, want one line starting \"preflight: not ready: \"", stderr)
+			}
+		})
+	}
+}
+
+// The pin failure names the clone to rebuild (Alexis, 2026-12-11).
+func TestPreflightPinNamesClone(t *testing.T) {
+	s := newSetup(t)
+	s.own = "0.8.0"
+	_, _, stderr := s.run1(t)
+	if !strings.Contains(stderr, "run make install in "+s.clone) {
+		t.Fatalf("stderr %q, want run make install in %s", stderr, s.clone)
+	}
+}
+
+// Check returns ErrNotReady for a failure, so a caller can match it.
+func TestCheckWrapsErrNotReady(t *testing.T) {
+	s := newSetup(t)
+	s.run.out[ghUser] = "ae-lexs\n"
+	s.writeConfig(t)
+	err := Check(context.Background(), Opts{Clone: s.clone, Own: s.own, Env: s.env, Runner: s.run})
+	if !errors.Is(err, ErrNotReady) {
+		t.Fatalf("err %v, want ErrNotReady", err)
+	}
+}

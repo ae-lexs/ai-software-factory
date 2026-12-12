@@ -3,6 +3,8 @@
 # CLI connections the stage needs, and say where to continue from.
 #
 # Usage: scripts/resume.sh MANIFEST
+# First, scripts/preflight.sh (factory#178): when it fails, resume prints only
+# check.preflight=FAILED <its reason> and exits 1.
 # Prints KEY=VALUE lines: stage, owner, claimed_at, entered (the current stage's
 # entry time), last_checkpoint and last_log (rows), then one line per check:
 # check.gh, check.remote, check.docker = ok|FAILED. Always: check.vault = ok|WARN
@@ -20,6 +22,14 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 M="${HERE}/manifest.sh"
 [[ $# -eq 1 ]] || { echo "usage: resume.sh MANIFEST" >&2; exit 2; }
 f="$1"; [[ -r "${f}" ]] || { echo "resume: cannot read ${f}" >&2; exit 2; }
+# Preflight first (factory#178): a setup that isn't ready (the account, the
+# config, the clone, the binary, the deny file, a claim this session holds)
+# refuses to start, with nothing else printed. Skipped with the other checks
+# under the test seam RESUME_SKIP_CHECKS=1.
+if [[ "${RESUME_SKIP_CHECKS:-0}" != 1 ]]; then
+  pf=0; pfo="$("${HERE}/preflight.sh" 2>&1 >/dev/null)" || pf=$?
+  if [[ ${pf} -ne 0 ]]; then echo "check.preflight=FAILED $(head -1 <<<"${pfo}")"; exit 1; fi
+fi
 stage="$("${M}" get "${f}" stage)"; repo="$("${M}" get "${f}" repo)"
 # The current stage's entry: the last `- name: <stage>` entry's `entered`.
 entered="$(awk -v s="${stage}" '$0 ~ "^  - name: "s"$" {want=1; next} want && /^    entered:/ {sub(/^    entered: */,""); sub(/[ \t]+#.*$/,""); e=$0; want=0} END {print e}' "${f}")"

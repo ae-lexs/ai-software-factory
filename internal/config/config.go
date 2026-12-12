@@ -29,10 +29,11 @@ const (
 	Refused       = 3
 )
 
-// The scalar keys, in `env`'s output order (factory#114 D7 appends FACTORY_HOME).
+// The scalar keys, in `env`'s output order (factory#114 D7 appends FACTORY_HOME;
+// factory#178 adds FACTORY_AGENT_ACCOUNT before it, so FACTORY_HOME stays last).
 var scalars = []string{
 	"PUBLIC_ARTIFACT_DENY_FILE", "FACTORY_PROMPTS", "FACTORY_REPORTS", "FACTORY_NOTES_REPO",
-	"FACTORY_TRACKER_BUDGET", "FACTORY_SCRATCH_ROOT", "FACTORY_PROJECTS_ROOT", "FACTORY_DELETE_ROOTS", "FACTORY_HOME",
+	"FACTORY_TRACKER_BUDGET", "FACTORY_SCRATCH_ROOT", "FACTORY_PROJECTS_ROOT", "FACTORY_DELETE_ROOTS", "FACTORY_AGENT_ACCOUNT", "FACTORY_HOME",
 }
 
 const reposKey = "FACTORY_REPOS"
@@ -273,7 +274,10 @@ Keys (example: docs/ADOPTING.md §6):
   FACTORY_DELETE_ROOTS=<dir>:<dir>    the deletion guard: extra allowed folders; each an
       absolute path, never ~, $HOME or another variable, .., /, home or a parent of home
       (read them through delete-roots, which checks them; factory#130)
-  FACTORY_HOME=<dir>                  optional: the factory clone (printed by env)
+  FACTORY_AGENT_ACCOUNT=<login>       the gh account agents work as; factory preflight
+      (scripts/preflight.sh) refuses another one (factory#178)
+  FACTORY_HOME=<dir>                  the factory clone (printed by env); factory
+      preflight refuses a clone other than its own (factory#178)
 
 Usage:
   factory-config.sh locate OWNER/REPO#N   -> repo, number, work_dir, manifest, clone
