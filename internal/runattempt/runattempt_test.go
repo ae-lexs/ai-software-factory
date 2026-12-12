@@ -420,6 +420,8 @@ func TestPromptRefused(t *testing.T) {
 		{"already an id", strings.Replace(promptTmpl, "<session id>", "aaaaaaaa-0000-4000-8000-000000000000", 1), "already records session aaaaaaaa-0000-4000-8000-000000000000"},
 		{"no backticks", strings.Replace(promptTmpl, "`<session id>`", "<session id>", 1), "is not the placeholder `<session id>`"},
 		{"two placeholders on the line", strings.Replace(promptTmpl, "`<session id>`", "`<session id>` `<session id>`", 1), "is not the placeholder `<session id>`"},
+		{"text after the placeholder", strings.Replace(promptTmpl, "`<session id>`", "`<session id>` (the child)", 1), "is not the placeholder"},
+		{"text before the placeholder", strings.Replace(promptTmpl, "`<session id>`", "child `<session id>`", 1), "is not the placeholder"},
 		{"NUL byte", promptTmpl + "\x00", "can't be read as text"},
 		{"CR", strings.Replace(promptTmpl, "\n", "\r\n", 1), "can't be read as text"},
 	}
@@ -546,6 +548,9 @@ func TestWorkdirAndOut(t *testing.T) {
 		{"workdir is the clone", func(_ *testing.T, f *fx) []string {
 			return []string{"--prompt", f.prompt, "--overlay", f.overlay, "--workdir", f.clone, "--out", f.out}
 		}, "is the factory clone itself"},
+		{"workdir inside the clone", func(_ *testing.T, f *fx) []string {
+			return []string{"--prompt", f.prompt, "--overlay", f.overlay, "--workdir", filepath.Join(f.clone, "scripts"), "--out", f.out}
+		}, "is inside the factory clone"},
 		{"out missing", func(_ *testing.T, f *fx) []string {
 			return []string{"--prompt", f.prompt, "--overlay", f.overlay, "--workdir", f.workdir, "--out", f.dir + "/nope"}
 		}, "--out"},
@@ -631,5 +636,84 @@ func TestSessionCheckAttemptOnFilledPrompt(t *testing.T) {
 		if got != c.code {
 			t.Errorf("session-check --attempt as %s: exit %d, want %d; %s%s", c.current, got, c.code, o.String(), e.String())
 		}
+	}
+}
+
+// The deny file comes from the config file only: a caller's environment
+// can't supply it (review 1 F2).
+func TestDenyFileNotFromCallerEnv(t *testing.T) {
+	f := newFx(t)
+	write(t, f.cfg, "FACTORY_REPOS=()\n", 0o600)
+	stale := filepath.Join(f.dir, "stale-deny")
+	write(t, stale, "", 0o600)
+	f.env["PUBLIC_ARTIFACT_DENY_FILE"] = stale
+	code, _, errs := f.run(t)
+	if code != NotReady || !strings.Contains(errs, "PUBLIC_ARTIFACT_DENY_FILE is not set in the local config") {
+		t.Fatalf("exit %d stderr %q, want %d and the config-only message", code, errs, NotReady)
+	}
+	if f.childRan() {
+		t.Error("the child ran with the caller's deny file")
+	}
+}
+
+// Refusals after the inputs are checked (review 1 F3): each fails closed,
+// the child doesn't run, and nothing is recorded.
+func TestLateRefusals(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, f *fx) func() (string, error)
+		code  int
+		want  string
+		ran   bool
+	}{
+		{"fetch fails", func(t *testing.T, f *fx) func() (string, error) {
+			t.Helper()
+			tgit(t, f.clone, "remote", "set-url", "origin", filepath.Join(f.dir, "no-origin.git"))
+			return nil
+		}, NotReady, "can't fetch origin main", false},
+		{"no session id", func(*testing.T, *fx) func() (string, error) {
+			return func() (string, error) { return "", fmt.Errorf("no entropy") }
+		}, Refused, "can't pick a session id: no entropy", false},
+		{"snapshot worktree fails", func(t *testing.T, f *fx) func() (string, error) {
+			t.Helper()
+			return func() (string, error) {
+				write(t, filepath.Join(f.out, "snapshot", "squat"), "x", 0o600)
+				return fixedID, nil
+			}
+		}, NotReady, "can't add the snapshot worktree", false},
+		{"prompt gone before it is filled", func(t *testing.T, f *fx) func() (string, error) {
+			t.Helper()
+			return func() (string, error) {
+				if err := os.Remove(f.prompt); err != nil {
+					t.Fatal(err)
+				}
+				return fixedID, nil
+			}
+		}, Refused, "can't be read", false},
+		{"result.json appears during the attempt", func(t *testing.T, f *fx) func() (string, error) {
+			t.Helper()
+			f.stub(t, fmt.Sprintf(`printf '{}' > %q; printf '{"session_id":"%%s"}' "$sid"`, filepath.Join(f.out, "result.json")))
+			return nil
+		}, Refused, "appeared during the attempt", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFx(t)
+			newID := c.setup(t, f)
+			if newID == nil {
+				newID = func() (string, error) { return fixedID, nil }
+			}
+			var o, e bytes.Buffer
+			code := Run(context.Background(), f.args(), Opts{Clone: f.clone, Env: f.env, Claude: f.claude, NewID: newID}, &o, &e)
+			if code != c.code || !strings.Contains(e.String(), c.want) {
+				t.Fatalf("exit %d stderr %q, want %d and %q", code, e.String(), c.code, c.want)
+			}
+			if f.childRan() != c.ran {
+				t.Errorf("child ran = %v, want %v", f.childRan(), c.ran)
+			}
+			if b, err := os.ReadFile(filepath.Join(f.out, "result.json")); err == nil && string(b) != "{}" {
+				t.Errorf("a refused attempt recorded result.json: %q", b)
+			}
+		})
 	}
 }
