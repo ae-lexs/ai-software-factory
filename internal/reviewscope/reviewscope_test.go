@@ -172,12 +172,13 @@ func TestOverlayRefusals(t *testing.T) {
 type fx struct {
 	base, repo, work, root, prBody, check, deny, head string
 	roots                                             Roots
+	t                                                 *testing.T
 }
 
 func newFx(t *testing.T) *fx {
 	t.Helper()
 	base := t.TempDir()
-	f := &fx{base: base, repo: filepath.Join(base, "repo"), work: filepath.Join(base, "notes", "work", "7"), root: filepath.Join(base, "runs")}
+	f := &fx{t: t, base: base, repo: filepath.Join(base, "repo"), work: filepath.Join(base, "notes", "work", "7"), root: filepath.Join(base, "runs")}
 	f.roots = Roots{Notes: filepath.Join(base, "notes"), Scratch: filepath.Join(base, "scratch"), Clone: filepath.Join(base, "clone")}
 	for _, d := range []string{f.repo, f.work, f.root, f.roots.Scratch, f.roots.Clone} {
 		_ = os.MkdirAll(d, 0o750)
@@ -234,15 +235,15 @@ func TestBuild(t *testing.T) {
 		t.Fatalf("folder %s", dir)
 	}
 	for p, want := range map[string]string{
-		"spec.md":                           "# spec 7\n",
-		"pr-body.md":                        "Refs #7\n",
-		"head/a.txt":                        "changed on the branch\n",
-		"head/docs/b.md":                    "new file\n",
-		"earlier/review-1.log":              "VERDICT: FAIL\n",
-		"earlier/review.md":                 "---\ntype: review\n---\n",
-		"checks/gate-" + f.head + ".log":    "gate-check: PASS " + f.head + "\n",
-		"checks/ci.txt":                     "merge-checks: 6 passed\n",
-		"deny.txt":                          "private-name\n",
+		"spec.md":                        "# spec 7\n",
+		"pr-body.md":                     "Refs #7\n",
+		"head/a.txt":                     "changed on the branch\n",
+		"head/docs/b.md":                 "new file\n",
+		"earlier/review-1.log":           "VERDICT: FAIL\n",
+		"earlier/review.md":              "---\ntype: review\n---\n",
+		"checks/gate-" + f.head + ".log": "gate-check: PASS " + f.head + "\n",
+		"checks/ci.txt":                  "merge-checks: 6 passed\n",
+		"deny.txt":                       "private-name\n",
 	} {
 		if got := read(t, filepath.Join(dir, p)); got != want {
 			t.Errorf("%s = %q, want %q", p, got, want)
@@ -252,10 +253,10 @@ func TestBuild(t *testing.T) {
 	if !strings.Contains(diff, "+changed on the branch") || !strings.Contains(diff, "docs/b.md") {
 		t.Errorf("diff.patch: %q", diff)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "head", ".git")); err == nil {
+	if _, serr := os.Stat(filepath.Join(dir, "head", ".git")); serr == nil {
 		t.Error("head/ holds .git; it must be a plain tree, not a worktree into the clone")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "earlier", "notes-private.md")); err == nil {
+	if _, serr := os.Stat(filepath.Join(dir, "earlier", "notes-private.md")); serr == nil {
 		t.Error("a work-folder file that is not a review was handed")
 	}
 	ents, err := os.ReadDir(filepath.Join(dir, "out"))
@@ -294,34 +295,34 @@ func TestBuildScopeSubset(t *testing.T) {
 // TestBuildRefusals is the fail-closed table (#140 DoD 6): each refusal
 // leaves no review folder behind.
 func TestBuildRefusals(t *testing.T) {
-	cases := map[string]func(t *testing.T, f *fx, in *Inputs){
-		"attempt 0":                    func(t *testing.T, f *fx, in *Inputs) { in.Attempt = 0 },
-		"manifest unreadable":          func(t *testing.T, f *fx, in *Inputs) { in.Manifest = filepath.Join(f.base, "nope.md") },
-		"manifest without id":          func(t *testing.T, f *fx, in *Inputs) { put(t, in.Manifest, "---\ntype: manifest\nrepo: o/r\n---\n") },
-		"head not 40 hex":              func(t *testing.T, f *fx, in *Inputs) { in.Head = "abc" },
-		"head not a commit":            func(t *testing.T, f *fx, in *Inputs) { in.Head = strings.Repeat("a", 40) },
-		"no origin/main":               func(t *testing.T, f *fx, in *Inputs) { gitT(t, f.repo, "update-ref", "-d", "refs/remotes/origin/main") },
-		"spec.md missing":              func(t *testing.T, f *fx, in *Inputs) { _ = os.Remove(filepath.Join(f.work, "spec.md")) },
-		"pr body missing":              func(t *testing.T, f *fx, in *Inputs) { in.PRBody = "" },
-		"pr body unreadable":           func(t *testing.T, f *fx, in *Inputs) { in.PRBody = filepath.Join(f.base, "nope") },
-		"a check that is a folder":     func(t *testing.T, f *fx, in *Inputs) { in.Checks = []string{f.base} },
-		"two checks with one name":     func(t *testing.T, f *fx, in *Inputs) { in.Checks = []string{f.check, f.check} },
-		"a check named like the gate":  func(t *testing.T, f *fx, in *Inputs) { in.Checks = []string{filepath.Join(f.work, "gate-"+f.head+".log")} },
-		"deny file unreadable":         func(t *testing.T, f *fx, in *Inputs) { in.DenyFile = filepath.Join(f.base, "nope") },
-		"root relative":                func(t *testing.T, f *fx, in *Inputs) { in.Root = "runs" },
-		"root missing":                 func(t *testing.T, f *fx, in *Inputs) { in.Root = filepath.Join(f.base, "nope") },
-		"root inside the notes repo":   func(t *testing.T, f *fx, in *Inputs) { in.Root = f.work },
-		"root inside the scratch":      func(t *testing.T, f *fx, in *Inputs) { in.Root = f.roots.Scratch },
-		"an unknown scope name":        func(t *testing.T, f *fx, in *Inputs) { in.Scope = []string{"spec", "notes"} },
-		"an empty scope":               func(t *testing.T, f *fx, in *Inputs) { in.Scope = nil },
-		"the folder exists already":    func(t *testing.T, f *fx, in *Inputs) { _ = os.MkdirAll(filepath.Join(f.root, "review-7-2"), 0o750) },
-		"a staging folder left behind": func(t *testing.T, f *fx, in *Inputs) { _ = os.MkdirAll(filepath.Join(f.root, "review-7-2.partial"), 0o750) },
+	cases := map[string]func(f *fx, in *Inputs){
+		"attempt 0":                    func(f *fx, in *Inputs) { in.Attempt = 0 },
+		"manifest unreadable":          func(f *fx, in *Inputs) { in.Manifest = filepath.Join(f.base, "nope.md") },
+		"manifest without id":          func(f *fx, in *Inputs) { put(f.t, in.Manifest, "---\ntype: manifest\nrepo: o/r\n---\n") },
+		"head not 40 hex":              func(f *fx, in *Inputs) { in.Head = "abc" },
+		"head not a commit":            func(f *fx, in *Inputs) { in.Head = strings.Repeat("a", 40) },
+		"no origin/main":               func(f *fx, in *Inputs) { gitT(f.t, f.repo, "update-ref", "-d", "refs/remotes/origin/main") },
+		"spec.md missing":              func(f *fx, in *Inputs) { _ = os.Remove(filepath.Join(f.work, "spec.md")) },
+		"pr body missing":              func(f *fx, in *Inputs) { in.PRBody = "" },
+		"pr body unreadable":           func(f *fx, in *Inputs) { in.PRBody = filepath.Join(f.base, "nope") },
+		"a check that is a folder":     func(f *fx, in *Inputs) { in.Checks = []string{f.base} },
+		"two checks with one name":     func(f *fx, in *Inputs) { in.Checks = []string{f.check, f.check} },
+		"a check named like the gate":  func(f *fx, in *Inputs) { in.Checks = []string{filepath.Join(f.work, "gate-"+f.head+".log")} },
+		"deny file unreadable":         func(f *fx, in *Inputs) { in.DenyFile = filepath.Join(f.base, "nope") },
+		"root relative":                func(f *fx, in *Inputs) { in.Root = "runs" },
+		"root missing":                 func(f *fx, in *Inputs) { in.Root = filepath.Join(f.base, "nope") },
+		"root inside the notes repo":   func(f *fx, in *Inputs) { in.Root = f.work },
+		"root inside the scratch":      func(f *fx, in *Inputs) { in.Root = f.roots.Scratch },
+		"an unknown scope name":        func(f *fx, in *Inputs) { in.Scope = []string{"spec", "notes"} },
+		"an empty scope":               func(f *fx, in *Inputs) { in.Scope = nil },
+		"the folder exists already":    func(f *fx, in *Inputs) { _ = os.MkdirAll(filepath.Join(f.root, "review-7-2"), 0o750) },
+		"a staging folder left behind": func(f *fx, in *Inputs) { _ = os.MkdirAll(filepath.Join(f.root, "review-7-2.partial"), 0o750) },
 	}
 	for name, prep := range cases {
 		t.Run(name, func(t *testing.T) {
 			f := newFx(t)
 			in := f.in()
-			prep(t, f, &in)
+			prep(f, &in)
 			pre, _ := os.ReadDir(f.root)
 			dir, err := Build(in)
 			if err == nil {
@@ -366,13 +367,13 @@ func TestRunUsageAndConfig(t *testing.T) {
 		return code, o.String(), er.String()
 	}
 	for name, a := range map[string][]string{
-		"no arguments":     nil,
-		"unknown flag":     append(slices.Clone(args), "--force", "x"),
-		"repeated --head":  append(slices.Clone(args), "--head", f.head),
-		"missing --root":   slices.Delete(slices.Clone(args), 9, 11),
-		"--attempt not n":  append([]string{args[0], "--attempt", "two"}, args[3:]...),
-		"flag, no value":   append(slices.Clone(args), "--check"),
-		"two manifests":    append(slices.Clone(args), "x.md"),
+		"no arguments":    nil,
+		"unknown flag":    append(slices.Clone(args), "--force", "x"),
+		"repeated --head": append(slices.Clone(args), "--head", f.head),
+		"missing --root":  slices.Delete(slices.Clone(args), 7, 9),
+		"--attempt not n": append([]string{args[0], "--attempt", "two"}, args[3:]...),
+		"flag, no value":  append(slices.Clone(args), "--check"),
+		"two manifests":   append(slices.Clone(args), "x.md"),
 	} {
 		if code, out, _ := run(a, e); code != 2 || out != "" {
 			t.Errorf("%s: exit %d out %q, want 2 and nothing printed", name, code, out)

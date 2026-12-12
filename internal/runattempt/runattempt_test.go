@@ -53,7 +53,7 @@ func write(t *testing.T, p, s string, mode fs.FileMode) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, []byte(s), mode); err != nil {
+	if err := os.WriteFile(p, []byte(s), mode); err != nil { //nolint:gosec // G703: a test's own fixture path
 		t.Fatal(err)
 	}
 }

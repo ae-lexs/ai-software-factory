@@ -30,28 +30,30 @@ func TestDenyFileFlag(t *testing.T) {
 func TestDenyFileFlagRefusals(t *testing.T) {
 	cases := []struct {
 		name string
-		prep func(t *testing.T, f *fx) []string
+		prep func(f *fx, tmp string) []string
 		code int
 		msg  string
 	}{
-		{"different bytes", func(t *testing.T, f *fx) []string {
-			p := filepath.Join(t.TempDir(), "deny.txt")
-			write(t, p, "something-else\n", 0o600)
+		{"different bytes", func(f *fx, tmp string) []string {
+			p := filepath.Join(tmp, "deny.txt")
+			if err := os.WriteFile(p, []byte("something-else\n"), 0o600); err != nil { //nolint:gosec // G703: a test's own fixture path
+				panic(err)
+			}
 			return append(f.args(), "--deny-file", p)
 		}, Usage, "differs from"},
-		{"missing", func(t *testing.T, f *fx) []string {
-			return append(f.args(), "--deny-file", filepath.Join(t.TempDir(), "nope"))
+		{"missing", func(f *fx, tmp string) []string {
+			return append(f.args(), "--deny-file", filepath.Join(tmp, "nope"))
 		}, Usage, "--deny-file"},
-		{"a folder", func(t *testing.T, f *fx) []string { return append(f.args(), "--deny-file", t.TempDir()) }, Usage, "--deny-file"},
-		{"given twice", func(t *testing.T, f *fx) []string {
+		{"a folder", func(f *fx, tmp string) []string { return append(f.args(), "--deny-file", tmp) }, Usage, "--deny-file"},
+		{"given twice", func(f *fx, tmp string) []string {
 			return append(f.args(), "--deny-file", f.deny, "--deny-file", f.deny)
 		}, Usage, "usage"},
-		{"empty value", func(t *testing.T, f *fx) []string { return append(f.args(), "--deny-file", "") }, Usage, "usage"},
+		{"empty value", func(f *fx, tmp string) []string { return append(f.args(), "--deny-file", "") }, Usage, "usage"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFx(t)
-			code, _, errs := f.run(t, c.prep(t, f)...)
+			code, _, errs := f.run(t, c.prep(f, t.TempDir())...)
 			if code != c.code || !strings.Contains(errs, c.msg) || f.childRan() {
 				t.Fatalf("exit %d (want %d), child ran %v, stderr %q (want %q)", code, c.code, f.childRan(), errs, c.msg)
 			}
