@@ -111,6 +111,7 @@ Triggered by the deploy event, not by memory. Runs the measurement plan for that
   - **Permissions.** Prompts are denied, never answered (`dontAsk`), and never `bypassPermissions`. Only the tools that the stage overlay's allow rules name are available (`--tools`). Settings files in the worktree are not loaded.
   - **Environment.** The child's environment is an allowlist that carries `PUBLIC_ARTIFACT_DENY_FILE` and no API key.
   - **Known limit.** Claude Code approves a read-only Bash command, such as `echo`, without a rule whenever Bash is available. The sandbox overlay (#51) confines Bash.
+  - **Sandbox** (`--sandbox reviewer`, factory#51). The launcher adds an OS sandbox block, built from the config file's roots, to a copy of the stage overlay. Bash and every process it starts can't read or write the notes repo, the coordinator scratch or the clone, and can write only the working folder (for a reviewer, its `out/`) and the child's own scratch. There is no network and no excluded command. User settings are never written. `standards/hooks-and-checks.md` gives the scope and what the live run showed.
 - **A stale hook warns.** A branch cut from an old `main` runs that `main`'s hook; `scripts/hook-check.sh` warns at every commit when `main`'s hook files changed after the fork. (v0.6, from a correction.)
 - **Cost guard.** A budget alert at 1,000 MXN per month; cost is estimated before every deploy; no always-on infrastructure for learning projects.
 

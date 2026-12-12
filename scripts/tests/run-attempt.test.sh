@@ -6,7 +6,8 @@
 # a differently-cased path into the clone is still refused as the clone
 # (review 2 F1). The workdir check runs before the clone checks, so this clone
 # needs only bin/factory and its pin. On a case-sensitive file system the
-# variant path does not exist; the case is reported as skipped there.
+# variant path does not exist; the case is reported as skipped there. The
+# same holds for --sandbox's overlap check (factory#51), below.
 # Usage: scripts/tests/run-attempt.test.sh
 set -uo pipefail
 
@@ -43,6 +44,21 @@ if [[ "${variant}" != "${CLONE}" && -d "${variant}/scripts" ]]; then
   grep -q "is inside the factory clone" <<<"${r}"; is "a case-variant path into the clone: says it is inside the clone" "$?" 0
 else
   echo "SKIP a case-variant path into the clone: case-sensitive file system (${variant} does not exist)"
+fi
+
+# --sandbox reviewer (factory#51): a working folder that is a case-variant
+# spelling of the notes repo is still refused as overlapping it. The roots come
+# from the config file.
+mkdir -p "${T}/notes" "${T}/scratch"
+: >"${T}/deny.txt"
+printf 'FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE="%s"\nFACTORY_NOTES_REPO="%s"\nFACTORY_SCRATCH_ROOT="%s"\n' "${T}/deny.txt" "${T}/notes" "${T}/scratch" >"${T}/config"
+nvariant="${T}/NOTES"
+if [[ -d "${nvariant}" ]]; then
+  err="$(FACTORY_CONFIG="${T}/config" "${CLONE}/scripts/run-attempt.sh" --prompt "${T}/prompt.md" --overlay "${T}/overlay.json" --workdir "${nvariant}" --out "${T}/out" --sandbox reviewer 2>&1 >/dev/null)"; rc=$?
+  is "--sandbox: a case-variant spelling of the notes repo as the working folder: refused (3)" "${rc}" 3
+  grep -q "overlaps the denied root the notes repo" <<<"${err}"; is "--sandbox: the case-variant refusal names the notes repo" "$?" 0
+else
+  echo "SKIP --sandbox case-variant notes repo: case-sensitive file system"
 fi
 
 # shellcheck disable=SC2016  # a literal backticked placeholder
