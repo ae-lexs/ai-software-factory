@@ -73,8 +73,14 @@ func refuse(format string, a ...any) error { return &Error{fmt.Sprintf(format, a
 type root struct {
 	name, path string
 	mayBeNew   bool // only the parent must exist
+	denyOnly   bool // a deny entry that may not exist yet: only absolute is required
 	real       string
 }
+
+// dataVolume is macOS's firmlinked spelling of the data volume. The sandbox
+// matches the canonical path, so a root spelled this way denies nothing
+// (review 1 F4, a sandbox-exec probe); it is refused.
+const dataVolume = "/System/Volumes/Data"
 
 // ForRole returns the block for role. Only `reviewer` exists (#140's first
 // use, #51 D1-D3): no network, no excluded command; Bash may read anything
@@ -89,27 +95,40 @@ func ForRole(role string, r Roots) (Block, error) {
 		{name: "the coordinator scratch (FACTORY_SCRATCH_ROOT)", path: r.Scratch},
 		{name: "the factory clone", path: r.Clone},
 	}
+	// Claude Code's own default write paths for sandboxed commands, which it
+	// opens outside allowWrite: its sandbox temp (p4a), /tmp/claude and
+	// ~/.npm/_logs (settings reference; probe rf1, attempt 2).
 	temps := []*root{
 		{name: "the per-user temp folder", path: r.UserTemp},
-		{name: "Claude Code's sandbox temp folder", path: r.ClaudeTemp},
+		{name: "Claude Code's sandbox temp folder", path: r.ClaudeTemp, denyOnly: true},
+		{name: "Claude Code's /tmp/claude", path: "/tmp/claude", denyOnly: true},
+		{name: "Claude Code's npm log folder", path: filepath.Join(r.Home, ".npm", "_logs"), denyOnly: true},
 	}
 	writes := []*root{
 		{name: "the working folder", path: r.Workdir},
 		{name: "the child's scratch", path: r.ChildScratch, mayBeNew: true},
 	}
-	if r.Home == "" {
-		return Block{}, refuse("sandbox: the home folder is not set")
-	}
-	home, err := os.Stat(r.Home)
-	if err != nil {
-		return Block{}, refuse("sandbox: the home folder %s can't be read: %v", r.Home, err)
+	var wide []os.FileInfo
+	for _, h := range []struct{ name, path string }{{"the home folder", r.Home}, {"the account's home folder", r.AccountHome}, {"/", "/"}} {
+		if h.path == "" {
+			return Block{}, refuse("sandbox: %s is not set", h.name)
+		}
+		fi, err := os.Stat(h.path)
+		if err != nil {
+			return Block{}, refuse("sandbox: %s %s can't be read: %v", h.name, h.path, err)
+		}
+		wide = append(wide, fi)
 	}
 	denied := slices.Concat(deny, temps)
+	var err error
 	for _, x := range slices.Concat(denied, writes) {
+		if x.path == dataVolume || strings.HasPrefix(x.path, dataVolume+"/") {
+			return Block{}, refuse("sandbox: %s %s uses the %s spelling, which the sandbox does not match; give the canonical path", x.name, x.path, dataVolume)
+		}
 		if x.real, err = resolve(x); err != nil {
 			return Block{}, err
 		}
-		if fi, serr := os.Stat(x.real); serr == nil && (x.real == "/" || os.SameFile(fi, home)) {
+		if fi, serr := os.Stat(x.real); serr == nil && slices.ContainsFunc(wide, func(w os.FileInfo) bool { return os.SameFile(fi, w) }) {
 			return Block{}, refuse("sandbox: %s %s is / or the home folder; a root that wide is refused", x.name, x.path)
 		}
 	}
@@ -151,6 +170,14 @@ func resolve(x *root) (string, error) {
 		return "", refuse("sandbox: %s %q is not an absolute path", x.name, x.path)
 	}
 	p, err := filepath.EvalSymlinks(x.path)
+	if err != nil && x.denyOnly && os.IsNotExist(err) {
+		// Not there yet: deny it as written, and also with its existing
+		// parent resolved (so /tmp/x is denied as /private/tmp/x too).
+		if parent, perr := filepath.EvalSymlinks(filepath.Dir(x.path)); perr == nil {
+			return filepath.Join(parent, filepath.Base(x.path)), nil
+		}
+		return filepath.Clean(x.path), nil
+	}
 	if err != nil && x.mayBeNew && os.IsNotExist(err) {
 		parent, perr := filepath.EvalSymlinks(filepath.Dir(x.path))
 		if perr != nil {
@@ -173,6 +200,10 @@ func resolve(x *root) (string, error) {
 	}
 	return p, nil
 }
+
+// Overlap reports whether the folders a and b are the same or one holds the
+// other, by file identity (see overlap).
+func Overlap(a, b string) bool { return overlap(a, b) }
 
 // overlap reports whether a is b, or one holds the other. It compares file
 // identity for each existing folder on the way up, never path text, so a

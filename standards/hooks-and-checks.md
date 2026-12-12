@@ -89,18 +89,29 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 **The reviewer's block** (`internal/sandbox`), built per launch from the local config file (never from the caller's environment):
 - `enabled`, `failIfUnavailable`: `true`. `allowUnsandboxedCommands`: `false`. `excludedCommands`: empty, so `docker` fails in the child and the coordinator runs Docker-based checks before the launch (#51 D-B a). `network.allowedDomains`: empty.
 - `filesystem.denyRead`: the notes repo (`FACTORY_NOTES_REPO`), the coordinator scratch (`FACTORY_SCRATCH_ROOT`) and the factory clone (#140 D3). The runtime snapshot is a separate folder and stays readable.
-- `filesystem.denyWrite`: the same three, plus the per-user temp folder and Claude Code's own sandbox temp folder `/tmp/claude-<uid>`.
+- `filesystem.denyWrite`: the same three, plus the per-user temp folder and Claude Code's own default write paths for sandboxed commands: its sandbox temp folder `/tmp/claude-<uid>`, `/tmp/claude` and `~/.npm/_logs`. Claude Code opens these outside `allowWrite`. The live probe in attempt 2 wrote to both of the last two under attempt 1's block. These three may not exist yet; each is denied as written.
 - `filesystem.allowWrite`: the child's working folder and `OUT/scratch`.
 - Every path is given in both macOS spellings (`/tmp` and `/private/tmp`, `/var` and `/private/var`).
 
 **What the live run showed** (2026-12-12, on #51). Each point changed the block:
 - **Claude Code's temp folder.** A sandboxed command's `TMPDIR` is `/tmp/claude-<uid>`, whatever the launcher sets, and Claude Code lets the command write there outside `allowWrite`. On a machine whose scratch root is that folder, a child could write into the coordinator's scratch. The `denyWrite` on it closes this. A temp-file call in the child therefore fails closed: `mktemp -d` fails, with or without `$TMPDIR`. A tool that needs a temp folder must be given `OUT/scratch/tmp` explicitly (the launcher sets the child's own `TMPDIR` there).
 - **The working folder.** The child's working folder is always writable, and a `denyWrite` beats an `allowWrite` under it. So the working folder is itself a write root. A reviewer runs in its `out/`, and the rest of its review folder is read-only.
-- **Sandbox unavailable.** With the sandbox unavailable, `failIfUnavailable` does not stop the child at startup. Each Bash command fails closed instead (`sandbox_apply: Operation not permitted`, exit 71), and the child's result still reads as a success. The coordinator can't tell from the result alone.
+- **Sandbox unavailable after startup.** `failIfUnavailable` stops the child at startup when Claude Code's own platform or dependency check fails. A sandbox that fails later, when each command is applied (in the probe, the child was nested in another `sandbox-exec`), does not stop the child. Each Bash command fails closed instead (`sandbox_apply: Operation not permitted`, exit 71), and the child's result still reads as a success. The coordinator can't tell from the result alone.
+
+**What else widens the write scope.** Claude Code adds `permissions.additionalDirectories` and the paths of Edit-family allow rules to a sandboxed command's write scope, and `--setting-sources user` merges the user settings' lists into the child's. So the launcher refuses them, both in the stage overlay and in the user settings. A user-level `sandbox` block is refused too: once #146 reinstalls one with `docker *` excluded, it would run `docker` unsandboxed in every reviewer child.
 
 **Refusals**, all before anything is written:
-- Exit 2: the overlay has its own `sandbox` block, or `OUT` already holds `scratch` or `overlay.json`.
-- Exit 3, naming the root: an unknown role; a root that is unset, relative, missing, not a folder, `/` or the home folder (compared by file identity); a write root that is, holds or sits inside any denied root.
+- **Exit 2:**
+  - the overlay has its own `sandbox` block (`null` included), `permissions.additionalDirectories`, or an Edit, Write, MultiEdit or NotebookEdit allow rule whose path is not inside the working folder;
+  - `OUT` and the working folder overlap, so the child could rewrite its own `--settings` file or snapshot;
+  - `OUT` already holds `scratch` or `overlay.json`.
+- **Exit 3:**
+  - the user settings can't be read, or they hold a `sandbox` block, `additionalDirectories`, or an Edit-family allow rule outside the working folder;
+  - naming the root: an unknown role;
+  - a root that is unset, relative, missing or not a folder;
+  - a root that is `/`, `$HOME` or the account's home (compared by file identity);
+  - a root spelled through `/System/Volumes/Data`, which the sandbox doesn't match;
+  - a write root that is, holds or sits inside any denied root.
 
 ## Shared scripts
 

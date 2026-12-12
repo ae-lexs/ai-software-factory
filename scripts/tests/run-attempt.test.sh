@@ -48,9 +48,8 @@ fi
 
 # --sandbox reviewer (factory#51): a working folder that is a case-variant
 # spelling of the notes repo is still refused as overlapping it. The roots come
-# from the config file; Claude Code's /tmp/claude-<uid> must exist (it does
-# wherever Claude Code has run; made here when it is missing).
-mkdir -p "${T}/notes" "${T}/scratch" "/tmp/claude-$(id -u)"
+# from the config file.
+mkdir -p "${T}/notes" "${T}/scratch"
 : >"${T}/deny.txt"
 printf 'FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE="%s"\nFACTORY_NOTES_REPO="%s"\nFACTORY_SCRATCH_ROOT="%s"\n' "${T}/deny.txt" "${T}/notes" "${T}/scratch" >"${T}/config"
 nvariant="${T}/NOTES"

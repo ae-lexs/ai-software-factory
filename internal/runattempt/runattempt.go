@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -67,17 +68,25 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
                    repo, the coordinator scratch or the clone
                    (FACTORY_NOTES_REPO and FACTORY_SCRATCH_ROOT, from the
                    config file only), can't write the per-user temp folder or
-                   Claude Code's /tmp/claude-<uid>, and may write only DIR
+                   Claude Code's own default write paths (/tmp/claude-<uid>,
+                   /tmp/claude, ~/.npm/_logs), and may write only DIR
                    (always writable in the sandbox, so for a reviewer DIR is
                    its out/) and OUT/scratch, whose tmp/ is the child's
                    TMPDIR. No network, no excluded command,
                    failIfUnavailable, allowUnsandboxedCommands false. User
                    settings are never written. Refused (exit 2) when the
-                   overlay has its own sandbox block or OUT holds scratch or
-                   overlay.json; refused (exit 3, naming the root) for an
+                   overlay has its own sandbox block (null included),
+                   permissions.additionalDirectories, or an Edit, Write,
+                   MultiEdit or NotebookEdit allow rule whose path is not
+                   inside DIR; when OUT and DIR overlap; or when OUT holds
+                   scratch or overlay.json. Refused (exit 3) when the user
+                   settings (~/.claude/settings.json, which the child loads)
+                   can't be read or hold any of those, or a sandbox block;
+                   and, naming the root, for an
                    unknown role, a root that is unset, relative, missing, not a
-                   folder, / or home, and a write root that is, holds or sits
-                   in a denied one
+                   folder, / or home ($HOME or the account's), spelled through
+                   /System/Volumes/Data, and a write root that is, holds or
+                   sits in a denied one
 
 Steps: check the inputs; read PUBLIC_ARTIFACT_DENY_FILE from the local config
 file only (never the caller's environment) and check it is a readable regular
@@ -113,12 +122,13 @@ func IsHelp(args []string) bool {
 
 // Opts is what one run reads.
 type Opts struct {
-	Clone      string                 // the factory clone (FACTORY_CLONE, set by the wrapper)
-	Env        config.Env             // the process environment
-	Claude     string                 // the claude binary; "" looks claude up on PATH
-	NewID      func() (string, error) // the session id; nil is a random UUID v4
-	UserTemp   string                 // --sandbox: the per-user temp folder; "" asks getconf (macOS) or takes /tmp
-	ClaudeTemp string                 // --sandbox: Claude Code's sandbox temp folder; "" is /tmp/claude-<uid>
+	Clone       string                 // the factory clone (FACTORY_CLONE, set by the wrapper)
+	Env         config.Env             // the process environment
+	Claude      string                 // the claude binary; "" looks claude up on PATH
+	NewID       func() (string, error) // the session id; nil is a random UUID v4
+	UserTemp    string                 // --sandbox: the per-user temp folder; "" asks getconf (macOS) or takes /tmp
+	ClaudeTemp  string                 // --sandbox: Claude Code's sandbox temp folder; "" is /tmp/claude-<uid>
+	AccountHome string                 // --sandbox: the account's home folder; "" reads the user database
 }
 
 const denyKey = "PUBLIC_ARTIFACT_DENY_FILE"
@@ -230,6 +240,9 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	var top map[string]json.RawMessage
 	if f.sandbox != "" {
 		if top, err = overlayWithoutSandbox(f.overlay); err != nil {
+			return "", "", err
+		}
+		if err = sandboxScope(f, top, o.Env.Getenv("HOME")); err != nil {
 			return "", "", err
 		}
 	}
@@ -884,10 +897,18 @@ func sandboxOverlay(f flags, o Opts, cfg *config.Config, top map[string]json.Raw
 	if claudeTemp == "" {
 		claudeTemp = filepath.Join("/tmp", "claude-"+strconv.Itoa(os.Getuid()))
 	}
+	accountHome := o.AccountHome
+	if accountHome == "" {
+		u, err := user.Current()
+		if err != nil {
+			return nil, fail(NotReady, "sandbox: can't read the account's home folder: %v", err)
+		}
+		accountHome = u.HomeDir
+	}
 	b, err := sandbox.ForRole(f.sandbox, sandbox.Roots{
 		NotesRepo: cfg.Values["FACTORY_NOTES_REPO"], Scratch: cfg.Values["FACTORY_SCRATCH_ROOT"], Clone: o.Clone,
 		Workdir: f.workdir, ChildScratch: filepath.Join(f.out, "scratch"),
-		UserTemp: userTemp, ClaudeTemp: claudeTemp, Home: o.Env.Getenv("HOME"),
+		UserTemp: userTemp, ClaudeTemp: claudeTemp, Home: o.Env.Getenv("HOME"), AccountHome: accountHome,
 	})
 	if err != nil {
 		return nil, fail(NotReady, "%v", err)
@@ -945,4 +966,82 @@ func writeSandbox(out string, settings []byte) (string, string, error) {
 		return "", "", fail(NotReady, "sandbox: can't write %s: %v", p, err)
 	}
 	return p, tmp, nil
+}
+
+// editTools are the tools whose allow rules Claude Code adds to a sandboxed
+// command's write scope (settings reference; review 1 F1).
+var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
+
+// sandboxScope refuses, before anything is written, what would widen the
+// child's write scope past --workdir and OUT/scratch (review 1 F1, F2, F3):
+// OUT and the working folder overlapping (the child could rewrite its own
+// --settings file or snapshot), and, in the stage overlay (exit 2) or the
+// user settings that --setting-sources user loads (exit 3), a sandbox block,
+// permissions.additionalDirectories, or an Edit-family allow rule whose path
+// is not inside the working folder.
+func sandboxScope(f flags, top map[string]json.RawMessage, home string) error {
+	if sandbox.Overlap(f.out, f.workdir) {
+		return fail(Usage, "--out %s overlaps the working folder %s; the child can always write its working folder, so it could rewrite OUT/overlay.json and the snapshot", f.out, f.workdir)
+	}
+	wd, err := filepath.EvalSymlinks(f.workdir)
+	if err != nil {
+		return fail(Usage, "--workdir %s can't be resolved: %v", f.workdir, err)
+	}
+	if why := writeScope(top["permissions"], wd); why != "" {
+		return fail(Usage, "overlay %s: %s; with --sandbox the child writes only its working folder and OUT/scratch", f.overlay, why)
+	}
+	us := filepath.Join(home, ".claude", "settings.json")
+	b, err := os.ReadFile(us) //nolint:gosec // G304: the user settings --setting-sources user loads
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fail(NotReady, "sandbox: the user settings %s can't be read: %v", us, err)
+	}
+	var ut map[string]json.RawMessage
+	if err := json.Unmarshal(b, &ut); err != nil || ut == nil {
+		return fail(NotReady, "sandbox: the user settings %s are not a JSON object; the child would load them", us)
+	}
+	if _, ok := ut["sandbox"]; ok {
+		return fail(NotReady, "sandbox: the user settings %s have a sandbox block, which would merge into the child's (excludedCommands and the path lists add up across settings files)", us)
+	}
+	if why := writeScope(ut["permissions"], wd); why != "" {
+		return fail(NotReady, "sandbox: the user settings %s: %s, which would merge into the child's write scope", us, why)
+	}
+	return nil
+}
+
+// writeScope says how a permissions object widens the sandbox's write scope
+// past wd, or "" when it doesn't.
+func writeScope(raw json.RawMessage, wd string) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var p struct {
+		Allow []string        `json:"allow"`
+		Dirs  json.RawMessage `json:"additionalDirectories"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return "permissions can't be read"
+	}
+	if d := strings.TrimSpace(string(p.Dirs)); d != "" && d != "null" && d != "[]" {
+		return "permissions.additionalDirectories is set"
+	}
+	for _, r := range p.Allow {
+		name, spec, has := strings.Cut(r, "(")
+		if !editTools[name] || !has {
+			continue
+		}
+		spec = strings.TrimSuffix(spec, ")")
+		inside := strings.HasPrefix(spec, "/"+wd+"/")
+		for _, seg := range strings.Split(spec, "/") {
+			if seg == ".." || seg == "." {
+				inside = false
+			}
+		}
+		if !inside {
+			return fmt.Sprintf("the allow rule %q writes outside the working folder", r)
+		}
+	}
+	return ""
 }
