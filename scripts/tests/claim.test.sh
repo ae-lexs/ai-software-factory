@@ -125,5 +125,17 @@ rm -r "${T}/work/5"
 check "#168 the same claim once it is gone"              0 "${HERE}/claim.sh" claim "${m4}" sess-F168
 check "#168 release"                                     0 "${HERE}/claim.sh" release "${m4}" sess-F168
 
+# factory#168 review 1 F1: a key get refuses (a mapping value) is never read
+# as '' inside an echo or an argument: resume exits with get's 2, checkpoint
+# writes no row.
+mkdir -p "${T}/work/6"; m6="${T}/work/6/manifest.md"
+sed -e 's/^owner: .*/owner: {a: b}/' -e 's/^id: 3$/id: 6/' "${m3}" >"${m6}"
+check "#168 F1 resume, owner a mapping: 2"               2 "${HERE}/resume.sh" "${m6}"
+sed -e 's/^owner: .*/owner: sess-F168b/' -e 's/^stage: .*/stage: {a: b}/' -e 's/^id: 3$/id: 6/' "${m3}" >"${m6}"
+cp "${m6}" "${T}/m6.before"
+check "#168 F1 checkpoint, stage a mapping: 2"           2 "${HERE}/checkpoint.sh" "${m6}" "x" sess-F168b
+check "#168 F1 the refused checkpoint wrote nothing"     0 cmp -s "${T}/m6.before" "${m6}"
+rm -r "${T}/work/6"
+
 echo "claim: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
