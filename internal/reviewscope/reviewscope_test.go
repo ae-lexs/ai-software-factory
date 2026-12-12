@@ -191,6 +191,14 @@ func newFx(t *testing.T) *fx {
 	gitT(t, f.repo, "checkout", "-q", "-b", "feat")
 	put(t, filepath.Join(f.repo, "a.txt"), "changed on the branch\n")
 	put(t, filepath.Join(f.repo, "docs", "b.md"), "new file\n")
+	// Review 1 F1: the PR's own .gitattributes must not shape head/.
+	put(t, filepath.Join(f.repo, ".gitattributes"), "hidden.sh export-ignore\nsubst.txt export-subst\n")
+	put(t, filepath.Join(f.repo, "hidden.sh"), "echo hidden\n")
+	put(t, filepath.Join(f.repo, "subst.txt"), "$Format:%H$\n")
+	// Review 1 F2 (b): a symlink in the head is skipped.
+	if err := os.Symlink("../notes", filepath.Join(f.repo, "lnk")); err != nil {
+		t.Fatal(err)
+	}
 	gitT(t, f.repo, "add", "-A")
 	gitT(t, f.repo, "commit", "-q", "-m", "change")
 	f.head = gitT(t, f.repo, "rev-parse", "HEAD")
@@ -200,6 +208,10 @@ func newFx(t *testing.T) *fx {
 	put(t, filepath.Join(f.work, "review.md"), "---\ntype: review\n---\n")
 	put(t, filepath.Join(f.work, "gate-"+f.head+".log"), "gate-check: PASS "+f.head+"\n")
 	put(t, filepath.Join(f.work, "notes-private.md"), "not handed\n")
+	// Review 1 F3: an earlier review that is a symlink is skipped.
+	if err := os.Symlink(filepath.Join(f.work, "notes-private.md"), filepath.Join(f.work, "review-9.md")); err != nil {
+		t.Fatal(err)
+	}
 	f.prBody = filepath.Join(base, "pr-body.md")
 	put(t, f.prBody, "Refs #7\n")
 	f.check = filepath.Join(base, "ci.txt")
@@ -239,6 +251,8 @@ func TestBuild(t *testing.T) {
 		"pr-body.md":                     "Refs #7\n",
 		"head/a.txt":                     "changed on the branch\n",
 		"head/docs/b.md":                 "new file\n",
+		"head/hidden.sh":                 "echo hidden\n",
+		"head/subst.txt":                 "$Format:%H$\n",
 		"earlier/review-1.log":           "VERDICT: FAIL\n",
 		"earlier/review.md":              "---\ntype: review\n---\n",
 		"checks/gate-" + f.head + ".log": "gate-check: PASS " + f.head + "\n",
@@ -255,6 +269,11 @@ func TestBuild(t *testing.T) {
 	}
 	if _, serr := os.Stat(filepath.Join(dir, "head", ".git")); serr == nil {
 		t.Error("head/ holds .git; it must be a plain tree, not a worktree into the clone")
+	}
+	for _, p := range []string{"head/lnk", "earlier/review-9.md"} {
+		if _, serr := os.Lstat(filepath.Join(dir, p)); serr == nil {
+			t.Errorf("%s was handed; symlinks are skipped", p)
+		}
 	}
 	if _, serr := os.Stat(filepath.Join(dir, "earlier", "notes-private.md")); serr == nil {
 		t.Error("a work-folder file that is not a review was handed")
@@ -296,25 +315,41 @@ func TestBuildScopeSubset(t *testing.T) {
 // leaves no review folder behind.
 func TestBuildRefusals(t *testing.T) {
 	cases := map[string]func(f *fx, in *Inputs){
-		"attempt 0":                    func(f *fx, in *Inputs) { in.Attempt = 0 },
-		"manifest unreadable":          func(f *fx, in *Inputs) { in.Manifest = filepath.Join(f.base, "nope.md") },
-		"manifest without id":          func(f *fx, in *Inputs) { put(f.t, in.Manifest, "---\ntype: manifest\nrepo: o/r\n---\n") },
-		"head not 40 hex":              func(f *fx, in *Inputs) { in.Head = "abc" },
-		"head not a commit":            func(f *fx, in *Inputs) { in.Head = strings.Repeat("a", 40) },
-		"no origin/main":               func(f *fx, in *Inputs) { gitT(f.t, f.repo, "update-ref", "-d", "refs/remotes/origin/main") },
-		"spec.md missing":              func(f *fx, in *Inputs) { _ = os.Remove(filepath.Join(f.work, "spec.md")) },
-		"pr body missing":              func(f *fx, in *Inputs) { in.PRBody = "" },
-		"pr body unreadable":           func(f *fx, in *Inputs) { in.PRBody = filepath.Join(f.base, "nope") },
-		"a check that is a folder":     func(f *fx, in *Inputs) { in.Checks = []string{f.base} },
-		"two checks with one name":     func(f *fx, in *Inputs) { in.Checks = []string{f.check, f.check} },
-		"a check named like the gate":  func(f *fx, in *Inputs) { in.Checks = []string{filepath.Join(f.work, "gate-"+f.head+".log")} },
-		"deny file unreadable":         func(f *fx, in *Inputs) { in.DenyFile = filepath.Join(f.base, "nope") },
-		"root relative":                func(f *fx, in *Inputs) { in.Root = "runs" },
-		"root missing":                 func(f *fx, in *Inputs) { in.Root = filepath.Join(f.base, "nope") },
-		"root inside the notes repo":   func(f *fx, in *Inputs) { in.Root = f.work },
-		"root inside the scratch":      func(f *fx, in *Inputs) { in.Root = f.roots.Scratch },
-		"an unknown scope name":        func(f *fx, in *Inputs) { in.Scope = []string{"spec", "notes"} },
-		"an empty scope":               func(f *fx, in *Inputs) { in.Scope = nil },
+		"attempt 0":                   func(f *fx, in *Inputs) { in.Attempt = 0 },
+		"manifest unreadable":         func(f *fx, in *Inputs) { in.Manifest = filepath.Join(f.base, "nope.md") },
+		"manifest without id":         func(f *fx, in *Inputs) { put(f.t, in.Manifest, "---\ntype: manifest\nrepo: o/r\n---\n") },
+		"head not 40 hex":             func(f *fx, in *Inputs) { in.Head = "abc" },
+		"head not a commit":           func(f *fx, in *Inputs) { in.Head = strings.Repeat("a", 40) },
+		"no origin/main":              func(f *fx, in *Inputs) { gitT(f.t, f.repo, "update-ref", "-d", "refs/remotes/origin/main") },
+		"spec.md missing":             func(f *fx, in *Inputs) { _ = os.Remove(filepath.Join(f.work, "spec.md")) },
+		"pr body missing":             func(f *fx, in *Inputs) { in.PRBody = "" },
+		"pr body unreadable":          func(f *fx, in *Inputs) { in.PRBody = filepath.Join(f.base, "nope") },
+		"a check that is a folder":    func(f *fx, in *Inputs) { in.Checks = []string{f.base} },
+		"two checks with one name":    func(f *fx, in *Inputs) { in.Checks = []string{f.check, f.check} },
+		"a check named like the gate": func(f *fx, in *Inputs) { in.Checks = []string{filepath.Join(f.work, "gate-"+f.head+".log")} },
+		"deny file unreadable":        func(f *fx, in *Inputs) { in.DenyFile = filepath.Join(f.base, "nope") },
+		"root relative":               func(f *fx, in *Inputs) { in.Root = "runs" },
+		"root missing":                func(f *fx, in *Inputs) { in.Root = filepath.Join(f.base, "nope") },
+		"root inside the notes repo":  func(f *fx, in *Inputs) { in.Root = f.work },
+		"root inside the scratch":     func(f *fx, in *Inputs) { in.Root = f.roots.Scratch },
+		"an unknown scope name":       func(f *fx, in *Inputs) { in.Scope = []string{"spec", "notes"} },
+		"an empty scope":              func(f *fx, in *Inputs) { in.Scope = nil },
+		"--check without checks":      func(f *fx, in *Inputs) { in.Scope = []string{"spec", "diff"} },
+		"root holds the denied roots": func(f *fx, in *Inputs) { in.Root = f.base },
+		"root inside the clone":       func(f *fx, in *Inputs) { in.Root = f.roots.Clone },
+		"deny file a folder":          func(f *fx, in *Inputs) { in.DenyFile = f.base },
+		"gate log a folder": func(f *fx, in *Inputs) {
+			g := filepath.Join(f.work, "gate-"+f.head+".log")
+			_ = os.Remove(g)
+			_ = os.Mkdir(g, 0o750)
+		},
+		"gate log a symlink": func(f *fx, in *Inputs) {
+			g := filepath.Join(f.work, "gate-"+f.head+".log")
+			_ = os.Remove(g)
+			if err := os.Symlink(filepath.Join(f.work, "notes-private.md"), g); err != nil {
+				f.t.Fatal(err)
+			}
+		},
 		"the folder exists already":    func(f *fx, in *Inputs) { _ = os.MkdirAll(filepath.Join(f.root, "review-7-2"), 0o750) },
 		"a staging folder left behind": func(f *fx, in *Inputs) { _ = os.MkdirAll(filepath.Join(f.root, "review-7-2.partial"), 0o750) },
 	}
@@ -339,6 +374,13 @@ func TestBuildRefusals(t *testing.T) {
 			}
 			if _, serr := os.Stat(filepath.Join(f.root, "review-7-2", "overlay.json")); serr == nil {
 				t.Fatalf("a refusal left an overlay: %v", err)
+			}
+			// Every input is checked before staging (review 1 F5): no
+			// refusal here leaves a .partial folder it made itself.
+			if name != "a staging folder left behind" {
+				if _, serr := os.Stat(filepath.Join(f.root, "review-7-2.partial")); serr == nil {
+					t.Fatalf("a refusal left a staging folder: %v", err)
+				}
 			}
 		})
 	}
@@ -379,7 +421,8 @@ func TestRunUsageAndConfig(t *testing.T) {
 			t.Errorf("%s: exit %d out %q, want 2 and nothing printed", name, code, out)
 		}
 	}
-	for _, k := range []string{"FACTORY_NOTES_REPO", "FACTORY_SCRATCH_ROOT"} {
+	valid := map[string]string{"FACTORY_NOTES_REPO": f.roots.Notes, "FACTORY_SCRATCH_ROOT": f.roots.Scratch, "PUBLIC_ARTIFACT_DENY_FILE": f.deny}
+	for _, k := range []string{"FACTORY_NOTES_REPO", "FACTORY_SCRATCH_ROOT", "PUBLIC_ARTIFACT_DENY_FILE"} {
 		bad := filepath.Join(f.base, "config-"+k)
 		var kept []string
 		for _, l := range strings.Split(read(t, cfg), "\n") {
@@ -388,8 +431,9 @@ func TestRunUsageAndConfig(t *testing.T) {
 			}
 		}
 		put(t, bad, strings.Join(kept, "\n"))
-		// The caller's environment never fills a root the file leaves out.
-		if code, _, errs := run(args, env{"FACTORY_CONFIG": bad, "HOME": home, k: f.base}); code != 3 || !strings.Contains(errs, k) {
+		// The caller's environment never fills a key the file leaves out,
+		// even with a valid value (review 1 F2 a).
+		if code, _, errs := run(args, env{"FACTORY_CONFIG": bad, "HOME": home, k: valid[k]}); code != 3 || !strings.Contains(errs, k+" is not set") {
 			t.Errorf("config without %s: exit %d, %q", k, code, errs)
 		}
 	}
