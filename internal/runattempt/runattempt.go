@@ -1083,13 +1083,13 @@ func writeClockOverlay(f flags, snap string, soft time.Time) (string, error) {
 		return "", fail(Usage, "%v", err)
 	}
 	var top map[string]any
-	if err := json.Unmarshal(b, &top); err != nil || top == nil {
+	if err = json.Unmarshal(b, &top); err != nil || top == nil {
 		return "", fail(Usage, "overlay %s is not a JSON object", f.overlay)
 	}
 	bin, e1 := shellWord(filepath.Join(snap, "bin", "factory"))
 	man, e2 := shellWord(f.manifest)
 	home, e3 := shellWord(snap)
-	if err := errors.Join(e1, e2, e3); err != nil {
+	if err = errors.Join(e1, e2, e3); err != nil {
 		return "", fail(Usage, "the clock hook: %v", err)
 	}
 	entry := map[string]any{"matcher": "*", "hooks": []any{map[string]any{

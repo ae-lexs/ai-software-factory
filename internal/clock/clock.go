@@ -47,7 +47,7 @@ func ReadBudgets(path string) (Budgets, error) {
 		return Budgets{}, fmt.Errorf("can't read %s: %w", path, err)
 	}
 	var f file
-	if err := yamlio.Decode(b, &f); err != nil {
+	if err = yamlio.Decode(b, &f); err != nil {
 		return Budgets{}, fmt.Errorf("%s can't be read: %w", path, err)
 	}
 	get := func(m map[string]any, field, key string) (int, error) {
@@ -132,7 +132,7 @@ func Rows(manifest []byte) ([]Row, error) {
 		}
 		t, err := time.Parse(time.RFC3339, m[1])
 		if err != nil {
-			return nil, fmt.Errorf("line %d: %v", i+1, err)
+			return nil, fmt.Errorf("line %d: %w", i+1, err)
 		}
 		out = append(out, Row{t, m[2], m[3]})
 	}
