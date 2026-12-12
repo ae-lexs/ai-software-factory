@@ -95,6 +95,10 @@ One row per stage close or notable event, appended, never rewritten.
 Stage: the stage, or "a → b" for a transition. Change: what was done; the gate
 evidence (commit, check run, artifact); anything notable (a re-run, a renamed
 test, a caveat on the timing). Short: a reader rebuilds the report from these rows.
+Rows only the coordinator writes, never the child: "run (attempt)" (factory
+run-attempt, its launch and end, #138) and "run (iteration)" (factory
+iteration, after each child: the stage's exit predicate, moved, streak and
+next, from the checks' own output and the review's findings list, #139).
 -->
 
 | When (UTC) | Stage | Change |

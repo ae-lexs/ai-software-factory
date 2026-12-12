@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -216,7 +215,6 @@ func TestRecordRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sort.Strings(r.Failing)
 	if got.String() != s || strings.Join(got.Failing, "\x00") != strings.Join(r.Failing, "\x00") {
 		t.Fatalf("round trip: %q -> %q (%q)", s, got.String(), got.Failing)
 	}
@@ -338,9 +336,13 @@ func TestKindListsAgree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := regexp.MustCompile(`(?m)^\*\*Finding kinds\*\*.*$`).Find(contract)
+	line := regexp.MustCompile(`(?m)^- \*\*Finding kinds\*\*.*$`).Find(contract)
 	if line == nil {
-		t.Fatal("stages/review.md has no **Finding kinds** line")
+		t.Fatal("stages/review.md has no \"- **Finding kinds**\" line")
+	}
+	// The list is the line's first sentence; later sentences name other things.
+	if i := bytes.Index(line, []byte(". ")); i >= 0 {
+		line = line[:i]
 	}
 	var fromContract []string
 	for _, m := range regexp.MustCompile("`([a-z-]+)`").FindAllSubmatch(line, -1) {
@@ -428,8 +430,8 @@ repo: o/r
 
 type fixture struct {
 	dir, manifest, yaml string
-	s                  *stub
-	now                time.Time
+	s                   *stub
+	now                 time.Time
 }
 
 func newFixture(t *testing.T, rows ...string) *fixture {
@@ -460,9 +462,8 @@ func (f *fixture) run(t *testing.T, args ...string) (int, string, string) {
 			// Append like manifest.sh log does, so the next call reads it.
 			b, _ := os.ReadFile(m)
 			b = append(b, []byte(fmt.Sprintf("| %s | %s | %s |\n", f.now.Format(time.RFC3339), stage, text))...)
-			return os.WriteFile(m, b, 0o600)
+			return os.WriteFile(m, b, 0o600) //nolint:gosec // G703: the fixture's own manifest
 		},
-		Now: func() time.Time { return f.now },
 	}
 	code := Run(args, o, &out, &errb)
 	return code, out.String(), errb.String()
@@ -640,12 +641,12 @@ func TestRefusals(t *testing.T) {
 		}},
 		{"a log row that can't be read", 3, "log row", func(f *fixture) []string {
 			b, _ := os.ReadFile(f.manifest)
-			_ = os.WriteFile(f.manifest, append(b, []byte("| 2026-12-12T10:00:00Z broken\n")...), 0o600)
+			_ = os.WriteFile(f.manifest, append(b, []byte("| 2026-12-12T10:00:00Z broken\n")...), 0o600) //nolint:gosec // G703: the fixture's own manifest
 			return base(f, "execute", shaA)
 		}},
 		{"a run (iteration) row that can't be read", 3, "run (iteration)", func(f *fixture) []string {
 			b, _ := os.ReadFile(f.manifest)
-			_ = os.WriteFile(f.manifest, append(b, []byte("| 2026-12-12T10:00:00Z | run (iteration) | k=1 predicate=pass |\n")...), 0o600)
+			_ = os.WriteFile(f.manifest, append(b, []byte("| 2026-12-12T10:00:00Z | run (iteration) | k=1 predicate=pass |\n")...), 0o600) //nolint:gosec // G703: the fixture's own manifest
 			return base(f, "execute", shaA)
 		}},
 		{"unknown predicate in factory.yaml", 3, "stages.execute.exit", func(f *fixture) []string {
