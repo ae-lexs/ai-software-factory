@@ -148,6 +148,37 @@ func goCode(args ...string) int {
 	return Run(context.Background(), args, mapEnv{}, io.Discard, io.Discard)
 }
 
+// continuationOnly reports whether the one difference between Go and the
+// frozen shell reader is the one #188 decided (execute rule 7, Alexis
+// 2026-12-11): Go accepts an attempt whose previous prompt ran in this
+// session, as a continuation, and the shell refuses it, under every locale,
+// with its same-session message for that prompt and for no other reason.
+func continuationOnly(tb testing.TB, ref, prev string, args ...string) bool {
+	tb.Helper()
+	var out bytes.Buffer
+	if Run(context.Background(), args, mapEnv{}, &out, io.Discard) != Fresh || !strings.HasPrefix(out.String(), "session-check: continuation (") {
+		return false
+	}
+	for _, l := range locales {
+		cmd := osexec.Command("bash", append([]string{ref}, args...)...) //nolint:gosec // G204: the frozen reference reader, run on test inputs
+		cmd.Env = shellEnv(l)
+		var errs bytes.Buffer
+		cmd.Stdout, cmd.Stderr = io.Discard, &errs
+		var ee *osexec.ExitError
+		// The shell names the prompt through the --attempt path's own folder
+		// spelling (layout 1), so only its name is compared.
+		if err := cmd.Run(); !errors.As(err, &ee) || ee.ExitCode() != NotFresh {
+			return false
+		}
+		msg := strings.TrimSpace(errs.String())
+		if !strings.HasPrefix(msg, "session-check: FAILED. This is session "+args[len(args)-1]+", which ran the previous run (") ||
+			!strings.HasSuffix(msg, "/"+filepath.Base(prev)+"). Start a fresh session.") || strings.Count(msg, "\n") != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // promptSeeds: every prompt shape from attempts 1-3 (#102 reviews 1-3, I5).
 func promptSeeds() []string {
 	seeds := []string{
@@ -302,7 +333,8 @@ func FuzzAttempt(f *testing.F) {
 			ids = append(ids, decoySession)
 		}
 		for _, cur := range ids {
-			if goCode("--attempt", m, cur) == Fresh && shellRefuses(t, ref, "--attempt", m, cur) {
+			if goCode("--attempt", m, cur) == Fresh && shellRefuses(t, ref, "--attempt", m, cur) &&
+				(len(prev) == 0 || !continuationOnly(t, ref, filepath.Join(folder, "prompt-execute-1.md"), "--attempt", m, cur)) {
 				t.Fatalf("shell refuses, Go accepts: --attempt, layout %d, session %q, manifest %q, newest prompt %q, prompt before %q", layout%2, cur, manifest, own, prev)
 			}
 		}

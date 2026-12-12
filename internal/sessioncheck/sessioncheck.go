@@ -60,8 +60,10 @@ Usage: session-check.sh PREVIOUS_PROMPT [CURRENT_SESSION_ID]
                       prompt-execute-<n>.md in the manifest's folder (highest n,
                       read as a number). It must record this session, its Stage
                       entered must be the entered of the manifest's last execute
-                      entry, and the check above must pass against the prompt
-                      before it (the next lower number), if there is one. A name
+                      entry, and the prompt before it (the next lower number),
+                      if there is one, must be text and record a session: this
+                      one (a continuation: attempt 2 runs in the same session,
+                      execute rule 7, #188) or another. A name
                       with no number, a non-regular file, a duplicate number or
                       no prompt refuses with a message.
   CURRENT_SESSION_ID  defaults to $FACTORY_SESSION_ID, then $CLAUDE_CODE_SESSION_ID
@@ -83,7 +85,8 @@ invalid UTF-8, or a control character other than tab and newline (a CR
 included) anywhere in it is refused before any field is read, naming the
 line and column: a prompt with exit 1, a manifest with exit 2.
 
-Exit 0: different session (or no previous run). Exit 1: same session, the
+Exit 0: different session (or no previous run; or, with --attempt, a
+continuation). Exit 1: same session (without --attempt), the
 previous prompt records no session or is not text, or (--attempt) the attempt's own prompt is
 missing, ran in another session, or is not tied to the current execute entry,
 or the prompts can't be listed. Exit 2: usage, an unreadable file, an
@@ -337,7 +340,13 @@ type checker struct {
 }
 
 // checkPrev is the check against a previous prompt: Fresh, NotFresh or Usage.
-func (c checker) checkPrev(prev string) int {
+func (c checker) checkPrev(prev string) int { return c.checkPrevMode(prev, false) }
+
+// checkPrevMode is checkPrev; with continuation (--attempt, #188) a previous
+// execute prompt that ran in this session passes: attempt 2 runs in the same
+// session (rule 7, Alexis 2026-12-11). It must still record a session and be
+// text.
+func (c checker) checkPrevMode(prev string, continuation bool) int {
 	content, err := readText(prev)
 	if errors.Is(err, ErrNotText) {
 		fmt.Fprintf(c.stderr, "session-check: FAILED. %s %v, so a fresh session can't be proven.\n", prev, err)
@@ -351,6 +360,10 @@ func (c checker) checkPrev(prev string) int {
 	if recorded == "" {
 		fmt.Fprintf(c.stderr, "session-check: FAILED. %s records no session (no 'Ran in session' id), so a fresh session can't be proven.\n", prev)
 		return NotFresh
+	}
+	if recorded == c.cur && continuation {
+		fmt.Fprintf(c.stdout, "session-check: continuation (previous %s ran in this session; execute rule 7, #188)\n", recorded)
+		return Fresh
 	}
 	if recorded == c.cur {
 		fmt.Fprintf(c.stderr, "session-check: FAILED. This is session %s, which ran the previous run (%s). Start a fresh session.\n", c.cur, prev)
@@ -532,7 +545,7 @@ func (c checker) attempt(target string) int {
 		return NotFresh
 	}
 	if len(list) > 1 {
-		return c.checkPrev(list[len(list)-2].Path)
+		return c.checkPrevMode(list[len(list)-2].Path, true)
 	}
 	fmt.Fprintf(c.stdout, "session-check: first prompt of execute, %s in session %s\n", filepath.Base(own.Path), c.cur)
 	return Fresh

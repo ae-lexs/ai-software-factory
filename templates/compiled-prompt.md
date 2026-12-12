@@ -8,7 +8,7 @@ created: <YYYY-MM-DD>
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.9 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2; v0.8: a field ends at the next **Label:** on its line, #102; v0.9: two execute attempts, then merge or park, #177).
+Compiled prompt template v0.10 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2; v0.8: a field ends at the next **Label:** on its line, #102; v0.9: two execute attempts, then merge or park, #177; v0.10: execute attempt 2 continues in the same session, #188).
 Frontmatter: checked against schemas/compiled-prompt.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh compiled-prompt OWNER/REPO#N),
 never by hand. A phase prompt (not a work item's) names `phase:` in place
@@ -31,11 +31,14 @@ before or after it is allowed (#41). The field ends at the next **Label:** on
 its line (#102 D2 a): an id written without backticks before another field is
 no id, and the check refuses it. The manifest's owner holds a session id
 only while a stage is claimed; this field keeps it. Before step 1, the run
-checks it is not the session that ran the previous prompt, and stops if it is:
+checks it is not the session that ran the previous prompt (except an execute
+retry after a failed review), and stops if it is:
   scripts/session-check.sh <previous prompt>|none
-and, in execute, that this attempt has its own prompt (#41):
+and, in execute, that this attempt has its own prompt (#41); a previous
+prompt from this same session passes, as a continuation (rule 7, #188):
   scripts/session-check.sh --attempt <manifest>
-factory-new refuses to write a prompt in the session that ran the newest one.
+factory-new refuses to write a prompt in the session that ran the newest one,
+except an execute prompt (#188).
 Stage entered: on its own line, so it is never read as the Ran in session id
 (#41 review attempt 3 Q1). Filled by factory-new with the `entered` time of the manifest's
 current entry when it is this prompt's stage; --attempt refuses a newest prompt
@@ -60,8 +63,8 @@ prompt (#41 review attempt 2 N2).
 
 ## Standing rules
 
-- Fresh session: `scripts/session-check.sh <previous prompt>` passes before step 1; if it fails, stop and report.
-- Execute: once this prompt is written and its Ran in session filled, `scripts/session-check.sh --attempt <manifest>` passes before step 1; if it fails, stop and report.
+- Fresh session (except an execute retry after a failed review, rule 7): `scripts/session-check.sh <previous prompt>` passes before step 1; if it fails, stop and report.
+- Execute: once this prompt is written and its Ran in session filled, `scripts/session-check.sh --attempt <manifest>` passes before step 1; if it fails, stop and report. Attempt 2 continues in this session; its review runs in a fresh context (`stages/execute.md` rule 7).
 - Before writing code, read the Known failure classes (`standards/hooks-and-checks.md`, K1-K5) and follow each row (`stages/execute.md` limit 8).
 - The limits from the stage contract (execute: never weaken a check; stay within the spec; two execute attempts, then merge or park; one recorded re-run for infrastructure failures).
 - Where commits go (direct to `main`, or a PR branch from `main`).

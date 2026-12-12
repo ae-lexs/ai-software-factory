@@ -30,7 +30,10 @@ P() { # file session [entered]
   prompt "$1" "**Ran in session:** ${BT}$2${BT}" "**Stage entered:** ${BT}${3:-$(SE "${d}")}${BT}"
 }
 
-# factory-new.sh compiled-prompt refuses a new prompt in the session that ran the previous one.
+# factory-new.sh compiled-prompt writes execute attempt 2 in the session that
+# ran attempt 1 (#188: rule 7, Alexis 2026-12-11), and in another session too.
+# A prompt of any other stage is still refused in the session that ran the
+# previous one: a review runs in a fresh context.
 # Each fixture has a manifest in an execute entry: since #102 Q2, factory-new
 # refuses to write a prompt without one (cases below).
 FW="${T}/fw"; mkm "${FW}/7" 1
@@ -38,11 +41,18 @@ printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FW}" >"${T}/fw.config"
 prompt "${FW}/7/prompt-execute-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
 nw() { env FACTORY_CONFIG="${T}/fw.config" FACTORY_SESSION_ID="$1" "${HERE}/factory-new.sh" compiled-prompt acme/app#7 >/dev/null 2>&1; }
 nw aaaa-1111; rc=$?
-if [[ ${rc} -eq 1 && ! -e "${FW}/7/prompt-execute-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-printf '%-4s %-40s want=1 got=%s\n' "${s}" "factory-new: same session as the previous prompt: refused, no file" "${rc}"
-nw bbbb-2222; rc=$?
 if [[ ${rc} -eq 0 && -e "${FW}/7/prompt-execute-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-printf '%-4s %-40s want=0 got=%s\n' "${s}" "factory-new: another session: prompt-execute-2 written" "${rc}"
+printf '%-4s %-40s want=0 got=%s\n' "${s}" "factory-new: execute, same session as the previous prompt: prompt-execute-2 written (#188)" "${rc}"
+nw bbbb-2222; rc=$?
+if [[ ${rc} -eq 0 && -e "${FW}/7/prompt-execute-3.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-40s want=0 got=%s\n' "${s}" "factory-new: another session: prompt-execute-3 written" "${rc}"
+FR="${T}/fr"; mkdir -p "${FR}/7"
+printf -- '---\ntype: manifest\nschema_version: 1\nid: 7\nstage: review\nstages:\n  - name: review\n    entered: 2026-12-05T01:00:00Z\n    left: null\n    gate_evidence: null\n---\n' >"${FR}/7/manifest.md"
+printf 'FACTORY_REPOS=( "acme/app|%s|/nowhere" )\n' "${FR}" >"${T}/fr.config"
+prompt "${FR}/7/prompt-review-1.md" "**Ran in session:** ${BT}aaaa-1111${BT}"
+env FACTORY_CONFIG="${T}/fr.config" FACTORY_SESSION_ID=aaaa-1111 "${HERE}/factory-new.sh" compiled-prompt acme/app#7 stage=review >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 1 && ! -e "${FR}/7/prompt-review-2.md" ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-40s want=1 got=%s\n' "${s}" "factory-new: review, same session as the previous prompt: refused, no file (#188)" "${rc}"
 # Review F1 (a), one rule in both places: factory-new numbers after the highest
 # prompt, so the prompt it writes is the newest one --attempt reads.
 FG="${T}/fg"; mkm "${FG}/7" 1
