@@ -5,6 +5,7 @@
 // factory#163: `factory hook session-tmpdir|delete-guard`, behind the two
 // Claude Code hook wrappers in hooks/.
 // factory#178: `factory preflight`, behind scripts/preflight.sh.
+// factory#168: `factory manifest get`, behind scripts/manifest.sh get.
 package main
 
 import (
@@ -15,6 +16,7 @@ import (
 
 	"github.com/ae-lexs/ai-software-factory/internal/config"
 	"github.com/ae-lexs/ai-software-factory/internal/deleteguard"
+	"github.com/ae-lexs/ai-software-factory/internal/manifest"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
@@ -26,7 +28,7 @@ import (
 var version = "dev"
 
 const usage = `usage: factory version | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
-       factory hook session-tmpdir|delete-guard | factory preflight
+       factory hook session-tmpdir|delete-guard | factory preflight | factory manifest get ...
 
   factory version            print this binary's version (no pin check)
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
@@ -35,6 +37,7 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
   factory session-check ...  the fresh-session check; factory session-check --help
   factory hook NAME          a Claude Code hook, the payload on stdin; factory hook NAME --help
   factory preflight          is this session's setup ready for a run; factory preflight --help
+  factory manifest get ...   one key of a manifest's frontmatter; factory manifest --help
 
 With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
 version and pin first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
@@ -106,6 +109,20 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			return config.Usage
 		}
 		return preflight.Run(ctx, args[1:], preflight.Opts{Clone: clone, Own: version, Env: env, Runner: preflight.Exec{}}, stdout, stderr)
+	case "manifest":
+		// The pin first, as for config: exit 3 means only "refused pin";
+		// manifest get's own codes are 0 and 2 (ADR-001 D2, D5; #145 spec D3).
+		if manifest.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, manifest.Help)
+			return config.OK
+		}
+		if clone := env.Getenv("FACTORY_CLONE"); clone != "" {
+			if err := pin.Check(ctx, clone, version); err != nil {
+				fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+				return config.Refused
+			}
+		}
+		return manifest.Run(ctx, args[1:], env, stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
 		return config.OK
