@@ -35,9 +35,9 @@ const promptTmpl = "**Prompt id:** `137-execute-1` · **Stage:** execute\n" +
 const goodOverlay = `{"permissions":{"allow":["Read","Grep"],"defaultMode":"dontAsk"}}`
 
 // git runs git in dir with a fixed identity, failing the test on an error.
-func git(t *testing.T, dir string, args ...string) string {
+func tgit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(context.Background(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main", "-c", "advice.detachedHead=false"}, args...)...)
+	cmd := exec.CommandContext(context.Background(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main", "-c", "advice.detachedHead=false"}, args...)...) //nolint:gosec // G204: a test's own git calls
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -62,7 +62,7 @@ func makeWritable(t *testing.T, root string) {
 	t.Cleanup(func() {
 		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err == nil {
-				_ = os.Chmod(p, 0o700)
+				_ = os.Chmod(p, 0o700) //nolint:gosec // G122: a test's cleanup of its own temp folder
 			}
 			return nil
 		})
@@ -84,17 +84,17 @@ func newFx(t *testing.T) *fx {
 	d := t.TempDir()
 	makeWritable(t, d)
 	f := &fx{dir: d, origin: filepath.Join(d, "origin.git"), clone: filepath.Join(d, "clone")}
-	git(t, d, "init", "--bare", "-q", f.origin)
-	git(t, d, "init", "-q", f.clone)
+	tgit(t, d, "init", "--bare", "-q", f.origin)
+	tgit(t, d, "init", "-q", f.clone)
 	write(t, filepath.Join(f.clone, "factory.yaml"), "tooling:\n  factory:\n    version: 9.9.9\n", 0o600)
 	write(t, filepath.Join(f.clone, ".gitignore"), "bin/\n", 0o600)
 	write(t, filepath.Join(f.clone, "scripts", "x.sh"), "#!/bin/sh\n", 0o700)
-	git(t, f.clone, "add", "-A")
-	git(t, f.clone, "commit", "-q", "-m", "init")
-	git(t, f.clone, "remote", "add", "origin", f.origin)
-	git(t, f.clone, "push", "-q", "-u", "origin", "main")
+	tgit(t, f.clone, "add", "-A")
+	tgit(t, f.clone, "commit", "-q", "-m", "init")
+	tgit(t, f.clone, "remote", "add", "origin", f.origin)
+	tgit(t, f.clone, "push", "-q", "-u", "origin", "main")
 	write(t, filepath.Join(f.clone, "bin", "factory"), "#!/bin/sh\necho 9.9.9\n", 0o700)
-	f.sha = git(t, f.clone, "rev-parse", "HEAD")
+	f.sha = tgit(t, f.clone, "rev-parse", "HEAD")
 
 	f.deny = filepath.Join(d, "deny.txt")
 	write(t, f.deny, "private-name\n", 0o600)
@@ -105,10 +105,10 @@ func newFx(t *testing.T) *fx {
 	f.overlay = filepath.Join(d, "overlay.json")
 	write(t, f.overlay, goodOverlay, 0o600)
 	f.workdir = filepath.Join(d, "wt")
-	git(t, f.clone, "worktree", "add", "-q", "-b", "feat/137-x", f.workdir, "main")
+	tgit(t, f.clone, "worktree", "add", "-q", "-b", "feat/137-x", f.workdir, "main")
 	write(t, filepath.Join(f.workdir, "item.txt"), "item\n", 0o600)
-	git(t, f.workdir, "add", "-A")
-	git(t, f.workdir, "commit", "-q", "-m", "item")
+	tgit(t, f.workdir, "add", "-A")
+	tgit(t, f.workdir, "commit", "-q", "-m", "item")
 	f.out = filepath.Join(d, "run")
 	if err := os.MkdirAll(f.out, 0o750); err != nil {
 		t.Fatal(err)
@@ -226,7 +226,7 @@ func TestChildArguments(t *testing.T) {
 	}
 }
 
-func childEnv(t *testing.T, f *fx) map[string]string {
+func childEnvOf(t *testing.T, f *fx) map[string]string {
 	t.Helper()
 	m := map[string]string{}
 	for _, l := range strings.Split(readFile(t, filepath.Join(f.childLog, "env")), "\n") {
@@ -243,7 +243,7 @@ func TestChildEnvironmentIsAllowlisted(t *testing.T) {
 	if code, _, errs := f.run(t); code != OK {
 		t.Fatalf("exit %d; %s", code, errs)
 	}
-	env := childEnv(t, f)
+	env := childEnvOf(t, f)
 	for _, k := range []string{"SECRET_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_SESSION_ID"} {
 		if v, ok := env[k]; ok {
 			t.Errorf("child env carries %s=%s; it is not on the allowlist", k, v)
@@ -265,11 +265,11 @@ func TestFactoryHomeIsTheSnapshotSHA(t *testing.T) {
 	if code, _, errs := f.run(t); code != OK {
 		t.Fatalf("exit %d; %s", code, errs)
 	}
-	home := childEnv(t, f)["FACTORY_HOME"]
-	if got := git(t, home, "rev-parse", "HEAD"); got != f.sha {
+	home := childEnvOf(t, f)["FACTORY_HOME"]
+	if got := tgit(t, home, "rev-parse", "HEAD"); got != f.sha {
 		t.Errorf("FACTORY_HOME is at %s, want main's %s", got, f.sha)
 	}
-	if item := git(t, f.workdir, "rev-parse", "HEAD"); item == f.sha {
+	if item := tgit(t, f.workdir, "rev-parse", "HEAD"); item == f.sha {
 		t.Fatal("fixture: the item branch should differ from main")
 	}
 	if _, err := os.Stat(filepath.Join(home, "item.txt")); err == nil {
@@ -326,8 +326,8 @@ func TestClonePreflight(t *testing.T) {
 		setup func(t *testing.T, f *fx)
 		want  string
 	}{
-		{"detached HEAD", func(t *testing.T, f *fx) { t.Helper(); git(t, f.clone, "checkout", "-q", "--detach") }, "detached HEAD"},
-		{"on a branch", func(t *testing.T, f *fx) { t.Helper(); git(t, f.clone, "checkout", "-q", "-b", "topic") }, "is on topic, not main"},
+		{"detached HEAD", func(t *testing.T, f *fx) { t.Helper(); tgit(t, f.clone, "checkout", "-q", "--detach") }, "detached HEAD"},
+		{"on a branch", func(t *testing.T, f *fx) { t.Helper(); tgit(t, f.clone, "checkout", "-q", "-b", "topic") }, "is on topic, not main"},
 		{"dirty", func(t *testing.T, f *fx) { t.Helper(); write(t, filepath.Join(f.clone, "new.txt"), "x", 0o600) }, "is not clean"},
 		{"behind", func(t *testing.T, f *fx) { t.Helper(); f.pushFromElsewhere(t) }, "is behind origin/main"},
 		{"ahead", func(t *testing.T, f *fx) { t.Helper(); f.localCommit(t) }, "is ahead of origin/main"},
@@ -363,18 +363,18 @@ func TestClonePreflight(t *testing.T) {
 func (f *fx) pushFromElsewhere(t *testing.T) {
 	t.Helper()
 	other := filepath.Join(f.dir, "other")
-	git(t, f.dir, "clone", "-q", f.origin, other)
+	tgit(t, f.dir, "clone", "-q", f.origin, other)
 	write(t, filepath.Join(other, "o.txt"), "o", 0o600)
-	git(t, other, "add", "-A")
-	git(t, other, "commit", "-q", "-m", "other")
-	git(t, other, "push", "-q", "origin", "main")
+	tgit(t, other, "add", "-A")
+	tgit(t, other, "commit", "-q", "-m", "other")
+	tgit(t, other, "push", "-q", "origin", "main")
 }
 
 func (f *fx) localCommit(t *testing.T) {
 	t.Helper()
 	write(t, filepath.Join(f.clone, "l.txt"), "l", 0o600)
-	git(t, f.clone, "add", "-A")
-	git(t, f.clone, "commit", "-q", "-m", "local")
+	tgit(t, f.clone, "add", "-A")
+	tgit(t, f.clone, "commit", "-q", "-m", "local")
 }
 
 func TestDenyFile(t *testing.T) {
@@ -526,6 +526,9 @@ func TestWorkdirAndOut(t *testing.T) {
 		{"workdir a file", func(_ *testing.T, f *fx) []string {
 			return []string{"--prompt", f.prompt, "--overlay", f.overlay, "--workdir", f.prompt, "--out", f.out}
 		}, "not a folder"},
+		{"workdir is the clone", func(_ *testing.T, f *fx) []string {
+			return []string{"--prompt", f.prompt, "--overlay", f.overlay, "--workdir", f.clone, "--out", f.out}
+		}, "is the factory clone itself"},
 		{"out missing", func(_ *testing.T, f *fx) []string {
 			return []string{"--prompt", f.prompt, "--overlay", f.overlay, "--workdir", f.workdir, "--out", f.dir + "/nope"}
 		}, "--out"},

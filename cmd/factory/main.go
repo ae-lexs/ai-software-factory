@@ -6,6 +6,7 @@
 // Claude Code hook wrappers in hooks/.
 // factory#178: `factory preflight`, behind scripts/preflight.sh.
 // factory#168: `factory manifest get`, behind scripts/manifest.sh get.
+// factory#137: `factory run-attempt`, behind scripts/run-attempt.sh.
 package main
 
 import (
@@ -19,6 +20,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/manifest"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
+	"github.com/ae-lexs/ai-software-factory/internal/runattempt"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 	"github.com/ae-lexs/ai-software-factory/internal/sessiontmp"
 )
@@ -29,6 +31,7 @@ var version = "dev"
 
 const usage = `usage: factory version | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
        factory hook session-tmpdir|delete-guard | factory preflight | factory manifest get ...
+       factory run-attempt ...
 
   factory version            print this binary's version (no pin check)
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
@@ -38,11 +41,13 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
   factory hook NAME          a Claude Code hook, the payload on stdin; factory hook NAME --help
   factory preflight          is this session's setup ready for a run; factory preflight --help
   factory manifest get ...   one key of a manifest's frontmatter; factory manifest --help
+  factory run-attempt ...    one attempt as one headless child; factory run-attempt --help
 
 With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
 version and pin first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
 versions, when its pin differs from this binary's or can't be read (ADR-001 D5).
-preflight runs that check itself, as its fourth check, and needs FACTORY_CLONE.
+preflight runs that check itself, as its fourth check, and needs FACTORY_CLONE;
+run-attempt needs FACTORY_CLONE too.
 `
 
 type osEnv struct{}
@@ -123,6 +128,23 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			}
 		}
 		return manifest.Run(ctx, args[1:], env, stdout, stderr)
+	case "run-attempt":
+		// The pin first, as for config: exit 3 is also run-attempt's not
+		// ready, so a refused pin reads as not ready (ADR-001 D5).
+		if runattempt.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, runattempt.Help)
+			return config.OK
+		}
+		clone := env.Getenv("FACTORY_CLONE")
+		if clone == "" {
+			fmt.Fprintln(stderr, "run-attempt: usage: run it through scripts/run-attempt.sh, which sets FACTORY_CLONE")
+			return config.Usage
+		}
+		if err := pin.Check(ctx, clone, version); err != nil {
+			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+			return config.Refused
+		}
+		return runattempt.Run(ctx, args[1:], runattempt.Opts{Clone: clone, Env: env}, stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
 		return config.OK

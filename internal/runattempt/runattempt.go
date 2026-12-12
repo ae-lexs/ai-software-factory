@@ -1,15 +1,39 @@
-// Package runattempt is `factory run-attempt` (factory#137, S1 of #82).
-// Red stub: every case fails until the implementation lands.
+// Package runattempt is `factory run-attempt` (factory#137, S1 of #82): it
+// launches one attempt as one headless child, `claude -p`, in a fresh session
+// whose id the coordinator picks (#82 D1, D2), from a clone level with
+// origin/main and a read-only snapshot of it (D4), under an overlay with an
+// explicit tool allowlist where prompts are denied, never answered (D10).
+//
+// The order is fixed: every input is checked before the clone, the clone
+// before anything is written, and the prompt is filled only once the snapshot
+// exists, so a refusal before the launch leaves the prompt as it was.
 package runattempt
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/ae-lexs/ai-software-factory/internal/config"
+	"github.com/ae-lexs/ai-software-factory/internal/preflight"
+	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
+	"github.com/ae-lexs/ai-software-factory/internal/shconfig"
 )
 
-// Exit codes.
+// Exit codes: 0 accepted, 1 the child's result refused (not recorded), 2 usage
+// or a bad input, 3 not ready (the clone, the config, the deny file).
 const (
 	OK       = 0
 	Refused  = 1
@@ -17,15 +41,688 @@ const (
 	NotReady = 3
 )
 
-// Opts is what one run reads.
-type Opts struct {
-	Clone  string
-	Env    config.Env
-	Claude string
-	NewID  func() (string, error)
+// Help is the contract of scripts/run-attempt.sh and `factory run-attempt`.
+const Help = `factory run-attempt (scripts/run-attempt.sh): run one attempt as one headless
+child in a fresh session (factory#137, #82 D1, D2, D4, D10).
+
+Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
+  --prompt FILE    the stored compiled prompt; exactly one **Ran in session:**
+                   line, whose value is the placeholder ` + "`<session id>`" + ` alone
+  --overlay FILE   the stage's settings overlay (stages/overlays/<stage>.json):
+                   a JSON object, no duplicate key, top-level keys only
+                   permissions, hooks, sandbox, model; permissions.allow a
+                   non-empty list of rules; no permissions.ask; defaultMode
+                   absent or dontAsk
+  --workdir DIR    the child's own worktree (not the clone itself)
+  --out DIR        the attempt's folder: gets snapshot/ and, if accepted,
+                   result.json; refused if it already holds either
+
+Steps: check the inputs; read PUBLIC_ARTIFACT_DENY_FILE from the local config
+(as factory-config.sh env resolves it: the file, else the environment) and
+check it is a readable regular file; check the clone is on main, clean, level
+with origin/main after a fetch, and has bin/factory; add a detached worktree
+of main at OUT/snapshot with the clone's bin/factory, read-only; pick a
+session id U and write it into the prompt; run, in DIR, with the prompt on stdin:
+  claude -p --session-id U --output-format json --settings OVERLAY
+    --permission-mode dontAsk --permission-prompts none
+    --setting-sources user --strict-mcp-config
+The child's environment holds only HOME PATH USER LOGNAME SHELL LANG LC_ALL
+TERM TMPDIR (when set), FACTORY_HOME (the snapshot), FACTORY_CONFIG,
+PUBLIC_ARTIFACT_DENY_FILE and FACTORY_SESSION_ID (U). Never --bare, never
+bypassPermissions.
+
+Exit 0: accepted; the child's JSON is written to OUT/result.json. Exit 1: the
+child could not start, exited non-zero, printed no or unreadable JSON (one
+object, no duplicate key), a session_id other than U, or is_error true;
+nothing is recorded. Exit 2: usage or a bad input. Exit 3: not ready (the
+clone, the config, the deny file), or (factory) the clone's pin differs from
+this binary's.
+`
+
+// IsHelp reports whether args ask for the help text.
+func IsHelp(args []string) bool {
+	return len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help")
 }
 
-// Run is the subcommand.
-func Run(_ context.Context, _ []string, _ Opts, _, _ io.Writer) int { return -1 }
+// Opts is what one run reads.
+type Opts struct {
+	Clone  string                 // the factory clone (FACTORY_CLONE, set by the wrapper)
+	Env    config.Env             // the process environment
+	Claude string                 // the claude binary; "" looks claude up on PATH
+	NewID  func() (string, error) // the session id; nil is a random UUID v4
+}
 
-func checkOverlay(string) error { return nil }
+type exitError struct {
+	code int
+	msg  string
+}
+
+func (e *exitError) Error() string { return e.msg }
+
+func fail(code int, format string, a ...any) error {
+	return &exitError{code, fmt.Sprintf(format, a...)}
+}
+
+var errUsage = &exitError{Usage, "usage"}
+
+const usageLine = "run-attempt: usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR; run-attempt.sh --help"
+
+// Run is the subcommand: one line on stdout when accepted, one on stderr
+// otherwise; it returns the exit code.
+func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) int {
+	id, out, err := run(ctx, args, o)
+	if err == nil {
+		_, _ = fmt.Fprintf(stdout, "run-attempt: accepted session %s; result %s\n", id, filepath.Join(out, "result.json"))
+		return OK
+	}
+	if errors.Is(err, errUsage) {
+		_, _ = fmt.Fprintln(stderr, usageLine)
+		return Usage
+	}
+	var e *exitError
+	if !errors.As(err, &e) {
+		e = &exitError{Refused, err.Error()}
+	}
+	word := "refused"
+	if e.code == NotReady {
+		word = "not ready"
+	}
+	_, _ = fmt.Fprintf(stderr, "run-attempt: %s: %s\n", word, strings.ReplaceAll(e.msg, "\n", " "))
+	return e.code
+}
+
+type flags struct{ prompt, overlay, workdir, out string }
+
+func parseFlags(args []string) (flags, error) {
+	var f flags
+	dst := map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out}
+	seen := map[string]bool{}
+	for i := 0; i < len(args); i += 2 {
+		p, ok := dst[args[i]]
+		if !ok || seen[args[i]] || i+1 >= len(args) || args[i+1] == "" {
+			return f, errUsage
+		}
+		seen[args[i]] = true
+		abs, err := filepath.Abs(args[i+1])
+		if err != nil {
+			return f, errUsage
+		}
+		*p = abs
+	}
+	if len(seen) != len(dst) {
+		return f, errUsage
+	}
+	return f, nil
+}
+
+func run(ctx context.Context, args []string, o Opts) (id, out string, err error) {
+	f, err := parseFlags(args)
+	if err != nil {
+		return "", "", err
+	}
+	if err = checkDirs(f, o.Clone); err != nil {
+		return "", "", err
+	}
+	prompt, err := checkPrompt(f.prompt)
+	if err != nil {
+		return "", "", err
+	}
+	if err = checkOverlay(f.overlay); err != nil {
+		return "", "", fail(Usage, "%v", err)
+	}
+	cfg, err := config.Load(config.Path(o.Env), o.Env)
+	if err != nil {
+		return "", "", fail(NotReady, "the local config: %v", err)
+	}
+	if err = preflight.CheckDenyFile(cfg); err != nil {
+		return "", "", fail(NotReady, "%s", strings.TrimPrefix(err.Error(), preflight.ErrNotReady.Error()+": "))
+	}
+	sha, err := checkClone(ctx, o.Clone)
+	if err != nil {
+		return "", "", err
+	}
+	newID := o.NewID
+	if newID == nil {
+		newID = uuid4
+	}
+	if id, err = newID(); err != nil {
+		return "", "", fail(Refused, "can't pick a session id: %v", err)
+	}
+	snap := filepath.Join(f.out, "snapshot")
+	if err = snapshot(ctx, o.Clone, sha, snap); err != nil {
+		return "", "", err
+	}
+	filled, err := fillPrompt(f.prompt, prompt, id)
+	if err != nil {
+		return "", "", err
+	}
+	env := childEnv(o.Env, map[string]string{
+		"FACTORY_HOME": snap, "FACTORY_CONFIG": cfg.Path,
+		"PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"], "FACTORY_SESSION_ID": id,
+	})
+	res, err := launch(ctx, o.Claude, f, id, filled, env)
+	if err != nil {
+		return "", "", err
+	}
+	if err = checkResult(res, id); err != nil {
+		return "", "", err
+	}
+	if err = record(f.out, res); err != nil {
+		return "", "", err
+	}
+	return id, f.out, nil
+}
+
+func checkDirs(f flags, clone string) error {
+	for _, d := range []struct{ flag, path string }{{"--workdir", f.workdir}, {"--out", f.out}} {
+		fi, err := os.Stat(d.path)
+		if err != nil {
+			return fail(Usage, "%s %s can't be read: %v", d.flag, d.path, err)
+		}
+		if !fi.IsDir() {
+			return fail(Usage, "%s %s is not a folder", d.flag, d.path)
+		}
+	}
+	if w, c := realPath(f.workdir), realPath(clone); w != "" && w == c {
+		return fail(Usage, "--workdir %s is the factory clone itself; a child works in its own worktree", f.workdir)
+	}
+	for _, name := range []string{"result.json", "snapshot"} {
+		if _, err := os.Lstat(filepath.Join(f.out, name)); err == nil {
+			return fail(Usage, "--out %s already holds %s; each attempt has its own folder", f.out, name)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return fail(Usage, "--out %s: %s can't be read: %v", f.out, name, err)
+		}
+	}
+	return nil
+}
+
+func realPath(p string) string {
+	r, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return ""
+	}
+	return r
+}
+
+// readRegular reads a non-empty regular file; what is "prompt" or "overlay".
+func readRegular(what, path string) ([]byte, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s %s can't be read: %w", what, path, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s %s is not a regular file", what, path)
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the prompt or overlay the caller names
+	if err != nil {
+		return nil, fmt.Errorf("%s %s can't be read: %w", what, path, err)
+	}
+	if len(b) == 0 {
+		return nil, fmt.Errorf("%s %s is empty", what, path)
+	}
+	return b, nil
+}
+
+const (
+	ranTag      = "**Ran in session:**"
+	placeholder = "<session id>"
+)
+
+// labelRE is the next **Label:** that ends a field (#102 D2 a), as
+// session-check reads it.
+var labelRE = regexp.MustCompile(`\*\*[^*]+:\*\*`)
+
+// ranField returns the first line holding the Ran in session tag, how many
+// lines hold it, and that line's field text (up to the next **Label:**).
+func ranField(lines []string) (at, n int, field string) {
+	at = -1
+	for i, l := range lines {
+		if strings.Contains(l, ranTag) {
+			n++
+			if at < 0 {
+				at = i
+			}
+		}
+	}
+	if at < 0 {
+		return -1, 0, ""
+	}
+	field = lines[at][strings.Index(lines[at], ranTag)+len(ranTag):]
+	if loc := labelRE.FindStringIndex(field); loc != nil {
+		field = field[:loc[0]]
+	}
+	return at, n, field
+}
+
+// checkPrompt reads the prompt as text and checks its Ran in session field
+// is the backticked placeholder alone, on one line.
+func checkPrompt(path string) (string, error) {
+	b, err := readRegular("prompt", path)
+	if err != nil {
+		return "", fail(Usage, "%v", err)
+	}
+	if err := shconfig.CheckText(filepath.Base(path), b); err != nil {
+		return "", fail(Usage, "prompt %s can't be read as text: %v", path, err)
+	}
+	s := string(b)
+	_, n, field := ranField(strings.Split(s, "\n"))
+	switch {
+	case n == 0:
+		return "", fail(Usage, "prompt %s has no %s line", path, ranTag)
+	case n > 1:
+		return "", fail(Usage, "prompt %s has %d %s lines; it must have one", path, n, ranTag)
+	}
+	if got := sessioncheck.Field(s, "Ran in session", placeholder); got != "" {
+		return "", fail(Usage, "prompt %s already records session %s; a prompt is filled once", path, got)
+	}
+	if strings.Count(field, "`") != 2 || !strings.Contains(field, "`"+placeholder+"`") {
+		return "", fail(Usage, "prompt %s: its Ran in session value is not the placeholder `%s` alone", path, placeholder)
+	}
+	return s, nil
+}
+
+// fillPrompt writes `id` in place of the placeholder, replaces the file
+// atomically with its mode kept, and reads the field back as session-check does.
+func fillPrompt(path, s, id string) (string, error) {
+	lines := strings.Split(s, "\n")
+	at, _, _ := ranField(lines)
+	i := strings.Index(lines[at], ranTag) + len(ranTag)
+	lines[at] = lines[at][:i] + strings.Replace(lines[at][i:], "`"+placeholder+"`", "`"+id+"`", 1)
+	filled := strings.Join(lines, "\n")
+	if got := sessioncheck.Field(filled, "Ran in session", placeholder); got != id {
+		return "", fail(Refused, "prompt %s: the filled field reads back as %q, not %s", path, got, id)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return "", fail(Refused, "prompt %s can't be read: %v", path, err)
+	}
+	if err := writeAtomic(path, []byte(filled), fi.Mode().Perm()); err != nil {
+		return "", fail(Refused, "can't write the session id into the prompt %s: %v", path, err)
+	}
+	return filled, nil
+}
+
+func writeAtomic(path string, b []byte, mode fs.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	_, werr := tmp.Write(b)
+	cerr := tmp.Close()
+	if err := errors.Join(werr, cerr, os.Chmod(name, mode)); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	return nil
+}
+
+var errDuplicate = errors.New("duplicate key")
+
+// strictJSON checks b is exactly one JSON value in which no object repeats a
+// key: encoding/json keeps the last of two, so a repeated key is refused
+// rather than read one way here and maybe another by Claude Code.
+func strictJSON(b []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if err := walk(dec); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("more than one JSON value")
+	}
+	return nil
+}
+
+func walk(dec *json.Decoder) error {
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	d, ok := tok.(json.Delim)
+	if !ok {
+		return nil
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		if d == '{' {
+			k, kerr := dec.Token()
+			if kerr != nil {
+				return kerr
+			}
+			key, _ := k.(string)
+			if seen[key] {
+				return fmt.Errorf("%w %s", errDuplicate, key)
+			}
+			seen[key] = true
+		}
+		if err = walk(dec); err != nil {
+			return err
+		}
+	}
+	_, err = dec.Token()
+	return err
+}
+
+var (
+	overlayTop   = map[string]bool{"permissions": true, "hooks": true, "sandbox": true, "model": true}
+	overlayPerms = map[string]bool{"allow": true, "deny": true, "defaultMode": true, "additionalDirectories": true}
+)
+
+// checkOverlay refuses an overlay that could let a child be prompted, skip
+// permissions, or run anything beyond an explicit allowlist (#82 D10).
+func checkOverlay(path string) error {
+	b, err := readRegular("overlay", path)
+	if err != nil {
+		return err
+	}
+	if err = strictJSON(b); err != nil {
+		if errors.Is(err, errDuplicate) {
+			return fmt.Errorf("overlay %s: %w", path, err)
+		}
+		return fmt.Errorf("overlay %s is not valid JSON: %w", path, err)
+	}
+	var top map[string]json.RawMessage
+	if err = json.Unmarshal(b, &top); err != nil || top == nil {
+		return fmt.Errorf("overlay %s is not a JSON object", path)
+	}
+	for _, k := range sortedKeys(top) {
+		if !overlayTop[k] {
+			return fmt.Errorf("overlay %s: top-level key %s is not allowed (only permissions, hooks, sandbox, model)", path, k)
+		}
+	}
+	raw, ok := top["permissions"]
+	if !ok {
+		return fmt.Errorf("overlay %s has no permissions.allow (an explicit allowlist, #82 D10)", path)
+	}
+	var perms map[string]json.RawMessage
+	if err = json.Unmarshal(raw, &perms); err != nil || perms == nil {
+		return fmt.Errorf("overlay %s: permissions must be an object", path)
+	}
+	for _, k := range sortedKeys(perms) {
+		if k == "ask" {
+			return fmt.Errorf("overlay %s: permissions.ask is not allowed: a child's prompts are denied, never answered (#82 D10)", path)
+		}
+		if !overlayPerms[k] {
+			return fmt.Errorf("overlay %s: permissions.%s is not allowed (only allow, deny, defaultMode, additionalDirectories)", path, k)
+		}
+	}
+	if raw, ok = perms["allow"]; !ok {
+		return fmt.Errorf("overlay %s has no permissions.allow (an explicit allowlist, #82 D10)", path)
+	}
+	var allow []string
+	if err = json.Unmarshal(raw, &allow); err != nil {
+		return fmt.Errorf("overlay %s: permissions.allow must be a list of tool rules", path)
+	}
+	if len(allow) == 0 {
+		return fmt.Errorf("overlay %s: permissions.allow is empty", path)
+	}
+	for i, r := range allow {
+		if strings.TrimSpace(r) == "" {
+			return fmt.Errorf("overlay %s: permissions.allow[%d] is empty", path, i)
+		}
+	}
+	if raw, ok := perms["defaultMode"]; ok {
+		var mode string
+		if err = json.Unmarshal(raw, &mode); err != nil || mode != "dontAsk" {
+			if err != nil {
+				mode = string(raw)
+			}
+			return fmt.Errorf("overlay %s: permissions.defaultMode %s is refused; only dontAsk (never bypassPermissions, #82 D10)", path, mode)
+		}
+	}
+	return nil
+}
+
+func sortedKeys(m map[string]json.RawMessage) []string {
+	ks := make([]string, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	sort.Strings(ks)
+	return ks
+}
+
+// gitEnv is the process environment without GIT_* variables, so an exported
+// GIT_DIR or GIT_WORK_TREE can't point the clone checks at another repo.
+func gitEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GIT_") {
+			env = append(env, kv)
+		}
+	}
+	return env
+}
+
+func git(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204: git, with arguments this file fixes
+	cmd.Env = gitEnv()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// checkClone refuses unless the clone is on main, clean, level with
+// origin/main after a fetch, and has bin/factory (#82 D4); it returns main's SHA.
+func checkClone(ctx context.Context, clone string) (string, error) {
+	branch, err := git(ctx, clone, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil {
+		return "", fail(NotReady, "the clone %s is on a detached HEAD; check out main", clone)
+	}
+	if branch != "main" {
+		return "", fail(NotReady, "the clone %s is on %s, not main", clone, branch)
+	}
+	st, err := git(ctx, clone, "status", "--porcelain")
+	if err != nil {
+		return "", fail(NotReady, "can't read the clone's status: %v", err)
+	}
+	if st != "" {
+		return "", fail(NotReady, "the clone %s is not clean (git status --porcelain)", clone)
+	}
+	if _, err := git(ctx, clone, "fetch", "--quiet", "origin", "main"); err != nil {
+		return "", fail(NotReady, "can't fetch origin main in %s: %v", clone, err)
+	}
+	local, lerr := git(ctx, clone, "rev-parse", "--verify", "--quiet", "refs/heads/main^{commit}")
+	remote, rerr := git(ctx, clone, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}")
+	if lerr != nil || rerr != nil || local == "" || remote == "" {
+		return "", fail(NotReady, "can't read main and origin/main in %s", clone)
+	}
+	if local != remote {
+		return "", notLevel(ctx, clone)
+	}
+	if fi, err := os.Stat(filepath.Join(clone, "bin", "factory")); err != nil || !fi.Mode().IsRegular() {
+		return "", fail(NotReady, "the clone %s has no bin/factory; run make install in it", clone)
+	}
+	return local, nil
+}
+
+// notLevel names how main differs from origin/main: behind, ahead or diverged.
+func notLevel(ctx context.Context, clone string) error {
+	counts, err := git(ctx, clone, "rev-list", "--left-right", "--count", "refs/heads/main...refs/remotes/origin/main")
+	f := strings.Fields(counts)
+	if err != nil || len(f) != 2 {
+		return fail(NotReady, "main in %s is not level with origin/main", clone)
+	}
+	ahead, aerr := strconv.Atoi(f[0])
+	behind, berr := strconv.Atoi(f[1])
+	switch {
+	case aerr != nil || berr != nil:
+		return fail(NotReady, "main in %s is not level with origin/main", clone)
+	case ahead > 0 && behind > 0:
+		return fail(NotReady, "main in %s has diverged from origin/main (%d ahead, %d behind)", clone, ahead, behind)
+	case behind > 0:
+		return fail(NotReady, "main in %s is behind origin/main by %d commit(s); git pull --ff-only, then make install", clone, behind)
+	default:
+		return fail(NotReady, "main in %s is ahead of origin/main by %d commit(s); main moves only through a pull request", clone, ahead)
+	}
+}
+
+// snapshot adds a detached worktree of sha at dir, copies the clone's
+// bin/factory into it (the wrappers run <clone>/bin/factory, and bin/ is not
+// tracked), and takes the write bit off every file and folder in it.
+func snapshot(ctx context.Context, clone, sha, dir string) error {
+	if _, err := git(ctx, clone, "worktree", "add", "--detach", "--quiet", dir, sha); err != nil {
+		return fail(NotReady, "can't add the snapshot worktree at %s: %v", dir, err)
+	}
+	b, err := os.ReadFile(filepath.Join(clone, "bin", "factory")) //nolint:gosec // G304: the clone's own binary
+	if err != nil {
+		return fail(NotReady, "can't read %s/bin/factory: %v", clone, err)
+	}
+	// Every write below goes through an os.Root on the snapshot, so a symlink
+	// in the checked-out tree can't lead a write or a chmod outside it.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fail(NotReady, "can't open the snapshot %s: %v", dir, err)
+	}
+	defer func() { _ = root.Close() }()
+	if err = root.MkdirAll("bin", 0o750); err != nil {
+		return fail(NotReady, "can't copy bin/factory into the snapshot: %v", err)
+	}
+	if err = root.WriteFile("bin/factory", b, 0o500); err != nil {
+		return fail(NotReady, "can't copy bin/factory into the snapshot: %v", err)
+	}
+	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, werr error) error {
+		if werr != nil {
+			return werr
+		}
+		fi, ierr := d.Info()
+		if ierr != nil {
+			return ierr
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		return root.Chmod(p, fi.Mode().Perm()&^0o222)
+	})
+	if err != nil {
+		return fail(NotReady, "can't make the snapshot %s read-only: %v", dir, err)
+	}
+	return nil
+}
+
+// passThrough are the only variables of the coordinator's environment a child
+// gets (#82 D10): an API key, a token or the coordinator's own session id stays out.
+var passThrough = []string{"HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR"}
+
+func childEnv(env config.Env, set map[string]string) []string {
+	var out []string
+	for _, k := range passThrough {
+		if v := env.Getenv(k); v != "" {
+			out = append(out, k+"="+v)
+		}
+	}
+	keys := make([]string, 0, len(set))
+	for k := range set {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		out = append(out, k+"="+set[k])
+	}
+	return out
+}
+
+func launch(ctx context.Context, claude string, f flags, id, prompt string, env []string) ([]byte, error) {
+	if claude == "" {
+		p, err := exec.LookPath("claude")
+		if err != nil {
+			return nil, fail(Refused, "can't start the child: no claude on PATH: %v", err)
+		}
+		claude = p
+	}
+	cmd := exec.CommandContext(ctx, claude, //nolint:gosec // G204: claude, with the arguments #82 D2 and D10 fix
+		"-p", "--session-id", id, "--output-format", "json", "--settings", f.overlay,
+		"--permission-mode", "dontAsk", "--permission-prompts", "none",
+		"--setting-sources", "user", "--strict-mcp-config")
+	cmd.Dir = f.workdir
+	cmd.Env = env
+	cmd.Stdin = strings.NewReader(prompt)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return nil, fail(Refused, "the child exited %d: %s; nothing recorded", ee.ExitCode(), lastLine(stderr.String()))
+	}
+	if err != nil {
+		return nil, fail(Refused, "can't start the child %s: %v", claude, err)
+	}
+	return stdout.Bytes(), nil
+}
+
+func lastLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		s = s[i+1:]
+	}
+	if len(s) > 300 {
+		s = s[:300] + "..."
+	}
+	if s == "" {
+		return "(no stderr)"
+	}
+	return strings.ToValidUTF8(s, "?")
+}
+
+// checkResult refuses the child's JSON unless it is one object, with no
+// duplicate key, whose session_id is id and whose is_error is not true (#82 D2).
+func checkResult(b []byte, id string) error {
+	if len(bytes.TrimSpace(b)) == 0 {
+		return fail(Refused, "the child printed no result JSON; nothing recorded")
+	}
+	if err := strictJSON(b); err != nil {
+		if errors.Is(err, errDuplicate) {
+			return fail(Refused, "the child's result JSON has a %v; nothing recorded", err)
+		}
+		return fail(Refused, "the child's result JSON can't be read: %v; nothing recorded", err)
+	}
+	var r struct {
+		SessionID *string `json:"session_id"`
+		IsError   bool    `json:"is_error"`
+		Subtype   string  `json:"subtype"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		return fail(Refused, "the child's result JSON can't be read: %v; nothing recorded", err)
+	}
+	if r.SessionID == nil || *r.SessionID == "" {
+		return fail(Refused, "the child's result has no session_id; nothing recorded")
+	}
+	if *r.SessionID != id {
+		return fail(Refused, "the child's session_id %s is not %s, the id it was launched with; nothing recorded", *r.SessionID, id)
+	}
+	if r.IsError {
+		return fail(Refused, "the child reported an error (%s); nothing recorded", r.Subtype)
+	}
+	return nil
+}
+
+// record writes the accepted result to OUT/result.json, refusing to replace one.
+func record(out string, b []byte) error {
+	p := filepath.Join(out, "result.json")
+	if _, err := os.Lstat(p); err == nil {
+		return fail(Refused, "%s appeared during the attempt; not replaced", p)
+	}
+	if err := writeAtomic(p, b, 0o600); err != nil {
+		return fail(Refused, "can't write %s: %v", p, err)
+	}
+	return nil
+}
+
+// uuid4 is a random RFC 9562 version 4 UUID, the form --session-id takes.
+func uuid4() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
