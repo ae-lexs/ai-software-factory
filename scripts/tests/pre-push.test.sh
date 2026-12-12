@@ -17,6 +17,9 @@ HOOK="${HERE}/../.githooks/pre-push"
 tmp_dir T
 trap 'rm -rf "${T}"' EXIT
 
+# A session may export git identity variables; they override -c user.email, so
+# the fixtures' identities would not be the ones the cases name (#172).
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE
 g() { git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
 cfg() { printf 'FACTORY_REPOS=()\n%s\n' "$1" >"${T}/config"; }
 cfg 'FACTORY_COMMIT_IDENTITIES="t@example.invalid"'

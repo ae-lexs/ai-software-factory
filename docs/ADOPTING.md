@@ -170,6 +170,7 @@ Each phase or run ends with a report that someone who wasn't in the session can 
 ```sh
 FACTORY_HOME="<this repo's clone>"                     # factory preflight refuses another clone
 FACTORY_AGENT_ACCOUNT="<the gh login agents work as>"   # factory preflight refuses another account
+FACTORY_COMMIT_IDENTITIES="<email> <email>"              # .githooks/pre-push refuses a commit by anyone else
 FACTORY_REPOS=(
   "<owner>/<repo>|<work root>|<clone>"   # manifest: <work root>/<issue number>/manifest.md
 )
@@ -221,7 +222,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/notes-hook.sh`, `hooks/notes-pre-commit` | Install and run the notes-repo artifact hook | `scripts/tests/artifact-check.test.sh` |
 | `scripts/run-tests.sh` | `make test`: every suite; a `# needs: docker` suite is skipped without Docker only where `FACTORY_EXPECT_SKIPS` names it; a folder that is missing, not a folder, unreadable or holds no `*.test.sh` is refused with exit 2 (#113) | `scripts/tests/run-tests.test.sh` |
 | `scripts/shellcheck-baseline.sh`, `.shellcheck-baseline` | `make lint`: ShellCheck v0.11.0 against the committed baseline; `make lint-baseline` rewrites it | `scripts/tests/shellcheck-baseline.test.sh` |
-| `.githooks/pre-push`, `scripts/lib/gate-log.sh`, `.github/workflows/ci.yaml` | a push to `main` needs a `gate-check.sh` PASS log for the pushed SHA; other refs run `make ci-local`; CI runs the same targets on Linux and macOS | `scripts/tests/pre-push.test.sh` |
+| `.githooks/pre-push`, `scripts/lib/gate-log.sh`, `.github/workflows/ci.yaml` | every pushed commit's author and committer are in `FACTORY_COMMIT_IDENTITIES` (#172); a push to `main` needs a `gate-check.sh` PASS log for the pushed SHA; other refs run `make ci-local`; CI runs the same targets on Linux and macOS | `scripts/tests/pre-push.test.sh` |
 | `hooks/claude-delete-guard`, `scripts/claude-hook.sh` | The deletion guard: a Claude Code hook that denies deletes outside the allowed roots; `make install-claude-hook` adds it to the user settings | `scripts/tests/claude-delete-guard.test.sh` |
 
 ## References
@@ -240,6 +241,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-11 | v0.17.1. §9: the config key `FACTORY_COMMIT_IDENTITIES`, read by `.githooks/pre-push` (#172). |
 | 2026-12-11 | v0.17. §9: Preflight, `scripts/preflight.sh` (`factory preflight`), and the config key `FACTORY_AGENT_ACCOUNT` (#178). |
 | 2026-12-11 | v0.16.6. §9: a binary older than the `hook` subcommand (0.1.0, usage, exit 2) never reads the pin; the guard's wrapper keeps exit 2 only with its deny line, so that binary is denied with "run make install" (factory#163 review attempt 1 F2). |
 | 2026-12-11 | v0.16.5. §9: `make install` before the deletion guard; both hooks run `bin/factory hook` behind wrappers that map an unexpected exit to the hook's fail-closed code (factory#163, A1). |

@@ -30,10 +30,11 @@ const (
 )
 
 // The scalar keys, in `env`'s output order (factory#114 D7 appends FACTORY_HOME;
-// factory#178 adds FACTORY_AGENT_ACCOUNT before it, so FACTORY_HOME stays last).
+// factory#178 adds FACTORY_AGENT_ACCOUNT and factory#172 FACTORY_COMMIT_IDENTITIES
+// before it, so FACTORY_HOME stays last).
 var scalars = []string{
 	"PUBLIC_ARTIFACT_DENY_FILE", "FACTORY_PROMPTS", "FACTORY_REPORTS", "FACTORY_NOTES_REPO",
-	"FACTORY_TRACKER_BUDGET", "FACTORY_SCRATCH_ROOT", "FACTORY_PROJECTS_ROOT", "FACTORY_DELETE_ROOTS", "FACTORY_AGENT_ACCOUNT", "FACTORY_HOME",
+	"FACTORY_TRACKER_BUDGET", "FACTORY_SCRATCH_ROOT", "FACTORY_PROJECTS_ROOT", "FACTORY_DELETE_ROOTS", "FACTORY_AGENT_ACCOUNT", "FACTORY_COMMIT_IDENTITIES", "FACTORY_HOME",
 }
 
 const reposKey = "FACTORY_REPOS"
@@ -276,6 +277,8 @@ Keys (example: docs/ADOPTING.md §6):
       (read them through delete-roots, which checks them; factory#130)
   FACTORY_AGENT_ACCOUNT=<login>       the gh account agents work as; factory preflight
       (scripts/preflight.sh) refuses another one (factory#178)
+  FACTORY_COMMIT_IDENTITIES="<email> <email>"  the author and committer emails
+      .githooks/pre-push lets through; unset or empty refuses every push (factory#172)
   FACTORY_HOME=<dir>                  the factory clone (printed by env); factory
       preflight refuses a clone other than its own (factory#178)
 

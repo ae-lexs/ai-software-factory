@@ -89,7 +89,7 @@ func TestRunOutput(t *testing.T) {
 		{name: "roots", args: []string{"roots"}, want: "/notes/My Vault/w\n/w2\n"},
 		{name: "clones", args: []string{"clones"}, want: "/src/app\n/c2\n"},
 		{name: "env, the environment fills a key the config leaves out", env: mapEnv{"FACTORY_PROMPTS": "/from-env"}, args: []string{"env"},
-			want: "PUBLIC_ARTIFACT_DENY_FILE=/notes/deny\\ list.txt\nFACTORY_PROMPTS=/from-env\nFACTORY_REPORTS=''\nFACTORY_NOTES_REPO=''\nFACTORY_TRACKER_BUDGET=''\nFACTORY_SCRATCH_ROOT=''\nFACTORY_PROJECTS_ROOT=''\nFACTORY_DELETE_ROOTS=''\nFACTORY_AGENT_ACCOUNT=''\nFACTORY_HOME=''\n"},
+			want: "PUBLIC_ARTIFACT_DENY_FILE=/notes/deny\\ list.txt\nFACTORY_PROMPTS=/from-env\nFACTORY_REPORTS=''\nFACTORY_NOTES_REPO=''\nFACTORY_TRACKER_BUDGET=''\nFACTORY_SCRATCH_ROOT=''\nFACTORY_PROJECTS_ROOT=''\nFACTORY_DELETE_ROOTS=''\nFACTORY_AGENT_ACCOUNT=''\nFACTORY_COMMIT_IDENTITIES=''\nFACTORY_HOME=''\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
