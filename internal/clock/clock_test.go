@@ -64,6 +64,7 @@ func TestBudgetRefusals(t *testing.T) {
 		{"float", "target_minutes: 30", "target_minutes: 1.5", "stages.execute.target_minutes is 1.5"},
 		{"null", "item_target_minutes: 90", "item_target_minutes: ~", "run.item_target_minutes is not set"},
 		{"no run block", "run:\n", "runs:\n", "run.item_minutes is not set"},
+		{"over a week", "grace_minutes: 3", "grace_minutes: 10081", "run.grace_minutes is 10081, over 10080 (a week)"},
 		{"repeated key", "    clock_minutes: 90\n", "    clock_minutes: 90\n    clock_minutes: 10\n", "can't be read"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -263,5 +264,24 @@ func TestHookFailsClosed(t *testing.T) {
 		if code, _ := hook(t, before, c.in, c.args...); code != 2 {
 			t.Errorf("%s: exit %d, want 2", name, code)
 		}
+	}
+}
+
+// F6 (review 1): a legacy date-only row is not a log row of the clock's;
+// it is skipped, not refused.
+func TestLegacyDateRowSkipped(t *testing.T) {
+	rows, err := Rows([]byte("| 2026-11-29 | Created from the backlog. |\n| 2026-12-12T10:00:00Z | execute | Claimed by session `a`. |\n"))
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows %v, err %v; want one row, the legacy one skipped", rows, err)
+	}
+}
+
+// F4 (review 1): the deny message names both allowed commands exactly.
+func TestDenyNamesExactForms(t *testing.T) {
+	var e strings.Builder
+	in := `{"tool_name":"Bash","tool_input":{"command":"ls"}}`
+	code := Hook([]string{"--deadline", "2026-12-12T10:00:00Z", "--manifest", "/w/m.md", "--factory-home", "/h"}, strings.NewReader(in), time.Date(2026, 12, 12, 11, 0, 0, 0, time.UTC), &e)
+	if code != 2 || !strings.Contains(e.String(), "/h/scripts/claim.sh release /w/m.md") || !strings.Contains(e.String(), "/h/scripts/checkpoint.sh /w/m.md '<text>'") {
+		t.Errorf("exit %d, message %q", code, e.String())
 	}
 }

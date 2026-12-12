@@ -1,7 +1,9 @@
 package runattempt
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -313,10 +315,11 @@ func TestClockRefusals(t *testing.T) {
 			if f.childRan() {
 				t.Error("the child ran")
 			}
-			if c.code != Usage || !strings.Contains(c.name, "overlay") {
-				if _, err := os.Stat(filepath.Join(f.out, "snapshot")); err == nil {
-					t.Error("refused after the snapshot was made")
-				}
+			if _, err := os.Stat(filepath.Join(f.out, "snapshot")); err == nil {
+				t.Error("refused after the snapshot was made")
+			}
+			if readFile(t, f.prompt) != promptTmpl {
+				t.Error("refused after the prompt was filled")
 			}
 		})
 	}
@@ -328,4 +331,77 @@ func (f *fx) runOpts(t *testing.T, o Opts, args ...string) (int, string) {
 	var out, errs strings.Builder
 	code := Run(t.Context(), args, o, &out, &errs)
 	return code, errs.String()
+}
+
+// F1 (review 1): a launch row that can't be written stops the attempt
+// before the child; an end row that can't be written is an error too.
+func TestRowWriteFailures(t *testing.T) {
+	f, o, _, m := clockFx(t, 90, 240, 3, time.Minute)
+	o.Log = func(string, string, string) error { return errors.New("disk full") }
+	code, errs := f.runOpts(t, o, clockArgs(f, m)...)
+	if code != NotReady || !strings.Contains(errs, "disk full") || f.childRan() {
+		t.Fatalf("start row lost: exit %d, child ran %v; stderr %q", code, f.childRan(), errs)
+	}
+	f, o, _, m = clockFx(t, 90, 240, 3, time.Minute)
+	n := 0
+	o.Log = func(string, string, string) error {
+		n++
+		if n > 1 {
+			return errors.New("disk full")
+		}
+		return nil
+	}
+	code, errs = f.runOpts(t, o, clockArgs(f, m)...)
+	if code != NotReady || !strings.Contains(errs, "disk full") {
+		t.Fatalf("end row lost: exit %d; stderr %q", code, errs)
+	}
+	if _, err := os.Stat(filepath.Join(f.out, "result.json")); err == nil {
+		t.Error("a result was recorded although its end row was lost")
+	}
+}
+
+// F2 (review 1): a tool process the child leaves running when it exits on
+// its own is stopped with the child's group.
+func TestLeftoverGroupStopped(t *testing.T) {
+	f, o, _, m := clockFx(t, 90, 240, 3, time.Minute)
+	gpid := filepath.Join(f.dir, "grandchild.pid")
+	f.stub(t, `sleep 30 >/dev/null 2>&1 </dev/null & echo $! > `+gpid+`
+printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s"}' "$sid"`)
+	if code, errs := f.runOpts(t, o, clockArgs(f, m)...); code != OK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(readFile(t, gpid)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if alive(pid) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Error("a leftover tool process outlived the attempt")
+	}
+}
+
+// F3 (review 1): when the coordinator is cancelled (a signal), the child's
+// whole group is stopped, not just the child.
+func TestCancelStopsGroup(t *testing.T) {
+	f, o, _, m := clockFx(t, 90, 240, 3, time.Minute)
+	gpid := filepath.Join(f.dir, "grandchild.pid")
+	f.stub(t, `sleep 30 >/dev/null 2>&1 </dev/null & echo $! > `+gpid+`
+sleep 30`)
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	o.Claude = f.claude
+	var out, errs strings.Builder
+	if code := Run(ctx, clockArgs(f, m), o, &out, &errs); code == OK {
+		t.Fatal("a cancelled attempt was accepted")
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(readFile(t, gpid)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if alive(pid) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Error("the child's group outlived the coordinator's cancel")
+	}
 }
