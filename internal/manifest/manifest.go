@@ -103,11 +103,47 @@ func Run(ctx context.Context, args []string, env Env, stdout, stderr io.Writer) 
 	return OK
 }
 
-// Get is a stub for the red commit: it reads every manifest as '' (the
-// shell's fail-open, #110). The fix replaces it.
+// Get returns what `get` prints for key in the manifest at path: the value
+// and a newline, or the empty string for an absent key. Every refusal wraps
+// ErrRefused.
 func Get(ctx context.Context, clone, path, key string) (string, error) {
-	_ = yamlio.Mapping
-	_, _, _ = filepath.Join, os.ReadFile, ctx
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the manifest the caller names, read on purpose
+	if err != nil {
+		return "", fmt.Errorf("%w: cannot read %s", ErrRefused, path)
+	}
+	keys, err := SchemaKeys(clone)
+	if err != nil {
+		return "", err
+	}
+	if !keys[key] {
+		return "", fmt.Errorf("%w: %s is not a manifest key (schemas/manifest.schema.yaml)", ErrRefused, key)
+	}
+	fm, err := Frontmatter(path, b)
+	if err != nil {
+		return "", err
+	}
+	entries, err := yamlio.Mapping(fm)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s: the frontmatter can't be read: %w", ErrRefused, path, err)
+	}
+	for _, e := range entries {
+		if e.Key != key {
+			continue
+		}
+		switch e.Kind {
+		case yamlio.Scalar:
+			return e.Value + "\n", nil
+		case yamlio.Null:
+			return "\n", nil
+		case yamlio.List:
+			return Flow(e.Items) + "\n", nil
+		default:
+			return "", fmt.Errorf("%w: %s: %s is a mapping, a list holding a mapping or a list, or an alias; get reads a scalar or a list of scalars", ErrRefused, path, key)
+		}
+	}
 	return "", nil
 }
 

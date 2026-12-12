@@ -2,7 +2,10 @@
 # Read and write a work item's manifest (templates/manifest.md).
 #
 # Usage:
-#   scripts/manifest.sh get MANIFEST KEY              -> value ('' when null or absent)
+#   scripts/manifest.sh get MANIFEST KEY              -> value ('' when null or absent); runs
+#                                                     `factory manifest get`, which refuses
+#                                                     (exit 2) a manifest it can't read
+#                                                     (factory#168; factory manifest --help)
 #   scripts/manifest.sh set MANIFEST KEY VALUE        set a top-level frontmatter scalar; KEY
 #                                                     must be in schemas/manifest.schema.yaml
 #                                                     then validate the manifest as written
@@ -47,14 +50,28 @@
 #       and `closed_as: AS`; logs TEXT. Validated and restored like advance;
 #       then mirrors done and closes the issue with the reason AS maps to.
 #
-# Frontmatter is the block between the first two '---' lines. `get` drops a
-# trailing '# comment' and surrounding quotes. `set` replaces the key's line,
+# Frontmatter is the block between the first two '---' lines. The internal
+# reader `get` (advance, reopen, close-unfinished) drops a trailing '# comment'
+# and surrounding quotes; the `get` subcommand is factory's. `set` replaces the key's line,
 # or inserts it before the closing '---'. The value is written as given only
 # when it is a plain scalar or exactly one quoted scalar; anything else is
 # quoted (yaml_scalar), so the frontmatter stays valid YAML (use `null` for
 # none). `log` writes a row "| <now UTC> | STAGE | TEXT |" after the
 # last row of the table under "## Log", and sets `updated` to the same time.
 # Shared by sync-check, claim, checkpoint and resume.
+
+# `get` is `factory manifest get` (factory#168, M-2 of #145; ADR-001 D2 as
+# amended in v1.1): dispatched before any check here, to <clone>/bin/factory,
+# found from this file's real path. Its contract is `factory manifest --help`;
+# 3 is a refused pin, and 127 a missing bin/factory (run make install). The
+# other subcommands stay in shell, with their internal reader (#145 spec D1).
+if [[ "${1:-}" == get ]]; then
+  s="${BASH_SOURCE[0]}"
+  while [[ -L "${s}" ]]; do t="$(readlink "${s}")"; [[ "${t}" == /* ]] || t="$(dirname "${s}")/${t}"; s="${t}"; done
+  clone="$(cd "$(dirname "${s}")/.." && pwd -P)" || { echo "manifest: can't find the factory clone from ${BASH_SOURCE[0]}" >&2; exit 2; }
+  exec env FACTORY_CLONE="${clone}" "${clone}/bin/factory" manifest "$@"
+fi
+
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
@@ -514,7 +531,6 @@ close_unfinished() { # as evidence text
 }
 
 case "${op}" in
-  get)      [[ $# -eq 1 ]] || usage; get "$1" ;;
   set)      [[ $# -eq 2 ]] || usage
             schema_keys | grep -qxF -- "$1" || { echo "manifest: ${1} is not a manifest key (schemas/manifest.schema.yaml)" >&2; exit 2; }
             # Validated like advance (review attempt 2 N1, K1): a value that makes

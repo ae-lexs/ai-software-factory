@@ -49,13 +49,21 @@ add() { # file role arg
   printf '/snap/%s.md\t%s\t%s\t%s\t%s\n' "${n}" "$1" "$2" "$3" "$(created "$1")" >>"${work}/index"
 }
 
+# The manifest's repo, read by line: the migration's input may not be YAML yet
+# (a value it double-quotes), which `manifest.sh get` refuses since factory#168;
+# every file is validated after the migration (artifact-check.sh).
+legacy_repo() { # manifest -> repo, '' when absent
+  awk 'NR==1 && $0!="---" { exit } NR>1 && $0=="---" { exit }
+       NR>1 && index($0, "repo:")==1 { v=substr($0, 6); sub(/[ \t]+#.*$/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); print v; exit }' "$1"
+}
+
 while IFS= read -r root; do
   [[ -d "${root}" ]] || continue
   for d in "${root}"/*/; do
     d="${d%/}"; num="$(basename "${d}")"
     repo=""
     if [[ -f "${d}/manifest.md" ]]; then
-      repo="$("${HERE}/manifest.sh" get "${d}/manifest.md" repo)"
+      repo="$(legacy_repo "${d}/manifest.md")"
       add "${d}/manifest.md" manifest "${num}"
     fi
     for f in "${d}"/*.md; do
