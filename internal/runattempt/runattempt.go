@@ -96,6 +96,12 @@ type Opts struct {
 	Env    config.Env             // the process environment
 	Claude string                 // the claude binary; "" looks claude up on PATH
 	NewID  func() (string, error) // the session id; nil is a random UUID v4
+	// red stubs (#138)
+	Now       func() time.Time
+	Minute    time.Duration
+	KillGrace time.Duration
+	Log       func(manifest, stage, text string) error
+	Release   func(manifest, session string) (bool, error)
 }
 
 const denyKey = "PUBLIC_ARTIFACT_DENY_FILE"

@@ -1,0 +1,304 @@
+package runattempt
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+var t0 = time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+
+const budgetsYAML = `stages:
+  execute:
+    retry_budget: 2
+    clock_minutes: %d
+    target_minutes: 30
+  review:
+    clock_minutes: 45
+    target_minutes: 15
+run:
+  item_minutes: %d
+  item_target_minutes: 90
+  grace_minutes: %d
+tooling:
+  factory:
+    version: 9.9.9
+`
+
+// logRec records the rows run-attempt writes and the releases it asks for.
+type logRec struct {
+	mu       sync.Mutex
+	rows     []string
+	released []string
+}
+
+func (l *logRec) log(_ string, stage, text string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rows = append(l.rows, stage+" | "+text)
+	return nil
+}
+
+func (l *logRec) release(_ string, session string) (bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.released = append(l.released, session)
+	return true, nil
+}
+
+// clockFx is newFx with budgets in the clone's factory.yaml (committed and
+// pushed, so the clone stays level), a manifest whose run started at t0 with
+// a claim row, and Opts with a fixed clock.
+func clockFx(t *testing.T, execMin, itemMin, grace int, minute time.Duration) (*fx, Opts, *logRec, string) {
+	t.Helper()
+	f := newFx(t)
+	write(t, filepath.Join(f.clone, "factory.yaml"), fmt.Sprintf(budgetsYAML, execMin, itemMin, grace), 0o600)
+	tgit(t, f.clone, "commit", "-q", "-am", "budgets")
+	tgit(t, f.clone, "push", "-q", "origin", "main")
+	m := filepath.Join(f.dir, "work", "138", "manifest.md")
+	write(t, m, "---\nid: 138\n---\n\n| When (UTC) | Stage | Change |\n|---|---|---|\n"+
+		"| 2026-12-12T10:00:00Z | execute | Claimed by session `coord`. |\n", 0o600)
+	write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"permissions":{"allow":["Bash(ls)"]}}`+"\n", 0o600)
+	rec := &logRec{}
+	now := t0
+	o := Opts{Clone: f.clone, Env: f.env, Claude: f.claude, NewID: func() (string, error) { return fixedID, nil },
+		Now: func() time.Time { return now }, Minute: minute, KillGrace: 300 * time.Millisecond,
+		Log: rec.log, Release: rec.release}
+	return f, o, rec, m
+}
+
+func clockArgs(f *fx, m string) []string {
+	return append(f.args(), "--stage", "execute", "--manifest", m, "--run-started", "2026-12-12T09:59:00Z")
+}
+
+func TestClockOverlayAndRows(t *testing.T) {
+	f, o, rec, m := clockFx(t, 90, 240, 3, time.Minute)
+	settings := filepath.Join(f.dir, ".claude", "settings.json")
+	before := readFile(t, settings)
+	code, errs := f.runOpts(t, o, clockArgs(f, m)...)
+	if code != OK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if readFile(t, settings) != before {
+		t.Error("user settings changed (D1)")
+	}
+	merged := filepath.Join(f.out, "overlay.json")
+	args := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(f.childLog, "args"))), "\n")
+	if i := slices.Index(args, "--settings"); i < 0 || args[i+1] != merged {
+		t.Fatalf("child args %q: --settings is not %s", args, merged)
+	}
+	var ov struct {
+		Permissions json.RawMessage `json:"permissions"`
+		Hooks       struct {
+			PreToolUse []struct {
+				Matcher string `json:"matcher"`
+				Hooks   []struct {
+					Type, Command string
+					Timeout       int
+				} `json:"hooks"`
+			} `json:"PreToolUse"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, merged)), &ov); err != nil {
+		t.Fatal(err)
+	}
+	if len(ov.Hooks.PreToolUse) != 1 || len(ov.Hooks.PreToolUse[0].Hooks) != 1 {
+		t.Fatalf("hooks = %+v", ov.Hooks)
+	}
+	h := ov.Hooks.PreToolUse[0]
+	snap := filepath.Join(f.out, "snapshot")
+	want := "'" + snap + "/bin/factory' hook clock --deadline 2026-12-12T11:30:00Z --manifest '" + m + "' --factory-home '" + snap + "'"
+	if h.Matcher != "*" || h.Hooks[0].Type != "command" || h.Hooks[0].Command != want || h.Hooks[0].Timeout != 10 {
+		t.Errorf("hook = %+v\nwant command %s", h, want)
+	}
+	if len(rec.rows) != 2 ||
+		rec.rows[0] != "run (attempt) | attempt_started=2026-12-12T10:00:00Z stage=execute session="+fixedID+" soft=2026-12-12T11:30:00Z hard=2026-12-12T11:33:00Z" ||
+		rec.rows[1] != "run (attempt) | attempt_ended=2026-12-12T10:00:00Z outcome=exit:0" {
+		t.Errorf("rows = %q", rec.rows)
+	}
+	if len(rec.released) != 0 {
+		t.Errorf("released %q on a run within its limit", rec.released)
+	}
+}
+
+// The stage overlay's own PreToolUse hooks are kept; the clock is added.
+func TestClockKeepsOverlayHooks(t *testing.T) {
+	f, o, _, m := clockFx(t, 90, 240, 3, time.Minute)
+	write(t, f.overlay, `{"permissions":{"allow":["Read"]},"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/x"}]}]}}`, 0o600)
+	if code, errs := f.runOpts(t, o, clockArgs(f, m)...); code != OK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	s := readFile(t, filepath.Join(f.out, "overlay.json"))
+	if !strings.Contains(s, `"command": "/x"`) || !strings.Contains(s, "hook clock --deadline") {
+		t.Errorf("merged hooks lost one:\n%s", s)
+	}
+}
+
+func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+
+// D4: a sleeping child and its sleeping grandchild are both gone after hard
+// + the kill grace; the outcome is killed whatever the child printed (D5).
+func TestWatchdogKillsGroup(t *testing.T) {
+	f, o, rec, m := clockFx(t, 1, 240, 1, 100*time.Millisecond)
+	o.Now = time.Now
+	write(t, filepath.Join(f.dir, "work", "138", "manifest.md"), "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n", 0o600)
+	gpid := filepath.Join(f.dir, "grandchild.pid")
+	f.stub(t, `sleep 30 & echo $! > `+gpid+`
+printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s"}' "$sid"
+sleep 30`)
+	args := append(f.args(), "--stage", "execute", "--manifest", m, "--run-started", time.Now().UTC().Add(-time.Minute).Format(time.RFC3339))
+	start := time.Now()
+	code, errs := f.runOpts(t, o, args...)
+	if code != Refused || !strings.Contains(errs, "killed") {
+		t.Fatalf("exit %d, want 1 killed; stderr %q", code, errs)
+	}
+	if el := time.Since(start); el > 5*time.Second {
+		t.Errorf("took %v; the watchdog did not stop the child near hard", el)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(readFile(t, gpid)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alive(pid) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Error("the grandchild outlived the watchdog")
+	}
+	if len(rec.rows) != 2 || !strings.HasSuffix(rec.rows[1], "outcome=killed") {
+		t.Errorf("rows = %q", rec.rows)
+	}
+	if !slices.Equal(rec.released, []string{fixedID}) {
+		t.Errorf("released = %q, want the child's session", rec.released)
+	}
+	if _, err := os.Stat(filepath.Join(f.out, "result.json")); err == nil {
+		t.Error("a killed attempt recorded a result")
+	}
+	for _, r := range rec.rows {
+		if strings.Contains(r, "parked") {
+			t.Errorf("an attempt-limit stop parked the item: %q", r)
+		}
+	}
+}
+
+// D8: a stop at the item limit parks the item, with the reason logged.
+func TestItemLimitParks(t *testing.T) {
+	f, o, rec, m := clockFx(t, 5, 1, 1, 100*time.Millisecond)
+	o.Now = time.Now
+	write(t, m, "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n", 0o600)
+	f.stub(t, `sleep 30`)
+	args := append(f.args(), "--stage", "execute", "--manifest", m, "--run-started", time.Now().UTC().Add(-time.Minute).Format(time.RFC3339))
+	if code, errs := f.runOpts(t, o, args...); code != Refused || !strings.Contains(errs, "killed") {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if !slices.ContainsFunc(rec.rows, func(r string) bool { return strings.Contains(r, "parked: the item limit") }) {
+		t.Errorf("no park row: %q", rec.rows)
+	}
+}
+
+// D3: an attempt whose soft deadline is already past is not launched.
+func TestItemBudgetSpent(t *testing.T) {
+	f, o, rec, m := clockFx(t, 90, 240, 3, time.Minute)
+	o.Now = func() time.Time { return t0.Add(240 * time.Minute) }
+	code, errs := f.runOpts(t, o, clockArgs(f, m)...)
+	if code != NotReady || !strings.Contains(errs, "item budget spent") {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if f.childRan() {
+		t.Error("the child ran")
+	}
+	if len(rec.rows) != 1 || !strings.Contains(rec.rows[0], "parked: the item limit") {
+		t.Errorf("rows = %q, want one park row", rec.rows)
+	}
+}
+
+// D8: an attempt stopped at its limit counts like any other: a third execute
+// attempt needs Alexis's override line.
+func TestRetryBudget(t *testing.T) {
+	f, o, _, m := clockFx(t, 90, 240, 3, time.Minute)
+	rows := "| 2026-12-11T09:10:00Z | run (attempt) | attempt_started=2026-12-11T09:10:00Z stage=execute session=a soft=x hard=y |\n" +
+		"| 2026-12-11T10:43:00Z | run (attempt) | attempt_ended=2026-12-11T10:43:00Z outcome=killed |\n" +
+		"| 2026-12-12T09:59:30Z | run (attempt) | attempt_started=2026-12-12T09:59:30Z stage=execute session=b soft=x hard=y |\n"
+	base := readFile(t, m)
+	write(t, m, base+rows, 0o600)
+	code, errs := f.runOpts(t, o, clockArgs(f, m)...)
+	if code != NotReady || !strings.Contains(errs, "retry_budget") {
+		t.Fatalf("attempt 3: exit %d: %s", code, errs)
+	}
+	write(t, m, strings.Replace(base, "---\n\n", "---\nOverride: execute attempt 3, Alexis 2026-12-12, https://example.invalid/a\n\n", 1)+rows, 0o600)
+	if code, errs := f.runOpts(t, o, clockArgs(f, m)...); code != OK {
+		t.Fatalf("attempt 3 with the override: exit %d: %s", code, errs)
+	}
+}
+
+// Fail closed: each clock input refusal, with no child.
+func TestClockRefusals(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		mod  func(t *testing.T, f *fx, m string) []string
+		code int
+		want string
+	}{
+		{"stage without manifest", func(_ *testing.T, f *fx, _ string) []string {
+			return append(f.args(), "--stage", "execute", "--run-started", "2026-12-12T09:59:00Z")
+		}, Usage, "usage"},
+		{"manifest without run-started", func(_ *testing.T, f *fx, m string) []string {
+			return append(f.args(), "--stage", "execute", "--manifest", m)
+		}, Usage, "usage"},
+		{"stage twice", func(_ *testing.T, f *fx, m string) []string {
+			return append(clockArgs(f, m), "--stage", "review")
+		}, Usage, "usage"},
+		{"unknown stage", func(_ *testing.T, f *fx, m string) []string {
+			return append(f.args(), "--stage", "verify", "--manifest", m, "--run-started", "2026-12-12T09:59:00Z")
+		}, Usage, "--stage"},
+		{"run-started malformed", func(_ *testing.T, f *fx, m string) []string {
+			return append(f.args(), "--stage", "execute", "--manifest", m, "--run-started", "yesterday")
+		}, Usage, "--run-started"},
+		{"run-started not UTC", func(_ *testing.T, f *fx, m string) []string {
+			return append(f.args(), "--stage", "execute", "--manifest", m, "--run-started", "2026-12-12T09:59:00+01:00")
+		}, Usage, "--run-started"},
+		{"manifest missing", func(_ *testing.T, f *fx, _ string) []string {
+			return append(f.args(), "--stage", "execute", "--manifest", filepath.Join(f.dir, "none.md"), "--run-started", "2026-12-12T09:59:00Z")
+		}, NotReady, "manifest"},
+		{"no claim since the run started", func(_ *testing.T, f *fx, m string) []string {
+			return append(f.args(), "--stage", "execute", "--manifest", m, "--run-started", "2026-12-12T10:00:01Z")
+		}, NotReady, "Claimed by session"},
+		{"broken log row", func(t *testing.T, f *fx, m string) []string {
+			t.Helper()
+			write(t, m, readFile(t, m)+"| 2026-12-12T10:01:00Z | broken\n", 0o600)
+			return clockArgs(f, m)
+		}, NotReady, "can't be read"},
+		{"budget missing", func(t *testing.T, f *fx, m string) []string {
+			t.Helper()
+			write(t, filepath.Join(f.clone, "factory.yaml"), strings.Replace(fmt.Sprintf(budgetsYAML, 90, 240, 3), "  grace_minutes: 3\n", "", 1), 0o600)
+			tgit(t, f.clone, "commit", "-q", "-am", "no grace")
+			tgit(t, f.clone, "push", "-q", "origin", "main")
+			return clockArgs(f, m)
+		}, NotReady, "run.grace_minutes is not set"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, o, _, m := clockFx(t, 90, 240, 3, time.Minute)
+			code, errs := f.runOpts(t, o, c.mod(t, f, m)...)
+			if code != c.code || !strings.Contains(errs, c.want) {
+				t.Fatalf("exit %d, want %d naming %q; stderr %q", code, c.code, c.want, errs)
+			}
+			if f.childRan() {
+				t.Error("the child ran")
+			}
+		})
+	}
+}
+
+func (f *fx) runOpts(t *testing.T, o Opts, args ...string) (int, string) {
+	t.Helper()
+	o.Claude = f.claude
+	var out, errs strings.Builder
+	code := Run(t.Context(), args, o, &out, &errs)
+	return code, errs.String()
+}
