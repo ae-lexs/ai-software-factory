@@ -22,6 +22,7 @@
 
 ## Context loaded
 - The spec and the diff.
+- A reviewer child gets only the **handed set** (factory#140, #82 D7): `factory review-folder` builds `<root>/review-<id>-<attempt>/` with the parts `stages.review.scope` names: `spec.md`, `pr-body.md`, `diff.patch`, `head/` (the head's tree, no `.git`), `earlier/` (this item's earlier reviews), `checks/` (the gate log and the check results the coordinator ran before launch: the reviewer runs neither Docker nor `gh`), plus `deny.txt` and an empty `out/`. A source read outside it goes in `review.md`'s **Read scope** (lens L3).
 - For your own PRs, also a short fresh-session check with the spec, the diff and the PR body (the PR body so the check can test its claims and links, lens L2; #125).
 - Review lenses: [`standards/review-lenses.md`](../standards/review-lenses.md). Every lens is applied to the diff; a hit is a finding at the lens's severity.
 
@@ -30,6 +31,7 @@
 
 ## Permissions
 - **Read-only** toward code.
+- A reviewer child runs with the folder's `overlay.json`: Read and Edit denied on the notes repo, the coordinator scratch and the factory clone, Edit and Write allowed only in `out/`; launched with `run-attempt --overlay <folder>/overlay.json --workdir <folder>/out --sandbox reviewer --deny-file <folder>/deny.txt`, so its Bash is held to the same roots by the OS sandbox (#51) and its public check reads `deny.txt`. User settings are never written.
 - Writes only `review.md` and the manifest on the PR branch, plus tracker comments.
 
 ## Gate
@@ -94,6 +96,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-12 | Context loaded: the handed set (`factory review-folder`, `stages.review.scope`); Permissions: the review overlay and the sandboxed launch (factory#140, #82 D7). |
 | 2026-12-12 | Outputs: the findings list in the review frontmatter and the fixed **Finding kinds** list (Alexis, 2026-12-10, factory#139 D1, D8); Gate: the exit predicate in `factory.yaml`, evaluated by `factory iteration`, with N = 2 (factory#139). |
 | 2026-12-12 | What a safety finding is: lose data, leak a secret, destructive change, or a guard got around; cost and quality gaps never safety (Alexis, 2026-12-12). Agent merge: the review condition points to the landing condition (#188). |
 | 2026-12-11 | Standing rules: threat model and `threat_class`, what a safety finding is, landing condition, two execute attempts then merge or park, follow-ups, ADR versions at merge, security bumps, stored prompts and reports never edited, finish line with #149 as the first supervised job (Alexis, 2026-12-10 and 2026-12-11; #161, #166, #177). |

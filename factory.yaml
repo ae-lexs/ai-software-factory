@@ -86,6 +86,10 @@ adapters:
 # review-on-head, no-open-blocking), evaluated by `factory iteration` from the
 # checks' own output after each child; nothing in the list runs, and an
 # unknown or empty list refuses. `factory iteration --help` gives each name.
+# `scope` (review) names the reviewer's handed set from a fixed list (spec,
+# pr-body, diff, head, earlier, checks; factory#140 D5): `factory
+# review-folder` builds only these. No path lives here: the denied roots come
+# from the local config. An unknown, repeated or empty name refuses (exit 3).
 # Order rules: execute owns green checks, and review starts only on a green
 # head; review completes, with review.md committed, before the merge; Alexis
 # merges, or the agent under stages/review.md Agent merge (#125); verify
@@ -130,6 +134,7 @@ stages:
     clock_minutes: 45  # hard limit per attempt, wall-clock (#138 D8)
     target_minutes: 15 # target, not enforced: review_over_target (#138 D8)
     exit: [review-on-head, no-open-blocking]   # review.md on the head, no open critical or important finding (#139 D2)
+    scope: [spec, pr-body, diff, head, earlier, checks]   # the reviewer's handed set: factory review-folder builds only these (#140 D5)
   verify:
     contract: stages/verify.md
     inputs: [spec, review]
@@ -156,4 +161,4 @@ run:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.10.0
+    version: 0.11.0

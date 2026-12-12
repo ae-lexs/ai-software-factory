@@ -34,9 +34,22 @@ The key type it is proven for is `*rsa.PrivateKey`. `*ecdsa` and `*ecdh` keys al
 
 **Promotion to a check:** partly done. The per-section link count is the target repo's PR-body check (realtime-messaging-platform#84). Telling which sentence is a claim needs judgement, so this part stays a lens.
 
+## L3. Reading outside the handed set
+
+**Look for:** a source the reviewer read that is not in the review folder (`spec.md`, `pr-body.md`, `diff.patch`, `head/`, `earlier/`, `checks/`): an issue comment, a notes file, another branch, a web page. `review.md` lists each in its **Read scope** section.
+
+**Why:** the next reviewer, and the coordinator that acts on the verdict, see only the handed set. A verdict that rests on something outside it can't be checked by them, and the notes repo can hold what the review must not see (ae-lexs/ai-software-factory#140, #82 D7). The review overlay and the reviewer sandbox deny the notes repo, the coordinator scratch and the factory clone; this lens covers what they can't name, such as a tracker page.
+
+**Accept instead:** the source added to the handed set by the coordinator for the next attempt, or the finding restated so it rests only on the handed set.
+
+**Severity:** important when a finding or the verdict rests on the source; nice-to-have when it is listed but not relied on.
+
+**Promotion to a check:** partly done. The deny rules and the sandbox are the structural part (`factory review-folder`, `run-attempt --sandbox reviewer`); what was relied on needs judgement, so this part stays a lens.
+
 ## Changelog
 
 | Date | Change |
 |---|---|
 | 2026-11-29 | v0.1. Created with L1 (generic equality on crypto key types), from ae-lexs/realtime-messaging-platform#50 (Alexis: a review rubric item, or a lint check if cheap). |
 | 2026-12-05 | v0.2. L2: a PR claim without a link to its source (ae-lexs/ai-software-factory#76, D5; the link count itself is realtime-messaging-platform#84). |
+| 2026-12-12 | v0.3. L3: reading outside the handed set (ae-lexs/ai-software-factory#140, D4). |

@@ -9,7 +9,7 @@ findings: []
 # Work item <id>: review against the ticket
 
 <!--
-Review template v0.4 (v0.4: the findings list in the frontmatter, each finding's kind from stages/review.md's fixed list, factory#139; v0.3: every instance of each kind of finding in one pass, #125). Lives at docs/work/<id>/review.md and is committed to the
+Review template v0.5 (v0.5: the Read scope section, lens L3, factory#140; v0.4: the findings list in the frontmatter, each finding's kind from stages/review.md's fixed list, factory#139; v0.3: every instance of each kind of finding in one pass, #125). Lives at docs/work/<id>/review.md and is committed to the
 Frontmatter: checked against schemas/review.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh review OWNER/REPO#N),
 never by hand.
@@ -92,6 +92,14 @@ critical finding is never deferred. A review with no findings keeps
 <Every instance of each kind of finding, in this one pass: a kind found in several places lists each place (stages/review.md, #125).>
 
 <If none: "No critical or important findings.">
+
+## Read scope
+
+<!-- Lens L3. Every source read outside the review folder (spec.md, pr-body.md, diff.patch, head/, earlier/, checks/): one row each, and whether a finding or the verdict rests on it. If none: "Only the handed set." -->
+
+| Source | Why read | Relied on (finding or verdict) |
+|---|---|---|
+| | | |
 
 ## Raise the bar (not blocking)
 

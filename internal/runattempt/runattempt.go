@@ -53,7 +53,7 @@ child in a fresh session (factory#137, #82 D1, D2, D4, D10).
 
 Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
          [--stage execute|review --manifest FILE --run-started TIME]
-         [--sandbox ROLE]
+         [--sandbox ROLE] [--deny-file FILE]
   --prompt FILE    the stored compiled prompt; exactly one **Ran in session:**
                    line, whose value is the placeholder ` + "`<session id>`" + ` alone
   --overlay FILE   the stage's settings overlay (stages/overlays/<stage>.json):
@@ -64,6 +64,10 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
   --workdir DIR    the child's own worktree (not the clone, nor inside it)
   --out DIR        the attempt's folder: gets snapshot/ and, if accepted,
                    result.json; refused if it already holds either
+  --deny-file FILE the child's PUBLIC_ARTIFACT_DENY_FILE: a copy the child can
+                   read (factory#140: a review folder's deny.txt, since a
+                   sandboxed reviewer can't read the notes repo). Refused
+                   (exit 2) unless it holds the configured file's exact bytes
   --sandbox ROLE   run every Bash command of the child in Claude Code's OS
                    sandbox (factory#51); ROLE is reviewer. The launcher adds
                    the sandbox block to a copy of the overlay, OUT/overlay.json,
@@ -229,7 +233,7 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 }
 
 type flags struct {
-	prompt, overlay, workdir, out, sandbox, stage, manifest, runStarted string
+	prompt, overlay, workdir, out, sandbox, stage, manifest, runStarted, denyFile string
 }
 
 // clockOn reports whether the clock flags were given (all three or none).
@@ -241,7 +245,8 @@ func (f flags) clockOn() bool { return f.stage != "" }
 func parseFlags(args []string) (flags, error) {
 	var f flags
 	dst := map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out,
-		"--sandbox": &f.sandbox, "--stage": &f.stage, "--manifest": &f.manifest, "--run-started": &f.runStarted}
+		"--sandbox": &f.sandbox, "--stage": &f.stage, "--manifest": &f.manifest, "--run-started": &f.runStarted,
+		"--deny-file": &f.denyFile}
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i += 2 {
 		p, ok := dst[args[i]]
@@ -314,6 +319,13 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if err = preflight.CheckDenyFile(cfg); err != nil {
 		return "", "", fail(NotReady, "%s", strings.TrimPrefix(err.Error(), preflight.ErrNotReady.Error()+": "))
 	}
+	deny := cfg.Values[denyKey]
+	if f.denyFile != "" {
+		if err = sameBytes(f.denyFile, deny); err != nil {
+			return "", "", fail(Usage, "--deny-file %s: %v", f.denyFile, err)
+		}
+		deny = f.denyFile
+	}
 	var sandboxed []byte
 	if f.sandbox != "" {
 		if sandboxed, err = sandboxOverlay(f, o, cfg, top); err != nil {
@@ -343,7 +355,7 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	}
 	set := map[string]string{
 		"FACTORY_HOME": snap, "FACTORY_CONFIG": cfg.Path,
-		"PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"], "FACTORY_SESSION_ID": id,
+		"PUBLIC_ARTIFACT_DENY_FILE": deny, "FACTORY_SESSION_ID": id,
 	}
 	if f.sandbox != "" {
 		if set["TMPDIR"], err = makeScratch(f.out); err != nil {
@@ -1456,4 +1468,29 @@ func writeScope(raw json.RawMessage, wd string) string {
 		}
 	}
 	return ""
+}
+
+// sameBytes checks that the --deny-file copy (factory#140 D2: the review
+// folder's deny.txt, readable inside the reviewer's scope) is a regular file
+// holding exactly the configured deny file's bytes.
+func sameBytes(copyPath, orig string) error {
+	fi, err := os.Stat(copyPath)
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return errors.New("is not a regular file")
+	}
+	a, err := os.ReadFile(copyPath) //nolint:gosec // G304: the coordinator's copy, compared byte for byte
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(orig) //nolint:gosec // G304: the configured deny file, checked above
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(a, b) {
+		return fmt.Errorf("differs from the configured deny file %s", orig)
+	}
+	return nil
 }
