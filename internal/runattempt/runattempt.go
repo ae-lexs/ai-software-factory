@@ -267,21 +267,28 @@ func checkDirs(f flags, clone string) error {
 	return nil
 }
 
-// insideClone reports whether workdir is the clone or a folder inside it.
+// insideClone reports whether workdir is the clone or a folder inside it. It
+// compares file identity (os.SameFile) for the resolved workdir and each of
+// its parents with the clone root, never path text: on a case-insensitive
+// file system a differently-cased path names the same folder (review 2 F1).
+// A clone that can't be read is an error, so the caller refuses.
 func insideClone(workdir, clone string) (bool, error) {
-	w, c := realPath(workdir), realPath(clone)
-	if w == "" || c == "" {
-		return false, fmt.Errorf("can't resolve %s or %s", workdir, clone)
-	}
-	return w == c || strings.HasPrefix(w, c+string(filepath.Separator)), nil
-}
-
-func realPath(p string) string {
-	r, err := filepath.EvalSymlinks(p)
+	ci, err := os.Stat(clone)
 	if err != nil {
-		return ""
+		return false, err
 	}
-	return r
+	w, err := filepath.EvalSymlinks(workdir)
+	if err != nil {
+		return false, err
+	}
+	for p := w; ; p = filepath.Dir(p) {
+		if fi, serr := os.Stat(p); serr == nil && os.SameFile(fi, ci) {
+			return true, nil
+		}
+		if filepath.Dir(p) == p {
+			return false, nil
+		}
+	}
 }
 
 // readRegular reads a non-empty regular file; what is "prompt" or "overlay".
