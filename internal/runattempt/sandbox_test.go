@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // sandboxFx is newFx plus what --sandbox reviewer reads: the notes repo and
@@ -28,14 +29,6 @@ func sandboxFx(t *testing.T) (*fx, Opts) {
 	write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"permissions":{"allow":["Bash(ls)"]}}`+"\n", 0o600)
 	return f, Opts{Clone: f.clone, Env: f.env, Claude: f.claude, UserTemp: userTemp, ClaudeTemp: claudeTemp,
 		NewID: func() (string, error) { return fixedID, nil }}
-}
-
-func (f *fx) runOpts(t *testing.T, o Opts, args ...string) (int, string) {
-	t.Helper()
-	o.Claude = f.claude
-	var out, errs strings.Builder
-	code := Run(t.Context(), args, o, &out, &errs)
-	return code, errs.String()
 }
 
 func resolved(t *testing.T, p string) string {
@@ -296,5 +289,80 @@ func TestSandboxAccepts(t *testing.T) {
 	o.ClaudeTemp = filepath.Join(f.dir, "not-yet")
 	if code, errs := f.runOpts(t, o, append(f.args(), "--sandbox", "reviewer")...); code != OK {
 		t.Fatalf("exit %d: %s", code, errs)
+	}
+}
+
+// --sandbox with the clock flags (#51 rebased on #138): the child gets one
+// overlay, OUT/overlay.json, holding the stage overlay's keys, the sandbox
+// block and the clock hook; TMPDIR is OUT/scratch/tmp.
+func TestSandboxWithClock(t *testing.T) {
+	f, o, rec, m := clockFx(t, 90, 240, 3, time.Minute)
+	// The temp folders of a sandbox fixture; the roots in this one's config.
+	_, so := sandboxFx(t)
+	notes, scratch := filepath.Join(f.dir, "notes"), filepath.Join(f.dir, "scratch")
+	for _, d := range []string{notes, scratch} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, notes, scratch), 0o600)
+	o.UserTemp, o.ClaudeTemp = so.UserTemp, so.ClaudeTemp
+	code, errs := f.runOpts(t, o, append(clockArgs(f, m), "--sandbox", "reviewer")...)
+	if code != OK {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	merged := filepath.Join(f.out, "overlay.json")
+	args := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(f.childLog, "args"))), "\n")
+	if i := slices.Index(args, "--settings"); i < 0 || i+1 >= len(args) || args[i+1] != merged {
+		t.Fatalf("child args %q: --settings is not %s", args, merged)
+	}
+	var ov struct {
+		Permissions json.RawMessage `json:"permissions"`
+		Sandbox     struct {
+			Enabled bool `json:"enabled"`
+		} `json:"sandbox"`
+		Hooks struct {
+			PreToolUse []struct {
+				Hooks []struct{ Command string } `json:"hooks"`
+			} `json:"PreToolUse"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, merged)), &ov); err != nil {
+		t.Fatal(err)
+	}
+	if !ov.Sandbox.Enabled {
+		t.Error("sandbox block missing from the overlay")
+	}
+	if len(ov.Hooks.PreToolUse) != 1 || len(ov.Hooks.PreToolUse[0].Hooks) != 1 ||
+		!strings.Contains(ov.Hooks.PreToolUse[0].Hooks[0].Command, " hook clock --deadline 2026-12-12T11:30:00Z ") {
+		t.Errorf("clock hook missing: %+v", ov.Hooks)
+	}
+	var perms bytes.Buffer
+	if err := json.Compact(&perms, ov.Permissions); err != nil || !strings.Contains(perms.String(), `"allow"`) {
+		t.Errorf("permissions not carried over: %s (%v)", ov.Permissions, err)
+	}
+	if !strings.Contains(readFile(t, filepath.Join(f.childLog, "env")), "TMPDIR="+filepath.Join(f.out, "scratch", "tmp")+"\n") {
+		t.Error("child TMPDIR is not OUT/scratch/tmp")
+	}
+	if len(rec.rows) != 2 {
+		t.Errorf("rows = %q", rec.rows)
+	}
+}
+
+// The clock flags still come all together or not at all with --sandbox.
+func TestSandboxWithPartialClockFlags(t *testing.T) {
+	f, o := sandboxFx(t)
+	for _, extra := range [][]string{
+		{"--stage", "execute"},
+		{"--stage", "execute", "--run-started", "2026-12-12T09:59:00Z"},
+		{"--manifest", filepath.Join(f.dir, "m.md")},
+	} {
+		args := append(append(f.args(), "--sandbox", "reviewer"), extra...)
+		if code, errs := f.runOpts(t, o, args...); code != Usage {
+			t.Errorf("%q: exit %d, want %d; stderr %q", extra, code, Usage, errs)
+		}
+		if f.childRan() {
+			t.Fatalf("%q: the child ran", extra)
+		}
 	}
 }
