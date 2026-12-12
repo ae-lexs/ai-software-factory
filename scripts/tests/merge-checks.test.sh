@@ -106,6 +106,13 @@ for co in cancelled timed_out failure action_required stale; do
 done
 fixture none; runs "${FIX}/runs.json"
 check "no check runs yet: pending, 3"                            3 -- "${MC}" "${R}" "${SHA}"
+# #44 N3: zero check runs is pending even when commit statuses exist (#34's
+# spec: "a commit with no check runs yet is pending, not a pass"); a failed
+# status is still a failure.
+fixture n3-green; runs "${FIX}/runs.json"; echo '[{"id":7,"context":"ci/legacy","state":"success"}]' >"${FIX}/statuses.json"
+check "44 N3: no check runs, one green status: pending, 3"        3 'no check runs yet' -- "${MC}" "${R}" "${SHA}"
+fixture n3-fail; runs "${FIX}/runs.json"; echo '[{"id":7,"context":"ci/legacy","state":"failure"}]' >"${FIX}/statuses.json"
+check "44 N3: no check runs, one failed status: 1"                1 'ci/legacy' -- "${MC}" "${R}" "${SHA}"
 
 # Commit statuses (D3 a): counted when they exist; none is not "pending".
 fixture st-none; runs "${FIX}/runs.json" "1|a|completed|success"; echo '[]' >"${FIX}/statuses.json"
