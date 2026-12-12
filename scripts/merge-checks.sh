@@ -16,7 +16,8 @@
 #     FAILED             the latest attempt failed (any other conclusion;
 #                        status failure or error)
 #     pending            the latest attempt hasn't finished (status pending)
-#   No check runs at all is pending. The combined status with no statuses, and
+#   No check runs at all is pending, even when commit statuses pass (#44 N3);
+#   a failed status still fails. The combined status with no statuses, and
 #   app suites with no runs, are not read (they never finish).
 #   --accept-flaky NAME=OWNER/REPO#N turns NAME's FAILED-THEN-PASSED into
 #   ACCEPTED, citing the issue that tracks the flake. The reference must be an
@@ -96,7 +97,7 @@ read_checks() {
 }
 
 evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
-  local lines rc=0 base name verdict latest done i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 out=""
+  local lines rc=0 base name verdict latest done i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 n_runs=0 out=""
   lines="$(read_checks)" || { echo "merge-checks: reading ${repo}@${sha} failed" >&2; return 2; }
   # A cited name that has no check yet is pending on every read under --wait
   # (it may be created later) and an error on a single read. Whether a cited
@@ -121,6 +122,7 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
         [[ "${acc_names[$i]}" == "${base}" ]] && { verdict="ACCEPTED"; latest="${latest} flaky, tracked in ${acc_urls[$i]}"; }
       done
     fi
+    [[ "${latest}" == status/* ]] || n_runs=$((n_runs+1))   # a check run, not a commit status
     case "${verdict}" in
       passed|ACCEPTED) n_pass=$((n_pass+1)); [[ "${verdict}" == ACCEPTED ]] && n_acc=$((n_acc+1)) ;;
       pending) n_pend=$((n_pend+1)); out="${out:+${out}, }${name}" ;;
@@ -133,10 +135,10 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
     n_pend=$((n_pend+1)); out="${out:+${out}, }${name}"
     printf '%s\t%s\t%s\t%s\n' "${name}" pending - "cited by --accept-flaky; no check yet"
   done <<<"${missing}"
-  if [[ ${n_fail} -gt 0 ]]; then rc=1; elif [[ ${n_pend} -gt 0 || ${n_pass} -eq 0 ]]; then rc=3; fi
+  if [[ ${n_fail} -gt 0 ]]; then rc=1; elif [[ ${n_pend} -gt 0 || ${n_pass} -eq 0 || ${n_runs} -eq 0 ]]; then rc=3; fi
   printf 'merge-checks: %s@%s: %s passed (%s accepted), %s pending, %s failed' "${repo}" "${sha}" "${n_pass}" "${n_acc}" "${n_pend}" "${n_fail}"
   [[ -z "${out}" ]] || printf '; pending: %s' "${out}"
-  [[ ${n_pass}${n_pend}${n_fail} != 000 ]] || printf '; no check runs yet'
+  [[ ${n_runs} -gt 0 ]] || printf '; no check runs yet'
   printf '\n'
   return ${rc}
 }
