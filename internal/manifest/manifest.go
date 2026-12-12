@@ -119,7 +119,7 @@ func Get(ctx context.Context, clone, path, key string) (string, error) {
 		return "", err
 	}
 	if !keys[key] {
-		return "", fmt.Errorf("%w: %s is not a manifest key (schemas/manifest.schema.yaml)", ErrRefused, key)
+		return "", fmt.Errorf("%w: %s: %s is not a manifest key (schemas/manifest.schema.yaml)", ErrRefused, path, key)
 	}
 	fm, err := Frontmatter(path, b)
 	if err != nil {

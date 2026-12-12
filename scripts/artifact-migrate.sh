@@ -51,10 +51,10 @@ add() { # file role arg
 
 # The manifest's repo, read by line: the migration's input may not be YAML yet
 # (a value it double-quotes), which `manifest.sh get` refuses since factory#168;
-# every file is validated after the migration (artifact-check.sh).
+# null and ~ read as '', as the shell get read them.
 legacy_repo() { # manifest -> repo, '' when absent
   awk 'NR==1 && $0!="---" { exit } NR>1 && $0=="---" { exit }
-       NR>1 && index($0, "repo:")==1 { v=substr($0, 6); sub(/[ \t]+#.*$/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); print v; exit }' "$1"
+       NR>1 && index($0, "repo:")==1 { v=substr($0, 6); sub(/[ \t]+#.*$/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); if (v=="null" || v=="~") v=""; print v; exit }' "$1"
 }
 
 while IFS= read -r root; do

@@ -177,7 +177,7 @@ func TestGetRefuses(t *testing.T) {
 			if rc != Usage || out.Len() != 0 || !strings.Contains(errb.String(), c.msg) || !strings.HasPrefix(errb.String(), "manifest: ") {
 				t.Errorf("rc %d, stdout %q, stderr %q; want 2, nothing, a manifest: line with %q", rc, out.String(), errb.String(), c.msg)
 			}
-			if c.name != "key not in the schema" && c.name != "empty key" && !strings.Contains(errb.String(), p) {
+			if !strings.Contains(errb.String(), p) {
 				t.Errorf("stderr %q does not name the file %s", errb.String(), p)
 			}
 		})
