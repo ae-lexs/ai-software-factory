@@ -23,10 +23,16 @@
 # does not delete (measured on v8.28.0, factory#197): rename-only, mode-only
 # and empty commits, commits that only add empty files, and commits that only
 # delete files, are not counted. So the expected number is the commits that
-# add or change file content: a commit with, against any parent, a file it
-# does not delete whose blob id changed, an added empty file excepted. Binary
-# files count as content. Every commit gitleaks counts is in that set, so equal
-# counts mean none was skipped. Fewer fails (a content commit was not scanned,
+# add or change file content: a commit with, against any parent, a raw line
+# that is an add (A) or a typechange (T) whose new blob is not the empty blob,
+# or a modify, rename or copy (M, R, C) whose blob id changed. Binary files
+# count as content. A typechange is counted even when its blob id stays the
+# same (a file whose content is exactly the path a symlink names, turned into
+# that symlink, or back): git log -p shows it as a delete plus an add, so
+# gitleaks sees a text hunk and counts it (factory#197 review 2 F1). A
+# typechange to an empty file adds no hunk, and is not counted by either.
+# Every commit gitleaks counts is in that set, so equal counts mean none was
+# skipped. Fewer fails (a content commit was not scanned,
 # binary-only ones included, as before factory#197). More fails too: then this
 # model of what gitleaks counts is wrong, and the count proves nothing. A count
 # that can't be read fails (exit 2).
@@ -36,8 +42,9 @@
 # log.diffMerges can't drop a root commit, merge patches or rename detection
 # on one side only; --no-textconv and --no-ext-diff, so no configured driver
 # rewrites a patch. The host's count also reads no global or system git config
-# (GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1), as the container's git
-# reads none (factory#197 review 1 F1).
+# (GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1): the container's git
+# has no config that changes a diff (its global config holds only
+# safe.directory) (factory#197 review 1 F1, review 2 F3).
 #
 # CI runs this script (`history`), so the server-side backstop has the same
 # guards as `make scan`. Tests: scripts/tests/gitleaks-scan.test.sh.
@@ -130,7 +137,7 @@ case "${MODE}" in
     fi
     expected="$(awk -v empty="${empty}" '
       $1 == "commit" && NF == 2 { c = $2; next }
-      /^:/ && $5 !~ /^D/ && $3 != $4 && !($5 ~ /^A/ && $4 == empty) && !seen[c]++ { n++ }
+      /^:/ && (($5 ~ /^[AT]/ && $4 != empty) || ($5 ~ /^[MRC]/ && $3 != $4)) && !seen[c]++ { n++ }
       END { print n + 0 }' <<<"${raw}")"
     total="$(git rev-list --count --all)"
     scanned="$(sed -n 's/.*INF \([0-9][0-9]*\) commits scanned.*/\1/p' <<<"${plain}" | tail -1)"
