@@ -74,6 +74,7 @@ func TestSessionFlagRefusals(t *testing.T) {
 		"upper case":           {"--session-id", strings.ToUpper(givenID)},
 		"session-id twice":     {"--session-id", givenID, "--session-id", givenID},
 		"session-id, no value": {"--session-id"},
+		"resume a review":      {"--resume", givenID, "--stage", "review", "--manifest", "m", "--run-started", "2026-12-13T00:00:00Z"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFx(t)

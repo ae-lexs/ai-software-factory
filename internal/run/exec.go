@@ -531,3 +531,12 @@ func (e *Exec) Park(it Item, why string) error {
 	_, err := must(e.Clone, e.script("manifest.sh"), "log", it.Path, "run (park)", why)
 	return err
 }
+
+// nextReviewName (red stub).
+func nextReviewName(dir string) string { return "" }
+
+// Advance (red stub).
+func (e *Exec) Advance(it Item, to, head string) error { return nil }
+
+// WaitChecks (red stub).
+func (e *Exec) WaitChecks(it Item, head string) error { return nil }

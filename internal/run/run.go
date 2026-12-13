@@ -84,6 +84,12 @@ type Env interface {
 	Decide(it Item, executor string) (fresh bool, why string, err error)
 	// Reopen is manifest.sh reopen MANIFEST execute REASON.
 	Reopen(it Item, reason string) error
+	// Advance is manifest.sh advance to the next stage (review after a
+	// passing execute, verify after a merge), with head's evidence.
+	Advance(it Item, to, head string) error
+	// WaitChecks waits for head's required checks (merge-checks.sh --wait,
+	// at most 10 minutes); an error is a failure or a check still pending.
+	WaitChecks(it Item, head string) error
 	// Merge squash-merges the item's PR at head as the agent (D8).
 	Merge(it Item, head string) error
 	// Park posts the decision on the issue, writes the log row and leaves
@@ -353,3 +359,6 @@ func (l *loop) item(it Item) (Outcome, error) {
 		}
 	}
 }
+
+// parkText is the park comment (red stub).
+func parkText(phase, started string, agentMerge bool, why string) string { return "" }

@@ -3,6 +3,8 @@ package run
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +30,7 @@ type fake struct {
 	iters    []Next // per Iterate call, execute and review alike
 	decides  []bool // per Decide call: fresh
 	mergeErr error
+	waitErr  []error // per WaitChecks call; missing = green
 	calls    []string
 	held     map[string]bool // claims not yet released
 }
@@ -119,6 +122,20 @@ func (f *fake) Decide(it Item, ex string) (bool, string, error) {
 }
 
 func (f *fake) Reopen(it Item, _ string) error { f.rec("reopen #%d", it.ID); return nil }
+func (f *fake) Advance(it Item, to, _ string) error {
+	f.rec("advance #%d %s", it.ID, to)
+	return nil
+}
+
+func (f *fake) WaitChecks(it Item, _ string) error {
+	f.rec("wait #%d", it.ID)
+	if len(f.waitErr) > 0 {
+		err := f.waitErr[0]
+		f.waitErr = f.waitErr[1:]
+		return err
+	}
+	return nil
+}
 func (f *fake) Merge(it Item, _ string) error  { f.rec("merge #%d", it.ID); return f.mergeErr }
 func (f *fake) Park(it Item, why string) error { f.rec("park #%d: %s", it.ID, why); return nil }
 
@@ -301,5 +318,63 @@ func TestReport(t *testing.T) {
 	}
 	if r.Name() != "2026-12-13-run-phase-2.md" {
 		t.Fatalf("name %q", r.Name())
+	}
+}
+
+// Review 1 F2 and F5: execute's checks finish before factory iteration; a
+// passing execute advances the manifest to review; a review FAIL reopens it;
+// an agent merge advances it to verify.
+func TestLoopAdvancesTheManifest(t *testing.T) {
+	f := newFake()
+	f.q = one(7, "execute")
+	f.iters = []Next{Done, Retry, Done, Done}
+	f.decides = []bool{false}
+	Run(f, Opts{Phase: "2", Minutes: 600, AgentMerge: true})
+	has(t, f.calls,
+		"gate #7", "wait #7", "iterate #7 execute done", "advance #7 review",
+		"claim #7 s2", "review #7 s2", "iterate #7 review retry", "reopen #7",
+		"execute #7 s1 resume=true", "gate #7", "wait #7", "iterate #7 execute done", "advance #7 review",
+		"review #7 s3", "iterate #7 review done", "merge #7", "advance #7 verify", "park #7: review PASS, squash merged")
+}
+
+// Review 1 F5: checks still pending at the wait's cap park the item; no
+// iteration is spent on a pending head.
+func TestLoopPendingChecksPark(t *testing.T) {
+	f := newFake()
+	f.q = one(7, "execute")
+	f.waitErr = []error{errors.New("still pending at 10 min")}
+	f.iters = []Next{Done}
+	r := Run(f, Opts{Phase: "2", Minutes: 600})
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "iterate") {
+			t.Fatalf("iterated on a pending head: %q", f.calls)
+		}
+	}
+	if r.Items[0].Result != "parked" || !strings.Contains(r.Items[0].Why, "pending") {
+		t.Fatalf("outcome %+v", r.Items[0])
+	}
+}
+
+// Review 1 F7: the park text is a decision table and carries the run's
+// agent-merge flag (D8).
+func TestParkCarriesTheTableAndFlag(t *testing.T) {
+	s := parkText("2", "2026-12-13T00:00:00Z", true, "review PASS: Alexis merges")
+	for _, w := range []string{"| Question | Options | Evidence | Recommendation | What changes if yes |", "agent_merge=yes", "review PASS: Alexis merges"} {
+		if !strings.Contains(s, w) {
+			t.Fatalf("park text lacks %q:\n%s", w, s)
+		}
+	}
+}
+
+// Review 1 F10: the next review name follows the highest existing number.
+func TestNextReviewName(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"review.md", "review-1.md", "review-3.md", "review-pr196-2.md"} {
+		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := nextReviewName(dir); got != "review-4.md" {
+		t.Fatalf("next %q", got)
 	}
 }
