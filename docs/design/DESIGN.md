@@ -74,11 +74,11 @@ Tickets of one to two days. Gates: each ticket's definition of done names an art
 
 ### 5.4 Execute
 
-Prompt compiled from template + ticket + spec. TDD with proof: failing test output and commit recorded before the green commit. Smell review (Refactoring Guru). Verifies pre-merge items of the definition of done. Output: PR from template.
+Prompt compiled from template + ticket + spec. TDD with proof: failing test output and commit recorded before the green commit. Smell review (Refactoring Guru). Verifies pre-merge items of the definition of done. Output: PR from template. Inside `factory run` (factory#141) each attempt is a coordinator child: the coordinator claims the item for the child's session before the launch and releases it after, runs the gate and `factory iteration` itself, and after a review FAIL continues the same executor (`run-attempt --resume`) or starts a fresh one, as `internal/continuation` decides (rule 7 b).
 
 ### 5.5 Review
 
-Step zero grades the spec source (ticket or PR description); a missing definition of done is a finding. Diff stat, then full diff, candidate verification loop, rollout safety, data validation. Findings: critical / important / nice-to-have, with "raise the bar" kept as a separate list. Own PRs are reviewed in a fresh session given the spec, the diff and the PR body (#125).
+Step zero grades the spec source (ticket or PR description); a missing definition of done is a finding. Diff stat, then full diff, candidate verification loop, rollout safety, data validation. Findings: critical / important / nice-to-have, with "raise the bar" kept as a separate list. Own PRs are reviewed in a fresh session given the spec, the diff and the PR body (#125). Inside `factory run` the reviewer is always a new child with no session persistence, given the handed set (`factory review-folder`); the coordinator commits its `review.md` to the PR branch and runs `factory iteration`.
 
 ### 5.6 Verify (test, then production)
 

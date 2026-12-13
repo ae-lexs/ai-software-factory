@@ -96,3 +96,49 @@ func TestProvenWindow(t *testing.T) {
 		t.Fatal("a reopen after the attempt's entry was accepted")
 	}
 }
+
+// PR 3 review 2 F1: manifest.sh reopen reads the clock for the new entry,
+// rewrites the file, then reads it again for the log row, so the reopen row
+// can be a second later than the entry the new prompt names. The window then
+// ends at the current attempt's own launch row (the coordinator writes it
+// before the child runs session-check), so a real continuation still passes.
+func TestProvenReopenRowAfterEntry(t *testing.T) {
+	late := "| 2026-12-13T02:00:01Z | review ⟲ execute | finding |"
+	launch := "| 2026-12-13T02:00:05Z | run (attempt) | attempt_started=2026-12-13T02:00:05Z stage=execute session=u soft=x hard=y |"
+	prev, own := time.Date(2026, 12, 13, 1, 0, 0, 0, time.UTC), time.Date(2026, 12, 13, 2, 0, 0, 0, time.UTC)
+	if err := Proven(rows(t, execU, ended, review, revEnd, iterOK, late, launch), "u", prev, own); err != nil {
+		t.Fatalf("a reopen row 1 s after the entry, before the attempt's launch: %v", err)
+	}
+	// Without the attempt's own launch row the window still ends at the entry.
+	if err := Proven(rows(t, execU, ended, review, revEnd, iterOK, late), "u", prev, own); err == nil {
+		t.Fatal("a reopen after the entry, with no launch row, was accepted")
+	}
+	// Another session's launch row does not end the window.
+	other := strings.Replace(launch, "session=u", "session=w", 1)
+	if err := Proven(rows(t, execU, ended, review, revEnd, iterOK, late, other), "u", prev, own); err == nil {
+		t.Fatal("another session's launch row extended the window")
+	}
+}
+
+// PR 3 review 2 F2: Decide continues only when a review ran in another
+// session after the executor's attempt and ended exit:0, the record Proven
+// needs; an execute-stage retry (no review in between) is fresh.
+func TestDecideNeedsAReview(t *testing.T) {
+	execIter := strings.Replace(strings.Replace(iterOK, "stage=review", "stage=execute", 1), "01:51:00Z", "01:31:00Z", 1)
+	cases := []struct {
+		name  string
+		lines []string
+	}{
+		{"no review after the attempt", []string{execU, ended, execIter}},
+		{"the review ran in the executor's session", []string{execU, ended, strings.Replace(review, "session=v", "session=u", 1), revEnd, iterOK, reopen}},
+		{"the review was killed", []string{execU, ended, review, strings.Replace(revEnd, "exit:0", "killed", 1), iterOK, reopen}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fresh, why, err := Decide(rows(t, c.lines...), "u", runStarted)
+			if err != nil || !fresh || !strings.Contains(why, "no review") {
+				t.Fatalf("fresh %v why %q err %v", fresh, why, err)
+			}
+		})
+	}
+}

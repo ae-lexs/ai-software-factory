@@ -1,0 +1,218 @@
+package run
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ae-lexs/ai-software-factory/internal/config"
+	"github.com/ae-lexs/ai-software-factory/internal/queue"
+)
+
+// Exit codes.
+const (
+	OK      = 0
+	Stopped = 1 // the run stopped on a stop-the-line event (the report says which)
+	Usage   = 2
+	Refused = 3
+)
+
+// Help is `factory run --help`.
+const Help = `factory run: the serial loop over one phase's queue (factory#141, #82 D8).
+  factory run --phase N --minutes M [--agent-merge] OWNER/REPO
+  factory run --phase N --dry-run OWNER/REPO
+--phase N      the Project Phase to run; the queue is factory queue --phase N
+--minutes M    the run clock, required, no default (D10): no attempt launches
+               when the time left is below its stage's clock_minutes plus
+               run.grace_minutes
+--agent-merge  Alexis's leave for the agent to squash-merge a review PASS
+               (stages/review.md, Agent merge); without it a PASS parks
+--dry-run      list, in order, the items the run would pick, then those it
+               skips and those it doesn't run; claims, launches and writes
+               nothing
+The loop (spec steps 1-7): origin/main must be green (merge-checks.sh
+--wait, at most 10 minutes), at the start and between items. Each queued item runs execute and
+review only (D1). Before each child the coordinator runs sync-check.sh and
+claims the item for the child's session U (claim.sh claim MANIFEST U, D3),
+and releases it after the child exits. Execute: a new child for the first attempt of the item in the
+run; after a review FAIL, continuation.Decide picks a continued child
+(run-attempt --resume U) or a fresh one (D5, rule 7 b). After it, the
+coordinator runs the D9 check, gate-check.sh --repo, waits for the head's
+checks (merge-checks.sh --wait), then factory iteration itself (D7); a pass
+advances the manifest to review. Review: the D9 check, the handed set
+(factory review-folder, with the PR body's link check in checks/), a new
+reviewer child with --no-session-persistence, its review.md committed to the
+branch, then factory iteration; a FAIL reopens to execute. An agent merge
+first checks the merge rules (every check green on the head, the branch up
+to date with main, the PR body's link check), then advances to verify. next=stop, a review PASS without --agent-merge, a merge, or any
+step that fails parks the item: a decision table on the issue and a run
+(park) row, both carrying agent_merge=yes|no (D8); then the next item. A refused claim skips the item.
+Stop-the-line (D9): origin/main red; a child whose session id is not U; a
+claim that can't be released; a diff that touches .github/workflows/,
+.gitleaks*, Makefile or factory.yaml's gate: line, or deletes a test file (a
+heuristic; rule 1 stops for Alexis). A resumed child that reports another id
+parks its item and turns continuation off for the rest of the run (D6).
+The run report (D11) is FACTORY_REPORTS/<date>-run-phase-<N>.md, written at
+every stop from the loop's own record of each child; it is never posted.
+Needs FACTORY_SCRATCH_ROOT and FACTORY_REPORTS in the local config, and the
+repo's clone in FACTORY_REPOS.
+Exit 0 the queue ran out or the clock stopped the run; 1 stop-the-line; 2
+usage; 3 refused (config, queue read, report write).
+`
+
+type args struct {
+	phase, repo        string
+	minutes            int
+	agentMerge, dryRun bool
+}
+
+func parse(a []string) (args, error) {
+	var r args
+	seen := map[string]bool{}
+	for i := 0; i < len(a); i++ {
+		k := a[i]
+		if seen[k] {
+			return r, fmt.Errorf("%s given twice", k)
+		}
+		seen[k] = true
+		switch k {
+		case "--phase", "--minutes":
+			if i+1 >= len(a) {
+				return r, fmt.Errorf("%s needs a value", k)
+			}
+			i++
+			v := a[i] //nolint:gosec // G602: i < len(a), checked above
+			if v == "" {
+				return r, fmt.Errorf("%s needs a value", k)
+			}
+			if k == "--phase" {
+				r.phase = v
+				continue
+			}
+			n, err := strconv.Atoi(v)
+			if err != nil || n <= 0 {
+				return r, fmt.Errorf("--minutes %q is not a positive whole number", v)
+			}
+			r.minutes = n
+		case "--agent-merge":
+			r.agentMerge = true
+		case "--dry-run":
+			r.dryRun = true
+		default:
+			if strings.HasPrefix(k, "-") || r.repo != "" {
+				return r, fmt.Errorf("unexpected %q", k)
+			}
+			r.repo = k
+		}
+	}
+	switch {
+	case r.phase == "" || r.repo == "":
+		return r, fmt.Errorf("--phase and OWNER/REPO are required")
+	case r.dryRun && (r.agentMerge || r.minutes != 0):
+		return r, fmt.Errorf("--dry-run takes no --minutes or --agent-merge")
+	case !r.dryRun && r.minutes == 0:
+		return r, fmt.Errorf("--minutes is required (no default, D10)")
+	}
+	return r, nil
+}
+
+// CmdOpts are Main's seams.
+type CmdOpts struct {
+	Clone   string
+	Env     config.Env
+	Tracker queue.Tracker // nil: the real tracker
+	NewEnv  func(e *Exec) Env
+}
+
+// Main is `factory run ARGS`.
+func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
+	r, err := parse(a)
+	if err != nil {
+		fmt.Fprintf(stderr, "run: usage: %v\n%s", err, Help)
+		return Usage
+	}
+	qo := queue.Opts{Clone: o.Clone, Env: o.Env, Tracker: o.Tracker}
+	if r.dryRun {
+		q, code, lerr := queue.Load(r.phase, r.repo, qo)
+		if lerr != nil {
+			fmt.Fprintf(stderr, "run: %v\n", lerr)
+			return code
+		}
+		fmt.Fprintf(stdout, "dry run: factory run --phase %s would pick, in order:\n", r.phase)
+		for i, e := range q.Queue {
+			fmt.Fprintf(stdout, "  %d. #%d (%s)\n", i+1, e.ID, e.Stage)
+		}
+		if len(q.Queue) == 0 {
+			fmt.Fprintln(stdout, "  nothing: the queue is empty")
+		}
+		queue.Print(q, stdout)
+		return OK
+	}
+	cfg, err := config.Load(config.Path(o.Env), o.Env)
+	if err != nil {
+		fmt.Fprintf(stderr, "run: REFUSED the local config can't be read: %v\n", err)
+		return Refused
+	}
+	scratch, reports := cfg.Values["FACTORY_SCRATCH_ROOT"], cfg.Values["FACTORY_REPORTS"]
+	repoDir := ""
+	for _, x := range cfg.Repos {
+		if strings.EqualFold(x.Name, r.repo) {
+			repoDir = x.Clone
+		}
+	}
+	for k, v := range map[string]string{"FACTORY_SCRATCH_ROOT": scratch, "FACTORY_REPORTS": reports, "the repo's clone (FACTORY_REPOS)": repoDir, "PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"]} {
+		if !filepath.IsAbs(v) {
+			fmt.Fprintf(stderr, "run: REFUSED %s is not set to an absolute path in the local config\n", k)
+			return Refused
+		}
+	}
+	started := time.Now().UTC().Truncate(time.Second)
+	e := &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
+		Deny: cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"], AgentMerge: r.agentMerge,
+		Scratch: filepath.Join(scratch, "run-"+started.Format("20060102T150405Z")),
+		Load: func() (queue.Result, error) {
+			q, _, qerr := queue.Load(r.phase, r.repo, qo)
+			return q, qerr
+		}}
+	if merr := os.MkdirAll(e.Scratch, 0o750); merr != nil {
+		fmt.Fprintf(stderr, "run: REFUSED the run folder can't be made: %v\n", merr)
+		return Refused
+	}
+	var env Env = e
+	if o.NewEnv != nil {
+		env = o.NewEnv(e)
+	}
+	rep := Run(env, Opts{Phase: r.phase, Minutes: r.minutes, AgentMerge: r.agentMerge})
+	// A second run of the phase on the same day gets -2, -3, ...: a report
+	// is never overwritten (stored reports are never edited).
+	path := filepath.Join(reports, rep.Name())
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: FACTORY_REPORTS from the local config
+	for k := 2; err != nil && os.IsExist(err) && k < 100; k++ {
+		path = filepath.Join(reports, strings.TrimSuffix(rep.Name(), ".md")+"-"+strconv.Itoa(k)+".md")
+		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: as above
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "run: REFUSED the report can't be written at %s: %v\n", path, err)
+		return Refused
+	}
+	werr := rep.Write(f)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		fmt.Fprintf(stderr, "run: REFUSED the report can't be written at %s: %v\n", path, werr)
+		return Refused
+	}
+	fmt.Fprintf(stdout, "run: stopped: %s\nrun: report %s\n", rep.Stop, path)
+	switch {
+	case strings.HasPrefix(rep.Stop, "stop-the-line"):
+		return Stopped
+	case strings.HasPrefix(rep.Stop, errQueue):
+		return Refused
+	}
+	return OK
+}

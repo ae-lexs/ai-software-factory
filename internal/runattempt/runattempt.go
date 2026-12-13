@@ -53,7 +53,7 @@ child in a fresh session (factory#137, #82 D1, D2, D4, D10).
 
 Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
          [--stage execute|review --manifest FILE --run-started TIME]
-         [--sandbox ROLE] [--deny-file FILE]
+         [--sandbox ROLE] [--deny-file FILE] [--session-id U | --resume U]
   --prompt FILE    the stored compiled prompt; exactly one **Ran in session:**
                    line, whose value is the placeholder ` + "`<session id>`" + ` alone
   --overlay FILE   the stage's settings overlay (stages/overlays/<stage>.json):
@@ -68,6 +68,13 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
                    read (factory#140: a review folder's deny.txt, since a
                    sandboxed reviewer can't read the notes repo). Refused
                    (exit 2) unless it holds the configured file's exact bytes
+  --session-id U   run the child as session U (a version 4 UUID, lower case)
+                   in place of a freshly picked id: factory run claims the
+                   item for U before the launch (factory#141 D3)
+  --resume U       continue U's transcript (claude -p --resume U, no
+                   --session-id; #141 D6); the JSON's session_id must still
+                   be U. Not with --session-id, nor with --stage review
+                   A --stage review child always gets --no-session-persistence
   --sandbox ROLE   run every Bash command of the child in Claude Code's OS
                    sandbox (factory#51); ROLE is reviewer. The launcher adds
                    the sandbox block to a copy of the overlay, OUT/overlay.json,
@@ -132,7 +139,7 @@ file; check the clone is on main, clean, level
 with origin/main after a fetch, and has bin/factory; add a detached worktree
 of main at OUT/snapshot with the clone's bin/factory, read-only; pick a
 session id U and write it into the prompt; run, in DIR, with the prompt on stdin:
-  claude -p --session-id U --output-format json --settings OVERLAY
+  claude -p --session-id U (--resume U to continue) --output-format json --settings OVERLAY
     --permission-mode dontAsk --permission-prompts none
     --setting-sources user --strict-mcp-config --tools TOOLS
 where TOOLS are the tools the allow rules name (Bash for Bash(git *)), so a
@@ -236,7 +243,11 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 
 type flags struct {
 	prompt, overlay, workdir, out, sandbox, stage, manifest, runStarted, denyFile string
+	sessionID, resume                                                             string // factory#141 D3, D6: at most one
 }
+
+// uuidRE is the form --session-id takes (a version 4 UUID, lower case).
+var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // clockOn reports whether the clock flags were given (all three or none).
 func (f flags) clockOn() bool { return f.stage != "" }
@@ -248,7 +259,7 @@ func parseFlags(args []string) (flags, error) {
 	var f flags
 	dst := map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out,
 		"--sandbox": &f.sandbox, "--stage": &f.stage, "--manifest": &f.manifest, "--run-started": &f.runStarted,
-		"--deny-file": &f.denyFile}
+		"--deny-file": &f.denyFile, "--session-id": &f.sessionID, "--resume": &f.resume}
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i += 2 {
 		p, ok := dst[args[i]]
@@ -256,7 +267,7 @@ func parseFlags(args []string) (flags, error) {
 			return f, errUsage
 		}
 		seen[args[i]] = true
-		if args[i] == "--sandbox" || args[i] == "--stage" || args[i] == "--run-started" {
+		if args[i] == "--sandbox" || args[i] == "--stage" || args[i] == "--run-started" || args[i] == "--session-id" || args[i] == "--resume" {
 			*p = args[i+1]
 			continue
 		}
@@ -279,6 +290,20 @@ func parseFlags(args []string) (flags, error) {
 	}
 	if n != 0 && n != 3 {
 		return f, errUsage
+	}
+	// --session-id U (the coordinator claimed for U, #141 D3) and --resume U
+	// (continue U's transcript, D6) exclude each other; each is a UUID.
+	if f.sessionID != "" && f.resume != "" {
+		return f, errUsage
+	}
+	// A review child is never resumed (#141 D6; PR 4 review 1 F11).
+	if f.resume != "" && f.stage == "review" {
+		return f, errUsage
+	}
+	for _, v := range []string{f.sessionID, f.resume} {
+		if v != "" && !uuidRE.MatchString(v) {
+			return f, errUsage
+		}
 	}
 	return f, nil
 }
@@ -348,7 +373,15 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if newID == nil {
 		newID = uuid4
 	}
-	if id, err = newID(); err != nil {
+	switch {
+	case f.sessionID != "":
+		id = f.sessionID
+	case f.resume != "":
+		id = f.resume
+	default:
+		id, err = newID()
+	}
+	if err != nil {
 		return "", "", fail(Refused, "can't pick a session id: %v", err)
 	}
 	snap := filepath.Join(f.out, "snapshot")
@@ -877,6 +910,22 @@ func childEnv(env config.Env, set map[string]string) []string {
 	return out
 }
 
+// childArgs is the child's claude command line: a new session U
+// (--session-id), or U's transcript continued (--resume U, #141 D6); a
+// review child is never resumable (--no-session-persistence, D6).
+func childArgs(f flags, id, settings string, tools []string) []string {
+	args := []string{"-p", "--session-id", id}
+	if f.resume != "" {
+		args = []string{"-p", "--resume", id}
+	}
+	if f.stage == "review" {
+		args = append(args, "--no-session-persistence")
+	}
+	return append(args, "--output-format", "json", "--settings", settings,
+		"--permission-mode", "dontAsk", "--permission-prompts", "none",
+		"--setting-sources", "user", "--strict-mcp-config", "--tools", strings.Join(tools, ","))
+}
+
 // errKilled marks a child the watchdog stopped at its hard deadline.
 var errKilled = errors.New("killed")
 
@@ -891,10 +940,7 @@ func launch(ctx context.Context, claude string, f flags, settings, id, prompt st
 		}
 		claude = p
 	}
-	cmd := exec.CommandContext(ctx, claude, //nolint:gosec // G204: claude, with the arguments #82 D2 and D10 fix
-		"-p", "--session-id", id, "--output-format", "json", "--settings", settings,
-		"--permission-mode", "dontAsk", "--permission-prompts", "none",
-		"--setting-sources", "user", "--strict-mcp-config", "--tools", strings.Join(tools, ","))
+	cmd := exec.CommandContext(ctx, claude, childArgs(f, id, settings, tools)...) //nolint:gosec // G204: claude, with the arguments #82 D2 and D10 fix
 	cmd.Dir = f.workdir
 	cmd.Env = env
 	cmd.Stdin = strings.NewReader(prompt)

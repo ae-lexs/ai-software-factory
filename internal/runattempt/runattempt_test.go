@@ -138,7 +138,7 @@ pwd > %[1]q/pwd
 cat > %[1]q/stdin
 sid=""
 prev=""
-for a in "$@"; do [ "$prev" = "--session-id" ] && sid="$a"; prev="$a"; done
+for a in "$@"; do { [ "$prev" = "--session-id" ] || [ "$prev" = "--resume" ]; } && sid="$a"; prev="$a"; done
 %[2]s
 `, f.childLog, body)
 	write(t, f.claude, script, 0o700)

@@ -225,6 +225,8 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `.githooks/pre-push`, `scripts/lib/gate-log.sh`, `.github/workflows/ci.yaml` | every pushed commit's author and committer are in `FACTORY_COMMIT_IDENTITIES` (#172); a push to `main` needs a `gate-check.sh` PASS log for the pushed SHA; other refs run `make ci-local`; CI runs the same targets on Linux and macOS | `scripts/tests/pre-push.test.sh` |
 | `hooks/claude-delete-guard`, `scripts/claude-hook.sh` | The deletion guard: a Claude Code hook that denies deletes outside the allowed roots; `make install-claude-hook` adds it to the user settings | `scripts/tests/claude-delete-guard.test.sh` |
 
+**`factory run`** (factory#141). `scripts/run.sh --phase N --minutes M [--agent-merge] OWNER/REPO` runs one phase's queue serially: execute and review only, each attempt a coordinator child, parked at every human gate, stopped by the clock, an empty queue or a stop-the-line event; the report goes to `FACTORY_REPORTS/<date>-run-phase-<N>.md`. It needs `FACTORY_SCRATCH_ROOT` and `FACTORY_REPORTS` set, and the repo's clone in `FACTORY_REPOS`. `--dry-run` lists what it would pick, in order, and writes nothing. Sessions started by hand with `/factory-run` keep execute rule 7 (a). `scripts/run.sh --help` is the contract.
+
 ## References
 
 - Factory stage contracts: [`stages/`](../stages/), order and permissions in [`factory.yaml`](../factory.yaml)
@@ -241,6 +243,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-13 | §9: `factory run` (the loop, its config keys, `--dry-run`, the report), factory#141 D13. |
 | 2026-12-11 | v0.17.1. §9: the config key `FACTORY_COMMIT_IDENTITIES`, read by `.githooks/pre-push` (#172). |
 | 2026-12-11 | v0.17. §9: Preflight, `scripts/preflight.sh` (`factory preflight`), and the config key `FACTORY_AGENT_ACCOUNT` (#178). |
 | 2026-12-11 | v0.16.6. §9: a binary older than the `hook` subcommand (0.1.0, usage, exit 2) never reads the pin; the guard's wrapper keeps exit 2 only with its deny line, so that binary is denied with "run make install" (factory#163 review attempt 1 F2). |

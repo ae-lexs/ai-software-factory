@@ -8,6 +8,8 @@ argument-hint: OWNER/REPO#N
 
 Take one work item through the factory's stages by following the stage contracts, and stop only at a gate that needs Alexis. The work item, not this session, remembers where it is: everything you need is in its manifest, `factory.yaml` and the contract for its current stage. **One work item held at a time** (Alexis, 2026-11-29): a session may run several items one after another, releasing each claim before claiming the next (`scripts/claim.sh` enforces this).
 
+**Hand sessions and `factory run`** (factory#141). This skill is a session started by hand: execute rule 7 (a) applies, unchanged. The queue loop is `scripts/run.sh --phase N --minutes M` (`factory run`), which Alexis starts; inside it, rule 7 (b) applies, and its children are not this skill.
+
 `FACTORY` below is the factory repo: the directory two levels above this file (this skill is installed as a symlink, so resolve it: `FACTORY="$(cd "$(dirname "$(readlink -f <this file>)")/../.." && pwd)"`), or `FACTORY_HOME` from the local config. Every script named here is `"$FACTORY/scripts/<name>"`. No operator path is written in this repo: locations come from the local config (`scripts/factory-config.sh`, [ADOPTING §9](../../docs/ADOPTING.md#9-running-work-items-local-config-and-factory-run)).
 
 ## Steps
@@ -71,6 +73,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
+| 2026-12-13 | Hand sessions keep rule 7 (a); the queue loop is `factory run` (factory#141 D13). |
 | 2026-12-12 | Step 1: `scripts/queue.sh --leaf` refuses a parent, naming its children; only leaf items run (factory#141). |
 | 2026-12-12 | v0.20. An execute retry after a failed review continues in the same session: step 2 leaves it to step 7's per-attempt check, which passes a same-session previous prompt as a continuation; factory-new writes it (#188). |
 | 2026-12-11 | v0.19. Step 0, Preflight: `scripts/preflight.sh` before anything else; not ready refuses to start; `resume.sh` runs it first too (#178). |

@@ -4,22 +4,19 @@ schema_version: 1
 work_item: ae-lexs/ai-software-factory#141
 created: 2026-12-13
 findings:
-  - {id: F1, severity: important, kind: other, status: open}
-  - {id: F2, severity: important, kind: docs-code-mismatch, status: open}
-  - {id: F3, severity: important, kind: docs-code-mismatch, status: open}
-  - {id: F4, severity: nice-to-have, kind: docs-code-mismatch, status: open}
-  - {id: F5, severity: nice-to-have, kind: fail-open, status: open}
-  - {id: F6, severity: nice-to-have, kind: docs-code-mismatch, status: open}
-  - {id: F7, severity: nice-to-have, kind: other, status: open}
-  - {id: F8, severity: nice-to-have, kind: test-gap, status: open}
+  - {id: N1, severity: important, kind: other, status: open}
+  - {id: N2, severity: important, kind: other, status: open}
+  - {id: N3, severity: important, kind: claim-without-proof, status: open}
+  - {id: N4, severity: nice-to-have, kind: docs-code-mismatch, status: open}
+  - {id: N5, severity: nice-to-have, kind: test-gap, status: open}
+  - {id: N6, severity: nice-to-have, kind: other, status: open}
+  - {id: N7, severity: nice-to-have, kind: fail-open, status: open}
 ---
 
-# Work item 141: review against the ticket (PR #196, PR 3 of 4)
+# Work item 141: review against the ticket (PR 4 of 4, branch feat/141-run-loop-report-docs)
 
-**Spec source:** the approved spec of #141 (`spec.md` in the handed set; D1-D15, gate https://github.com/ae-lexs/ai-software-factory/issues/141#issuecomment-7607309394), plus the orchestrator decisions of 2026-12-13 (`orchestrator-decisions.md`, decision 2: the per-planned-PR attempt cap and its two tests). **Diff:** PR #196, `origin/main (d8eb494)...4a9e88399b4f1f8f833baa9ee6e75d415ed4064e`.
-**Reviewer:** fresh-context reviewer agent, 2026-12-13. It was given the handed set: the spec, the orchestrator decisions, the PR body, the diff, the commits, review 1, the gate log, the CI results, attempt 2's red log, and a read-only worktree at the head. **Attempt:** 2
-
-**Scope.** This PR covers D4 (the continuation record in `factory session-check --attempt`), D5 (`continuation.Decide`), D12 (rules 6 and 7 in `stages/execute.md`), the `Continues` template field, and the per-PR attempt guard (orchestrator decision 2) in its three counters. Out of scope here: the `factory run` loop, the run report, `stages/review.md`, the skill, DESIGN and ADOPTING. Those are PR 4's.
+**Spec source:** the approved spec of #141 (`spec.md`) and the 4-PR split plan (`split-plan.txt`). PR 4 is "the run loop, the run report and the docs", plus PR 3 review 2's F1 and F2 (`earlier/pr3-review-2.md`). **Diff:** `git diff origin/main...fdd5aee` (`diff.patch`).
+**Reviewer:** fresh-context reviewer agent, 2026-12-13. Context: only the handed set (spec, split plan, PR body, diff, commits, `head/`, `checks/`, `earlier/`, `deny.txt`). **Attempt:** 2 (of this planned PR). It checks the fixes for review 1 (`earlier/pr4-review-1.md`).
 
 **Threat class:** `mistakes`.
 
@@ -27,135 +24,137 @@ findings:
 
 | Check | Result |
 |---|---|
-| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Present |
-| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | A1 (a) and A2 (a) were answered by Alexis. D1-D15 are decided with evidence. The per-PR cap comes from the orchestrator decision of 2026-12-13, which was handed separately |
+| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Present (`spec.md`) |
+| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | A1 and A2 answered by Alexis. D1-D15 decided |
 | Definition of done: each item tagged and naming an artifact; Documents row present | Yes: rows 1-6 and D |
 
-**Grade:** usable as is. Three notes:
-- The test-plan row "same session, no `Continues` → refused" predates #188. The PR body records that as a contract difference, and A1 (a) supports that reading.
-- D4 bounds the record "between their `Stage entered` times", and it also needs "a reopen to execute after it" inside that window. Prompt *n+1*'s `Stage entered` is the reopen's own entry time, and `manifest.sh` writes the reopen's log row with a second clock read (F1). The spec's wording carries that edge, and the code follows the wording.
-- Solution step 4 has D5 choose after an execute-stage `next=retry`, while D4 can only prove a continuation after a review (F2).
+**Grade:** usable as is. Review 1 found a gap: the spec does not say to wait for CI before iterating. The loop now waits (`WaitChecks`), so the gap is closed in code.
 
 ## Diff stat
 
-`git diff --stat d8eb494...4a9e883`: 23 files, +1595 / -131. Of these, 4 are review files under `docs/work/141/`: review 1 of this PR as `review.md`, and PR 2's reviews kept as `review-pr195-*`.
-
-| Area | Files | Inside the predicted set? |
-|---|---|---|
-| Continuation (D4, D5) | `internal/continuation/*`, `internal/sessioncheck/sessioncheck.go`, `internal/sessioncheck/continuation_test.go` | yes (DoD 2) |
-| Per-PR cap | `internal/clock/{clock,split,split_test}.go`, `internal/manifest/{attempt,attempt_test,manifest}.go`, `internal/runattempt/*`, `internal/iteration/*`, `scripts/manifest.sh`, `scripts/tests/manifest-rules.test.sh` | yes (orchestrator decision 2) |
-| Rules and templates | `stages/execute.md`, `templates/compiled-prompt.md`, `templates/manifest.md` | yes (DoD 4, D) |
-| Pin | `factory.yaml` 0.12.0 → 0.13.0 (`factory.yaml:164`) | yes (#167) |
-| Review records | `docs/work/141/review.md`, `review-pr195-1.md` (rename), `review-pr195-2.md` | yes (the stage's own output) |
+`diff.patch`: 25 files. Attempt 2 adds `internal/run/review1_test.go`, `docs/work/141/review.md` (review 1) and the renames `review-pr196-{1,2}.md`. Every area is in the predicted set, as review 1 found. The pin is still 0.13.0 → 0.14.0 (`factory.yaml`).
 
 ## Red-first proof
 
 | Red commit | Failing output | Precedes the first implementation commit? |
 |---|---|---|
-| `e8c6285` (attempt 1) | Checked in review 1. `git show --stat e8c6285`: the four test files only (+314) | yes, before `9b9ab71` |
-| `f3b09bd` (attempt 2) | `checks/red-execute-2c.log`: `internal/clock` fails to build (`s.Attempts undefined`, F2); `TestFreshChildInsideRun` fails with the "no Continues field" refusal (F1); 2 shell rows fail at rc=1, the frontmatter override and plan (F3); `manifest-rules: 68 passed, 2 failed`. `git show --stat f3b09bd`: test files only. Its edit to `runattempt/clock_test.go` adds an end row to each fixture launch. That matches real launches and is needed under the open-at-marker rule; it does not weaken the test. The F4 test passes on attempt 1's code, as expected: the bound was already there and only its test was missing | yes, before `4a9e883` |
+| `ec21a5a` (attempt 1) | as recorded in review 1 | yes |
+| `9944f16` (attempt 2) | `checks/red-execute-2d.log`: the 4 reproductions, `TestLoopAdvancesTheManifest`, `TestLoopPendingChecksPark`, `TestParkCarriesTheTableAndFlag`, `TestNextReviewName` and `TestSessionFlagRefusals/resume_a_review` fail against 1c1a607 | yes, before `fdd5aee` (`commits.txt`) |
 
 ## Review 1's findings at this head
 
-| Review 1 | Status at `4a9e883` | Evidence |
-|---|---|---|
-| F1 a fresh child refused | **fixed** | `sessioncheck.go:597-613`: with no `Continues`, a previous prompt from another session takes `checkPrevMode`. `TestFreshChildInsideRun` (`continuation_test.go:170-179`) has the child's own launch row |
-| F2 counters disagree at a marker | **fixed** | `Split.Attempts` (`split.go:115-136`) adds the launch open at the marker. `TestSplitAttemptsOpenAtMarker` (`split_test.go:100-131`). Limit 3 (`stages/execute.md:36`) now states each counter's rule. Iteration's rule holds because a launch open at the marker writes its iteration after the marker. But see F3: the `run-attempt --help` text was not updated |
-| F3 frontmatter lines read | **fixed** | `clock.Body` (`split.go:52-61`) is used by `ReadSplit` (`:67`), `Split.HasOverride` (`:145`) and `clock.HasOverride` (`clock.go:183`). `TestSplitReadsTheBodyOnly` (`split_test.go:80-96`) covers this. So do the shell rows `fmo` and `fmp` (`manifest-rules.test.sh`), now refused by the guard at exit 2 |
-| F4 window lower bound untested | **fixed** | `TestProvenWindow` (`continuation/continuation_test.go:78-86`) has a full record that starts at 00:30, before `prevEntered` 01:00. It is refused with "trigger iv" and accepted once the window opens at 00:00. I reasoned through the mutant without running it (no Go toolchain here): drop `!r.When.Before(prevEntered)` (`continuation.go:152`) and the first call returns nil, so the test fails |
-| F5 PR body links | **fixed** | The gate line carries `(no link: …)`. The CI runs are linked, and they match `checks/ci-4a9e883.txt`. The Tests bullet links each test file and states exactly what each counter tests. The exceptions list has two items |
-| F6 hand-session contract difference | **fixed** | Rule 7 (a) (`stages/execute.md:40`) and the PR body's second recorded exception |
-| F7 `CapFrom` file order vs time order | **open**, carried as F7 below | `iteration.go` `run` (`capFrom`, `i < sp.Marker`) and `Decide` (`i >= in.CapFrom` over `Before ++ ThisRun`) are unchanged |
+| R1 | Status at fdd5aee | Test | Evidence |
+|---|---|---|---|
+| F1 gate on the factory clone | **fixed** | `TestReviewReproGateRunsOnTheTargetRepo` (red in 2d log) | `exec.go:351-354` passes `--repo e.RepoDir` |
+| F2 manifest never advanced | **fixed in the loop.** The real `Advance` adds N2 | `TestLoopAdvancesTheManifest` (stub only; the stub still keeps no stage) | `run.go:317-322, 380-382`; `exec.go:637-656`. Reopen now runs review ⟲ execute, which `manifest.sh:488` allows. The review prompt is written at stage review (`factory-new.sh`) |
+| F3 `Continues` full path | **fixed** | `TestReviewReproContinuesIsTheBaseName` | `exec.go:240-244` |
+| F4 D9 skipped at review | **fixed** for the head the loop read. N1 shows a commit can still slip in after that head | `TestReviewReproReviewStageSkipsD9` | `run.go:339-343` |
+| F5 iteration before CI | **fixed** | `TestLoopPendingChecksPark` (stub). `WaitChecks`'s exit mapping (0/1 finished, else error) has no test | `run.go:310-312`; `exec.go:661-671` |
+| F6 merge rules unchecked | **fixed, no test.** `mergeErr` is never set in any test (`grep`) | none (N5) | `exec.go:553-590`: `WaitChecks`, a `merge-checks.sh` single read that must exit 0, `merge-base --is-ancestor origin/main head`, the public-artifact check on the PR body, then `--match-head-commit` |
+| F7 unlisted contract differences | **fixed.** (1) `sync-check.sh` runs in `Claim` (`exec.go:137-139`), no test. (2)-(4) are now recorded exceptions, and the code matches them. (5) The PR body is corrected, but its links are stale (N3) | `TestParkCarriesTheTableAndFlag` for (3) and (4) | `pr-body.md` "Recorded exceptions" |
+| F8 renames | **fixed** | `TestReviewReproTouchedRenames` | `exec.go:370-384`. One more miss is N7 |
+| F9 pending main is red | **fixed** (`--wait`), no test | none | `exec.go:100-103`. Two comments still say "no --wait" (N4) |
+| F10 review naming, `git add -A` | **fixed** | `TestNextReviewName`. The explicit add has no test | `exec.go:488-496, 617-632` |
+| F11 report name; `--resume` with review | **fixed**: refused, and the help text shows `--resume`. The report name is a recorded exception | `TestSessionFlagRefusals/resume_a_review` | `runattempt.go` `parseFlags` |
+| F12 no tests of the real `Env` | **partly fixed**: `Gate`, `Prompt`/`fill`, `touched` and `nextReviewName` now have tests. `Advance`, `Merge`, `WaitChecks`, `MainGreen`, `Claim`, `Review` and `commitReview` still have none. **Repeat** (N5) | | `review1_test.go`, `cmd_test.go` |
+
+PR 3 review 2 F1 and F2 are still fixed, each with a test (`TestProvenReopenRowAfterEntry`, `TestDecideNeedsAReview`). I re-checked `continuation.go:103-165`:
+- `windowEnd` takes the first executor launch at or after `ownEntered`, which is the current attempt's launch. `Proven` takes the *first* executor launch in the window, so an execute → execute retry still has no review after it and is refused.
+- `Decide` only advises. `Proven` stays the guard, so getting past `Decide` gets nothing past `session-check`.
 
 ## Claims checked against the diff
 
-| Claim (PR body / spec) | Where it holds | Result |
+| Claim (spec / PR body) | Where it holds | Result |
 |---|---|---|
-| D5: fresh on (i) a non-empty `repeated`, or kind `other`; (ii) a row to spec since the attempt; (iii) `moved=no`; (iv) no execute launch by the executor in this run, or the last is another session's | `continuation.go:103-134`, `repeatTrigger` `:88-98`; `TestDecide` (one case per trigger) | holds as stated. But "continue" is returned with no review between the attempts (F2) |
-| D4: a same-session attempt inside factory run passes only with `Continues` = previous prompt, which ran in this session, plus the full record in the window | `sessioncheck.go:611-643`; `continuation.Proven` `:149-219`; `TestContinuationRefused`, 14 rows, one per condition | holds. I found no same-session path that passes without the record. A session that was ever a coordinator child is caught by its own earlier launch row (`:605-610`), and one that never was a child is the hand case (A1 a). The accepted path can be refused at random on real `manifest.sh` output (F1) |
-| "Inside factory run" = `Continues`, or this session has a `run (attempt)` execute row; every other same-session case refused; `Continues` on a first prompt refused | `sessioncheck.go:564-574, 605-622`; `TestContinuationEdges` | holds |
-| Hand sessions keep #188 | `sessioncheck.go:611-612` → `checkPrevMode(prev, true)`; `TestHandContinuationUnchanged` | holds |
-| Manifest guard: execute entries entered at or after the marker, plus the one open at it | `attempt.go:79-121` (`counts`); `TestAttempt`; shell `spo` | holds |
-| run-attempt: launches after the marker plus one open then | `runattempt.go:1117-1124` → `Split.Attempts` | holds in code. The `--help` text and the PR body's Summary don't say so (F3) |
-| iteration: failed iterations after the marker; `moved`/`repeated` see every row | `iteration.go` `run` (`capFrom`), `Decide` (`CapFrom`) | holds |
-| Refusals: a marker beyond the plan, out of order, opened twice, unreadable, or with no plan; two plan lines | `split.go:68-96`; `TestReadSplit`; shell `spb-*`, `sp5` | holds |
-| Per-PR override line; an item-level line doesn't count in a split item | `split.go:140-146`; `TestSplitScopeAndOverride`; shell `sp3o`, `sp3n`; run-attempt cases 3-4 | holds |
-| Orchestrator test 1: PR 3 attempt 1 passes after PR 1 and PR 2 each used 2 | shell `sp3`; `TestSplitRetryBudget` case 1; `TestSplitCapPerPlannedPR` case 1 | holds |
-| Orchestrator test 2: a 5th, unplanned PR is refused | shell `sp5` (exit 2, nothing written, no tracker call, "beyond the plan"); run-attempt case 2; iteration case 2 | holds |
-| `manifest.sh` guard fails closed on a missing binary, a pin refusal or any non-zero exit | `scripts/manifest.sh:387-398`: `out=$(…) \|\| rc=$?`, then exit 2 for any rc ≠ 0 | holds (the 127 message is untested, F8) |
-| Rule 7 split into (a) and (b) with (i)-(iv); rule 6 gains the continuation case | `stages/execute.md:39-41` | holds, but "(rule 6, which checks the same triggers …)" claims more than Proven checks (F4) |
-| Template v0.11 `Continues` | `templates/compiled-prompt.md`, comment and field line | holds. A placeholder or `none` reads as empty (`Field`/`backticked`; `sessioncheck.go:564-567`) |
-| Pin 0.13.0 | `factory.yaml:164` | holds |
-| Gate PASS on `4a9e883`; CI 6/6 green | `checks/gate-4a9e883….log`, last line `gate-check: PASS 4a9e883…`, `manifest-rules: 70 passed, 0 failed`; `checks/ci-4a9e883.txt` (six SUCCESS rows, the run ids match the PR body's links) | holds |
-| "Recorded exceptions: two contract differences" | PR body | holds for the two listed. Two more stricter readings are not listed (F6) |
+| Step 1: origin/main green at start and between items | `run.go:157-171`; `exec.go:92-104` | holds, with `--wait` where the spec says no `--wait` (N4) |
+| Step 2 / D1 / D2: queue via `queue.Load` | `cmd.go:177-180` | holds |
+| Step 3 / D3: sync-check, claim U, release after; a refused claim skips | `run.go:228-237`; `exec.go:134-155` | holds on every path. `child` always releases. A failed release is stop-the-line. `claim.sh status` prints `owner=U claimed_at=…` (`claim.sh:33-36`), so the prefix test is correct |
+| Step 4 / D5 / D7: a new first child; Decide after a FAIL; gate, wait, iteration by the coordinator; advance on done | `run.go:244-326` | holds. The gate's error is ignored (recorded exception) |
+| Step 5: handed set with link check; new reviewer with no persistence; review.md committed; iteration | `exec.go:411-515`; `runattempt.go` `childArgs` | the review is committed on origin's tip, not on the head that was reviewed (N1) |
+| Step 6 / D8: park with table and flag; agent merge under the rules, then verify | `run.go:213-224, 372-387`; `exec.go:553-615` | holds |
+| Step 7 / D10: clock; unreadable budgets leave no room | `run.go:183-189`; `exec.go:110-118` | holds (K1) |
+| D9: red main, id ≠ U, unreleasable claim, check paths or test deletion, at execute and at review | `run.go:200-211, 302-304, 341-343`; `exec.go:356-407` | holds on the head read (see N1 and N7) |
+| D6 fallback | `run.go:288-297`; `exec.go:278-291` (the regex matches `runattempt.go:1007`'s message, exit `Refused`=1) | holds |
+| D11 report, never overwritten | `cmd.go:190-201`; `report.go` | holds (source is a recorded exception) |
+| run-attempt `--session-id` / `--resume` | `runattempt.go` `parseFlags`, `childArgs`, `run` | holds: UUID only, they exclude each other, review is never resumed, review always gets `--no-session-persistence` |
+| Recorded exceptions (10) | `pr-body.md` | each matches the code. Missing from the list: `--wait` on main (N4) |
 
 ## Definition of done (pre-merge items in this PR)
 
 | # | Item | Evidence | Met? |
 |---|---|---|---|
-| 2 | The continuation case in the Go session check, with a refusal test for each other case | `sessioncheck.go` `continuation`; `TestContinuationRefused` (14 rows), `TestContinuationEdges`, `TestFreshChildInsideRun`, `TestHandContinuationUnchanged` | yes for the refusals. The accepted case's fixture puts the reopen row at exactly the new entry's time, so real writer output is not covered (F1) |
-| 4 | Rule 7 rewritten, rule 6 extended | `stages/execute.md:39-41` | yes, with the overstatement in F4 |
-| 5 | Fail-closed rows for every new refusal | Go tables (`split_test.go`, `attempt_test.go`, both `continuation_test.go`), the shell suite. There is no `scripts/tests/fail-closed.tsv` at the head | yes. The missing-binary message branch is untested (F8), but its exit code is the same as every other refusal's |
-| D | Documents (this PR's share): `stages/execute.md`, `templates/compiled-prompt.md`, `templates/manifest.md`, the four `--help` texts | in the diff | partly: `factory run-attempt --help` contradicts the code (F3). `stages/review.md`, `skills/factory-run/SKILL.md`, DESIGN §5.4-5.5 and ADOPTING §9 are PR 4's under the recorded split plan |
+| 1 | `factory run` with loop, queue, claim handover, decision function, stop-the-line and report; tests green | `checks/gate-fdd5aee….log` last line `gate-check: PASS fdd5aee…`; `checks/merge-checks-fdd5aee.log` 6 passed | yes. The real `Env` still has N1 and N2 |
+| 5 | Fail-closed rows for every new refusal | `TestMainUsage`, `TestSessionFlagRefusals`, `TestLoopStopTheLine` | yes (recorded exception: no `fail-closed.tsv` yet) |
+| D | `stages/review.md`, `skills/factory-run/SKILL.md`, `templates/compiled-prompt.md` (PR 3), DESIGN §5.4-5.5, ADOPTING §9 | `diff.patch` | yes. `stages/review.md`'s `checks/` line now matches the recorded exception. DESIGN §5.4 matches the code now that `--repo` is passed |
 
-**Public-artifact check:** `deny.txt` is not in the handed set. `scripts/public-artifact-check.sh pr-body.md`, run with an empty deny file of my own (`out/empty-deny.txt`, built-in patterns only), printed `clean (1 input(s), 8 patterns)`. The private-name patterns were not checked. A manual grep of `pr-body.md` for wiki-link brackets, `/Users`, `/private`, `/tmp`, `/var/folders` and vault names found nothing.
+**Public-artifact check:** `PUBLIC_ARTIFACT_DENY_FILE=deny.txt bash head/scripts/public-artifact-check.sh pr-body.md` printed `public-artifact-check: clean (1 input(s), 17 patterns)`, exit 0. A grep of `pr-body.md` for `[[`, `/Users`, `/private`, `/tmp` and `/var/folders` found nothing.
 
-**ADR amendment check:** `scripts/adr-amendment-check.sh d8eb494 4a9e883` printed `no ADR changed`, exit 0.
+**ADR amendment check:** `head/` has no `.git`, so it can't run here. `diff.patch` touches nothing under `docs/adr/`.
 
-**Go tests:** there is no `go` binary on PATH, so nothing was run. Mutation checks are reasoned from the code. The package results come from the gate log: `internal/{clock,continuation,iteration,manifest,runattempt,sessioncheck}` all `ok`.
+**Go tests.** I ran `go test ./internal/run/ ./internal/continuation/ ./internal/runattempt/` in `docker run golang:1.26` on a copy of the head in `out/src`:
+- `internal/run` and `internal/continuation`: ok.
+- `internal/runattempt`: the three process-group tests (`TestWatchdogKillsGroup`, `TestLeftoverGroupStopped`, `TestCancelStopsGroup`) fail in my container, as they did for review 1. They pass in the gate log. I read this as a container difference.
+- My two reproductions fail on the head: `out/src/internal/run/review2_repro_test.go`, run with the `GIT_*` identity env set.
 
 ## Lenses
 
 | Lens | Hit? | Where |
 |---|---|---|
-| L1 Generic equality on crypto key types | no | no key types in the diff |
-| L2 A PR claim without a link to its source | no | every checkable claim in `pr-body.md` links a file at the head SHA, a commit, a CI run or an issue comment, or carries `(no link: …)` (the gate). F3 and F6 are claims that are incomplete, not unlinked |
-| L3 Reading outside the handed set | no | only the handed set, `head/` included. I ran read-only `git show`/`git log`/`git diff` in `head/` against commits it already holds. See Read scope |
-| K1 Fail closed on unexpected input | no | `Body` on an unclosed frontmatter returns no body (`split.go:57-60`). Unreadable rows, entries and markers are errors (`attempt.go:88-91`, `continuation.go:64-66`, `split.go:86-89`) |
-| K3 A failed step stops what follows | no | `attempt_guard` checks the binary's status explicitly. The shell suite runs under `set -uo pipefail` (orchestrator decision 3) |
-| K4 Check after the thing exists | yes | F1: D4's window ends at the entry time, but the reopen row it needs is written after it, by a second clock read in `manifest.sh` |
+| L1 Generic equality on crypto key types | no | no key types |
+| L2 A PR claim without a link to its source | **yes** | N3: the Summary's links point to `1c1a607`, which does not have the behaviour they describe |
+| L3 Reading outside the handed set | no | only the handed set |
+| K1 Fail closed | no new hit | `Budget`, `Iterate` (one `next=`), `launch` (no `session_id`), `WaitChecks` (exit 2/3), `Merge` (each rule) all refuse |
+| K3 A failed step stops what follows | no | each `must` is checked. `Merge` stops at the first rule that fails. `Advance` stops if the `git branch -f` fails |
+| K4 Check after the thing exists | yes | N1: D9 and the review ran on `head`, then the review commit is made on whatever origin holds after a later fetch |
+| Shell-out arguments | yes | N2 (`git branch -f` with no fast-forward check) |
 
 ## Findings
 
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | important. Not safety: it refuses and never lets an attempt through. It is reachable only once PR 4's loop runs, and then it costs one attempt and may park the item | other | **A real continuation can be refused at random because the reopen row's time falls after the window.** `manifest.sh reopen` reads the clock once for the new entry (`ts="$(now)"`, `scripts/manifest.sh:491` → `close_entry … "${ts}"`, `entered: ts`). It then rewrites the file twice (`close_entry`, `set_key`). Only after that does `append_log` read the clock again for the row (`:244`). When a second boundary falls in that gap, the `review ⟲ execute` row is one second later than the entry's `entered`. Prompt *n+1*'s `Stage entered` must equal that `entered` (`sessioncheck.go`, the own-prompt check), so `ownEntered` < the reopen row's time. `Proven` keeps only rows `!r.When.After(ownEntered)` (`continuation.go:152`) and then finds "no reopen to execute after the review" (`:194-201`). `TestProvenWindow` even asserts that a reopen after the entry time is refused (`continuation/continuation_test.go:95-97`). Every accepted-case fixture puts the reopen at exactly the entry time (`sessioncheck/continuation_test.go:61`, `continuation/continuation_test.go:34`), which is the one timing the real writer doesn't guarantee. I did not measure how often it happens: `manifest.sh`'s `commit_write` runs `artifact-check.sh`, which needs Docker. **Fix, either way:** (a) pass `ts` to `append_log` in `reopen` (and `advance`), so the row and the entry share one time; or (b) end the window at the current attempt's own `run (attempt)` start row, the first one after `ownEntered`, rather than at `ownEntered`. Then add a test with the reopen row 1 s after the entry, which must be accepted | `scripts/manifest.sh:244, 491-494`; `internal/continuation/continuation.go:149-155, 194-201`; tests cited | open |
-| F2 | important. Not safety: `session-check` refuses the continuation, so it costs one attempt | docs-code-mismatch | **`Decide` returns "continue" when no review ran after the executor's attempt, a case `Proven` always refuses.** Spec solution step 4 has D5 choose on an execute-stage `next=retry` (the gate failed after the child, with no review in between). There, the last iteration row after the executor's launch is the execute iteration: `repeated=[]`, and `moved=yes` as the first of its stage in the run. So `Decide` (`continuation.go:118-133`) returns continue with the reason "a review in another session failed", which it never checks. The continued child's prompt *n+1* then has the same `Stage entered` as prompt *n* (no reopen, same entry). `Proven`'s window is that one second, so it refuses with "trigger iv". Rule 7 (b) (`stages/execute.md:41`) puts continuation "after a review FAIL", and D4 always needs a review in another session in between. `Decide` checks neither. `TestDecide` has no case without a review. **Fix:** in `Decide`, need the same review record `Proven` does: after `last`, a review launch from another session that ended `exit:0`, else fresh with its own reason. Add that case to `TestDecide` | `internal/continuation/continuation.go:103-134`; spec "Proposed solution" step 4; `stages/execute.md:41` | open |
-| F3 | important (`stages/review.md` Outputs: a document that contradicts the code). Not safety: the code is stricter than the text | docs-code-mismatch | **The run-attempt counter's per-PR rule is stated without the launch open at the marker, in two places.** (1) `factory run-attempt --help` (`internal/runattempt/runattempt.go:111-114`, a contract the PR body's Documents table lists): "a third attempt of its current planned PR: the attempts after its "split (pr)" row". (2) The PR body's Summary: "`run-attempt`: the `run (attempt)` rows after the marker". The code counts those plus one launch still open when the marker was written (`split.go:111-136`), and limit 3 (`stages/execute.md:36`) and the PR body's Attempt 2 section say so. **Fix:** add "plus one still open when it was written" to the help text, and correct the Summary bullet. The PR body part needs no commit; the help text does | cited | open |
-| F4 | nice-to-have | docs-code-mismatch | Rule 7 (b) says the continued attempt "passes `session-check --attempt` (rule 6, which checks the same triggers from the coordinator's rows)". Trigger (iv) includes "in this run", and `Proven` has no run start to check it against. A record from an earlier run inside the window passes, while `Decide` would choose fresh. D4's condition list in the spec doesn't include "in this run", so the code matches the spec, and only the rules-doc wording overstates. Reword it to "checks triggers (i)-(iii) and that this session ran the previous attempt" | `stages/execute.md:41`; `continuation.go:149-219` | open |
-| F5 | nice-to-have. Not safety: it needs a coordinator mistake, and the guarantee itself (a review in another session, exit 0, then a reopen) is still proven | fail-open | `Proven` reads the last `run (iteration)` row anywhere in the window (`continuation.go:208`), not the last one after the review. If the coordinator fails to write the review's iteration row, the execute-stage iteration row before the review (`repeated=[]`, `moved=yes`) stands in, and triggers (i) and (iii) are judged on the wrong row. D4's text ("the last `run (iteration)` row") allows this, but its rationale ("a coordinator bug fails closed") does not. Use `lastIteration(win[rev+1:])` and need its `stage=review` | `internal/continuation/continuation.go:208-217` | open |
-| F6 | nice-to-have | docs-code-mismatch | Two stricter readings than `main`'s are not among the PR body's recorded contract differences. (1) The manifest guard now reads the budget through `clock.ReadBudgets`, which refuses unless every clock budget (`clock_minutes`, `target_minutes`, `run.*`) is valid. `main`'s awk read only `retry_budget`. (2) For a non-split item, `run-attempt` and `factory iteration` now read the item's override line in the body only (`clock.go:183`), where they read the whole file before. Both fail closed. List them | `internal/manifest/attempt.go:53-56`; `internal/clock/clock.go:180-184`; `pr-body.md` Recorded exceptions | open |
-| F7 | nice-to-have (review 1 F7, carried) | other | `CapFrom` counts iteration rows before the marker in file order, then skips that many in `Before ++ ThisRun`, which is split by `runStarted`. The two orders agree only while the log is in time order. Counting failed records over `sp.Scope(rows)` directly would not depend on that | `internal/iteration/iteration.go` (`run`: `capFrom`; `Decide`: `i >= in.CapFrom`) | open |
-| F8 | nice-to-have | test-gap | `attempt_guard`'s missing-binary branch (`rc == 127`, its own message) has no shell row. The exit code (2) is the same as for every other refusal, and those are tested, so only the message is untested | `scripts/manifest.sh:392-393`; `scripts/tests/manifest-rules.test.sh` | open |
+| N1 | important. **Not safety in class:** none of the named guards (deletion guard, branch protection, sandbox, attempt cap) is got around. Required checks still gate the merge. D9 is a heuristic (spec D9) | other | **The review is committed on origin's branch tip, not on the head that was reviewed.** The loop reads `head`, runs D9 on it (`run.go:341`), and hands `review-folder --head head` to the reviewer (`exec.go:444-445`). `commitReview` never gets `head`. It runs `git fetch origin <br>`, then `git checkout --detach origin/<br>`, and commits `review.md` there (`exec.go:479-483`). Suppose anything is pushed to the branch while the reviewer runs: a hand session, or Alexis pushing a fix (an honest mistake, since the claim does not lock git pushes). That commit then sits under the review commit. `factory iteration`'s `review-on-head` only checks that the file is in the head commit (`iteration.go:44-45`), so it passes. Under `--agent-merge`, `Merge` then merges code that was never reviewed and never D9-checked. `--match-head-commit` pins the new head, which already holds the extra commit. This was already in attempt 1's `commitReview`; review 1 did not report it. **Repro:** `TestReview2ReproReviewCommittedOnTheReviewedHead` ("review.md committed on cb0aa6b, not on the reviewed head a1c0551"). **Fix:** pass `head` to `commitReview`, check out `head` and not `origin/<br>`, and push without force. The push is refused if origin moved, and the item parks | `head/internal/run/exec.go:409-515` | open |
+| N2 | important. **Not safety in class:** the dropped commit stays in the branch's reflog and can be recovered, and no guard is got around. Raised for Alexis because it is a forced ref write in his clone | other | **`Advance` force-moves the local branch in the target clone (`git branch -f <br> <head>`) with no fast-forward check** (`exec.go:651`). This is new in the F2 fix. (1) A local branch ahead of origin, such as an earlier hand session's unpushed commit, is moved back to `head`, and that commit is then on no branch. (2) If the branch is checked out in the clone, as `/factory-run` hand sessions leave it, git refuses (`fatal: cannot force update the branch … used by worktree`, exit 128). Then every passing execute parks as "execute passed, but the manifest can't be advanced", and its result is not used. **Repro:** `TestReview2ReproAdvanceKeepsLocalCommits` ("the local commit 2a9a652 is on no branch") and `out/repro/branch-force.sh` (both cases). **Fix:** move the branch only forward: `merge-base --is-ancestor <br> <head>`, else park. Or run `git fetch origin <br>:<br>`, which refuses a non-fast-forward. For a checked-out branch, park with that reason | `head/internal/run/exec.go:637-656` | open |
+| N3 | important (lens L2). The PR body only, so no new commit is needed (`stages/review.md` On fail) | claim-without-proof | **The PR body's Summary describes fdd5aee's behaviour but links 1c1a607.** Each Summary link (`run.go`, `exec.go`, `cmd.go`, `run.sh`, `queue/cmd.go`, `runattempt.go`, `continuation.go`) and each Documents and Verification link is `blob/1c1a6071…`. That commit has no `sync-check.sh` call, no `WaitChecks`, no `Advance`, no merge rules and no park table (review 1 F2, F5, F6, F7). So "Before each child the coordinator runs `sync-check.sh`", "waits for the head's checks", "A pass advances the manifest" and "first the merge rules" each link a source that contradicts them. **Fix:** re-point the links to `fdd5aee` (or the final head) | `pr-body.md` (Summary, Documents, Verification) | open |
+| N4 | nice-to-have | docs-code-mismatch | Spec step 1 says `merge-checks.sh <sha>`, no `--wait`. The code now waits up to 10 minutes (the F9 fix). The PR body says so in the Summary but not under "Recorded exceptions". Two doc comments still say "no --wait": the `Env.MainGreen` comment (`run.go:51-52`) and `Exec.MainGreen`'s (`exec.go:91`) | `head/internal/run/run.go:51`; `exec.go:91,100-103` | open |
+| N5 | nice-to-have. **Repeat** of review 1 F12, still partly open | test-gap | Fixes with no test: the F6 merge rules (`mergeErr` is never set, and `Exec.Merge` is never called), the F7 (1) `sync-check` in `Claim`, the F9 `--wait`, and `WaitChecks`'s exit mapping. `Advance`, `Review` and `commitReview` have no stub-script test either, and N1 and N2 are defects of exactly that kind. The stub `fake` still keeps no manifest stage | `head/internal/run/run_test.go:16-139`; `review1_test.go` | open |
+| N6 | nice-to-have | other | A parked item is queued again by the next run. The queue has no notion of a park (`internal/queue`: no `park`). So a "review PASS: Alexis merges" park is reviewed again, at a reviewer's cost and with a new review commit, on every `factory run --phase N` until Alexis merges it. The park text says so ("the next factory run queues it again"), but the spec's park means "leave it for Alexis" | `head/internal/run/run.go:374-376`; `internal/queue/` | open |
+| N7 | nice-to-have | fail-open | D9's `isTest` misses a test folder at the repo root: `strings.Contains(p, "/tests/")` is false for `tests/x.sh`. It also misses test names other than `_test.go`. A deleted `tests/…` file is not caught. Same heuristic class as review 1 F8 (now fixed) | `head/internal/run/exec.go:380` | open |
 
-Every instance of each kind is listed in one pass. F3 has two instances (the `--help` text and the PR body). F4 is the one overstated sentence. F6 has two instances. I found no other place where the code and its contract texts disagree. I compared `session-check --help`, `factory iteration --help`, `factory manifest attempt --help`, limit 3 and rules 6 and 7 against the code.
+Every instance of each kind, in this one pass:
+- **The coordinator's git writes in the target repo (`other`):** N1 (`commitReview`'s checkout and commit), N2 (`Advance`'s `branch -f`). I checked the other git writes: `worktree` adds a detached worktree, which is safe, and `commitReview`'s push is not forced.
+- **Stale or unlinked contract text:** N3 (PR body links) and N4 (spec step 1, two comments).
+- **Tests missing for fixes:** N5, which lists each one.
+- **D9 misses:** N7 only.
 
-No critical findings. No safety finding in the `mistakes` class. On the same-session guarantee: no same-session attempt passes without a `run (attempt)` review row from another session that ended `exit:0`, after this session's own execute launch and before a reopen, unless the session never ran as a coordinator child (the hand case, A1 a).
+No critical findings. No safety finding in the `mistakes` class. On the guarantee the item exists for: the continuation record is unchanged, and no same-session continuation passes `Proven` without a `run (attempt)` review in another session that ended `exit:0`, followed by a reopen.
+
+**How `factory iteration` will read this:** N1 and N2 are open important findings of kind `other`, which review 1 also reported. Kinds are compared by value, so this iteration's `repeated` will hold `other`, and it will count as "did not move" (`stages/review.md`, Finding kinds).
 
 ## Read scope
 
+Only the handed set. I ran Go and the scripts from copies inside `out/` (`out/src`, `out/repro`).
+
 | Source | Why read | Relied on (finding or verdict) |
 |---|---|---|
-| Only the handed set: `spec.md`, `orchestrator-decisions.md`, `pr-body.md`, `diff.patch`, `commits.txt`, `earlier/review-1.md`, `checks/`, and `head/` (`stages/`, `standards/`, `templates/`, `internal/`, `scripts/`, `factory.yaml`, `docs/work/141/`). Inside `head/`, read-only `git show`/`git log`/`git diff` of commits it already holds (`d8eb494`, `e8c6285`, `f3b09bd`, `4a9e883`) | the red-first check and the diff stat | yes: F1 rests on `head/scripts/manifest.sh`, F2 on the spec's step 4 |
+| none outside the folder | | |
 
 ## Raise the bar (not blocking)
 
-- **Tie the marker to a real PR boundary.** This is from review 1 and still applies. Any `split (pr)` row with a higher `k` within the plan resets the counters. Refusing a marker while the previous planned PR has no merged PR would make "a PR beyond the plan needs Alexis" structural.
-- **`moved` and `repeated` cross planned-PR boundaries.** PR 3's first review FAIL with a kind that PR 1 reported counts as `repeated`, so D5 picks fresh. That errs toward fresh, but no rule states it. A line in limit 3 would settle it.
-- **Wording:** limit 3 says the manifest guard counts entries "entered after the marker", while `factory manifest attempt --help` and the code say "at or after" (`attempt.go:110`). Use one phrase.
-- **Make `Decide` and `Proven` one predicate.** `Decide` could call `Proven` on the window it is about to create, so that the coordinator's "continue" and the session check's "accepted" can't drift apart (F2, F5).
+- **Bind every coordinator write to the SHA it checked.** The review commit, the advance and the merge should each take the head they were judged on, and refuse when the ref has moved (N1, N2). `--match-head-commit` already does this for the merge.
+- **A stub-script test per shell-out** (`Advance`, `Merge`, `WaitChecks`, `commitReview`), with a real git fixture like `out/src/internal/run/review2_repro_test.go`.
+- **A stateful `fake`** that keeps the manifest stage and refuses an illegal advance or reopen (repeated from review 1).
 
 ## Gate
 
 - [ ] `review.md` committed on the PR head (the coordinator commits it)
-- [ ] No open critical or important findings: **no** (F1, F2, F3 important)
-- [ ] Every document in the definition of done updated and matching the code: not fully (F3, the `run-attempt --help` text)
-- [ ] Head still green after this commit: to be read by the coordinator (`4a9e883`: gate PASS, CI 6/6 green, `checks/ci-4a9e883.txt`)
+- [ ] No open critical or important findings: **no** (N1, N2, N3 important)
+- [x] Every document in the definition of done updated and matching the code
+- [x] Head green: `fdd5aee` gate PASS (`checks/gate-fdd5aee….log`), CI 6/6 (`checks/merge-checks-fdd5aee.log`)
 
-**Verdict: FAIL** by the review gate: three open important findings (F1-F3). None is critical, and none is a safety finding in the `mistakes` class. All three fail closed, or are text that is stricter than nothing. F1 and F2 cost attempts once PR 4's loop runs, and the fix for each is small. Under the landing condition for review attempt 2 and later (`stages/review.md`, Standing rules: nothing critical, no in-class safety finding), the item qualifies to land. Review 1's F1-F6 are fixed at this head.
+**Verdict: FAIL.** Three important findings are open (N1, N2, N3). None is critical, and none is a safety finding in the `mistakes` class. Review 1's F1-F11 are all fixed. F6, F7 (1) and F9 have no test, and F12 is only partly fixed (N5). PR 3 review 2's F1 and F2 are still fixed, each with a test. This is review attempt 2, and it finds nothing critical and no in-class safety finding, so the landing condition (`stages/review.md`, Standing rules) holds. N3 needs only a PR-body edit.
 
 ## Changelog
 
 | Date | Change |
 |---|---|
-| 2026-12-13 | Review attempt 2 of PR #196 (PR 3 of 4) against #141, head `4a9e883`. |
+| 2026-12-13 | Review attempt 2 of PR 4 of #141 (branch feat/141-run-loop-report-docs, head `fdd5aee`). |
