@@ -2,7 +2,8 @@
 # Tests for the guards in scripts/gitleaks-scan.sh history (make scan and CI).
 # A stub `docker` on PATH stands in for the gitleaks container and prints the
 # log line each case needs, so the guards are tested without a real scan.
-# Each case runs in a fixture repo of 3 commits; no repo's hooks are touched.
+# Each case runs in a fixture repo (3 content commits, or one of the mixed
+# fixtures below); no repo's hooks are touched.
 # Usage: scripts/tests/gitleaks-scan.test.sh (run by the repo's make target for script tests)
 set -uo pipefail
 
@@ -28,12 +29,36 @@ for i in 1 2 3; do echo "${i}" >"${T}/repo/f"; g "${T}/repo" add f; g "${T}/repo
 # A shallow clone of it: 1 commit, which git and gitleaks would agree on.
 git clone -q --depth 1 "file://${T}/repo" "${T}/shallow"
 
+# #197: commits that add no file content, which gitleaks v8.28.0 does not
+# count (measured on #197): rename-only, mode-only, empty, deleting a file.
+# 7 commits, 3 of them content.
+git init -q -b main "${T}/mixed"
+echo 1 >"${T}/mixed/f"; echo d >"${T}/mixed/d"; g "${T}/mixed" add f d; g "${T}/mixed" commit -q -m c1
+for i in 2 3; do echo "${i}" >"${T}/mixed/f"; g "${T}/mixed" add f; g "${T}/mixed" commit -q -m "c${i}"; done
+g "${T}/mixed" mv f g; g "${T}/mixed" commit -q -m rename-only
+chmod +x "${T}/mixed/g"; g "${T}/mixed" add g; g "${T}/mixed" commit -q -m mode-only
+g "${T}/mixed" commit -q --allow-empty -m empty
+g "${T}/mixed" rm -q d; g "${T}/mixed" commit -q -m delete-file
+# A binary-only commit is content that gitleaks does not scan: it still fails.
+git clone -q "file://${T}/repo" "${T}/binary"
+printf '\000\001\002' >"${T}/binary/b.dat"; g "${T}/binary" add b.dat; g "${T}/binary" commit -q -m binary-only
+# A git that fails `git log` (every other subcommand is the real git), so the
+# content count can't be read (K1).
+REAL_GIT="$(command -v git)"
+mkdir -p "${T}/badgit"
+cat >"${T}/badgit/git" <<STUB
+#!/usr/bin/env bash
+for a in "\$@"; do [[ "\${a}" == log ]] && { echo "fatal: stub log failure" >&2; exit 128; }; done
+exec "${REAL_GIT}" "\$@"
+STUB
+chmod +x "${T}/badgit/git"
+
 pass=0; fail=0
-run_case() { # name expected-exit dir stub-out stub-rc
-  local name="$1" want="$2" dir="$3"
-  out="$(cd "${dir}" && PATH="${T}/bin:${PATH}" STUB_OUT="$4" STUB_RC="$5" "${HERE}/gitleaks-scan.sh" history 2>&1)"; rc=$?
+run_case() { # name expected-exit dir stub-out stub-rc [extra PATH dir]
+  local name="$1" want="$2" dir="$3" extra="${6:+$6:}"
+  out="$(cd "${dir}" && PATH="${extra}${T}/bin:${PATH}" STUB_OUT="$4" STUB_RC="$5" "${HERE}/gitleaks-scan.sh" history 2>&1)"; rc=$?
   if [[ ${rc} -eq ${want} ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-  printf '%-4s %-46s want=%s got=%s\n' "${s}" "${name}" "${want}" "${rc}"
+  printf '%-4s %-62s want=%s got=%s\n' "${s}" "${name}" "${want}" "${rc}"
   [[ ${s} == PASS ]] || sed 's/^/       /' <<<"${out}"
 }
 
@@ -45,6 +70,15 @@ run_case "0 commits scanned (the worktree bug's log)" 1 "${T}/repo"    '1:00AM I
 run_case "gitleaks logged an error"                   1 "${T}/repo"    "1:00AM ERR not a git repository\n${ok}" 0
 run_case "gitleaks found a leak"                      1 "${T}/repo"    '1:00AM WRN leaks found: 1' 1
 run_case "shallow clone, counts agree (1 of 1)"       1 "${T}/shallow" '1:00AM INF 1 commits scanned.\n1:00AM INF no leaks found' 0
+
+# #197: the expected count is the commits that add or change file content.
+scanned() { printf '1:00AM INF %s commits scanned.\n1:00AM INF no leaks found' "$1"; }
+run_case "rename/mode/empty/delete commits not expected (3 of 7)" 0 "${T}/mixed" "$(scanned 3)" 0
+run_case "a content commit skipped (2 of 3 content)"      1 "${T}/mixed"  "$(scanned 2)" 0
+run_case "more scanned than content commits (4 of 3)"     1 "${T}/mixed"  "$(scanned 4)" 0
+run_case "more scanned than content commits (4 of 3), plain" 1 "${T}/repo" "$(scanned 4)" 0
+run_case "binary-only commit is content, not scanned (3 of 4)" 1 "${T}/binary" "$(scanned 3)" 0
+run_case "the content count can't be read (git log fails)" 2 "${T}/repo"   "$(scanned 3)" 0 "${T}/badgit"
 
 echo "gitleaks-scan: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
