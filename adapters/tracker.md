@@ -1,6 +1,6 @@
 # Adapter contract: tracker
 
-A tool-agnostic contract for the ticket tracker. Every stage that touches the tracker goes through these five operations, and nothing else. An implementation maps each one onto a tool: [GitHub Issues](github-issues.md) (the first, used by the pilot) and [Jira](jira.md) (a mapping stub).
+A tool-agnostic contract for the ticket tracker. Every stage that touches the tracker goes through these operations, and nothing else. An implementation maps each one onto a tool: [GitHub Issues](github-issues.md) (the first, used by the pilot) and [Jira](jira.md) (a mapping stub).
 
 ## Ownership
 
@@ -28,6 +28,8 @@ This is the one exception to "external systems are the source of truth" ([DESIGN
 | **read changes** | id, `since` (the manifest's `external_updated`) | `updated` (the tracker's last-updated time), the stage mirror's value, state, title, body, and every comment created after `since`, each with author and time | The only read stages need. If `updated` ≤ `since`, nothing changed |
 | **set stage** | id, stage (one of `factory.yaml` `stages`, or `done`) | the mirror's value after the write | Idempotent. Never closes the item, `done` included (Alexis, 2026-11-29, #26) |
 | **close** | id | the item's state after the write (closed) | Its own operation, called by verify after `set stage done` (#26) |
+| **list queue fields** | repo | one row per issue of the repo on its board: number, `Phase`, `Order`, and its sub-issue count (an unset field is empty) | Read only, for `factory run`'s queue (factory#141, A2 a). All or nothing: an empty, malformed or failed read is refused (exit 2) and returns no rows, so the caller never sees part of the board. A deferred read stays **deferred** |
+| **list sub-issues** | repo, id | the item's sub-issues, each as repo and id; none for a leaf | Read only: names a parent's children when a run is refused on a parent (factory#141). Refused like **list queue fields** |
 
 A failure is reported with the tool's error, and the stage stops: the factory does not retry a tracker write blindly, because a partial write (for example, an issue created but its stage not set) must be seen first.
 
@@ -39,7 +41,7 @@ The mirror's values are exactly the keys of `factory.yaml` `stages` plus `done`:
 
 ## Permissions
 
-The operations write the tracker only, never code or infrastructure. Every stage may use all five on its own work item ([stages/README.md](../stages/README.md)). The credential comes from the environment (for GitHub, the `gh` login), never from this repository.
+The operations write the tracker only, never code or infrastructure. Every stage may use them on its own work item; the two **list** reads look at the whole board (or one item's children) and change nothing ([stages/README.md](../stages/README.md)). The credential comes from the environment (for GitHub, the `gh` login), never from this repository.
 
 ## Open questions
 
@@ -50,5 +52,6 @@ The operations write the tracker only, never code or infrastructure. Every stage
 
 | Date | Change |
 |---|---|
+| 2026-12-12 | v0.3. Two read operations for the run queue: **list queue fields** and **list sub-issues**, all or nothing (factory#141, A2 a). |
 | 2026-11-29 | v0.2. `close` is its own operation; `set stage` never closes; the per-session budget and "deferred" (#26). |
 | 2026-11-29 | v0.1. Created: ownership, write preconditions, five operations, stage values. |
