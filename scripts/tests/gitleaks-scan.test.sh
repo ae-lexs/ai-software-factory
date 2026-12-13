@@ -17,6 +17,7 @@ trap 'rm -rf "${T}"' EXIT
 mkdir -p "${T}/bin"
 cat >"${T}/bin/docker" <<'STUB'
 #!/usr/bin/env bash
+printf '%s\n' "$@" >"${STUB_ARGS:-/dev/null}"
 printf '%b\n' "${STUB_OUT:-}"
 exit "${STUB_RC:-0}"
 STUB
@@ -42,6 +43,19 @@ g "${T}/mixed" rm -q d; g "${T}/mixed" commit -q -m delete-file
 # A binary-only commit is content that gitleaks does not scan: it still fails.
 git clone -q "file://${T}/repo" "${T}/binary"
 printf '\000\001\002' >"${T}/binary/b.dat"; g "${T}/binary" add b.dat; g "${T}/binary" commit -q -m binary-only
+# factory#197 review 1 F2: a binary file renamed, then chmodded, is not content;
+# nor is an added empty file. c1 adds a text file and the binary together.
+git init -q -b main "${T}/binmove"
+echo 1 >"${T}/binmove/f"; printf '\000\001\002' >"${T}/binmove/b.dat"; g "${T}/binmove" add f b.dat; g "${T}/binmove" commit -q -m c1
+for i in 2 3; do echo "${i}" >"${T}/binmove/f"; g "${T}/binmove" add f; g "${T}/binmove" commit -q -m "c${i}"; done
+g "${T}/binmove" mv b.dat c.dat; g "${T}/binmove" commit -q -m binary-rename-only
+chmod +x "${T}/binmove/c.dat"; g "${T}/binmove" add c.dat; g "${T}/binmove" commit -q -m binary-mode-only
+: >"${T}/binmove/e"; g "${T}/binmove" add e; g "${T}/binmove" commit -q -m empty-file-add
+# factory#197 review 1 F1: the count does not depend on git config. A repo-local
+# log.showRoot=false and diff.renames=false, and the same in a global config.
+git clone -q "file://${T}/mixed" "${T}/cfg"
+g "${T}/cfg" config log.showRoot false; g "${T}/cfg" config diff.renames false
+printf '[log]\n\tshowRoot = false\n[diff]\n\trenames = false\n' >"${T}/global.gitconfig"
 # A git that fails `git log` (every other subcommand is the real git), so the
 # content count can't be read (K1).
 REAL_GIT="$(command -v git)"
@@ -79,6 +93,19 @@ run_case "more scanned than content commits (4 of 3)"     1 "${T}/mixed"  "$(sca
 run_case "more scanned than content commits (4 of 3), plain" 1 "${T}/repo" "$(scanned 4)" 0
 run_case "binary-only commit is content, not scanned (3 of 4)" 1 "${T}/binary" "$(scanned 3)" 0
 run_case "the content count can't be read (git log fails)" 2 "${T}/repo"   "$(scanned 3)" 0 "${T}/badgit"
+run_case "binary rename-only and mode-only, empty add not expected (3 of 6)" 0 "${T}/binmove" "$(scanned 3)" 0
+run_case "repo-local showRoot/renames off: still 3 expected (3 of 7)" 0 "${T}/cfg" "$(scanned 3)" 0
+run_case "repo-local showRoot off: a skipped root commit fails (2 of 3)" 1 "${T}/cfg" "$(scanned 2)" 0
+GIT_CONFIG_GLOBAL="${T}/global.gitconfig" run_case "global showRoot/renames off: still 3 expected (3 of 3)" 0 "${T}/repo" "$(scanned 3)" 0
+GIT_CONFIG_GLOBAL="${T}/global.gitconfig" run_case "global showRoot off: a skipped root commit fails (2 of 3)" 1 "${T}/repo" "$(scanned 2)" 0
+
+# factory#197 review 1 F1: gitleaks gets the log options explicitly, so a repo's
+# config can't drop the root commit or turn rename detection off.
+STUB_ARGS="${T}/args" run_case "args recorded (3 of 3)" 0 "${T}/repo" "$(scanned 3)" 0
+for want in --root -M --diff-merges=separate --no-textconv --no-ext-diff; do
+  if grep -q -- "^--log-opts=.*[[:space:]]${want}\([[:space:]]\|$\)" "${T}/args"; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+  printf '%-4s %-62s\n' "${s}" "gitleaks's --log-opts has ${want}"
+done
 
 echo "gitleaks-scan: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
