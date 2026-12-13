@@ -67,7 +67,8 @@
 # TRACKER_CACHE_DIR moves the cache and the ledgers.
 #
 # Exit 0: ok. Exit 1: not found, ambiguous, a failed call, or the write did not
-# read back. Exit 2: usage. Exit 4: the session's budget is spent, or the call
+# read back. Exit 2: usage; for queue-fields and sub-issues also an empty,
+# malformed or failed read (above). Exit 4: the session's budget is spent, or the call
 # was rate-limited and deferred (try again at the next stop).
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)

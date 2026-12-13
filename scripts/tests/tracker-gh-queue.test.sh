@@ -22,7 +22,9 @@ inc=0; for a in "$@"; do [[ "$a" == --include ]] && inc=1; done
 hdr() { [[ ${inc} -eq 1 ]] && printf 'HTTP/2.0 %s\r\nX-Ratelimit-Reset: 4102444800\r\n\r\n' "$1"; return 0; }
 [[ "$1" == api && "$2" == graphql ]] || { echo "stub: unexpected gh $*" >&2; exit 9; }
 case "${q}" in
-  *projectsV2*) hdr "200 OK"; echo '{"data":{"repository":{"projectsV2":{"nodes":[{"number":9,"id":"PROJ_9","closed":false,"field":{"id":"F","options":[]}}]}},"rateLimit":{"cost":1}}}' ;;
+  *projectsV2*) hdr "200 OK"
+    if [[ -f "${STUB}/projects" ]]; then cat "${STUB}/projects"
+    else echo '{"data":{"repository":{"projectsV2":{"nodes":[{"number":9,"id":"PROJ_9","closed":false,"field":{"id":"F","options":[]}}]}},"rateLimit":{"cost":1}}}'; fi ;;
   *subIssuesSummary*|*subIssues\(first*)
     f="${STUB}/page-${after:-first}"; [[ "${q}" == *subIssues\(first* ]] && f="${STUB}/subs"
     if [[ -f "${f}.err" ]]; then hdr "$(cat "${f}.status" 2>/dev/null || echo '200 OK')"; cat "${f}.err" >&2; exit 1; fi
@@ -103,6 +105,36 @@ fresh 14; echo 'GraphQL: API rate limit exceeded for user ID 1.' >"${STUB}/page-
 run "rate-limited, reset far away -> 4 (deferred), nothing printed" 4 "" "${G}" queue-fields acme/factory
 fresh 15; mkdir -p "${TRACKER_CACHE_DIR}"; printf '%s\t1000\ttest\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/ledger-sess-Q.tsv"
 run "budget spent -> 4, no call" 4 "" "${G}" queue-fields acme/factory
+# Review 1 F2: each check of the page has its own row.
+fresh 30; page "${STUB}/page-first" true '"C1"' "$(node 11 2 151 0)"; printf '{"data":{"node":null},%s}\n' "${rl}" >"${STUB}/page-C1"
+run "F2 page 2 with no items (node null) -> 2, not page 1's rows" 2 "" "${G}" queue-fields acme/factory
+says "F2 no items: says so" "has no Project items"
+fresh 31; printf '{"data":{"node":null},%s}\n' "${rl}" >"${STUB}/page-first"
+run "F2 page 1 with no items -> 2" 2 "" "${G}" queue-fields acme/factory
+fresh 32; page "${STUB}/page-first" false null "$(node 11.5 2 151 0)"
+run "F2 a non-integer issue number (11.5) -> 2" 2 "" "${G}" queue-fields acme/factory
+says "F2 11.5: names the integer rule" "not an integer"
+fresh 33; page "${STUB}/page-first" false null "$(node 11 2 151 1.5)"
+run "F2 a non-integer sub-issue count -> 2" 2 "" "${G}" queue-fields acme/factory
+fresh 34; echo '[1,2]' >"${STUB}/page-first"
+run "F2 the response is not an object -> 2" 2 "" "${G}" queue-fields acme/factory
+says "F2 not an object: says so" "not an object"
+fresh 35; page "${STUB}/page-first" false null '"just a string"'
+run "F2 an item that is not an object -> 2" 2 "" "${G}" queue-fields acme/factory
+says "F2 item not an object: says so" "an item is not an object"
+fresh 36; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","number":11,"subIssuesSummary":{"total":0}},"phase":null,"order":null}'
+run "F2 an issue with no repository -> 2" 2 "" "${G}" queue-fields acme/factory
+says "F2 no repository: says so" "an issue with no repository"
+fresh 37; mkdir -p "${TRACKER_CACHE_DIR}"; printf '{"number":9,"id":7,"fetched":%s}\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/acme_factory.ids"
+run "F2 a cached Project id that is not a string -> 2" 2 "" "${G}" queue-fields acme/factory
+says "F2 bad cached id: says so" "cached Project id"
+# Review 1 F5: the Project's ids can't be read (no open Project, or two).
+fresh 38; echo '{"data":{"repository":{"projectsV2":{"nodes":[]}}},"rateLimit":{"cost":1}}' >"${STUB}/projects"
+run "F5 no open linked Project -> 2" 2 "" "${G}" queue-fields acme/factory
+says "F5 no Project: names the read" "can't be read"
+fresh 39; echo '{"data":{"repository":{"projectsV2":{"nodes":[{"number":9,"id":"P9","closed":false},{"number":10,"id":"P10","closed":false}]}}},"rateLimit":{"cost":1}}' >"${STUB}/projects"
+run "F5 two open linked Projects -> 2" 2 "" "${G}" queue-fields acme/factory
+
 fresh 16
 run "queue-fields with no repo -> usage 2" 2 "" "${G}" queue-fields
 run "queue-fields with two args -> usage 2" 2 "" "${G}" queue-fields acme/factory 5
@@ -111,9 +143,15 @@ run "queue-fields bad repo -> 2, bad input" 2 "" "${G}" queue-fields 'acme facto
 # A2 (a)'s condition: every read of the response goes through jq, no
 # hand-rolled parsing (awk, sed, cut, grep, read, IFS splitting) in the two ops.
 body="$(sed -n '/^queue_fields() {/,/^}/p; /^sub_issues() {/,/^}/p' "${G}")"
-cmd='(^|[|;&(]|\$\()[[:space:]]*(awk|sed|cut|grep|read|tr|head|tail)([[:space:]]|$)|IFS='
-if [[ -n "${body}" ]] && ! grep -Eq "${cmd}" <<<"${body}" && grep -Eq "${cmd}" <<<"x=\"\$(cut -f1 <<<y)\""; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
-printf '%-4s %-60s\n' "${s}" "queue_fields, sub_issues: parsing only through jq (the check catches a cut)"
+# A command word after a separator, a substitution, a keyword (while, until,
+# if, elif, then, do, else) or ! or {, plus any IFS= (review 1 F4).
+cmd='(^|[|;&({]|\$\(|!|\b(while|until|if|elif|then|do|else))[[:space:]]*(awk|sed|cut|grep|read|tr|head|tail)([[:space:]]|$)|IFS='
+caught=0
+for probe in 'x="$(cut -f1 <<<y)"' 'while read -r x; do :; done' 'if grep -q x <<<y; then :; fi' '{ awk 1; }' '! sed q' 'IFS=: v=1'; do
+  grep -Eq "${cmd}" <<<"${probe}" && caught=$((caught+1))
+done
+if [[ -n "${body}" ]] && ! grep -Eq "${cmd}" <<<"${body}" && [[ ${caught} -eq 6 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+printf '%-4s %-60s\n' "${s}" "queue_fields, sub_issues: parsing only through jq (the check catches 6 probes)"
 
 # ---- sub-issues ---------------------------------------------------------------
 fresh 20; printf '{"data":{"repository":{"issue":{"subIssues":{"totalCount":2,"nodes":[{"number":104,"repository":{"nameWithOwner":"acme/factory"}},{"number":24,"repository":{"nameWithOwner":"acme/factory"}}]}}}},%s}\n' "${rl}" >"${STUB}/subs"
@@ -132,6 +170,32 @@ fresh 26; echo 'GraphQL: Something went wrong' >"${STUB}/subs.err"
 run "sub-issues: GraphQL error -> 2" 2 "" "${G}" sub-issues acme/factory 16
 fresh 27
 run "sub-issues: number not a number -> 2, bad input" 2 "" "${G}" sub-issues acme/factory x
+
+# Review 1 F1: each sub-issues check has its own row; a parent must never read as a leaf.
+subs() { printf '%s\n' "$1" >"${STUB}/subs"; }
+fresh 40; subs "{\"errors\":[{\"message\":\"x\"}],\"data\":{\"repository\":{\"issue\":{\"subIssues\":{\"totalCount\":0,\"nodes\":[]}}}},${rl}}"
+run "F1 sub-issues: GraphQL errors in a 200 -> 2" 2 "" "${G}" sub-issues acme/factory 16
+says "F1 errors: says so" "GraphQL errors"
+fresh 41; subs "{\"data\":{\"repository\":{\"issue\":{\"subIssues\":null}}},${rl}}"
+run "F1 sub-issues: subIssues null -> 2, not a leaf" 2 "" "${G}" sub-issues acme/factory 16
+says "F1 null list: says so" "no sub-issue list"
+fresh 42; subs "{\"data\":{\"repository\":{\"issue\":{\"subIssues\":{\"totalCount\":0,\"nodes\":{}}}}},${rl}}"
+run "F1 sub-issues: nodes not a list -> 2, not a leaf" 2 "" "${G}" sub-issues acme/factory 16
+says "F1 nodes not a list: says so" "malformed sub-issue list"
+fresh 43; subs "{\"data\":{\"repository\":{\"issue\":{\"subIssues\":{\"totalCount\":\"0\",\"nodes\":[]}}}},${rl}}"
+run "F1 sub-issues: totalCount not a number -> 2" 2 "" "${G}" sub-issues acme/factory 16
+says "F1 totalCount: says so" "malformed sub-issue list"
+fresh 44; subs "{\"data\":{\"repository\":{\"issue\":{\"subIssues\":{\"totalCount\":1,\"nodes\":[{\"number\":\"104\",\"repository\":{\"nameWithOwner\":\"acme/factory\"}}]}}}},${rl}}"
+run "F1 sub-issues: a number that is a string -> 2" 2 "" "${G}" sub-issues acme/factory 16
+says "F1 bad node: says so" "a malformed sub-issue;"
+fresh 45; subs "{\"data\":{\"repository\":{\"issue\":{\"subIssues\":{\"totalCount\":1,\"nodes\":[{\"number\":104}]}}}},${rl}}"
+run "F1 sub-issues: a node with no repository -> 2" 2 "" "${G}" sub-issues acme/factory 16
+fresh 46; echo 'GraphQL: API rate limit exceeded for user ID 1.' >"${STUB}/subs.err"; echo '403 Forbidden' >"${STUB}/subs.status"
+run "F1 sub-issues: rate-limited far away -> 4, nothing printed" 4 "" "${G}" sub-issues acme/factory 16
+fresh 47; mkdir -p "${TRACKER_CACHE_DIR}"; printf '%s\t1000\ttest\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/ledger-sess-Q.tsv"
+run "F1 sub-issues: budget spent -> 4, no call" 4 "" "${G}" sub-issues acme/factory 16
+n="$(grep -c 'subIssues' "${STUB}/calls.log")"
+if [[ "${n}" -eq 0 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi; printf '%-4s %-60s got=%s\n' "${s}" "F1 budget spent: no sub-issues call" "${n}"
 
 echo "tracker-gh-queue: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

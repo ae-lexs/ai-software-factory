@@ -41,7 +41,7 @@ The mirror's values are exactly the keys of `factory.yaml` `stages` plus `done`:
 
 ## Permissions
 
-The operations write the tracker only, never code or infrastructure. Every stage may use them on its own work item ([stages/README.md](../stages/README.md)). The credential comes from the environment (for GitHub, the `gh` login), never from this repository.
+The operations write the tracker only, never code or infrastructure. Every stage may use them on its own work item; the two **list** reads look at the whole board (or one item's children) and change nothing ([stages/README.md](../stages/README.md)). The credential comes from the environment (for GitHub, the `gh` login), never from this repository.
 
 ## Open questions
 
