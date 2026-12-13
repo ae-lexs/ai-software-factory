@@ -17,16 +17,16 @@
 # A history scan of a shallow clone fails too: there, git and gitleaks agree on
 # a truncated history, so the count guard alone can't see what is missing.
 #
-# The count (#197; Alexis approved it under execute rule 1,
+# The count (factory#197; Alexis approved it under execute rule 1,
 # https://github.com/ae-lexs/ai-software-factory/pull/196#issuecomment-7676593767).
 # gitleaks counts a commit only when its patch has a text hunk in a file it
-# does not delete (measured on v8.28.0, #197): rename-only, mode-only and empty
+# does not delete (measured on v8.28.0, factory#197): rename-only, mode-only and empty
 # commits, and commits that only delete files, are not counted. So the
 # expected number is the commits that add or change file content, read with
 # the same log options: a commit (against any parent, -m) with a numstat
 # change in a file it does not delete, binary included. Every commit gitleaks
 # counts is in that set, so equal counts mean none was skipped. Fewer fails (a
-# content commit was not scanned, binary-only ones included, as before #197).
+# content commit was not scanned, binary-only ones included, as before factory#197).
 # More fails too: then this model of what gitleaks counts is wrong, and the
 # count proves nothing. A count that can't be read fails (exit 2).
 #

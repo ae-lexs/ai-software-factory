@@ -29,8 +29,8 @@ for i in 1 2 3; do echo "${i}" >"${T}/repo/f"; g "${T}/repo" add f; g "${T}/repo
 # A shallow clone of it: 1 commit, which git and gitleaks would agree on.
 git clone -q --depth 1 "file://${T}/repo" "${T}/shallow"
 
-# #197: commits that add no file content, which gitleaks v8.28.0 does not
-# count (measured on #197): rename-only, mode-only, empty, deleting a file.
+# factory#197: commits that add no file content, which gitleaks v8.28.0 does not
+# count (measured on factory#197): rename-only, mode-only, empty, deleting a file.
 # 7 commits, 3 of them content.
 git init -q -b main "${T}/mixed"
 echo 1 >"${T}/mixed/f"; echo d >"${T}/mixed/d"; g "${T}/mixed" add f d; g "${T}/mixed" commit -q -m c1
@@ -71,7 +71,7 @@ run_case "gitleaks logged an error"                   1 "${T}/repo"    "1:00AM E
 run_case "gitleaks found a leak"                      1 "${T}/repo"    '1:00AM WRN leaks found: 1' 1
 run_case "shallow clone, counts agree (1 of 1)"       1 "${T}/shallow" '1:00AM INF 1 commits scanned.\n1:00AM INF no leaks found' 0
 
-# #197: the expected count is the commits that add or change file content.
+# factory#197: the expected count is the commits that add or change file content.
 scanned() { printf '1:00AM INF %s commits scanned.\n1:00AM INF no leaks found' "$1"; }
 run_case "rename/mode/empty/delete commits not expected (3 of 7)" 0 "${T}/mixed" "$(scanned 3)" 0
 run_case "a content commit skipped (2 of 3 content)"      1 "${T}/mixed"  "$(scanned 2)" 0
