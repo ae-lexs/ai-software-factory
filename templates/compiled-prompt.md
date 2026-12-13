@@ -8,7 +8,7 @@ created: <YYYY-MM-DD>
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.10 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2; v0.8: a field ends at the next **Label:** on its line, #102; v0.9: two execute attempts, then merge or park, #177; v0.10: execute attempt 2 continues in the same session, #188).
+Compiled prompt template v0.11 (stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2; v0.8: a field ends at the next **Label:** on its line, #102; v0.9: two execute attempts, then merge or park, #177; v0.10: execute attempt 2 continues in the same session, #188; v0.11: Continues, a factory run continuation, #141 D4).
 Frontmatter: checked against schemas/compiled-prompt.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh compiled-prompt OWNER/REPO#N),
 never by hand. A phase prompt (not a work item's) names `phase:` in place
@@ -44,12 +44,18 @@ Stage entered: on its own line, so it is never read as the Ran in session id
 current entry when it is this prompt's stage; --attempt refuses a newest prompt
 whose value is not the current execute entry's, so each attempt has its own
 prompt (#41 review attempt 2 N2).
+Continues: on its own line. Left as the placeholder, or none, except in a
+factory run continuation, where the coordinator writes the previous prompt's
+name (prompt-execute-<n>, no .md): session-check --attempt then passes the
+same session only on the coordinator's record (stages/execute.md rules 6 and
+7 b, #141 D4). A hand session leaves it as it is.
 -->
 
 **Prompt id:** `<prompt-id>` · **Work item:** `docs/work/<id>/manifest.md` · **Stage:** <stage>
 **Issued by:** <who>, <YYYY-MM-DD> · **Run report:** `<path where the run report must be written>`
 **Previous:** `<previous prompt, or none>` · **Ran in session:** `<session id>`
 **Stage entered:** `<stage entered>`
+**Continues:** `<continued prompt, or none>`
 
 ## Goal
 

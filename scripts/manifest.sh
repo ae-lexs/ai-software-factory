@@ -365,22 +365,17 @@ mirror() { # stage [closed_as]
 }
 
 # Execute attempts (Alexis, 2026-12-11, #177): two per item, factory.yaml's
-# stages.execute.retry_budget. Opening an attempt past it needs Alexis's
-# override line for that attempt, on its own line in the manifest's body
-# (after the frontmatter), exactly:
-#   Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link to the recorded approval>
-# The count is the frontmatter's `  - name: execute` entries; the new entry is
-# that count plus one. Anything else (no line, another attempt's line, another
-# name, no link, indented, in a table row or in the frontmatter) refuses.
-# The budget is read from the canonical lines `stages:` / `  execute:` /
-# `    retry_budget: <n>`; an unreadable file or a missing or non-numeric
-# value refuses (exit 2).
-retry_budget() { # -> factory.yaml's stages.execute.retry_budget, or '' when it can't be read
-  local fy="${HERE}/../factory.yaml"
-  [[ -f "${fy}" && -r "${fy}" ]] || return 0
-  awk '/^stages:/ {s=1; next} s && /^[^ #]/ {s=0} s && /^  execute:/ {e=1; next} e && /^  [^ ]/ {e=0}
-       e && /^    retry_budget:/ {print $2; exit}' "${fy}"
-}
+# stages.execute.retry_budget; a split item gets them per planned PR
+# (orchestrator, 2026-12-13, factory#141). The guard is `factory manifest
+# attempt MANIFEST` (its --help is the contract): it counts the frontmatter's
+# execute entries (for a split item, those of the current planned PR, opened
+# by a "split (pr)" log row), and refuses, exit 2, an attempt past the budget
+# without Alexis's override line in the manifest's body:
+#   Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>
+#   Override: PR <k> execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>   (a split item)
+# Anything else (no line, another attempt's line, another name, no link,
+# indented, in a table row or in the frontmatter) refuses, as does a
+# factory.yaml, manifest or split plan it can't read, and a missing binary.
 
 threat_guard() { # what -> exit 2 when threat_class is not mistakes or adversarial
   local tc; tc="$(get threat_class)"
@@ -389,23 +384,16 @@ threat_guard() { # what -> exit 2 when threat_class is not mistakes or adversari
 }
 
 attempt_guard() { # (no args) -> exit 2 when the next execute entry needs an override that isn't there
-  local n budget
-  budget="$(retry_budget)"
-  [[ "${budget}" =~ ^[0-9]+$ ]] \
-    || { echo "manifest: can't read stages.execute.retry_budget from factory.yaml (got '${budget}'); stage not changed" >&2; exit 2; }
-  n="$(awk 'NR==1 && $0=="---" {fm=1; next} fm && $0=="---" {exit} fm && $0=="  - name: execute" {c++} END {print c+0}' "${f}")" \
-    || { echo "manifest: can't count the execute entries in ${f}; stage not changed" >&2; exit 2; }
-  [[ "${n}" =~ ^[0-9]+$ ]] || { echo "manifest: can't count the execute entries in ${f}; stage not changed" >&2; exit 2; }
-  n=$((n + 1))
-  [[ ${n} -gt ${budget} ]] || return 0
-  if awk -v n="${n}" '
-      NR==1 && $0=="---" {fm=1; next}
-      fm && $0=="---" {fm=0; body=1; next}
-      body && $0 ~ ("^Override: execute attempt " n ", Alexis [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9], https://[^[:space:]]+$") {found=1}
-      END {exit found ? 0 : 1}' "${f}"; then
-    return 0
+  local s="${BASH_SOURCE[0]}" t clone out rc
+  while [[ -L "${s}" ]]; do t="$(readlink "${s}")"; [[ "${t}" == /* ]] || t="$(dirname "${s}")/${t}"; s="${t}"; done
+  clone="$(cd "$(dirname "${s}")/.." && pwd -P)" || { echo "manifest: can't find the factory clone; stage not changed" >&2; exit 2; }
+  rc=0; out="$(env FACTORY_CLONE="${clone}" "${clone}/bin/factory" manifest attempt "${f}" 2>&1 >/dev/null)" || rc=$?
+  [[ ${rc} -eq 0 ]] && return 0
+  if [[ ${rc} -eq 127 ]]; then
+    echo "manifest: no factory binary at ${clone}/bin/factory (run make install); can't check the execute attempt; stage not changed" >&2
+  else
+    printf '%s\n' "${out}" >&2
   fi
-  echo "manifest: this would open execute attempt ${n}; ${budget} attempts per item (factory.yaml retry_budget; Alexis, 2026-12-11, #177). An attempt past it needs Alexis's override line in the manifest body: 'Override: execute attempt ${n}, Alexis <YYYY-MM-DD>, <https link>'; otherwise park the item; stage not changed" >&2
   exit 2
 }
 

@@ -179,7 +179,7 @@ func Attempts(rows []Row, stage string) int {
 // line for execute attempt n, in the form manifest.sh's attempt guard reads.
 func HasOverride(manifest []byte, n int) bool {
 	re := regexp.MustCompile(fmt.Sprintf(`(?m)^Override: execute attempt %d, Alexis \d{4}-\d\d-\d\d, https://\S+$`, n))
-	return re.Match(manifest)
+	return re.Match(Body(manifest))
 }
 
 // HookHelp is `factory hook clock --help`.
