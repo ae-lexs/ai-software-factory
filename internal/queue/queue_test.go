@@ -39,16 +39,16 @@ func (s *stubTracker) SubIssues(repo string, n int) ([]string, error) {
 }
 
 func TestParseFields(t *testing.T) {
-	got, err := ParseFields([]byte("11\t2\t151\t0\n16\t2\t30.0\t3\n94\tLater\t\t0\n7\t\t\t0\n86\t2\t23.5\t0\n"))
+	got, err := ParseFields([]byte("11\t2\t151\t0\tOPEN\n16\t2\t30.0\t3\tOPEN\n94\tLater\t\t0\tOPEN\n7\t\t\t0\tCLOSED\n86\t2\t23.5\t0\tOPEN\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[int]Fields{
-		11: {Number: 11, Phase: "2", Order: 151, HasOrder: true},
-		16: {Number: 16, Phase: "2", Order: 30, HasOrder: true, SubIssues: 3},
-		94: {Number: 94, Phase: "Later"},
+		11: {Number: 11, Phase: "2", Order: 151, HasOrder: true, Open: true},
+		16: {Number: 16, Phase: "2", Order: 30, HasOrder: true, SubIssues: 3, Open: true},
+		94: {Number: 94, Phase: "Later", Open: true},
 		7:  {Number: 7},
-		86: {Number: 86, Phase: "2", Order: 23.5, HasOrder: true},
+		86: {Number: 86, Phase: "2", Order: 23.5, HasOrder: true, Open: true},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d rows, want %d: %v", len(got), len(want), got)
@@ -64,24 +64,27 @@ func TestParseFields(t *testing.T) {
 // lines strictly (A2 a), so a broken read never becomes a short queue.
 func TestParseFieldsRefuses(t *testing.T) {
 	for name, in := range map[string]string{
-		"empty":                "",
-		"three fields":         "11\t2\t151\n",
-		"five fields":          "11\t2\t151\t0\tx\n",
-		"number not a number":  "x\t2\t151\t0\n",
-		"number zero":          "0\t2\t151\t0\n",
-		"number negative":      "-3\t2\t151\t0\n",
-		"number with a sign":   "+3\t2\t151\t0\n",
-		"order not a number":   "11\t2\tsoon\t0\n",
-		"order NaN":            "11\t2\tNaN\t0\n",
-		"order Inf":            "11\t2\tInf\t0\n",
-		"subs not an integer":  "11\t2\t151\t1.5\n",
-		"subs negative":        "11\t2\t151\t-1\n",
-		"subs empty":           "11\t2\t151\t\n",
-		"a number twice":       "11\t2\t151\t0\n11\t2\t152\t0\n",
-		"a blank line":         "11\t2\t151\t0\n\n12\t2\t152\t0\n",
-		"no final newline":     "11\t2\t151\t0",
-		"phase with a CR":      "11\t2\r\t151\t0\n",
-		"phase escaped by tsv": "11\t2\\t3\t151\t0\n",
+		"empty":                  "",
+		"four fields (no state)": "11\t2\t151\t0\n",
+		"six fields":             "11\t2\t151\t0\tOPEN\tx\n",
+		"state MERGED":           "11\t2\t151\t0\tMERGED\n",
+		"state empty":            "11\t2\t151\t0\t\n",
+		"state lower case":       "11\t2\t151\t0\topen\n",
+		"number not a number":    "x\t2\t151\t0\tOPEN\n",
+		"number zero":            "0\t2\t151\t0\tOPEN\n",
+		"number negative":        "-3\t2\t151\t0\tOPEN\n",
+		"number with a sign":     "+3\t2\t151\t0\tOPEN\n",
+		"order not a number":     "11\t2\tsoon\t0\tOPEN\n",
+		"order NaN":              "11\t2\tNaN\t0\tOPEN\n",
+		"order Inf":              "11\t2\tInf\t0\tOPEN\n",
+		"subs not an integer":    "11\t2\t151\t1.5\tOPEN\n",
+		"subs negative":          "11\t2\t151\t-1\tOPEN\n",
+		"subs empty":             "11\t2\t151\t\tOPEN\n",
+		"a number twice":         "11\t2\t151\t0\tOPEN\n11\t2\t152\t0\tOPEN\n",
+		"a blank line":           "11\t2\t151\t0\tOPEN\n\n12\t2\t152\t0\tOPEN\n",
+		"no final newline":       "11\t2\t151\t0\tOPEN",
+		"phase with a CR":        "11\t2\r\t151\t0\tOPEN\n",
+		"phase escaped by tsv":   "11\t2\\t3\t151\t0\tOPEN\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := ParseFields([]byte(in)); err == nil {
@@ -219,24 +222,26 @@ func TestBuild(t *testing.T) {
 		{ID: 52, Stage: "execute"},                                          // not on the board
 		{ID: 53, Stage: "execute", Err: "the frontmatter can't be read"},
 		{ID: 54, Stage: "execute", BlockedBy: []string{"acme/factory#5"}}, // blocker state neither OPEN nor CLOSED
+		{ID: 66, Stage: "execute"},                                        // closed on the tracker, manifest stale: kept out, listed
+		{ID: 67, Stage: "done"},                                           // closed and done: not listed
 	}
 	fields := map[int]Fields{
-		30: {Number: 30, Phase: "2", Order: 30, HasOrder: true},
-		31: {Number: 31, Phase: "2", Order: 21, HasOrder: true},
-		32: {Number: 32, Phase: "2"},
-		33: {Number: 33, Phase: "2", Order: 30, HasOrder: true},
-		40: {Number: 40, Phase: "2", Order: 1, HasOrder: true},
-		41: {Number: 41, Phase: "2", Order: 1, HasOrder: true},
-		42: {Number: 42, Phase: "2", Order: 50, HasOrder: true},
-		43: {Number: 43, Phase: "2", Order: 1, HasOrder: true},
-		44: {Number: 44, Phase: "2", Order: 1, HasOrder: true},
-		45: {Number: 45, Phase: "2", Order: 1, HasOrder: true},
-		16: {Number: 16, Phase: "2", Order: 30, HasOrder: true, SubIssues: 3},
-		82: {Number: 82, Phase: "2", Order: 8, HasOrder: true, SubIssues: 5},
-		50: {Number: 50, Phase: "4", Order: 1, HasOrder: true},
-		51: {Number: 51, Phase: "2", Order: 1, HasOrder: true},
-		53: {Number: 53, Phase: "2", Order: 1, HasOrder: true},
-		54: {Number: 54, Phase: "2", Order: 1, HasOrder: true},
+		30: {Number: 30, Phase: "2", Order: 30, HasOrder: true, Open: true},
+		31: {Number: 31, Phase: "2", Order: 21, HasOrder: true, Open: true},
+		32: {Number: 32, Phase: "2", Open: true},
+		33: {Number: 33, Phase: "2", Order: 30, HasOrder: true, Open: true},
+		40: {Number: 40, Phase: "2", Order: 1, HasOrder: true, Open: true},
+		41: {Number: 41, Phase: "2", Order: 1, HasOrder: true, Open: true},
+		42: {Number: 42, Phase: "2", Order: 50, HasOrder: true, Open: true},
+		43: {Number: 43, Phase: "2", Order: 1, HasOrder: true, Open: true},
+		44: {Number: 44, Phase: "2", Order: 1, HasOrder: true, Open: true},
+		45: {Number: 45, Phase: "2", Order: 1, HasOrder: true, Open: true},
+		16: {Number: 16, Phase: "2", Order: 30, HasOrder: true, SubIssues: 3, Open: true},
+		82: {Number: 82, Phase: "2", Order: 8, HasOrder: true, SubIssues: 5, Open: true},
+		50: {Number: 50, Phase: "4", Order: 1, HasOrder: true, Open: true},
+		51: {Number: 51, Phase: "2", Order: 1, HasOrder: true, Open: true},
+		53: {Number: 53, Phase: "2", Order: 1, HasOrder: true, Open: true},
+		54: {Number: 54, Phase: "2", Order: 1, HasOrder: true, Open: true},
 		60: {Number: 60, Phase: "2", Order: 1, HasOrder: true}, // on the board, no manifest
 	}
 	tr := &stubTracker{states: map[string]string{"acme/factory#3": "OPEN", "acme/factory#4": "CLOSED", "acme/factory#5": "MERGED"}}
@@ -247,7 +252,7 @@ func TestBuild(t *testing.T) {
 	sk := reasons(r.Skipped)
 	for id, frag := range map[int]string{
 		40: "held by sess-x", 41: "blocked by acme/factory#3", 43: "can't be read", 44: "can't be read",
-		16: "parent", 82: "parent", 53: "can't be read", 54: "can't be read",
+		16: "parent", 82: "parent", 53: "can't be read", 54: "can't be read", 66: "closed on the tracker",
 	} {
 		if !strings.Contains(sk[id], frag) {
 			t.Errorf("skipped #%d: got %q, want it to say %q", id, sk[id], frag)
@@ -257,7 +262,7 @@ func TestBuild(t *testing.T) {
 	if !strings.Contains(nr[45], "spec") || !strings.Contains(nr[60], "no manifest") {
 		t.Errorf("not run by the loop: %v", nr)
 	}
-	for _, id := range []int{50, 51, 52} {
+	for _, id := range []int{50, 51, 52, 67, 68, 69} {
 		if _, in := sk[id]; in {
 			t.Errorf("#%d is outside phase 2 or done: not listed, got %q", id, sk[id])
 		}
@@ -265,7 +270,7 @@ func TestBuild(t *testing.T) {
 			t.Errorf("#%d is outside phase 2 or done: not listed, got %q", id, nr[id])
 		}
 	}
-	if len(r.Skipped)+len(r.NotRun)+len(r.Queue) != 15 {
+	if len(r.Skipped)+len(r.NotRun)+len(r.Queue) != 16 {
 		t.Errorf("every phase-2 item is listed once: %d queued, %d skipped, %d not run", len(r.Queue), len(r.Skipped), len(r.NotRun))
 	}
 }

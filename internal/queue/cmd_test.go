@@ -30,7 +30,7 @@ func cliFixture(t *testing.T) (mapEnv, string) {
 
 func TestRunPhase(t *testing.T) {
 	env, _ := cliFixture(t)
-	tr := &stubTracker{fields: "30\t2\t30\t0\n16\t2\t31\t3\n61\t2\t\t0\n"}
+	tr := &stubTracker{fields: "30\t2\t30\t0\tOPEN\n16\t2\t31\t3\tOPEN\n61\t2\t\t0\tOPEN\n"}
 	var out, errb bytes.Buffer
 	if code := Run([]string{"--phase", "2", "acme/factory"}, Opts{Env: env, Tracker: tr}, &out, &errb); code != OK {
 		t.Fatalf("exit %d: %s", code, errb.String())
@@ -61,7 +61,7 @@ func TestRunRefusals(t *testing.T) {
 		{"repo not configured", []string{"--phase", "2", "acme/other"}, env, &stubTracker{}, Refused, "FACTORY_REPOS"},
 		{"queue-fields refused", []string{"--phase", "2", "acme/factory"}, env, &stubTracker{fieldsErr: errors.New("tracker-gh.sh queue-fields exit 2")}, Refused, "Project can't be read"},
 		{"queue-fields deferred", []string{"--phase", "2", "acme/factory"}, env, &stubTracker{fieldsErr: fmt.Errorf("%w: x", ErrDeferred)}, Deferred, "deferred"},
-		{"queue-fields malformed", []string{"--phase", "2", "acme/factory"}, env, &stubTracker{fields: "30\t2\n"}, Refused, "want 4"},
+		{"queue-fields malformed", []string{"--phase", "2", "acme/factory"}, env, &stubTracker{fields: "30\t2\n"}, Refused, "want 5"},
 		{"leaf bad ref", []string{"--leaf", "acme/factory"}, env, &stubTracker{}, Usage, "OWNER/REPO#N"},
 		{"leaf of a parent", []string{"--leaf", "acme/factory#16"}, env, &stubTracker{subs: map[int][]string{16: {"acme/factory#104"}}}, Refused, "run one of its children: #104"},
 		{"leaf read refused", []string{"--leaf", "acme/factory#16"}, env, &stubTracker{subsErr: errors.New("exit 2")}, Refused, "can't tell"},
@@ -85,7 +85,7 @@ func TestRunRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out, errb bytes.Buffer
-		if code := Run([]string{"--phase", "2", "acme/factory"}, Opts{Env: env2, Tracker: &stubTracker{fields: "30\t2\t30\t0\n"}}, &out, &errb); code != Refused {
+		if code := Run([]string{"--phase", "2", "acme/factory"}, Opts{Env: env2, Tracker: &stubTracker{fields: "30\t2\t30\t0\tOPEN\n"}}, &out, &errb); code != Refused {
 			t.Errorf("exit %d, want %d: %s", code, Refused, errb.String())
 		}
 	})
