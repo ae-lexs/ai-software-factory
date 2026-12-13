@@ -316,8 +316,8 @@ func (e *Exec) Head(it Item) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := must(e.RepoDir, "git", "fetch", "-q", "origin", br); err != nil {
-		return "", err
+	if _, ferr := must(e.RepoDir, "git", "fetch", "-q", "origin", br); ferr != nil {
+		return "", ferr
 	}
 	out, err := must(e.RepoDir, "git", "rev-parse", "--verify", "origin/"+br+"^{commit}")
 	return strings.TrimSpace(out), err
@@ -388,8 +388,8 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 	if err != nil {
 		return head, Launch{}, err
 	}
-	if err := os.WriteFile(body, []byte(b), 0o600); err != nil {
-		return head, Launch{}, err
+	if werr := os.WriteFile(body, []byte(b), 0o600); werr != nil {
+		return head, Launch{}, werr
 	}
 	m, err := os.ReadFile(it.Path)
 	if err != nil {
@@ -434,19 +434,18 @@ func (e *Exec) commitReview(it Item, review string, n int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := must(w, "git", "fetch", "-q", "origin", br); err != nil {
-		return "", err
-	}
-	if _, err := must(w, "git", "checkout", "-q", "--detach", "origin/"+br); err != nil {
-		return "", err
+	for _, c := range [][]string{{"fetch", "-q", "origin", br}, {"checkout", "-q", "--detach", "origin/" + br}} {
+		if _, gerr := must(w, "git", c...); gerr != nil {
+			return "", gerr
+		}
 	}
 	rel := filepath.Join("docs", "work", strconv.Itoa(it.ID))
-	if err := os.MkdirAll(filepath.Join(w, rel), 0o750); err != nil {
-		return "", err
+	if merr := os.MkdirAll(filepath.Join(w, rel), 0o750); merr != nil {
+		return "", merr
 	}
 	dst := filepath.Join(w, rel, "review.md")
-	if _, err := os.Stat(dst); err == nil {
-		if _, err := must(w, "git", "mv", filepath.Join(rel, "review.md"), filepath.Join(rel, fmt.Sprintf("review-%d.md", n-1))); err != nil {
+	if _, serr := os.Stat(dst); serr == nil {
+		if _, err = must(w, "git", "mv", filepath.Join(rel, "review.md"), filepath.Join(rel, fmt.Sprintf("review-%d.md", n-1))); err != nil {
 			return "", err
 		}
 	}
@@ -454,7 +453,7 @@ func (e *Exec) commitReview(it Item, review string, n int) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the reviewer wrote no review.md: %w", err)
 	}
-	if err := os.WriteFile(dst, b, 0o600); err != nil { //nolint:gosec // G703: the item's own worktree
+	if err = os.WriteFile(dst, b, 0o600); err != nil { //nolint:gosec // G703: the item's own worktree
 		return "", err
 	}
 	for _, c := range [][]string{
@@ -462,7 +461,7 @@ func (e *Exec) commitReview(it Item, review string, n int) (string, error) {
 		{"commit", "-q", "-m", fmt.Sprintf("docs(review): #%d review %d, committed by factory run (#%d)", it.ID, n, it.ID)},
 		{"push", "-q", "origin", "HEAD:refs/heads/" + br},
 	} {
-		if _, err := must(w, "git", c...); err != nil {
+		if _, err = must(w, "git", c...); err != nil {
 			return "", err
 		}
 	}

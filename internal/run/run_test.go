@@ -91,8 +91,8 @@ func (f *fake) Execute(it Item, p, s string, resume bool) (Launch, error) {
 	}
 	return l, f.execErr
 }
-func (f *fake) Head(Item) (string, error)                   { return "h", nil }
-func (f *fake) Gate(it Item, h string) error                { f.rec("gate #%d", it.ID); return nil }
+func (f *fake) Head(Item) (string, error)                    { return "h", nil }
+func (f *fake) Gate(it Item, h string) error                 { f.rec("gate #%d", it.ID); return nil }
 func (f *fake) ChecksTouched(Item, string) ([]string, error) { return f.touched, nil }
 func (f *fake) Review(it Item, h, s string) (string, Launch, error) {
 	f.rec("review #%d %s", it.ID, s)

@@ -243,7 +243,7 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 
 type flags struct {
 	prompt, overlay, workdir, out, sandbox, stage, manifest, runStarted, denyFile string
-	sessionID, resume                                                          string // factory#141 D3, D6: at most one
+	sessionID, resume                                                             string // factory#141 D3, D6: at most one
 }
 
 // uuidRE is the form --session-id takes (a version 4 UUID, lower case).

@@ -11,17 +11,17 @@ import (
 // D10 and the flags: --minutes is required, no default; each refusal exits 2.
 func TestMainUsage(t *testing.T) {
 	for name, a := range map[string][]string{
-		"no --minutes":            {"--phase", "2", "o/r"},
-		"--minutes zero":          {"--phase", "2", "--minutes", "0", "o/r"},
-		"--minutes not a number":  {"--phase", "2", "--minutes", "1h", "o/r"},
-		"no --phase":              {"--minutes", "60", "o/r"},
-		"no repo":                 {"--phase", "2", "--minutes", "60"},
-		"two repos":               {"--phase", "2", "--minutes", "60", "o/r", "o/s"},
-		"--phase twice":           {"--phase", "2", "--phase", "3", "--minutes", "60", "o/r"},
-		"unknown flag":            {"--phase", "2", "--minutes", "60", "--fast", "o/r"},
-		"--dry-run with minutes":  {"--phase", "2", "--dry-run", "--minutes", "60", "o/r"},
-		"--dry-run, agent-merge":  {"--phase", "2", "--dry-run", "--agent-merge", "o/r"},
-		"--phase with no value":   {"o/r", "--phase"},
+		"no --minutes":           {"--phase", "2", "o/r"},
+		"--minutes zero":         {"--phase", "2", "--minutes", "0", "o/r"},
+		"--minutes not a number": {"--phase", "2", "--minutes", "1h", "o/r"},
+		"no --phase":             {"--minutes", "60", "o/r"},
+		"no repo":                {"--phase", "2", "--minutes", "60"},
+		"two repos":              {"--phase", "2", "--minutes", "60", "o/r", "o/s"},
+		"--phase twice":          {"--phase", "2", "--phase", "3", "--minutes", "60", "o/r"},
+		"unknown flag":           {"--phase", "2", "--minutes", "60", "--fast", "o/r"},
+		"--dry-run with minutes": {"--phase", "2", "--dry-run", "--minutes", "60", "o/r"},
+		"--dry-run, agent-merge": {"--phase", "2", "--dry-run", "--agent-merge", "o/r"},
+		"--phase with no value":  {"o/r", "--phase"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out, errb bytes.Buffer

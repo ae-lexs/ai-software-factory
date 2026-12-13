@@ -122,12 +122,12 @@ type Report struct {
 // errQueue opens the stop reason when the queue can't be read.
 const errQueue = "the queue can't be read"
 
-// errStop is a stop-the-line event (D9) or the clock (D10): the run ends.
-type errStop struct{ why string }
+// stopError is a stop-the-line event (D9) or the clock (D10): the run ends.
+type stopError struct{ why string }
 
-func (e errStop) Error() string { return e.why }
+func (e stopError) Error() string { return e.why }
 
-func stopf(format string, a ...any) error { return errStop{fmt.Sprintf(format, a...)} }
+func stopf(format string, a ...any) error { return stopError{fmt.Sprintf(format, a...)} }
 
 type loop struct {
 	env       Env
@@ -165,7 +165,7 @@ func (l *loop) run() string {
 		}
 		out, err := l.item(Item{ID: e.ID, Path: e.Path, Stage: e.Stage})
 		l.rep.Items = append(l.rep.Items, out)
-		var s errStop
+		var s stopError
 		if errors.As(err, &s) {
 			return s.why
 		}
@@ -242,7 +242,7 @@ func (l *loop) item(it Item) (Outcome, error) {
 				ln, err = l.env.Execute(it, p, session, !fresh)
 				return err
 			})
-			var s errStop
+			var s stopError
 			switch {
 			case errors.As(err, &s):
 				return out, err
@@ -267,8 +267,8 @@ func (l *loop) item(it Item) (Outcome, error) {
 			if head, err = l.env.Head(it); err != nil {
 				return out, l.park(&out, fmt.Sprintf("the branch head can't be read: %v", err))
 			}
-			if paths, err := l.env.ChecksTouched(it, head); err != nil {
-				return out, l.park(&out, fmt.Sprintf("the diff can't be read: %v", err))
+			if paths, terr := l.env.ChecksTouched(it, head); terr != nil {
+				return out, l.park(&out, fmt.Sprintf("the diff can't be read: %v", terr))
 			} else if len(paths) > 0 {
 				out.Result, out.Why = "stopped", fmt.Sprintf("the diff touches check configuration or deletes a test: %v", paths)
 				return out, stopf("stop-the-line: #%d's diff touches check configuration or deletes a test (rule 1, for Alexis): %v", it.ID, paths)
@@ -293,10 +293,11 @@ func (l *loop) item(it Item) (Outcome, error) {
 				return out, err
 			}
 			if head == "" {
-				var err error
-				if head, err = l.env.Head(it); err != nil {
-					return out, l.park(&out, fmt.Sprintf("the branch head can't be read: %v", err))
+				h, herr := l.env.Head(it)
+				if herr != nil {
+					return out, l.park(&out, fmt.Sprintf("the branch head can't be read: %v", herr))
 				}
+				head = h
 			}
 			reviewer, err := l.env.NewSession()
 			if err != nil {
@@ -304,11 +305,11 @@ func (l *loop) item(it Item) (Outcome, error) {
 			}
 			var ln Launch
 			claimed, err := l.child(it, reviewer, func() error {
-				var err error
-				head, ln, err = l.env.Review(it, head, reviewer)
-				return err
+				var rerr error
+				head, ln, rerr = l.env.Review(it, head, reviewer)
+				return rerr
 			})
-			var s errStop
+			var s stopError
 			switch {
 			case errors.As(err, &s):
 				return out, err

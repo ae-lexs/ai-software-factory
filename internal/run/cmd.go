@@ -77,17 +77,21 @@ func parse(a []string) (args, error) {
 		seen[k] = true
 		switch k {
 		case "--phase", "--minutes":
-			if i+1 >= len(a) || a[i+1] == "" {
+			if i+1 >= len(a) {
 				return r, fmt.Errorf("%s needs a value", k)
 			}
 			i++
+			v := a[i] //nolint:gosec // G602: i < len(a), checked above
+			if v == "" {
+				return r, fmt.Errorf("%s needs a value", k)
+			}
 			if k == "--phase" {
-				r.phase = a[i]
+				r.phase = v
 				continue
 			}
-			n, err := strconv.Atoi(a[i])
+			n, err := strconv.Atoi(v)
 			if err != nil || n <= 0 {
-				return r, fmt.Errorf("--minutes %q is not a positive whole number", a[i])
+				return r, fmt.Errorf("--minutes %q is not a positive whole number", v)
 			}
 			r.minutes = n
 		case "--agent-merge":
@@ -129,9 +133,9 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 	}
 	qo := queue.Opts{Clone: o.Clone, Env: o.Env, Tracker: o.Tracker}
 	if r.dryRun {
-		q, code, err := queue.Load(r.phase, r.repo, qo)
-		if err != nil {
-			fmt.Fprintf(stderr, "run: %v\n", err)
+		q, code, lerr := queue.Load(r.phase, r.repo, qo)
+		if lerr != nil {
+			fmt.Fprintf(stderr, "run: %v\n", lerr)
 			return code
 		}
 		fmt.Fprintf(stdout, "dry run: factory run --phase %s would pick, in order:\n", r.phase)
@@ -166,11 +170,11 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 	e := &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
 		Scratch: filepath.Join(scratch, "run-"+started.Format("20060102T150405Z")),
 		Load: func() (queue.Result, error) {
-			q, _, err := queue.Load(r.phase, r.repo, qo)
-			return q, err
+			q, _, qerr := queue.Load(r.phase, r.repo, qo)
+			return q, qerr
 		}}
-	if err := os.MkdirAll(e.Scratch, 0o750); err != nil {
-		fmt.Fprintf(stderr, "run: REFUSED the run folder can't be made: %v\n", err)
+	if merr := os.MkdirAll(e.Scratch, 0o750); merr != nil {
+		fmt.Fprintf(stderr, "run: REFUSED the run folder can't be made: %v\n", merr)
 		return Refused
 	}
 	var env Env = e
