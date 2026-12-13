@@ -54,9 +54,9 @@ says() { # name pattern: stderr of the last run names the reason
   printf '%-4s %-60s\n' "${s}" "$1"
 }
 rl='"rateLimit":{"cost":1,"resetAt":"2026-12-13T00:00:00Z"}'
-node() { # number phase order subs [repo]: one Issue item; phase/order "null" for none
+node() { # number phase order subs [repo] [state]: one Issue item; phase/order "null" for none
   local p o; [[ "$2" == null ]] && p=null || p="{\"name\":\"$2\"}"; [[ "$3" == null ]] && o=null || o="{\"number\":$3}"
-  printf '{"content":{"__typename":"Issue","number":%s,"repository":{"nameWithOwner":"%s"},"subIssuesSummary":{"total":%s}},"phase":%s,"order":%s}' "$1" "${5:-acme/factory}" "$4" "${p}" "${o}"
+  printf '{"content":{"__typename":"Issue","number":%s,"state":"%s","repository":{"nameWithOwner":"%s"},"subIssuesSummary":{"total":%s}},"phase":%s,"order":%s}' "$1" "${6:-OPEN}" "${5:-acme/factory}" "$4" "${p}" "${o}"
 }
 page() { # file hasNext cursor nodes...
   local f="$1" h="$2" c="$3"; shift 3
@@ -68,8 +68,8 @@ fresh 1
 page "${STUB}/page-first" true '"C1"' "$(node 11 2 151 0)" "$(node 16 2 30 3)" \
   '{"content":{"__typename":"PullRequest"},"phase":null,"order":null}' '{"content":{"__typename":"DraftIssue"},"phase":null,"order":null}' \
   "$(node 5 2 21 0 acme/app)" '{"content":null,"phase":null,"order":null}'
-page "${STUB}/page-C1" false null "$(node 86 2 23.5 0)" "$(node 94 Later null 0 Acme/Factory)" "$(node 7 null null 0)"
-run "queue-fields: this repo's issues, both pages, TSV" 0 $'11\t2\t151\t0\n16\t2\t30\t3\n86\t2\t23.5\t0\n94\tLater\t\t0\n7\t\t\t0' "${G}" queue-fields acme/factory
+page "${STUB}/page-C1" false null "$(node 86 2 23.5 0)" "$(node 94 Later null 0 Acme/Factory)" "$(node 7 null null 0 acme/factory CLOSED)"
+run "queue-fields: this repo's issues, both pages, TSV" 0 $'11\t2\t151\t0\tOPEN\n16\t2\t30\t3\tOPEN\n86\t2\t23.5\t0\tOPEN\n94\tLater\t\t0\tOPEN\n7\t\t\t0\tCLOSED' "${G}" queue-fields acme/factory
 n="$(grep -c 'subIssuesSummary' "${STUB}/calls.log")"
 if [[ "${n}" -eq 2 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi; printf '%-4s %-60s got=%s\n' "${s}" "queue-fields: one query per page (2)" "${n}"
 led="$(cat "${TRACKER_CACHE_DIR}"/ledger-sess-Q.tsv 2>/dev/null | grep -c 'queue-fields')"
@@ -87,13 +87,13 @@ fresh 5; printf '{"data":{"node":{"items":{"nodes":[%s]}}},%s}\n' "$(node 11 2 1
 run "malformed: no pageInfo -> 2" 2 "" "${G}" queue-fields acme/factory
 fresh 6; page "${STUB}/page-first" true null "$(node 11 2 151 0)"
 run "malformed: hasNextPage with no endCursor -> 2" 2 "" "${G}" queue-fields acme/factory
-fresh 7; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","number":"11","repository":{"nameWithOwner":"acme/factory"},"subIssuesSummary":{"total":0}},"phase":null,"order":null}'
+fresh 7; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","state":"OPEN","number":"11","repository":{"nameWithOwner":"acme/factory"},"subIssuesSummary":{"total":0}},"phase":null,"order":null}'
 run "malformed: number a string -> 2" 2 "" "${G}" queue-fields acme/factory
-fresh 8; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","number":11,"repository":{"nameWithOwner":"acme/factory"},"subIssuesSummary":{"total":0}},"phase":null,"order":{"number":"151"}}'
+fresh 8; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","state":"OPEN","number":11,"repository":{"nameWithOwner":"acme/factory"},"subIssuesSummary":{"total":0}},"phase":null,"order":{"number":"151"}}'
 run "malformed: order a string -> 2" 2 "" "${G}" queue-fields acme/factory
-fresh 9; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","number":11,"repository":{"nameWithOwner":"acme/factory"},"subIssuesSummary":{"total":0}},"phase":{},"order":null}'
+fresh 9; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","state":"OPEN","number":11,"repository":{"nameWithOwner":"acme/factory"},"subIssuesSummary":{"total":0}},"phase":{},"order":null}'
 run "malformed: Phase set but not a single-select -> 2" 2 "" "${G}" queue-fields acme/factory
-fresh 10; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","number":11,"repository":{"nameWithOwner":"acme/factory"}},"phase":null,"order":null}'
+fresh 10; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","state":"OPEN","number":11,"repository":{"nameWithOwner":"acme/factory"}},"phase":null,"order":null}'
 run "malformed: no subIssuesSummary -> 2" 2 "" "${G}" queue-fields acme/factory
 fresh 11; page "${STUB}/page-first" false null "$(node 11 2 151 0)" "$(node 12 2 152 0)"; sed -i.b 's/^{"data"/{"errors":[{"message":"partial"}],"data"/' "${STUB}/page-first"; rm -f "${STUB}/page-first.b"
 run "GraphQL errors in a 200 response -> 2" 2 "" "${G}" queue-fields acme/factory
@@ -122,7 +122,7 @@ says "F2 not an object: says so" "not an object"
 fresh 35; page "${STUB}/page-first" false null '"just a string"'
 run "F2 an item that is not an object -> 2" 2 "" "${G}" queue-fields acme/factory
 says "F2 item not an object: says so" "an item is not an object"
-fresh 36; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","number":11,"subIssuesSummary":{"total":0}},"phase":null,"order":null}'
+fresh 36; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","state":"OPEN","number":11,"subIssuesSummary":{"total":0}},"phase":null,"order":null}'
 run "F2 an issue with no repository -> 2" 2 "" "${G}" queue-fields acme/factory
 says "F2 no repository: says so" "an issue with no repository"
 fresh 37; mkdir -p "${TRACKER_CACHE_DIR}"; printf '{"number":9,"id":7,"fetched":%s}\n' "$(date +%s)" >"${TRACKER_CACHE_DIR}/acme_factory.ids"
@@ -134,6 +134,12 @@ run "F5 no open linked Project -> 2" 2 "" "${G}" queue-fields acme/factory
 says "F5 no Project: names the read" "can't be read"
 fresh 39; echo '{"data":{"repository":{"projectsV2":{"nodes":[{"number":9,"id":"P9","closed":false},{"number":10,"id":"P10","closed":false}]}}},"rateLimit":{"cost":1}}' >"${STUB}/projects"
 run "F5 two open linked Projects -> 2" 2 "" "${G}" queue-fields acme/factory
+
+fresh 48; page "${STUB}/page-first" false null "$(node 11 2 151 0 acme/factory MERGED)"
+run "#141 PR 2: a state other than OPEN or CLOSED -> 2" 2 "" "${G}" queue-fields acme/factory
+says "state: says so" "state is not OPEN or CLOSED"
+fresh 49; page "${STUB}/page-first" false null '{"content":{"__typename":"Issue","number":11,"repository":{"nameWithOwner":"acme/factory"},"subIssuesSummary":{"total":0}},"phase":null,"order":null}'
+run "#141 PR 2: no state -> 2" 2 "" "${G}" queue-fields acme/factory
 
 fresh 16
 run "queue-fields with no repo -> usage 2" 2 "" "${G}" queue-fields
