@@ -18,7 +18,7 @@ func TestReviewReproGateRunsOnTheTargetRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	stub := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + rec + "\n"
-	if err := os.WriteFile(filepath.Join(clone, "scripts", "gate-check.sh"), []byte(stub), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(clone, "scripts", "gate-check.sh"), []byte(stub), 0o700); err != nil { //nolint:gosec // G306, G703: a test's own stub script in its temp folder
 		t.Fatal(err)
 	}
 	e := &Exec{Clone: clone, RepoDir: repo}
@@ -61,11 +61,11 @@ func TestReviewReproContinuesIsTheBaseName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(work, "tpl.md"), tpl, 0o600); err != nil {
+	if err = os.WriteFile(filepath.Join(work, "tpl.md"), tpl, 0o600); err != nil { //nolint:gosec // G703: a test's own temp folder
 		t.Fatal(err)
 	}
 	stub := "#!/bin/sh\nn=$(ls " + work + " | grep -c '^prompt-execute-')\nn=$((n+1))\ncp " + work + "/tpl.md " + work + "/prompt-execute-$n.md\necho " + work + "/prompt-execute-$n.md\n"
-	if err = os.WriteFile(filepath.Join(clone, "scripts", "factory-new.sh"), []byte(stub), 0o700); err != nil {
+	if err = os.WriteFile(filepath.Join(clone, "scripts", "factory-new.sh"), []byte(stub), 0o700); err != nil { //nolint:gosec // G306, G703: a test's own stub script in its temp folder
 		t.Fatal(err)
 	}
 	e := &Exec{Clone: clone, Repo: "o/r", Reports: t.TempDir(), Phase: "2"}

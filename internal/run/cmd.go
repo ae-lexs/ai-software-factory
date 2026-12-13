@@ -34,19 +34,23 @@ const Help = `factory run: the serial loop over one phase's queue (factory#141, 
 --dry-run      list, in order, the items the run would pick, then those it
                skips and those it doesn't run; claims, launches and writes
                nothing
-The loop (spec steps 1-7): origin/main must be green (merge-checks.sh, one
-read), at the start and between items. Each queued item runs execute and
-review only (D1). Before each child the coordinator claims the item for the
-child's session U (claim.sh claim MANIFEST U, D3) and releases it after the
-child exits. Execute: a new child for the first attempt of the item in the
+The loop (spec steps 1-7): origin/main must be green (merge-checks.sh
+--wait, at most 10 minutes), at the start and between items. Each queued item runs execute and
+review only (D1). Before each child the coordinator runs sync-check.sh and
+claims the item for the child's session U (claim.sh claim MANIFEST U, D3),
+and releases it after the child exits. Execute: a new child for the first attempt of the item in the
 run; after a review FAIL, continuation.Decide picks a continued child
 (run-attempt --resume U) or a fresh one (D5, rule 7 b). After it, the
-coordinator runs gate-check.sh and factory iteration itself (D7). Review: the
-handed set (factory review-folder), a new reviewer child with
---no-session-persistence, its review.md committed to the branch, then factory
-iteration. next=stop, a review PASS without --agent-merge, a merge, or any
-step that fails parks the item: a comment on the issue and a run (park) row;
-then the next item. A refused claim skips the item.
+coordinator runs the D9 check, gate-check.sh --repo, waits for the head's
+checks (merge-checks.sh --wait), then factory iteration itself (D7); a pass
+advances the manifest to review. Review: the D9 check, the handed set
+(factory review-folder, with the PR body's link check in checks/), a new
+reviewer child with --no-session-persistence, its review.md committed to the
+branch, then factory iteration; a FAIL reopens to execute. An agent merge
+first checks the merge rules (every check green on the head, the branch up
+to date with main, the PR body's link check), then advances to verify. next=stop, a review PASS without --agent-merge, a merge, or any
+step that fails parks the item: a decision table on the issue and a run
+(park) row, both carrying agent_merge=yes|no (D8); then the next item. A refused claim skips the item.
 Stop-the-line (D9): origin/main red; a child whose session id is not U; a
 claim that can't be released; a diff that touches .github/workflows/,
 .gitleaks*, Makefile or factory.yaml's gate: line, or deletes a test file (a
@@ -160,7 +164,7 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 			repoDir = x.Clone
 		}
 	}
-	for k, v := range map[string]string{"FACTORY_SCRATCH_ROOT": scratch, "FACTORY_REPORTS": reports, "the repo's clone (FACTORY_REPOS)": repoDir} {
+	for k, v := range map[string]string{"FACTORY_SCRATCH_ROOT": scratch, "FACTORY_REPORTS": reports, "the repo's clone (FACTORY_REPOS)": repoDir, "PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"]} {
 		if !filepath.IsAbs(v) {
 			fmt.Fprintf(stderr, "run: REFUSED %s is not set to an absolute path in the local config\n", k)
 			return Refused
@@ -168,6 +172,7 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 	}
 	started := time.Now().UTC().Truncate(time.Second)
 	e := &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
+		Deny: cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"], AgentMerge: r.agentMerge,
 		Scratch: filepath.Join(scratch, "run-"+started.Format("20060102T150405Z")),
 		Load: func() (queue.Result, error) {
 			q, _, qerr := queue.Load(r.phase, r.repo, qo)

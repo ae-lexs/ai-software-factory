@@ -73,7 +73,7 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
                    item for U before the launch (factory#141 D3)
   --resume U       continue U's transcript (claude -p --resume U, no
                    --session-id; #141 D6); the JSON's session_id must still
-                   be U. Not with --session-id
+                   be U. Not with --session-id, nor with --stage review
                    A --stage review child always gets --no-session-persistence
   --sandbox ROLE   run every Bash command of the child in Claude Code's OS
                    sandbox (factory#51); ROLE is reviewer. The launcher adds
@@ -139,7 +139,7 @@ file; check the clone is on main, clean, level
 with origin/main after a fetch, and has bin/factory; add a detached worktree
 of main at OUT/snapshot with the clone's bin/factory, read-only; pick a
 session id U and write it into the prompt; run, in DIR, with the prompt on stdin:
-  claude -p --session-id U --output-format json --settings OVERLAY
+  claude -p --session-id U (--resume U to continue) --output-format json --settings OVERLAY
     --permission-mode dontAsk --permission-prompts none
     --setting-sources user --strict-mcp-config --tools TOOLS
 where TOOLS are the tools the allow rules name (Bash for Bash(git *)), so a
@@ -294,6 +294,10 @@ func parseFlags(args []string) (flags, error) {
 	// --session-id U (the coordinator claimed for U, #141 D3) and --resume U
 	// (continue U's transcript, D6) exclude each other; each is a UUID.
 	if f.sessionID != "" && f.resume != "" {
+		return f, errUsage
+	}
+	// A review child is never resumed (#141 D6; PR 4 review 1 F11).
+	if f.resume != "" && f.stage == "review" {
 		return f, errUsage
 	}
 	for _, v := range []string{f.sessionID, f.resume} {

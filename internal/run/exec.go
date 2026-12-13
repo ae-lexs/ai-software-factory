@@ -30,15 +30,27 @@ type Exec struct {
 	Phase   string
 	Started time.Time
 	Reports string // FACTORY_REPORTS, for the prompts' run report field
-	Load    func() (queue.Result, error)
+	Deny    string // PUBLIC_ARTIFACT_DENY_FILE, for the merge's link check
+	// AgentMerge is the run's --agent-merge, carried in every row and
+	// comment the loop writes itself (D8).
+	AgentMerge bool
+	Load       func() (queue.Result, error)
 
 	worktrees map[int]string
 }
 
 // sh runs name with args in dir and returns its stdout, stderr and exit code.
 func sh(dir, name string, args ...string) (string, string, int, error) {
+	return shEnv(dir, nil, name, args...)
+}
+
+// shEnv is sh with extra environment entries.
+func shEnv(dir string, extra []string, name string, args ...string) (string, string, int, error) {
 	cmd := exec.Command(name, args...) //nolint:gosec,noctx // G204: the factory's own commands, arguments as words
 	cmd.Dir = dir
+	if extra != nil {
+		cmd.Env = append(os.Environ(), extra...)
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -85,7 +97,9 @@ func (e *Exec) MainGreen() error {
 	if err != nil {
 		return err
 	}
-	_, err = must(e.Clone, e.script("merge-checks.sh"), e.Repo, strings.TrimSpace(sha))
+	// --wait (bounded at 10 minutes): a check still running on a fresh
+	// merge is not red (review 1 F9); still pending at the cap stops.
+	_, err = must(e.Clone, e.script("merge-checks.sh"), e.Repo, strings.TrimSpace(sha), "--wait")
 	return err
 }
 
@@ -118,6 +132,11 @@ func uuid4() (string, error) {
 
 // Claim is claim.sh claim MANIFEST U.
 func (e *Exec) Claim(it Item, s string) error {
+	// The manifest and the tracker agree first (spec step 3): out of sync
+	// is a refusal, so the item is skipped.
+	if _, err := must(e.Clone, e.script("sync-check.sh"), it.Path); err != nil {
+		return err
+	}
 	_, err := must(e.Clone, e.script("claim.sh"), "claim", it.Path, s)
 	return err
 }
@@ -217,6 +236,11 @@ func (e *Exec) prompt(it Item, stage, continues, goal string) (string, error) {
 	prev := ""
 	if len(before) > 0 {
 		prev = before[len(before)-1]
+	}
+	// Continues names the prompt as prompt-execute-<n>, the form
+	// session-check reads (review 1 F3).
+	if continues != "" {
+		continues = strings.TrimSuffix(filepath.Base(continues), ".md")
 	}
 	report := filepath.Join(e.Reports, (Report{Phase: e.Phase, Started: e.Started}).Name())
 	return path, fill(path, stage, prev, continues, report, goal)
@@ -325,7 +349,7 @@ func (e *Exec) Head(it Item) (string, error) {
 
 // Gate is gate-check.sh --out <work folder> head.
 func (e *Exec) Gate(it Item, head string) error {
-	_, err := must(e.Clone, e.script("gate-check.sh"), "--out", filepath.Dir(it.Path), head)
+	_, err := must(e.Clone, e.script("gate-check.sh"), "--out", filepath.Dir(it.Path), "--repo", e.RepoDir, head)
 	return err
 }
 
@@ -342,13 +366,20 @@ func touched(nameStatus, yamlDiff string) []string {
 		if len(f) < 2 {
 			continue
 		}
-		st, p := f[0], f[len(f)-1]
-		for _, c := range checkPaths {
-			if strings.HasPrefix(p, c) || p == c {
-				hit = append(hit, p)
+		st := f[0]
+		// A rename or copy names both paths (R<score> OLD NEW): either one
+		// on a check path counts, and a test renamed away counts as deleted
+		// (review 1 F8).
+		for _, p := range f[1:] {
+			for _, c := range checkPaths {
+				if strings.HasPrefix(p, c) {
+					hit = append(hit, p)
+				}
 			}
 		}
-		if strings.HasPrefix(st, "D") && (strings.HasSuffix(f[1], "_test.go") || strings.Contains(f[1], "/tests/")) {
+		isTest := func(p string) bool { return strings.HasSuffix(p, "_test.go") || strings.Contains(p, "/tests/") }
+		gone := strings.HasPrefix(st, "D") || (strings.HasPrefix(st, "R") && len(f) > 2 && !isTest(f[2]))
+		if gone && isTest(f[1]) {
 			hit = append(hit, f[1]+" (deleted)")
 		}
 	}
@@ -400,8 +431,19 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 		return head, Launch{}, err
 	}
 	n := clock.Attempts(rows, "review") + 1
-	folder, err := must(e.Clone, filepath.Join(e.Clone, "bin", "factory"), "review-folder", it.Path, "--attempt", strconv.Itoa(n),
-		"--head", head, "--repo-dir", e.RepoDir, "--root", base, "--pr-body", body)
+	// The checks the reviewer can't run (#51 D-B a): the gate log of the head
+	// when there is one, and the PR body's link check (review 1 F7).
+	link := filepath.Join(base, "link-check-"+head[:7]+".txt")
+	lo, le, _, lerr := shEnv(e.Clone, []string{"PUBLIC_ARTIFACT_DENY_FILE=" + e.Deny}, e.script("public-artifact-check.sh"), body)
+	if lerr != nil {
+		return head, Launch{}, lerr
+	}
+	if werr := os.WriteFile(link, []byte(lo+le), 0o600); werr != nil {
+		return head, Launch{}, werr
+	}
+	fargs := []string{"review-folder", it.Path, "--attempt", strconv.Itoa(n),
+		"--head", head, "--repo-dir", e.RepoDir, "--root", base, "--pr-body", body, "--check", link}
+	folder, err := must(e.Clone, filepath.Join(e.Clone, "bin", "factory"), fargs...)
 	if err != nil {
 		return head, Launch{}, err
 	}
@@ -444,10 +486,13 @@ func (e *Exec) commitReview(it Item, review string, n int) (string, error) {
 		return "", merr
 	}
 	dst := filepath.Join(w, rel, "review.md")
+	add := []string{"add", "--", filepath.Join(rel, "review.md")}
 	if _, serr := os.Stat(dst); serr == nil {
-		if _, err = must(w, "git", "mv", filepath.Join(rel, "review.md"), filepath.Join(rel, fmt.Sprintf("review-%d.md", n-1))); err != nil {
+		old := filepath.Join(rel, nextReviewName(filepath.Join(w, rel)))
+		if _, err = must(w, "git", "mv", filepath.Join(rel, "review.md"), old); err != nil {
 			return "", err
 		}
+		add = append(add, old)
 	}
 	b, err := os.ReadFile(review) //nolint:gosec // G304: the reviewer's out/review.md
 	if err != nil {
@@ -457,7 +502,7 @@ func (e *Exec) commitReview(it Item, review string, n int) (string, error) {
 		return "", err
 	}
 	for _, c := range [][]string{
-		{"add", "-A", rel},
+		add,
 		{"commit", "-q", "-m", fmt.Sprintf("docs(review): #%d review %d, committed by factory run (#%d)", it.ID, n, it.ID)},
 		{"push", "-q", "origin", "HEAD:refs/heads/" + br},
 	} {
@@ -500,7 +545,7 @@ func (e *Exec) Decide(it Item, executor string) (bool, string, error) {
 
 // Reopen is manifest.sh reopen MANIFEST execute REASON.
 func (e *Exec) Reopen(it Item, reason string) error {
-	_, err := must(e.Clone, e.script("manifest.sh"), "reopen", it.Path, "execute", reason)
+	_, err := must(e.Clone, e.script("manifest.sh"), "reopen", it.Path, "execute", e.flag()+" "+reason)
 	return err
 }
 
@@ -509,6 +554,36 @@ func (e *Exec) Merge(it Item, head string) error {
 	pr, err := e.get(it, "pr")
 	if err != nil {
 		return err
+	}
+	// The agent-merge rules (stages/review.md, review 1 F6): every check
+	// green on the head, the branch up to date with main, and the PR body's
+	// link check clean. Branch protection still applies on GitHub's side.
+	if werr := e.WaitChecks(it, head); werr != nil {
+		return werr
+	}
+	if _, cerr := must(e.Clone, e.script("merge-checks.sh"), e.Repo, head); cerr != nil {
+		return fmt.Errorf("the head's checks are not all green: %w", cerr)
+	}
+	if _, ferr := must(e.RepoDir, "git", "fetch", "-q", "origin", "main"); ferr != nil {
+		return ferr
+	}
+	if _, aerr := must(e.RepoDir, "git", "merge-base", "--is-ancestor", "origin/main", head); aerr != nil {
+		return fmt.Errorf("the branch is not up to date with main: %w", aerr)
+	}
+	body, err := must(e.RepoDir, "gh", "pr", "view", pr, "--json", "body", "-q", ".body")
+	if err != nil {
+		return err
+	}
+	f := filepath.Join(e.Scratch, strconv.Itoa(it.ID), "merge-body-"+head[:7]+".md")
+	if werr := os.WriteFile(f, []byte(body), 0o600); werr != nil {
+		return werr
+	}
+	_, errs, code, lerr := shEnv(e.Clone, []string{"PUBLIC_ARTIFACT_DENY_FILE=" + e.Deny}, e.script("public-artifact-check.sh"), f)
+	if lerr != nil {
+		return fmt.Errorf("the PR body's link check can't run: %w", lerr)
+	}
+	if code != 0 {
+		return fmt.Errorf("the PR body's link check failed (exit %d): %s", code, strings.TrimSpace(errs))
 	}
 	_, err = must(e.RepoDir, "gh", "pr", "merge", pr, "--squash", "--match-head-commit", head)
 	return err
@@ -521,22 +596,76 @@ func (e *Exec) Park(it Item, why string) error {
 	if err := os.MkdirAll(filepath.Dir(f), 0o750); err != nil {
 		return err
 	}
-	text := fmt.Sprintf("Parked by `factory run --phase %s` (run started %s): %s\n", e.Phase, e.Started.Format(time.RFC3339), why)
+	text := parkText(e.Phase, e.Started.Format(time.RFC3339), e.AgentMerge, why)
 	if err := os.WriteFile(f, []byte(text), 0o600); err != nil {
 		return err
 	}
 	if _, err := must(e.Clone, e.script("tracker-gh.sh"), "comment", e.Repo, strconv.Itoa(it.ID), f); err != nil {
 		return err
 	}
-	_, err := must(e.Clone, e.script("manifest.sh"), "log", it.Path, "run (park)", why)
+	_, err := must(e.Clone, e.script("manifest.sh"), "log", it.Path, "run (park)", e.flag()+" "+why)
 	return err
 }
 
-// nextReviewName (red stub).
-func nextReviewName(dir string) string { return "" }
+func (e *Exec) flag() string {
+	if e.AgentMerge {
+		return "agent_merge=yes"
+	}
+	return "agent_merge=no"
+}
 
-// Advance (red stub).
-func (e *Exec) Advance(it Item, to, head string) error { return nil }
+var reviewNRE = regexp.MustCompile(`^review-([0-9]+)\.md$`)
 
-// WaitChecks (red stub).
-func (e *Exec) WaitChecks(it Item, head string) error { return nil }
+// nextReviewName is review-<n>.md, one past the highest numbered review in
+// dir (review 1 F10: never a name that is already taken).
+func nextReviewName(dir string) string {
+	hi := 0
+	ents, _ := os.ReadDir(dir)
+	for _, d := range ents {
+		if m := reviewNRE.FindStringSubmatch(d.Name()); m != nil {
+			if n, err := strconv.Atoi(m[1]); err == nil && n > hi {
+				hi = n
+			}
+		}
+	}
+	return fmt.Sprintf("review-%d.md", hi+1)
+}
+
+// Advance is manifest.sh advance: to review with the head's gate log, to
+// verify with the review on the head (review 1 F2). advance reads the
+// branch's head in the local clone, so the local branch is set to head first.
+func (e *Exec) Advance(it Item, to, head string) error {
+	br, err := e.get(it, "branch")
+	if err != nil {
+		return err
+	}
+	var ev string
+	switch to {
+	case "review":
+		ev = "gate-" + head + ".log"
+	case "verify":
+		ev = fmt.Sprintf("https://github.com/%s/blob/%s/docs/work/%d/review.md", e.Repo, head, it.ID)
+	default:
+		return fmt.Errorf("advance to %q is not one the loop makes", to)
+	}
+	if _, berr := must(e.RepoDir, "git", "branch", "-f", br, head); berr != nil {
+		return berr
+	}
+	_, err = must(e.Clone, e.script("manifest.sh"), "advance", it.Path, ev, to, fmt.Sprintf("%s factory run: → %s at %s", e.flag(), to, head))
+	return err
+}
+
+// WaitChecks is merge-checks.sh --wait on head: nil once every check has
+// finished, green or not (a failure is factory iteration's ci-green to
+// judge); an error when one is still pending at the cap or the read failed.
+func (e *Exec) WaitChecks(_ Item, head string) error {
+	_, errs, code, err := sh(e.Clone, e.script("merge-checks.sh"), e.Repo, head, "--wait")
+	switch {
+	case err != nil:
+		return err
+	case code == 0 || code == 1:
+		return nil
+	default:
+		return fmt.Errorf("merge-checks exit %d: %s", code, strings.TrimSpace(errs))
+	}
+}

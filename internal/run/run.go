@@ -197,6 +197,32 @@ func (l *loop) park(out *Outcome, why string) error {
 	return nil
 }
 
+// d9 is the stop-the-line check on head's diff (D9).
+func (l *loop) d9(out *Outcome, head string) error {
+	paths, err := l.env.ChecksTouched(out.Item, head)
+	if err != nil {
+		return l.park(out, fmt.Sprintf("the diff can't be read: %v", err))
+	}
+	if len(paths) > 0 {
+		out.Result, out.Why = "stopped", fmt.Sprintf("the diff touches check configuration or deletes a test: %v", paths)
+		return stopf("stop-the-line: #%d's diff touches check configuration or deletes a test (rule 1, for Alexis): %v", out.Item.ID, paths)
+	}
+	return nil
+}
+
+// parkText is the park comment: the decision table (the skill's format) and
+// the run's agent-merge flag (D8).
+func parkText(phase, started string, agentMerge bool, why string) string {
+	flag := "no"
+	if agentMerge {
+		flag = "yes"
+	}
+	return fmt.Sprintf("Parked by `factory run --phase %s` (run started %s, agent_merge=%s).\n\n"+
+		"| Question | Options | Evidence | Recommendation | What changes if yes |\n|---|---|---|---|---|\n"+
+		"| How does this item go on? factory run stopped it at a human gate: %s | (a) act on the gate (approve, merge, override, or fix by hand); (b) leave it parked | the manifest log's run (attempt), run (iteration) and run (park) rows; the run report | (a) | the next factory run queues it again from its manifest's stage |\n",
+		phase, started, flag, cell(why))
+}
+
 // child claims for session, runs f, then releases; a release that fails is
 // stop-the-line (D9), whatever f returned.
 func (l *loop) child(it Item, session string, f func() error) (claimed bool, err error) {
@@ -273,21 +299,26 @@ func (l *loop) item(it Item) (Outcome, error) {
 			if head, err = l.env.Head(it); err != nil {
 				return out, l.park(&out, fmt.Sprintf("the branch head can't be read: %v", err))
 			}
-			if paths, terr := l.env.ChecksTouched(it, head); terr != nil {
-				return out, l.park(&out, fmt.Sprintf("the diff can't be read: %v", terr))
-			} else if len(paths) > 0 {
-				out.Result, out.Why = "stopped", fmt.Sprintf("the diff touches check configuration or deletes a test: %v", paths)
-				return out, stopf("stop-the-line: #%d's diff touches check configuration or deletes a test (rule 1, for Alexis): %v", it.ID, paths)
+			if derr := l.d9(&out, head); derr != nil {
+				return out, derr
 			}
 			// The gate's log is the iteration's gate-pass input; a failing
 			// gate is the iteration's to judge.
 			_ = l.env.Gate(it, head)
+			// factory iteration only once the head's checks have finished
+			// (review 1 F5): a pending check would spend an attempt.
+			if werr := l.env.WaitChecks(it, head); werr != nil {
+				return out, l.park(&out, fmt.Sprintf("the head's checks are still pending or can't be read: %v", werr))
+			}
 			next, err := l.env.Iterate(it, "execute", head)
 			if err != nil {
 				return out, l.park(&out, fmt.Sprintf("factory iteration (execute): %v", err))
 			}
 			switch next {
 			case Done:
+				if err := l.env.Advance(it, "review", head); err != nil {
+					return out, l.park(&out, fmt.Sprintf("execute passed, but the manifest can't be advanced to review: %v", err))
+				}
 				stage = "review"
 			case Retry:
 			default:
@@ -304,6 +335,11 @@ func (l *loop) item(it Item) (Outcome, error) {
 					return out, l.park(&out, fmt.Sprintf("the branch head can't be read: %v", herr))
 				}
 				head = h
+			}
+			// D9 before the review and any merge (review 1 F4): an item
+			// queued at review never passed the check after execute.
+			if err := l.d9(&out, head); err != nil {
+				return out, err
 			}
 			reviewer, err := l.env.NewSession()
 			if err != nil {
@@ -339,7 +375,10 @@ func (l *loop) item(it Item) (Outcome, error) {
 					return out, l.park(&out, "review PASS: Alexis merges (the run has no --agent-merge)")
 				}
 				if err := l.env.Merge(it, head); err != nil {
-					return out, l.park(&out, fmt.Sprintf("review PASS, but the merge failed: %v", err))
+					return out, l.park(&out, fmt.Sprintf("review PASS, but the merge failed or its rules don't hold: %v", err))
+				}
+				if err := l.env.Advance(it, "verify", head); err != nil {
+					return out, l.park(&out, fmt.Sprintf("merged, but the manifest can't be advanced to verify: %v", err))
 				}
 				if err := l.park(&out, "review PASS, squash merged by the agent (--agent-merge); left at verify"); err != nil {
 					return out, err
@@ -359,6 +398,3 @@ func (l *loop) item(it Item) (Outcome, error) {
 		}
 	}
 }
-
-// parkText is the park comment (red stub).
-func parkText(phase, started string, agentMerge bool, why string) string { return "" }
