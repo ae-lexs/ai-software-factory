@@ -12,9 +12,39 @@
 #
 # Fails closed. Any gitleaks error line fails the scan, and so does a scan that
 # read nothing while there was something to read: staged added lines but 0
-# bytes scanned, or fewer commits scanned than history holds (merges included).
+# bytes scanned, or a history scan whose commit count is not the number of
+# commits that add or change file content (merges included).
 # A history scan of a shallow clone fails too: there, git and gitleaks agree on
 # a truncated history, so the count guard alone can't see what is missing.
+#
+# The count (factory#197; Alexis approved it under execute rule 1,
+# https://github.com/ae-lexs/ai-software-factory/pull/196#issuecomment-7676593767).
+# gitleaks counts a commit only when its patch has a text hunk in a file it
+# does not delete (measured on v8.28.0, factory#197): rename-only, mode-only
+# and empty commits, commits that only add empty files, and commits that only
+# delete files, are not counted. So the expected number is the commits that
+# add or change file content: a commit with, against any parent, a raw line
+# that is an add (A) or a typechange (T) whose new blob is not the empty blob,
+# or a modify, rename or copy (M, R, C) whose blob id changed. Binary files
+# count as content. A typechange is counted even when its blob id stays the
+# same (a file whose content is exactly the path a symlink names, turned into
+# that symlink, or back): git log -p shows it as a delete plus an add, so
+# gitleaks sees a text hunk and counts it (factory#197 review 2 F1). A
+# typechange to an empty file adds no hunk, and is not counted by either.
+# Every commit gitleaks counts is in that set, so equal counts mean none was
+# skipped. Fewer fails (a content commit was not scanned,
+# binary-only ones included, as before factory#197). More fails too: then this
+# model of what gitleaks counts is wrong, and the count proves nothing. A count
+# that can't be read fails (exit 2).
+#
+# Both sides read history with the same explicit options (LOG_OPTS): --root,
+# -M and --diff-merges=separate, so a repo's log.showRoot, diff.renames or
+# log.diffMerges can't drop a root commit, merge patches or rename detection
+# on one side only; --no-textconv and --no-ext-diff, so no configured driver
+# rewrites a patch. The host's count also reads no global or system git config
+# (GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1): the container's git
+# has no config that changes a diff (its global config holds only
+# safe.directory) (factory#197 review 1 F1, review 2 F3).
 #
 # CI runs this script (`history`), so the server-side backstop has the same
 # guards as `make scan`. Tests: scripts/tests/gitleaks-scan.test.sh.
@@ -23,6 +53,8 @@ set -euo pipefail
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 
 GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks:v8.28.0"
+# The history read, the same on both sides (see the header).
+LOG_OPTS="--all --full-history --diff-merges=separate --root -M --no-textconv --no-ext-diff"
 MODE="${1:?usage: gitleaks-scan.sh staged|history}"
 
 ROOT="$(cd "$(git rev-parse --show-toplevel)" && pwd -P)"
@@ -47,10 +79,11 @@ fi
 
 case "${MODE}" in
   staged)  args=(--staged) ;;
-  # -m: give merge commits a patch against each parent. Without it `git log -p`
+  # --diff-merges=separate (what -m means by default): give merge commits a
+  # patch against each parent. Without it `git log -p`
   # shows no diff for a merge, so lines that only a merge introduced (an "evil
   # merge") are never scanned: a fake token added that way passed.
-  history) args=(--verbose "--log-opts=--all --full-history -m") ;;
+  history) args=(--verbose "--log-opts=${LOG_OPTS}") ;;
   *) echo "gitleaks-scan: unknown mode '${MODE}' (staged|history)" >&2; exit 2 ;;
 esac
 
@@ -90,10 +123,26 @@ case "${MODE}" in
     fi
     ;;
   history)
-    expected="$(git rev-list --count --all)"
+    # The commits that add or change file content (see the header), from the
+    # raw diff: ":<old mode> <new mode> <old blob> <new blob> <status>".
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+    if ! empty="$(git hash-object -t blob --stdin </dev/null)"; then
+      echo "gitleaks-scan: FAILED (git can't name the empty blob; the scan's count can't be checked)" >&2
+      exit 2
+    fi
+    # shellcheck disable=SC2086 # LOG_OPTS is a list of plain options, split on purpose
+    if ! raw="$(git log ${LOG_OPTS} --raw --no-abbrev --format='commit %H')"; then
+      echo "gitleaks-scan: FAILED (git log can't list the commits that add or change file content; the scan's count can't be checked)" >&2
+      exit 2
+    fi
+    expected="$(awk -v empty="${empty}" '
+      $1 == "commit" && NF == 2 { c = $2; next }
+      /^:/ && (($5 ~ /^[AT]/ && $4 != empty) || ($5 ~ /^[MRC]/ && $3 != $4)) && !seen[c]++ { n++ }
+      END { print n + 0 }' <<<"${raw}")"
+    total="$(git rev-list --count --all)"
     scanned="$(sed -n 's/.*INF \([0-9][0-9]*\) commits scanned.*/\1/p' <<<"${plain}" | tail -1)"
-    if [[ "${expected}" -gt 0 ]] && [[ "${scanned:-0}" -lt "${expected}" ]]; then
-      echo "gitleaks-scan: FAILED (${expected} commits in history, but gitleaks scanned ${scanned:-0})" >&2
+    if [[ "${scanned:-0}" -ne "${expected}" ]]; then
+      echo "gitleaks-scan: FAILED (${expected} of ${total} commits add or change file content, but gitleaks scanned ${scanned:-0})" >&2
       exit 1
     fi
     ;;
