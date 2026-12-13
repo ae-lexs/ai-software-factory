@@ -30,6 +30,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
 	"github.com/ae-lexs/ai-software-factory/internal/queue"
 	"github.com/ae-lexs/ai-software-factory/internal/reviewscope"
+	runloop "github.com/ae-lexs/ai-software-factory/internal/run"
 	"github.com/ae-lexs/ai-software-factory/internal/runattempt"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 	"github.com/ae-lexs/ai-software-factory/internal/sessiontmp"
@@ -42,6 +43,7 @@ var version = "dev"
 const usage = `usage: factory version | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
        factory hook session-tmpdir|delete-guard|clock | factory preflight | factory manifest get ...
        factory run-attempt ... | factory iteration ... | factory review-folder ... | factory queue ...
+       factory run ...
 
   factory version            print this binary's version (no pin check)
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
@@ -55,6 +57,7 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
   factory iteration ...      one iteration's exit predicate and moved row; factory iteration --help
   factory review-folder ...  one review attempt's handed set and overlay; factory review-folder --help
   factory queue ...          the run queue for a phase, and the leaf check; factory queue --help
+  factory run ...            the serial loop over a phase's queue; factory run --help
 
 With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
 version and pin first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
@@ -212,6 +215,22 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			return config.Refused
 		}
 		return queue.Run(args[1:], queue.Opts{Clone: clone, Env: env}, stdout, stderr)
+	case "run":
+		// The pin first: exit 3 is also run's refusal (ADR-001 D5).
+		if config.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, runloop.Help)
+			return config.OK
+		}
+		clone := env.Getenv("FACTORY_CLONE")
+		if clone == "" {
+			fmt.Fprintln(stderr, "run: usage: run it through scripts/run.sh, which sets FACTORY_CLONE")
+			return config.Usage
+		}
+		if err := pin.Check(ctx, clone, version); err != nil {
+			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+			return config.Refused
+		}
+		return runloop.Main(args[1:], runloop.CmdOpts{Clone: clone, Env: env}, stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
 		return config.OK

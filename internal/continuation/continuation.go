@@ -124,6 +124,18 @@ func Decide(rows []clock.Row, executor string, runStarted time.Time) (fresh bool
 	if err != nil {
 		return true, "", err
 	}
+	// The record Proven needs (D4): a review in another session, ended
+	// exit:0, after the executor's attempt (PR 3 review 2 F2). Without it the
+	// retry is not "after a review FAIL" (rule 7 b): fresh.
+	reviewed := false
+	for _, a := range atts {
+		if a.Index > last.Index && a.Stage == "review" && a.Session != executor && a.Outcome == "exit:0" {
+			reviewed = true
+		}
+	}
+	if !reviewed {
+		return true, "no review in another session ended exit:0 since the executor's last attempt", nil
+	}
 	if !ok {
 		return true, "no run (iteration) row since the executor's last attempt", nil
 	}
@@ -133,9 +145,29 @@ func Decide(rows []clock.Row, executor string, runStarted time.Time) (fresh bool
 	return false, "continue: a review in another session failed, and no trigger (i)-(iv) holds", nil
 }
 
+// windowEnd is where Proven's window ends: the current attempt's own launch
+// row (the first run (attempt) execute start for executor at or after
+// ownEntered, written by the coordinator before the child runs
+// session-check), else ownEntered. manifest.sh reopen reads the clock for the
+// new entry, rewrites the file, then reads it again for its log row, so the
+// reopen row can fall a second after ownEntered (PR 3 review 2 F1).
+func windowEnd(rows []clock.Row, executor string, ownEntered time.Time) (time.Time, error) {
+	atts, err := Attempts(rows)
+	if err != nil {
+		return ownEntered, err
+	}
+	for _, a := range atts {
+		if a.Stage == "execute" && a.Session == executor && !a.When.Before(ownEntered) {
+			return a.When, nil
+		}
+	}
+	return ownEntered, nil
+}
+
 // Proven is D4: the record that lets session executor run the attempt whose
 // execute entry opened at ownEntered as a continuation of the attempt whose
-// entry opened at prevEntered. Between the two (inclusive), in log order:
+// entry opened at prevEntered. Between the two (inclusive; the window ends at
+// the current attempt's launch row when there is one, windowEnd), in log order:
 //   - a run (attempt) execute start row for executor (the previous attempt was
 //     this coordinator child: trigger iv);
 //   - after it, a run (attempt) review start row whose session is not
@@ -147,9 +179,13 @@ func Decide(rows []clock.Row, executor string, runStarted time.Time) (fresh bool
 //
 // It returns nil when all hold, otherwise the first that doesn't.
 func Proven(rows []clock.Row, executor string, prevEntered, ownEntered time.Time) error {
+	end, err := windowEnd(rows, executor, ownEntered)
+	if err != nil {
+		return err
+	}
 	var win []clock.Row
 	for _, r := range rows {
-		if !r.When.Before(prevEntered) && !r.When.After(ownEntered) {
+		if !r.When.Before(prevEntered) && !r.When.After(end) {
 			win = append(win, r)
 		}
 	}

@@ -1,0 +1,534 @@
+package run
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ae-lexs/ai-software-factory/internal/clock"
+	"github.com/ae-lexs/ai-software-factory/internal/continuation"
+	"github.com/ae-lexs/ai-software-factory/internal/queue"
+)
+
+// Exec is the real Env: each action is one of the factory's own commands in
+// the clone (scripts/*.sh, bin/factory), git, or gh.
+type Exec struct {
+	Clone   string // the factory clone (bin/factory, scripts/)
+	Repo    string // OWNER/REPO
+	RepoDir string // the target repo's clone
+	Scratch string // this run's folder, under FACTORY_SCRATCH_ROOT
+	Phase   string
+	Started time.Time
+	Reports string // FACTORY_REPORTS, for the prompts' run report field
+	Load    func() (queue.Result, error)
+
+	worktrees map[int]string
+}
+
+// sh runs name with args in dir and returns its stdout, stderr and exit code.
+func sh(dir, name string, args ...string) (string, string, int, error) {
+	cmd := exec.Command(name, args...) //nolint:gosec,noctx // G204: the factory's own commands, arguments as words
+	cmd.Dir = dir
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return out.String(), errb.String(), ee.ExitCode(), nil
+	}
+	if err != nil {
+		return "", "", -1, err
+	}
+	return out.String(), errb.String(), 0, nil
+}
+
+// must runs a command that has to exit 0; anything else is an error naming it.
+func must(dir, name string, args ...string) (string, error) {
+	out, errs, code, err := sh(dir, name, args...)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", filepath.Base(name), err)
+	}
+	if code != 0 {
+		return "", fmt.Errorf("%s %s: exit %d: %s", filepath.Base(name), first(args), code, strings.TrimSpace(errs))
+	}
+	return out, nil
+}
+
+func first(a []string) string {
+	if len(a) == 0 {
+		return ""
+	}
+	return a[0]
+}
+
+func (e *Exec) script(name string) string { return filepath.Join(e.Clone, "scripts", name) }
+
+// Now is the wall clock, in UTC.
+func (e *Exec) Now() time.Time { return time.Now().UTC() }
+
+// MainGreen fetches and reads origin/main's checks once (no --wait).
+func (e *Exec) MainGreen() error {
+	if _, err := must(e.RepoDir, "git", "fetch", "-q", "origin", "main"); err != nil {
+		return err
+	}
+	sha, err := must(e.RepoDir, "git", "rev-parse", "--verify", "origin/main^{commit}")
+	if err != nil {
+		return err
+	}
+	_, err = must(e.Clone, e.script("merge-checks.sh"), e.Repo, strings.TrimSpace(sha))
+	return err
+}
+
+// Queue is factory queue --phase N.
+func (e *Exec) Queue() (queue.Result, error) { return e.Load() }
+
+// Budget is stages.<stage>.clock_minutes plus run.grace_minutes.
+func (e *Exec) Budget(stage string) time.Duration {
+	b, err := clock.ReadBudgets(filepath.Join(e.Clone, "factory.yaml"))
+	if err != nil || b.Clock[stage] <= 0 {
+		// Unreadable budgets leave no room: the run stops before a launch
+		// it can't bound (K1).
+		return 1 << 62
+	}
+	return time.Duration(b.Clock[stage]+b.Grace) * time.Minute
+}
+
+// NewSession is a random version 4 UUID.
+func (e *Exec) NewSession() (string, error) { return uuid4() }
+
+func uuid4() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+
+// Claim is claim.sh claim MANIFEST U.
+func (e *Exec) Claim(it Item, s string) error {
+	_, err := must(e.Clone, e.script("claim.sh"), "claim", it.Path, s)
+	return err
+}
+
+// Release is claim.sh release MANIFEST U, when U still holds the item.
+func (e *Exec) Release(it Item, s string) error {
+	out, err := must(e.Clone, e.script("claim.sh"), "status", it.Path)
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(out, "owner="+s+" ") {
+		return nil
+	}
+	_, err = must(e.Clone, e.script("claim.sh"), "release", it.Path, s)
+	return err
+}
+
+func (e *Exec) get(it Item, key string) (string, error) {
+	out, err := must(e.Clone, e.script("manifest.sh"), "get", it.Path, key)
+	v := strings.TrimSpace(out)
+	if err == nil && (v == "" || v == "null") {
+		err = fmt.Errorf("the manifest of #%d has no %s", it.ID, key)
+	}
+	return v, err
+}
+
+var promptRE = regexp.MustCompile(`^prompt-(execute|review)-([0-9]+)\.md$`)
+
+// prompts lists the item's prompt-<stage>-<n>.md names, in number order.
+func prompts(dir, stage string) ([]string, error) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	type p struct {
+		n    int
+		name string
+	}
+	var ps []p
+	for _, d := range ents {
+		if m := promptRE.FindStringSubmatch(d.Name()); m != nil && m[1] == stage {
+			n, _ := strconv.Atoi(m[2])
+			ps = append(ps, p{n, d.Name()})
+		}
+	}
+	sort.Slice(ps, func(i, j int) bool { return ps[i].n < ps[j].n })
+	out := make([]string, len(ps))
+	for i, x := range ps {
+		out[i] = x.name
+	}
+	return out, nil
+}
+
+// fill sets the compiled prompt's fields; Ran in session stays the
+// placeholder, which run-attempt fills with the child's id.
+func fill(path, stage, prev, continues, report, goal string) error {
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the prompt factory-new just wrote
+	if err != nil {
+		return err
+	}
+	if prev == "" {
+		prev = "none"
+	}
+	if continues == "" {
+		continues = "none"
+	}
+	s := string(b)
+	for _, r := range [][2]string{
+		{"**Issued by:** <who>,", "**Issued by:** factory run (the coordinator),"},
+		{"`<path where the run report must be written>`", "`" + report + "`"},
+		{"`<previous prompt, or none>`", "`" + prev + "`"},
+		{"`<continued prompt, or none>`", "`" + continues + "`"},
+		{"<One paragraph: the outcome, and where the run stops (for example \"stop before merge\").>", goal},
+		{"- Where commits go (direct to `main`, or a PR branch from `main`).", "- Commits go to the item's PR branch (the manifest's `branch`): push HEAD to it; never to `main`."},
+		{"<status view on screen; full report to the named path>", "status view; the coordinator writes the run report"},
+	} {
+		if strings.Count(s, r[0]) != 1 {
+			return fmt.Errorf("%s: the template field %q is not there exactly once", path, r[0])
+		}
+		s = strings.Replace(s, r[0], r[1], 1)
+	}
+	return os.WriteFile(path, []byte(s), 0o600) //nolint:gosec // G703: the prompt factory-new wrote
+}
+
+// Prompt writes the next prompt-<stage>-<n>.md with factory-new and fills it.
+func (e *Exec) prompt(it Item, stage, continues, goal string) (string, error) {
+	dir := filepath.Dir(it.Path)
+	before, err := prompts(dir, stage)
+	if err != nil {
+		return "", err
+	}
+	out, err := must(e.Clone, e.script("factory-new.sh"), "compiled-prompt", fmt.Sprintf("%s#%d", e.Repo, it.ID), "stage="+stage)
+	if err != nil {
+		return "", err
+	}
+	path := strings.TrimSpace(out)
+	prev := ""
+	if len(before) > 0 {
+		prev = before[len(before)-1]
+	}
+	report := filepath.Join(e.Reports, (Report{Phase: e.Phase, Started: e.Started}).Name())
+	return path, fill(path, stage, prev, continues, report, goal)
+}
+
+// Prompt is the executor's compiled prompt.
+func (e *Exec) Prompt(it Item, s, continues string) (string, error) {
+	goal := fmt.Sprintf("Execute attempt for #%d inside factory run (phase %s): implement the spec on the issue, test first; if docs/work/%d/review.md on the branch has open findings, fix them. Commit red, then green, push HEAD to the branch, open the PR if there is none, and stop. The coordinator runs the gate, the checks and the review.", it.ID, e.Phase, it.ID)
+	return e.prompt(it, "execute", continues, goal)
+}
+
+func (e *Exec) worktree(it Item) (string, error) {
+	if w := e.worktrees[it.ID]; w != "" {
+		return w, nil
+	}
+	br, err := e.get(it, "branch")
+	if err != nil {
+		return "", err
+	}
+	base := "origin/main"
+	if _, _, code, _ := sh(e.RepoDir, "git", "fetch", "-q", "origin", br); code == 0 {
+		base = "origin/" + br
+	}
+	w := filepath.Join(e.Scratch, strconv.Itoa(it.ID), "wt")
+	if _, err := must(e.RepoDir, "git", "worktree", "add", "-q", "--detach", w, base); err != nil {
+		return "", err
+	}
+	if e.worktrees == nil {
+		e.worktrees = map[int]string{}
+	}
+	e.worktrees[it.ID] = w
+	return w, nil
+}
+
+var otherIDRE = regexp.MustCompile(`session_id (\S+) is not (\S+),`)
+
+// launch is run-attempt.sh; a child that reported another session id comes
+// back as that id with no error, so the loop can apply D6 and D9.
+func (e *Exec) launch(args ...string) (Launch, error) {
+	out := args[len(args)-1]
+	args = args[:len(args)-1]
+	_, errs, code, err := sh(e.Clone, e.script("run-attempt.sh"), args...)
+	if err != nil {
+		return Launch{Exit: -1}, err
+	}
+	if m := otherIDRE.FindStringSubmatch(errs); code == 1 && m != nil {
+		return Launch{Session: m[1], Exit: 1}, nil
+	}
+	if code != 0 {
+		return Launch{Exit: code}, fmt.Errorf("run-attempt exit %d: %s", code, strings.TrimSpace(errs))
+	}
+	b, err := os.ReadFile(filepath.Join(out, "result.json")) //nolint:gosec // G304: run-attempt's own output
+	if err != nil {
+		return Launch{}, err
+	}
+	var r struct {
+		SessionID string `json:"session_id"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil || r.SessionID == "" {
+		return Launch{}, fmt.Errorf("result.json has no session_id")
+	}
+	return Launch{Session: r.SessionID}, nil
+}
+
+func (e *Exec) outDir(it Item, stage string) (string, error) {
+	base := filepath.Join(e.Scratch, strconv.Itoa(it.ID))
+	for k := 1; ; k++ {
+		d := filepath.Join(base, fmt.Sprintf("%s-%d", stage, k))
+		if _, err := os.Lstat(d); errors.Is(err, os.ErrNotExist) {
+			return d, os.MkdirAll(d, 0o750)
+		}
+	}
+}
+
+// Execute launches the executor child.
+func (e *Exec) Execute(it Item, prompt, s string, resume bool) (Launch, error) {
+	w, err := e.worktree(it)
+	if err != nil {
+		return Launch{}, err
+	}
+	out, err := e.outDir(it, "execute")
+	if err != nil {
+		return Launch{}, err
+	}
+	who := "--session-id"
+	if resume {
+		who = "--resume"
+	}
+	return e.launch("--prompt", prompt, "--overlay", filepath.Join(e.Clone, "stages", "overlays", "execute.json"),
+		"--workdir", w, "--out", out, "--stage", "execute", "--manifest", it.Path,
+		"--run-started", e.Started.Format(time.RFC3339), who, s, out)
+}
+
+// Head is origin/<branch> after a fetch.
+func (e *Exec) Head(it Item) (string, error) {
+	br, err := e.get(it, "branch")
+	if err != nil {
+		return "", err
+	}
+	if _, err := must(e.RepoDir, "git", "fetch", "-q", "origin", br); err != nil {
+		return "", err
+	}
+	out, err := must(e.RepoDir, "git", "rev-parse", "--verify", "origin/"+br+"^{commit}")
+	return strings.TrimSpace(out), err
+}
+
+// Gate is gate-check.sh --out <work folder> head.
+func (e *Exec) Gate(it Item, head string) error {
+	_, err := must(e.Clone, e.script("gate-check.sh"), "--out", filepath.Dir(it.Path), head)
+	return err
+}
+
+// checkPaths are the paths whose change stops the line (D9; a heuristic, the
+// review lens is still the main check for rule 1).
+var checkPaths = []string{".github/workflows/", ".gitleaks", "Makefile"}
+
+// touched is D9's heuristic over `git diff --name-status` and the factory.yaml
+// hunks: a check path changed, a test file deleted, or a gate: line changed.
+func touched(nameStatus, yamlDiff string) []string {
+	var hit []string
+	for _, l := range strings.Split(strings.TrimSpace(nameStatus), "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) < 2 {
+			continue
+		}
+		st, p := f[0], f[len(f)-1]
+		for _, c := range checkPaths {
+			if strings.HasPrefix(p, c) || p == c {
+				hit = append(hit, p)
+			}
+		}
+		if strings.HasPrefix(st, "D") && (strings.HasSuffix(f[1], "_test.go") || strings.Contains(f[1], "/tests/")) {
+			hit = append(hit, f[1]+" (deleted)")
+		}
+	}
+	for _, l := range strings.Split(yamlDiff, "\n") {
+		if (strings.HasPrefix(l, "+") || strings.HasPrefix(l, "-")) && !strings.HasPrefix(l, "+++") && !strings.HasPrefix(l, "---") &&
+			strings.HasPrefix(strings.TrimSpace(l[1:]), "gate:") {
+			hit = append(hit, "factory.yaml (gate:)")
+			break
+		}
+	}
+	return hit
+}
+
+// ChecksTouched is touched over origin/main...head.
+func (e *Exec) ChecksTouched(_ Item, head string) ([]string, error) {
+	ns, err := must(e.RepoDir, "git", "diff", "--name-status", "origin/main..."+head)
+	if err != nil {
+		return nil, err
+	}
+	y, err := must(e.RepoDir, "git", "diff", "-U0", "origin/main..."+head, "--", "factory.yaml")
+	if err != nil {
+		return nil, err
+	}
+	return touched(ns, y), nil
+}
+
+// Review builds the handed set, launches the reviewer, and commits its
+// review.md to the branch (earlier review.md kept as review-<k>.md).
+func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
+	pr, err := e.get(it, "pr")
+	if err != nil {
+		return head, Launch{}, err
+	}
+	base := filepath.Join(e.Scratch, strconv.Itoa(it.ID))
+	body := filepath.Join(base, "pr-body-"+head[:7]+".md")
+	b, err := must(e.RepoDir, "gh", "pr", "view", pr, "--json", "body", "-q", ".body")
+	if err != nil {
+		return head, Launch{}, err
+	}
+	if err := os.WriteFile(body, []byte(b), 0o600); err != nil {
+		return head, Launch{}, err
+	}
+	m, err := os.ReadFile(it.Path)
+	if err != nil {
+		return head, Launch{}, err
+	}
+	rows, err := clock.Rows(m)
+	if err != nil {
+		return head, Launch{}, err
+	}
+	n := clock.Attempts(rows, "review") + 1
+	folder, err := must(e.Clone, filepath.Join(e.Clone, "bin", "factory"), "review-folder", it.Path, "--attempt", strconv.Itoa(n),
+		"--head", head, "--repo-dir", e.RepoDir, "--root", base, "--pr-body", body)
+	if err != nil {
+		return head, Launch{}, err
+	}
+	folder = strings.TrimSpace(folder)
+	goal := fmt.Sprintf("Review attempt %d of #%d inside factory run: review the handed set in this folder (spec.md, pr-body.md, diff.patch, head/, earlier/, checks/) against stages/review.md, and write out/review.md from the review template, with the findings list. Read nothing outside the handed set.", n, it.ID)
+	p, err := e.prompt(it, "review", "", goal)
+	if err != nil {
+		return head, Launch{}, err
+	}
+	out, err := e.outDir(it, "review")
+	if err != nil {
+		return head, Launch{}, err
+	}
+	ln, err := e.launch("--prompt", p, "--overlay", filepath.Join(folder, "overlay.json"), "--workdir", filepath.Join(folder, "out"),
+		"--out", out, "--sandbox", "reviewer", "--deny-file", filepath.Join(folder, "deny.txt"),
+		"--stage", "review", "--manifest", it.Path, "--run-started", e.Started.Format(time.RFC3339), "--session-id", s, out)
+	if err != nil || ln.Session != s {
+		return head, ln, err
+	}
+	nh, err := e.commitReview(it, filepath.Join(folder, "out", "review.md"), n)
+	return nh, ln, err
+}
+
+func (e *Exec) commitReview(it Item, review string, n int) (string, error) {
+	w, err := e.worktree(it)
+	if err != nil {
+		return "", err
+	}
+	br, err := e.get(it, "branch")
+	if err != nil {
+		return "", err
+	}
+	if _, err := must(w, "git", "fetch", "-q", "origin", br); err != nil {
+		return "", err
+	}
+	if _, err := must(w, "git", "checkout", "-q", "--detach", "origin/"+br); err != nil {
+		return "", err
+	}
+	rel := filepath.Join("docs", "work", strconv.Itoa(it.ID))
+	if err := os.MkdirAll(filepath.Join(w, rel), 0o750); err != nil {
+		return "", err
+	}
+	dst := filepath.Join(w, rel, "review.md")
+	if _, err := os.Stat(dst); err == nil {
+		if _, err := must(w, "git", "mv", filepath.Join(rel, "review.md"), filepath.Join(rel, fmt.Sprintf("review-%d.md", n-1))); err != nil {
+			return "", err
+		}
+	}
+	b, err := os.ReadFile(review) //nolint:gosec // G304: the reviewer's out/review.md
+	if err != nil {
+		return "", fmt.Errorf("the reviewer wrote no review.md: %w", err)
+	}
+	if err := os.WriteFile(dst, b, 0o600); err != nil { //nolint:gosec // G703: the item's own worktree
+		return "", err
+	}
+	for _, c := range [][]string{
+		{"add", "-A", rel},
+		{"commit", "-q", "-m", fmt.Sprintf("docs(review): #%d review %d, committed by factory run (#%d)", it.ID, n, it.ID)},
+		{"push", "-q", "origin", "HEAD:refs/heads/" + br},
+	} {
+		if _, err := must(w, "git", c...); err != nil {
+			return "", err
+		}
+	}
+	out, err := must(w, "git", "rev-parse", "HEAD")
+	return strings.TrimSpace(out), err
+}
+
+var nextRE = regexp.MustCompile(`(?m)^next=(done|retry|stop)$`)
+
+// Iterate is scripts/iteration.sh; its next=… line is the verdict.
+func (e *Exec) Iterate(it Item, stage, head string) (Next, error) {
+	out, err := must(e.Clone, e.script("iteration.sh"), it.Path, "--stage", stage, "--head", head,
+		"--run-started", e.Started.Format(time.RFC3339), "--repo-dir", e.RepoDir)
+	if err != nil {
+		return "", err
+	}
+	m := nextRE.FindAllStringSubmatch(out, -1)
+	if len(m) != 1 {
+		return "", fmt.Errorf("factory iteration printed no single next= line")
+	}
+	return Next(m[0][1]), nil
+}
+
+// Decide is continuation.Decide over the manifest's log (D5).
+func (e *Exec) Decide(it Item, executor string) (bool, string, error) {
+	b, err := os.ReadFile(it.Path)
+	if err != nil {
+		return true, "", err
+	}
+	rows, err := clock.Rows(b)
+	if err != nil {
+		return true, "", err
+	}
+	return continuation.Decide(rows, executor, e.Started)
+}
+
+// Reopen is manifest.sh reopen MANIFEST execute REASON.
+func (e *Exec) Reopen(it Item, reason string) error {
+	_, err := must(e.Clone, e.script("manifest.sh"), "reopen", it.Path, "execute", reason)
+	return err
+}
+
+// Merge is a squash merge of the item's PR at head (D8).
+func (e *Exec) Merge(it Item, head string) error {
+	pr, err := e.get(it, "pr")
+	if err != nil {
+		return err
+	}
+	_, err = must(e.RepoDir, "gh", "pr", "merge", pr, "--squash", "--match-head-commit", head)
+	return err
+}
+
+// Park posts why on the issue (tracker-gh.sh comment, which runs the public
+// check first) and writes the run (park) log row.
+func (e *Exec) Park(it Item, why string) error {
+	f := filepath.Join(e.Scratch, strconv.Itoa(it.ID), "park.md")
+	if err := os.MkdirAll(filepath.Dir(f), 0o750); err != nil {
+		return err
+	}
+	text := fmt.Sprintf("Parked by `factory run --phase %s` (run started %s): %s\n", e.Phase, e.Started.Format(time.RFC3339), why)
+	if err := os.WriteFile(f, []byte(text), 0o600); err != nil {
+		return err
+	}
+	if _, err := must(e.Clone, e.script("tracker-gh.sh"), "comment", e.Repo, strconv.Itoa(it.ID), f); err != nil {
+		return err
+	}
+	_, err := must(e.Clone, e.script("manifest.sh"), "log", it.Path, "run (park)", why)
+	return err
+}

@@ -143,22 +143,33 @@ func Run(args []string, o Opts, stdout, stderr io.Writer) int {
 
 // RunPhase is `factory queue --phase N OWNER/REPO` (args after the flag).
 func RunPhase(phase, repo string, o Opts, stdout, stderr io.Writer) int {
+	r, code, err := Load(phase, repo, o)
+	if err != nil {
+		fmt.Fprintf(stderr, "queue: %v\n", err)
+		return code
+	}
+	Print(r, stdout)
+	return OK
+}
+
+// Load builds the queue for phase in repo: the manifests under the repo's work
+// root, the Project's fields, each blocker's state. The error carries the
+// exit code (Usage, Refused or Deferred) and says why (factory#141: shared
+// by factory queue and factory run).
+func Load(phase, repo string, o Opts) (Result, int, error) {
 	t := o.Tracker
 	if t == nil {
 		t = Exec{o.Clone}
 	}
 	if phase == "" || strings.ContainsAny(phase, " \t\n") {
-		fmt.Fprintf(stderr, "queue: usage: --phase %q is not a phase name\n", phase)
-		return Usage
+		return Result{}, Usage, fmt.Errorf("usage: --phase %q is not a phase name", phase)
 	}
 	if !repoRE.MatchString(repo) {
-		fmt.Fprintf(stderr, "queue: usage: %q is not OWNER/REPO\n", repo)
-		return Usage
+		return Result{}, Usage, fmt.Errorf("usage: %q is not OWNER/REPO", repo)
 	}
 	cfg, err := config.Load(config.Path(o.Env), o.Env)
 	if err != nil {
-		fmt.Fprintf(stderr, "queue: REFUSED the local config can't be read: %v\n", err)
-		return Refused
+		return Result{}, Refused, fmt.Errorf("REFUSED the local config can't be read: %w", err)
 	}
 	root := ""
 	for _, r := range cfg.Repos {
@@ -167,26 +178,21 @@ func RunPhase(phase, repo string, o Opts, stdout, stderr io.Writer) int {
 		}
 	}
 	if root == "" {
-		fmt.Fprintf(stderr, "queue: REFUSED %s is not in the local config's FACTORY_REPOS\n", repo)
-		return Refused
+		return Result{}, Refused, fmt.Errorf("REFUSED %s is not in the local config's FACTORY_REPOS", repo)
 	}
 	ms, err := ReadManifests(root, repo)
 	if err != nil {
-		fmt.Fprintf(stderr, "queue: REFUSED %v\n", err)
-		return Refused
+		return Result{}, Refused, fmt.Errorf("REFUSED %w", err)
 	}
 	raw, err := t.QueueFields(repo)
 	if err != nil {
-		fmt.Fprintf(stderr, "queue: REFUSED the Project can't be read: %v\n", err)
-		return codeOf(err)
+		return Result{}, codeOf(err), fmt.Errorf("REFUSED the Project can't be read: %w", err)
 	}
 	fields, err := ParseFields(raw)
 	if err != nil {
-		fmt.Fprintf(stderr, "queue: REFUSED %v\n", err)
-		return Refused
+		return Result{}, Refused, fmt.Errorf("REFUSED %w", err)
 	}
-	Print(Build(repo, phase, ms, fields, t), stdout)
-	return OK
+	return Build(repo, phase, ms, fields, t), OK, nil
 }
 
 func codeOf(err error) int {

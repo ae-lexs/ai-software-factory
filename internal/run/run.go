@@ -15,6 +15,8 @@
 package run
 
 import (
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/ae-lexs/ai-software-factory/internal/queue"
@@ -117,6 +119,15 @@ type Report struct {
 	FreshOnly  string // set when the D6 fallback turned continuation off
 }
 
+// errQueue opens the stop reason when the queue can't be read.
+const errQueue = "the queue can't be read"
+
+// errStop is a stop-the-line event (D9) or the clock (D10): the run ends.
+type errStop struct{ why string }
+
+func (e errStop) Error() string { return e.why }
+
+func stopf(format string, a ...any) error { return errStop{fmt.Sprintf(format, a...)} }
 
 type loop struct {
 	env       Env
@@ -126,5 +137,218 @@ type loop struct {
 	freshOnly bool
 }
 
-// Run runs the loop and returns its report (red stub).
-func Run(env Env, o Opts) Report { return Report{} }
+// Run runs the loop and returns its report. The report is always returned,
+// with Stop set; an error is only one the report couldn't record.
+func Run(env Env, o Opts) Report {
+	start := env.Now()
+	rep := Report{Phase: o.Phase, Started: start, AgentMerge: o.AgentMerge}
+	l := &loop{env: env, o: o, deadline: start.Add(time.Duration(o.Minutes) * time.Minute), rep: &rep}
+	rep.Stop = l.run()
+	rep.Ended = env.Now()
+	return rep
+}
+
+func (l *loop) run() string {
+	if err := l.env.MainGreen(); err != nil {
+		return fmt.Sprintf("stop-the-line: origin/main is not green at preflight: %v", err)
+	}
+	q, err := l.env.Queue()
+	if err != nil {
+		return fmt.Sprintf("%s: %v", errQueue, err)
+	}
+	l.rep.Skipped, l.rep.NotRun = q.Skipped, q.NotRun
+	for i, e := range q.Queue {
+		if i > 0 {
+			if err := l.env.MainGreen(); err != nil {
+				return fmt.Sprintf("stop-the-line: origin/main is not green between items: %v", err)
+			}
+		}
+		out, err := l.item(Item{ID: e.ID, Path: e.Path, Stage: e.Stage})
+		l.rep.Items = append(l.rep.Items, out)
+		var s errStop
+		if errors.As(err, &s) {
+			return s.why
+		}
+	}
+	return "the queue is empty"
+}
+
+// room refuses a launch that can't finish inside the run (D10).
+func (l *loop) room(stage string) error {
+	left := l.deadline.Sub(l.env.Now())
+	if b := l.env.Budget(stage); left < b {
+		return stopf("the run clock: %s left, below the %s stage budget plus grace (%s)", left.Round(time.Second), stage, b)
+	}
+	return nil
+}
+
+// park ends the item at a human gate.
+func (l *loop) park(out *Outcome, why string) error {
+	out.Result, out.Why = "parked", why
+	if err := l.env.Park(out.Item, why); err != nil {
+		return stopf("stop-the-line: #%d can't be parked (%v)", out.Item.ID, err)
+	}
+	return nil
+}
+
+// child claims for session, runs f, then releases; a release that fails is
+// stop-the-line (D9), whatever f returned.
+func (l *loop) child(it Item, session string, f func() error) (claimed bool, err error) {
+	if err := l.env.Claim(it, session); err != nil {
+		return false, err
+	}
+	ferr := f()
+	if rerr := l.env.Release(it, session); rerr != nil {
+		return true, stopf("stop-the-line: the claim of #%d for %s can't be released (%v)", it.ID, session, rerr)
+	}
+	return true, ferr
+}
+
+func (l *loop) item(it Item) (Outcome, error) {
+	out := Outcome{Item: it}
+	stage, executor, prompt, head := it.Stage, "", "", ""
+	for {
+		switch stage {
+		case "execute":
+			if err := l.room("execute"); err != nil {
+				out.Result, out.Why = "stopped", err.Error()
+				return out, err
+			}
+			fresh, why := true, "(iv) the first execute attempt of the item in this run"
+			if executor != "" {
+				var err error
+				if fresh, why, err = l.env.Decide(it, executor); err != nil {
+					return out, l.park(&out, fmt.Sprintf("the continuation record can't be read: %v", err))
+				}
+				if !fresh && l.freshOnly {
+					fresh, why = true, "the D6 fallback: a resumed child reported another session id earlier in this run"
+				}
+			}
+			session, continues := executor, prompt
+			if fresh {
+				var err error
+				if session, err = l.env.NewSession(); err != nil {
+					return out, stopf("stop-the-line: no session id: %v", err)
+				}
+				continues = ""
+			}
+			var ln Launch
+			claimed, err := l.child(it, session, func() error {
+				p, err := l.env.Prompt(it, session, continues)
+				if err != nil {
+					return fmt.Errorf("the prompt can't be written: %w", err)
+				}
+				prompt = p
+				ln, err = l.env.Execute(it, p, session, !fresh)
+				return err
+			})
+			var s errStop
+			switch {
+			case errors.As(err, &s):
+				return out, err
+			case !claimed:
+				out.Result, out.Why = "skipped", fmt.Sprintf("the claim was refused: %v", err)
+				return out, nil
+			case err != nil:
+				return out, l.park(&out, fmt.Sprintf("execute launch: %v", err))
+			}
+			out.Attempts = append(out.Attempts, fmt.Sprintf("execute session=%s fresh=%v (%s) exit=%d", session, fresh, why, ln.Exit))
+			if ln.Session != "" && ln.Session != session {
+				if !fresh {
+					// D6 fallback: the resume changed the id. Refused, and
+					// every later retry in this run is fresh.
+					l.freshOnly = true
+					l.rep.FreshOnly = fmt.Sprintf("#%d: a resumed child reported session %s, not %s", it.ID, ln.Session, session)
+					return out, l.park(&out, "a resumed child reported another session id (D6); continuation is off for the rest of the run")
+				}
+				return out, stopf("stop-the-line: #%d's child reported session %s, not %s", it.ID, ln.Session, session)
+			}
+			executor = session
+			if head, err = l.env.Head(it); err != nil {
+				return out, l.park(&out, fmt.Sprintf("the branch head can't be read: %v", err))
+			}
+			if paths, err := l.env.ChecksTouched(it, head); err != nil {
+				return out, l.park(&out, fmt.Sprintf("the diff can't be read: %v", err))
+			} else if len(paths) > 0 {
+				out.Result, out.Why = "stopped", fmt.Sprintf("the diff touches check configuration or deletes a test: %v", paths)
+				return out, stopf("stop-the-line: #%d's diff touches check configuration or deletes a test (rule 1, for Alexis): %v", it.ID, paths)
+			}
+			// The gate's log is the iteration's gate-pass input; a failing
+			// gate is the iteration's to judge.
+			_ = l.env.Gate(it, head)
+			next, err := l.env.Iterate(it, "execute", head)
+			if err != nil {
+				return out, l.park(&out, fmt.Sprintf("factory iteration (execute): %v", err))
+			}
+			switch next {
+			case Done:
+				stage = "review"
+			case Retry:
+			default:
+				return out, l.park(&out, "execute: factory iteration says stop (the attempt cap, or two iterations that did not move)")
+			}
+		case "review":
+			if err := l.room("review"); err != nil {
+				out.Result, out.Why = "stopped", err.Error()
+				return out, err
+			}
+			if head == "" {
+				var err error
+				if head, err = l.env.Head(it); err != nil {
+					return out, l.park(&out, fmt.Sprintf("the branch head can't be read: %v", err))
+				}
+			}
+			reviewer, err := l.env.NewSession()
+			if err != nil {
+				return out, stopf("stop-the-line: no session id: %v", err)
+			}
+			var ln Launch
+			claimed, err := l.child(it, reviewer, func() error {
+				var err error
+				head, ln, err = l.env.Review(it, head, reviewer)
+				return err
+			})
+			var s errStop
+			switch {
+			case errors.As(err, &s):
+				return out, err
+			case !claimed:
+				out.Result, out.Why = "skipped", fmt.Sprintf("the claim was refused: %v", err)
+				return out, nil
+			case err != nil:
+				return out, l.park(&out, fmt.Sprintf("review: %v", err))
+			}
+			out.Attempts = append(out.Attempts, fmt.Sprintf("review session=%s exit=%d", reviewer, ln.Exit))
+			if ln.Session != "" && ln.Session != reviewer {
+				return out, stopf("stop-the-line: #%d's reviewer reported session %s, not %s", it.ID, ln.Session, reviewer)
+			}
+			next, err := l.env.Iterate(it, "review", head)
+			if err != nil {
+				return out, l.park(&out, fmt.Sprintf("factory iteration (review): %v", err))
+			}
+			switch next {
+			case Done:
+				if !l.o.AgentMerge {
+					return out, l.park(&out, "review PASS: Alexis merges (the run has no --agent-merge)")
+				}
+				if err := l.env.Merge(it, head); err != nil {
+					return out, l.park(&out, fmt.Sprintf("review PASS, but the merge failed: %v", err))
+				}
+				if err := l.park(&out, "review PASS, squash merged by the agent (--agent-merge); left at verify"); err != nil {
+					return out, err
+				}
+				out.Result = "merged"
+				return out, nil
+			case Retry:
+				if err := l.env.Reopen(it, "review FAIL in factory run"); err != nil {
+					return out, l.park(&out, fmt.Sprintf("the reopen to execute failed: %v", err))
+				}
+				stage = "execute"
+			default:
+				return out, l.park(&out, "review: factory iteration says stop (the attempt cap, or two iterations that did not move)")
+			}
+		default:
+			return out, l.park(&out, fmt.Sprintf("stage %q is not one the loop runs", stage))
+		}
+	}
+}
