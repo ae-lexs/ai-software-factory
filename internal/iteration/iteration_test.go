@@ -737,7 +737,7 @@ func TestSplitCapPerPlannedPR(t *testing.T) {
 			if c.plan != "" {
 				b, _ := os.ReadFile(f.manifest)
 				b = []byte(strings.Replace(string(b), "# Work item 7\n", "# Work item 7\n\n"+c.plan+"\n", 1))
-				if err := os.WriteFile(f.manifest, b, 0o600); err != nil {
+				if err := os.WriteFile(f.manifest, b, 0o600); err != nil { //nolint:gosec // G703: the fixture's own manifest
 					t.Fatal(err)
 				}
 			}
