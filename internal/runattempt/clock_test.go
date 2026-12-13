@@ -405,3 +405,44 @@ sleep 30`)
 		t.Error("the child's group outlived the coordinator's cancel")
 	}
 }
+
+// A split item gets retry_budget execute attempts per planned PR
+// (orchestrator 2026-12-13, factory#141): PR 3's attempt 1 starts after PR 1
+// and PR 2 each used two; a PR beyond the plan, or an item-level override in a
+// split item, is refused. Each case gets its own fixture: an attempt that
+// starts fills its prompt and its folder once.
+func TestSplitRetryBudget(t *testing.T) {
+	plan := "Split plan: 4 PRs, 2026-12-13, https://example.invalid/plan\n"
+	att := func(ts, s string) string {
+		return "| " + ts + " | run (attempt) | attempt_started=" + ts + " stage=execute session=" + s + " soft=x hard=y |\n"
+	}
+	mark := func(ts string, k int) string { return fmt.Sprintf("| %s | split (pr) | pr=%d: part |\n", ts, k) }
+	rows := mark("2026-12-11T09:00:00Z", 1) + att("2026-12-11T09:10:00Z", "a") + att("2026-12-11T10:10:00Z", "a") +
+		mark("2026-12-11T11:00:00Z", 2) + att("2026-12-11T11:10:00Z", "b") + att("2026-12-11T12:10:00Z", "b")
+	three := rows + mark("2026-12-12T09:59:10Z", 3) + att("2026-12-12T09:59:20Z", "c") + att("2026-12-12T09:59:30Z", "c")
+	for _, c := range []struct {
+		name, extra, rows string
+		noPlan            bool
+		code              int
+		want              string
+	}{
+		{"PR 3 attempt 1 after PR 1 and PR 2 each used 2", "", rows + mark("2026-12-12T09:59:10Z", 3), false, OK, ""},
+		{"a 5th, unplanned PR", "", rows + mark("2026-12-12T09:59:10Z", 5), false, NotReady, "beyond the plan"},
+		{"PR 3 attempt 3, an item-level override", "Override: execute attempt 3, Alexis 2026-12-13, https://example.invalid/o\n", three, false, NotReady, "PR 3 execute attempt 3"},
+		{"PR 3 attempt 3, Alexis's PR 3 override", "Override: PR 3 execute attempt 3, Alexis 2026-12-13, https://example.invalid/o\n", three, false, OK, ""},
+		{"a marker with no plan", "", mark("2026-12-12T09:59:10Z", 1), true, NotReady, "no 'Split plan:' line"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, o, _, m := clockFx(t, 90, 240, 3, time.Minute)
+			base := readFile(t, m)
+			if !c.noPlan {
+				base = strings.Replace(base, "---\n\n", "---\n"+plan+c.extra+"\n", 1)
+			}
+			write(t, m, base+c.rows, 0o600)
+			code, errs := f.runOpts(t, o, clockArgs(f, m)...)
+			if code != c.code || !strings.Contains(errs, c.want) {
+				t.Fatalf("exit %d: %s", code, errs)
+			}
+		})
+	}
+}

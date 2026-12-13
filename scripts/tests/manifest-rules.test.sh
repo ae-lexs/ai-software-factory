@@ -10,6 +10,9 @@
 #   override line for that attempt (exit 2, nothing written, no tracker call):
 #     Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>
 #   The number of attempts is factory.yaml's stages.execute.retry_budget (2).
+# - a split item (a "Split plan:" body line; orchestrator 2026-12-13, #141)
+#   has that budget per planned PR, opened by "split (pr)" log rows; a PR
+#   beyond the plan, and every plan or marker the guard can't read, refuses.
 # The tracker is stubbed through FACTORY_TRACKER; manifest.sh is not stubbed.
 # Usage: scripts/tests/manifest-rules.test.sh
 set -uo pipefail
@@ -198,6 +201,64 @@ mk "${T}/v4/7" spec 3 "threat_class: mistakes
 appetite: 1 day" "$(OV 3)"
 out="$("${MS}" advance "${T}/v4/7/manifest.md" ev execute "gate" 2>&1)"; rc=$?
 result $(( rc == 2 )) "advance spec -> execute attempt 4 with only attempt 3's override: refused" "rc=${rc} ${out}"
+
+# ---- a split item: the budget per planned PR (orchestrator 2026-12-13, #141) ---
+# Four closed execute entries (01:00-04:10): PR 1 used two, PR 2 used two.
+PLAN='Split plan: 4 PRs, 2026-12-13, https://github.com/acme/app/issues/7#issuecomment-2'
+mark() { printf '| %s | split (pr) | pr=%s: part |\n' "$2" "$3" >>"$1"; }
+mk "${T}/sp3/7" review 4 "threat_class: mistakes" "${PLAN}"
+mark "${T}/sp3/7/manifest.md" 2026-12-05T00:30:00Z 1
+mark "${T}/sp3/7/manifest.md" 2026-12-05T02:30:00Z 2
+mark "${T}/sp3/7/manifest.md" 2026-12-05T04:30:00Z 3
+out="$("${MS}" reopen "${T}/sp3/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 0 )) "split: PR 3 attempt 1 after PR 1 and PR 2 each used 2: allowed" "rc=${rc} ${out}"
+
+mk "${T}/sp5/7" review 4 "threat_class: mistakes" "${PLAN}"
+mark "${T}/sp5/7/manifest.md" 2026-12-05T00:30:00Z 1
+mark "${T}/sp5/7/manifest.md" 2026-12-05T02:30:00Z 2
+mark "${T}/sp5/7/manifest.md" 2026-12-05T04:30:00Z 5
+cp "${T}/sp5/7/manifest.md" "${T}/sp5.before"; : >"${STUB}/calls.log"
+out="$("${MS}" reopen "${T}/sp5/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 2 )) "split: a 5th, unplanned PR: refused, exit 2" "rc=${rc} ${out}"
+same "${T}/sp5.before" "${T}/sp5/7/manifest.md"; result $(( $? == 0 )) "split: unplanned PR: nothing written"
+result $(( $(calls) == 0 )) "split: unplanned PR: no tracker call"
+grep -q 'beyond the plan' <<<"${out}"; result $(( $? == 0 )) "split: the refusal says the PR is beyond the plan" "${out}"
+
+# PR 2's marker was written while entry 2 was open (02:00-02:10): entries 2, 3
+# and 4 are PR 2's, so the reopen would be PR 2's attempt 4.
+mk "${T}/spo/7" review 4 "threat_class: mistakes" "${PLAN}"
+mark "${T}/spo/7/manifest.md" 2026-12-05T00:30:00Z 1
+mark "${T}/spo/7/manifest.md" 2026-12-05T02:05:00Z 2
+out="$("${MS}" reopen "${T}/spo/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 2 )) "split: the entry open when a PR's marker is written counts for that PR (PR 2 attempt 4 refused)" "rc=${rc} ${out}"
+grep -q 'attempt 4 of planned PR 2 of 4' <<<"${out}"; result $(( $? == 0 )) "split: the refusal names the attempt and the planned PR" "${out}"
+
+mk "${T}/sp3o/7" review 2 "threat_class: mistakes" "${PLAN}
+Override: PR 3 execute attempt 3, Alexis 2026-12-13, https://github.com/acme/app/issues/7#issuecomment-3"
+mark "${T}/sp3o/7/manifest.md" 2026-12-05T00:30:00Z 3
+out="$("${MS}" reopen "${T}/sp3o/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 0 )) "split: PR 3 attempt 3 with Alexis's PR 3 override line: allowed" "rc=${rc} ${out}"
+mk "${T}/sp3n/7" review 2 "threat_class: mistakes" "${PLAN}
+$(OV 3)"
+mark "${T}/sp3n/7/manifest.md" 2026-12-05T00:30:00Z 3
+out="$("${MS}" reopen "${T}/sp3n/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 2 )) "split: PR 3 attempt 3 with only an item-level override line: refused" "rc=${rc} ${out}"
+
+for bad in "split-out-of-order" "no-plan" "two-plans" "bad-marker"; do
+  case "${bad}" in
+    no-plan)   mk "${T}/spb-${bad}/7" review 1 "threat_class: mistakes"
+               mark "${T}/spb-${bad}/7/manifest.md" 2026-12-05T00:30:00Z 1 ;;
+    two-plans) mk "${T}/spb-${bad}/7" review 1 "threat_class: mistakes" "${PLAN}
+${PLAN}" ;;
+    bad-marker) mk "${T}/spb-${bad}/7" review 1 "threat_class: mistakes" "${PLAN}"
+               printf '| 2026-12-05T00:30:00Z | split (pr) | PR 2 |\n' >>"${T}/spb-${bad}/7/manifest.md" ;;
+    *)         mk "${T}/spb-${bad}/7" review 1 "threat_class: mistakes" "${PLAN}"
+               mark "${T}/spb-${bad}/7/manifest.md" 2026-12-05T00:30:00Z 3
+               mark "${T}/spb-${bad}/7/manifest.md" 2026-12-05T00:40:00Z 2 ;;
+  esac
+  out="$("${MS}" reopen "${T}/spb-${bad}/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+  result $(( rc == 2 )) "split: ${bad}: refused, exit 2 (fails closed)" "rc=${rc} ${out}"
+done
 
 # ---- the budget is factory.yaml's execute.retry_budget, 2 (attempt 2, I2) ------
 budget="$(awk '/^stages:/ {s=1; next} s && /^[^ #]/ {s=0} s && /^  execute:/ {e=1; next} e && /^  [^ ]/ {e=0} e && /^    retry_budget:/ {print $2}' "${HERE}/../factory.yaml")"
