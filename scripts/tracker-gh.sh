@@ -23,7 +23,8 @@
 #   scripts/tracker-gh.sh pr-state  PR_URL                   -> OPEN|MERGED|CLOSED
 #   scripts/tracker-gh.sh issue-state OWNER/REPO NUMBER      -> OPEN|CLOSED
 #   scripts/tracker-gh.sh queue-fields OWNER/REPO            -> one line per issue of REPO on its Project:
-#                                    NUMBER<TAB>PHASE<TAB>ORDER<TAB>SUB_ISSUES (an unset field is empty)
+#                                    NUMBER<TAB>PHASE<TAB>ORDER<TAB>SUB_ISSUES<TAB>STATE (an unset field is
+#                                    empty; STATE is OPEN or CLOSED)
 #   scripts/tracker-gh.sh sub-issues OWNER/REPO NUMBER       -> OWNER/REPO#N per sub-issue (none: no lines)
 #
 # The two queue reads (factory#141, A2 a) refuse with exit 2 and print nothing
@@ -269,7 +270,7 @@ write_stage() { # repo item stage -> 0, or 1 (prints the error)
 Q_QUEUE="$(cat <<'TEXT'
 query($pid:ID!,$after:String){ node(id:$pid){ ... on ProjectV2{
   items(first:100, after:$after){ pageInfo{ hasNextPage endCursor }
-    nodes{ content{ __typename ... on Issue{ number repository{ nameWithOwner } subIssuesSummary{ total } } }
+    nodes{ content{ __typename ... on Issue{ number state repository{ nameWithOwner } subIssuesSummary{ total } } }
       phase: fieldValueByName(name:"Phase"){ ... on ProjectV2ItemFieldSingleSelectValue{ name } }
       order: fieldValueByName(name:"Order"){ ... on ProjectV2ItemFieldNumberValue{ number } } } } } }
   rateLimit{ cost resetAt } }
@@ -300,7 +301,8 @@ def bad(m): error(m);
   | if (.content.subIssuesSummary.total | int) | not then bad("issue #\(.content.number): no sub-issue count") else . end
   | if .phase != null and ((.phase.name | type) != "string") then bad("issue #\(.content.number): Phase is set but not a single-select value") else . end
   | if .order != null and ((.order.number | type) != "number") then bad("issue #\(.content.number): Order is set but not a number") else . end
-  | [.content.number, (.phase.name // ""), (.order.number // ""), .content.subIssuesSummary.total] | @tsv
+  | if (.content.state | IN("OPEN", "CLOSED")) | not then bad("issue #\(.content.number): its state is not OPEN or CLOSED") else . end
+  | [.content.number, (.phase.name // ""), (.order.number // ""), .content.subIssuesSummary.total, .content.state] | @tsv
 TEXT
 )"
 

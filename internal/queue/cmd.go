@@ -22,7 +22,8 @@ const Help = `factory queue: the run queue for one phase, and the leaf check (fa
            queue    #<n> <stage> order=<Order|-> (run order: Order, unset last, then number)
            skipped  #<n> <why> (a parent, held by a session, blocked, unreadable)
            not run  #<n> <why> (a stage the loop doesn't run, D1; no manifest yet)
-         Only items whose Project Phase is N are listed; done items are left out.
+         Only items whose Project Phase is N are listed. A closed issue is never
+         queued: if its manifest is not done it is skipped as stale, else left out.
          Stage, owner and blocked_by come from the repo's manifests (its work
          root in the local config); Phase, Order and the sub-issue count from
          scripts/tracker-gh.sh queue-fields; each blocker's state from

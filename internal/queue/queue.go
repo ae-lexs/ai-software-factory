@@ -26,13 +26,14 @@ import (
 )
 
 // Fields is one line of `tracker-gh.sh queue-fields`:
-// NUMBER<TAB>PHASE<TAB>ORDER<TAB>SUB_ISSUES.
+// NUMBER<TAB>PHASE<TAB>ORDER<TAB>SUB_ISSUES<TAB>STATE.
 type Fields struct {
 	Number    int
 	Phase     string // "" when unset
 	Order     float64
 	HasOrder  bool
 	SubIssues int
+	Open      bool // STATE is OPEN; CLOSED is false, anything else refuses
 }
 
 var (
@@ -41,8 +42,8 @@ var (
 	refRE    = regexp.MustCompile(`^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)$`)
 )
 
-// ParseFields decodes queue-fields output. Every line must be exactly four
-// fields ending in a newline; a number is a positive integer and appears
+// ParseFields decodes queue-fields output. Every line must be exactly five
+// fields ending in a newline; STATE is OPEN or CLOSED; a number is a positive integer and appears
 // once; ORDER is empty or a finite decimal; SUB_ISSUES is a count; PHASE holds
 // no control character and no backslash (jq's @tsv escape of one). Any other
 // line refuses the whole read, so a broken read never becomes a short queue.
@@ -69,8 +70,13 @@ func ParseFields(b []byte) (map[int]Fields, error) {
 
 func parseLine(line string) (Fields, error) {
 	parts := strings.Split(line, "\t")
-	if len(parts) != 4 {
-		return Fields{}, fmt.Errorf("%d fields, want 4", len(parts))
+	if len(parts) != 5 {
+		return Fields{}, fmt.Errorf("%d fields, want 5", len(parts))
+	}
+	switch parts[4] {
+	case "OPEN", "CLOSED":
+	default:
+		return Fields{}, fmt.Errorf("state %q is not OPEN or CLOSED", parts[4])
 	}
 	if !numberRE.MatchString(parts[0]) {
 		return Fields{}, fmt.Errorf("issue number %q is not a positive integer", parts[0])
@@ -79,7 +85,7 @@ func parseLine(line string) (Fields, error) {
 	if err != nil {
 		return Fields{}, fmt.Errorf("issue number %q: %w", parts[0], err)
 	}
-	f := Fields{Number: n, Phase: parts[1]}
+	f := Fields{Number: n, Phase: parts[1], Open: parts[4] == "OPEN"}
 	if strings.ContainsRune(f.Phase, '\\') || strings.IndexFunc(f.Phase, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
 		return Fields{}, fmt.Errorf("the Phase %q holds a control character or a backslash", f.Phase)
 	}
@@ -234,8 +240,9 @@ func parentReason(n int) string {
 }
 
 // Build builds the queue for phase from the manifests and the Project's
-// fields. Only items whose Phase is phase are considered; done items are left
-// out silently. The queue is ordered by Order (unset last), then number.
+// fields. Only items whose Phase is phase are considered; done items, and
+// closed issues with no manifest or a done one, are left out silently; a
+// closed issue whose manifest is not done is skipped as stale. The queue is ordered by Order (unset last), then number.
 func Build(_ string, phase string, ms []Manifest, fields map[int]Fields, t Tracker) Result {
 	var r Result
 	seen := map[int]bool{}
@@ -246,6 +253,11 @@ func Build(_ string, phase string, ms []Manifest, fields map[int]Fields, t Track
 		}
 		seen[m.ID] = true
 		switch {
+		case !f.Open && m.Err == "" && m.Stage == "done":
+		case !f.Open:
+			// A closed issue is done on the tracker: never run, whatever its
+			// manifest says. A manifest not at done is stale drift; list it.
+			r.Skipped = append(r.Skipped, Skip{m.ID, "closed on the tracker, but its manifest is not done (stale)"})
 		case f.SubIssues > 0:
 			r.Skipped = append(r.Skipped, Skip{m.ID, parentReason(f.SubIssues)})
 		case m.Err != "":
@@ -264,7 +276,7 @@ func Build(_ string, phase string, ms []Manifest, fields map[int]Fields, t Track
 		}
 	}
 	for n, f := range fields {
-		if f.Phase != phase || seen[n] {
+		if f.Phase != phase || seen[n] || !f.Open {
 			continue
 		}
 		if f.SubIssues > 0 {

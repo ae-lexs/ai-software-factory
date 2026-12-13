@@ -242,7 +242,11 @@ func TestBuild(t *testing.T) {
 		51: {Number: 51, Phase: "2", Order: 1, HasOrder: true, Open: true},
 		53: {Number: 53, Phase: "2", Order: 1, HasOrder: true, Open: true},
 		54: {Number: 54, Phase: "2", Order: 1, HasOrder: true, Open: true},
-		60: {Number: 60, Phase: "2", Order: 1, HasOrder: true}, // on the board, no manifest
+		60: {Number: 60, Phase: "2", Order: 1, HasOrder: true, Open: true},   // on the board, no manifest
+		66: {Number: 66, Phase: "2", Order: 1, HasOrder: true},               // closed
+		67: {Number: 67, Phase: "2", Order: 1, HasOrder: true},               // closed
+		68: {Number: 68, Phase: "2", Order: 1, HasOrder: true},               // closed, no manifest: not listed
+		69: {Number: 69, Phase: "2", Order: 1, HasOrder: true, SubIssues: 2}, // a closed parent: not listed
 	}
 	tr := &stubTracker{states: map[string]string{"acme/factory#3": "OPEN", "acme/factory#4": "CLOSED", "acme/factory#5": "MERGED"}}
 	r := Build("acme/factory", "2", ms, fields, tr)
