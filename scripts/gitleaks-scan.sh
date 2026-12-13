@@ -12,9 +12,23 @@
 #
 # Fails closed. Any gitleaks error line fails the scan, and so does a scan that
 # read nothing while there was something to read: staged added lines but 0
-# bytes scanned, or fewer commits scanned than history holds (merges included).
+# bytes scanned, or a history scan whose commit count is not the number of
+# commits that add or change file content (merges included).
 # A history scan of a shallow clone fails too: there, git and gitleaks agree on
 # a truncated history, so the count guard alone can't see what is missing.
+#
+# The count (#197; Alexis approved it under execute rule 1,
+# https://github.com/ae-lexs/ai-software-factory/pull/196#issuecomment-7676593767).
+# gitleaks counts a commit only when its patch has a text hunk in a file it
+# does not delete (measured on v8.28.0, #197): rename-only, mode-only and empty
+# commits, and commits that only delete files, are not counted. So the
+# expected number is the commits that add or change file content, read with
+# the same log options: a commit (against any parent, -m) with a numstat
+# change in a file it does not delete, binary included. Every commit gitleaks
+# counts is in that set, so equal counts mean none was skipped. Fewer fails (a
+# content commit was not scanned, binary-only ones included, as before #197).
+# More fails too: then this model of what gitleaks counts is wrong, and the
+# count proves nothing. A count that can't be read fails (exit 2).
 #
 # CI runs this script (`history`), so the server-side backstop has the same
 # guards as `make scan`. Tests: scripts/tests/gitleaks-scan.test.sh.
@@ -90,10 +104,20 @@ case "${MODE}" in
     fi
     ;;
   history)
-    expected="$(git rev-list --count --all)"
+    # The commits that add or change file content (see the header): numstat
+    # lines of files not deleted (--diff-filter=d), renames detected (-M) as
+    # gitleaks's git log detects them, each commit counted once.
+    if ! numstat="$(git log --all --full-history -m -M --diff-filter=d --no-ext-diff --no-textconv --numstat --format='commit %H')"; then
+      echo "gitleaks-scan: FAILED (git log can't list the commits that add or change file content; the scan's count can't be checked)" >&2
+      exit 2
+    fi
+    expected="$(awk '$1 == "commit" && NF == 2 { c = $2; next }
+      NF >= 3 && ($1 == "-" || $1 + $2 > 0) && !seen[c]++ { n++ }
+      END { print n + 0 }' <<<"${numstat}")"
+    total="$(git rev-list --count --all)"
     scanned="$(sed -n 's/.*INF \([0-9][0-9]*\) commits scanned.*/\1/p' <<<"${plain}" | tail -1)"
-    if [[ "${expected}" -gt 0 ]] && [[ "${scanned:-0}" -lt "${expected}" ]]; then
-      echo "gitleaks-scan: FAILED (${expected} commits in history, but gitleaks scanned ${scanned:-0})" >&2
+    if [[ "${scanned:-0}" -ne "${expected}" ]]; then
+      echo "gitleaks-scan: FAILED (${expected} of ${total} commits add or change file content, but gitleaks scanned ${scanned:-0})" >&2
       exit 1
     fi
     ;;

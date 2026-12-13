@@ -1,7 +1,7 @@
 # Secret scanning on every PR and every push to main. Runs `make scan`
 # (scripts/gitleaks-scan.sh history; every check is a make target, #77), so CI has its guards: a scan that
-# reads fewer commits than history holds, a shallow clone, or a gitleaks error
-# fails the job. No third-party action holds a token. The job name `gitleaks` is
+# reads a different number of commits than the ones that add or change file content (#197),
+# a shallow clone, or a gitleaks error fails the job. No third-party action holds a token. The job name `gitleaks` is
 # the required status check on main.
 name: Secret Scan
 
