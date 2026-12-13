@@ -112,7 +112,7 @@ run "queue-fields bad repo -> 2, bad input" 2 "" "${G}" queue-fields 'acme facto
 # hand-rolled parsing (awk, sed, cut, grep, read, IFS splitting) in the two ops.
 body="$(sed -n '/^queue_fields() {/,/^}/p; /^sub_issues() {/,/^}/p' "${G}")"
 cmd='(^|[|;&(]|\$\()[[:space:]]*(awk|sed|cut|grep|read|tr|head|tail)([[:space:]]|$)|IFS='
-if [[ -n "${body}" ]] && ! grep -Eq "${cmd}" <<<"${body}" && grep -Eq "${cmd}" <<<'x="$(cut -f1 <<<"$y")"'; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+if [[ -n "${body}" ]] && ! grep -Eq "${cmd}" <<<"${body}" && grep -Eq "${cmd}" <<<"x=\"\$(cut -f1 <<<y)\""; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-60s\n' "${s}" "queue_fields, sub_issues: parsing only through jq (the check catches a cut)"
 
 # ---- sub-issues ---------------------------------------------------------------

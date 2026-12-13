@@ -265,23 +265,30 @@ write_stage() { # repo item stage -> 0, or 1 (prints the error)
 # ---- the queue reads (factory#141, A2 a) ----------------------------------
 # One paged query; each page is checked by jq (error() on any shape it does not
 # expect) and printed only when every page passed, so a refusal prints nothing.
-Q_QUEUE='query($pid:ID!,$after:String){ node(id:$pid){ ... on ProjectV2{
+Q_QUEUE="$(cat <<'TEXT'
+query($pid:ID!,$after:String){ node(id:$pid){ ... on ProjectV2{
   items(first:100, after:$after){ pageInfo{ hasNextPage endCursor }
     nodes{ content{ __typename ... on Issue{ number repository{ nameWithOwner } subIssuesSummary{ total } } }
       phase: fieldValueByName(name:"Phase"){ ... on ProjectV2ItemFieldSingleSelectValue{ name } }
       order: fieldValueByName(name:"Order"){ ... on ProjectV2ItemFieldNumberValue{ number } } } } } }
-  rateLimit{ cost resetAt } }'
+  rateLimit{ cost resetAt } }
+TEXT
+)"
 # The page's shape, then its pageInfo as one JSON value: {"next":bool,"cursor":string|null}.
-JQ_PAGE='def bad(m): error(m);
+JQ_PAGE="$(cat <<'TEXT'
+def bad(m): error(m);
   if type != "object" then bad("the response is not an object") else . end
   | if has("errors") then bad("the response carries GraphQL errors") else . end
   | (.data.node.items // bad("the response has no Project items")) as $it
   | if ($it.nodes | type) != "array" then bad("items.nodes is not a list") else . end
   | if ($it.pageInfo.hasNextPage | type) != "boolean" then bad("pageInfo.hasNextPage is missing") else . end
   | if $it.pageInfo.hasNextPage and (($it.pageInfo.endCursor | type) != "string") then bad("a next page with no endCursor") else . end
-  | {next: $it.pageInfo.hasNextPage, cursor: $it.pageInfo.endCursor}'
+  | {next: $it.pageInfo.hasNextPage, cursor: $it.pageInfo.endCursor}
+TEXT
+)"
 # The page's issues of repo $r, as TSV rows; a field of the wrong type is an error.
-JQ_ROWS='def bad(m): error(m);
+JQ_ROWS="$(cat <<'TEXT'
+def bad(m): error(m);
   def int: type == "number" and . == floor;
   .data.node.items.nodes[]
   | if type != "object" then bad("an item is not an object") else . end
@@ -292,7 +299,9 @@ JQ_ROWS='def bad(m): error(m);
   | if (.content.subIssuesSummary.total | int) | not then bad("issue #\(.content.number): no sub-issue count") else . end
   | if .phase != null and ((.phase.name | type) != "string") then bad("issue #\(.content.number): Phase is set but not a single-select value") else . end
   | if .order != null and ((.order.number | type) != "number") then bad("issue #\(.content.number): Order is set but not a number") else . end
-  | [.content.number, (.phase.name // ""), (.order.number // ""), .content.subIssuesSummary.total] | @tsv'
+  | [.content.number, (.phase.name // ""), (.order.number // ""), .content.subIssuesSummary.total] | @tsv
+TEXT
+)"
 
 refuse() { echo "tracker-gh: $1: REFUSED. $2; nothing printed (exit 2)" >&2; exit 2; }
 # read_rc RC OP WHAT: a failed call keeps exit 4 (deferred, budget); anything else refuses.
@@ -322,10 +331,14 @@ queue_fields() { # repo -> TSV rows on stdout, all or nothing
   printf '%s' "${rows}"
 }
 
-Q_SUBS='query($owner:String!,$name:String!,$n:Int!){ repository(owner:$owner,name:$name){
+Q_SUBS="$(cat <<'TEXT'
+query($owner:String!,$name:String!,$n:Int!){ repository(owner:$owner,name:$name){
   issue(number:$n){ subIssues(first:100){ totalCount nodes{ number repository{ nameWithOwner } } } } }
-  rateLimit{ cost resetAt } }'
-JQ_SUBS='def bad(m): error(m);
+  rateLimit{ cost resetAt } }
+TEXT
+)"
+JQ_SUBS="$(cat <<'TEXT'
+def bad(m): error(m);
   if type != "object" then bad("the response is not an object") else . end
   | if has("errors") then bad("the response carries GraphQL errors") else . end
   | (.data.repository.issue // bad("no such issue")) as $i
@@ -335,7 +348,9 @@ JQ_SUBS='def bad(m): error(m);
   | if ($s.nodes | length) != $s.totalCount then bad("totalCount and the list disagree") else . end
   | $s.nodes[]
   | if (.number | type) != "number" or (.repository.nameWithOwner | type) != "string" then bad("a malformed sub-issue") else . end
-  | "\(.repository.nameWithOwner)#\(.number)"'
+  | "\(.repository.nameWithOwner)#\(.number)"
+TEXT
+)"
 sub_issues() { # repo number -> OWNER/REPO#N lines, all or nothing
   local repo="$1" n="$2" out list rc=0
   out="$(call sub-issues response -- api graphql -f owner="${repo%%/*}" -f name="${repo#*/}" -F n="${n}" -f query="${Q_SUBS}")" || rc=$?
