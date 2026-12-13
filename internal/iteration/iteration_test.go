@@ -702,3 +702,50 @@ func writeYAMLAt(dir, body string) string {
 	_ = os.WriteFile(p, []byte(body), 0o600)
 	return p
 }
+
+// A split item's cap counts its current planned PR's failed iterations
+// (orchestrator 2026-12-13, factory#141): after PR 1 and PR 2 each failed
+// twice, PR 3's first failed iteration retries; a PR beyond the plan refuses.
+func TestSplitCapPerPlannedPR(t *testing.T) {
+	failRow := func(ts string, k int, head string) string {
+		r := Record{K: k, Stage: "execute", Head: head, Failing: []string{"gate:test"}, Blocking: -1, Moved: true, Next: NextRetry}
+		return fmt.Sprintf("| %s | %s | %s |", ts, RowStage, r.String())
+	}
+	mark := func(ts string, k int) string { return fmt.Sprintf("| %s | split (pr) | pr=%d: part |", ts, k) }
+	earlier := []string{
+		mark("2026-12-11T08:00:00Z", 1), failRow("2026-12-11T08:10:00Z", 1, shaA), failRow("2026-12-11T08:20:00Z", 2, shaB),
+		mark("2026-12-11T09:00:00Z", 2), failRow("2026-12-11T09:10:00Z", 1, shaA), failRow("2026-12-11T09:20:00Z", 2, shaB),
+	}
+	for _, c := range []struct {
+		name, plan string
+		pr         int
+		code       int
+		out, err   string
+	}{
+		{"PR 3 attempt 1 after PR 1 and PR 2 each used 2", "Split plan: 4 PRs, 2026-12-13, https://example.invalid/p", 3, 0, "next=retry", ""},
+		{"a 5th, unplanned PR", "Split plan: 4 PRs, 2026-12-13, https://example.invalid/p", 5, 3, "", "beyond the plan"},
+		{"no plan: the item's cap", "", 0, 0, "next=stop", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rows := append([]string{}, earlier...)
+			if c.plan == "" {
+				rows = []string{failRow("2026-12-11T08:10:00Z", 1, shaA), failRow("2026-12-11T08:20:00Z", 2, shaB)}
+			} else {
+				rows = append(rows, mark("2026-12-12T08:00:00Z", c.pr))
+			}
+			f := newFixture(t, rows...)
+			if c.plan != "" {
+				b, _ := os.ReadFile(f.manifest)
+				b = []byte(strings.Replace(string(b), "# Work item 7\n", "# Work item 7\n\n"+c.plan+"\n", 1))
+				if err := os.WriteFile(f.manifest, b, 0o600); err != nil { //nolint:gosec // G703: the fixture's own manifest
+					t.Fatal(err)
+				}
+			}
+			f.s.gatePass, f.s.gateFailing = false, "gate:test"
+			code, out, errs := f.run(t, base(f, "execute", shaC)...)
+			if code != c.code || strings.TrimSpace(out) != c.out || !strings.Contains(errs, c.err) {
+				t.Fatalf("code %d out %q err %q", code, out, errs)
+			}
+		})
+	}
+}

@@ -55,7 +55,9 @@ an earlier iteration of the item reported. The first iteration of its stage
 in a run moved. next=done when the predicate passes; stop after two
 not-moved failures in a row (N = 2), or when the failed iterations of the
 item, across runs, reach stages.execute.retry_budget with no Alexis override
-line for the next attempt; otherwise retry.
+line for the next attempt; otherwise retry. A split item counts only its
+current planned PR's failed iterations, those after its "split (pr)" row
+(factory manifest attempt --help, #141); a split plan it can't read refuses.
 Call it only once the head's checks have finished: a pending CI check fails
 the predicate, and that failed iteration counts toward the cap and the streak.
 A critical finding with status deferred makes the review's list unreadable
@@ -107,6 +109,10 @@ type Input struct {
 	Before      []Record       // earlier runs' rows
 	Budget      int            // stages.execute.retry_budget
 	Override    func(int) bool // Alexis's override line for attempt n
+	// CapFrom is how many of the item's rows (Before, then ThisRun, in order)
+	// come before a split item's current planned PR: the cap skips them
+	// (#141, per-PR cap). 0 for an item that is not split.
+	CapFrom int
 }
 
 // Record is one run (iteration) row.
@@ -277,12 +283,13 @@ func Decide(in Input) Record {
 			r.Streak = lastFail.Streak + 1
 		}
 	}
-	failed := 1
+	failed, i := 1, 0
 	for _, rows := range [][]Record{in.Before, in.ThisRun} {
 		for _, p := range rows {
-			if !p.Pass {
+			if !p.Pass && i >= in.CapFrom {
 				failed++
 			}
+			i++
 		}
 	}
 	over := in.Override
@@ -579,14 +586,24 @@ func run(f flags, o Opts) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the manifest: log row: %w", err)
 	}
+	// A split item's cap counts its current planned PR's failed iterations
+	// (#141, per-PR cap); the moved and repeated reads still see every row.
+	sp, err := clock.ReadSplit(mb, rows)
+	if err != nil {
+		return "", fmt.Errorf("the manifest: the split plan: %w", err)
+	}
 	var this, before []Record
-	for _, r := range rows {
+	capFrom := 0
+	for i, r := range rows {
 		if r.Stage != RowStage {
 			continue
 		}
 		rec, perr := ParseRecord(r.Change)
 		if perr != nil {
 			return "", fmt.Errorf("a %s row at %s can't be read: %w", RowStage, r.When.Format(time.RFC3339), perr)
+		}
+		if i < sp.Marker {
+			capFrom++
 		}
 		if r.When.Before(f.runStarted) {
 			before = append(before, rec)
@@ -607,7 +624,7 @@ func run(f flags, o Opts) (string, error) {
 	}
 	rec := Decide(Input{
 		Stage: f.stage, Head: f.head, Obs: obs, ThisRun: this, Before: before, Budget: c.RetryBudget,
-		Override: func(n int) bool { return clock.HasOverride(mb, n) },
+		CapFrom: capFrom, Override: func(n int) bool { return sp.HasOverride(mb, n) },
 	})
 	if err = o.Log(f.manifest, RowStage, rec.String()); err != nil {
 		return "", fmt.Errorf("the %s row could not be written to %s: %w", RowStage, f.manifest, err)
