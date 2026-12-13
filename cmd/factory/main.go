@@ -9,6 +9,7 @@
 // factory#137: `factory run-attempt`, behind scripts/run-attempt.sh.
 // factory#139: `factory iteration`, behind scripts/iteration.sh.
 // factory#140: `factory review-folder`, behind scripts/review-folder.sh.
+// factory#141: `factory queue`, behind scripts/queue.sh.
 package main
 
 import (
@@ -27,6 +28,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/manifest"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
+	"github.com/ae-lexs/ai-software-factory/internal/queue"
 	"github.com/ae-lexs/ai-software-factory/internal/reviewscope"
 	"github.com/ae-lexs/ai-software-factory/internal/runattempt"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
@@ -39,7 +41,7 @@ var version = "dev"
 
 const usage = `usage: factory version | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
        factory hook session-tmpdir|delete-guard|clock | factory preflight | factory manifest get ...
-       factory run-attempt ... | factory iteration ... | factory review-folder ...
+       factory run-attempt ... | factory iteration ... | factory review-folder ... | factory queue ...
 
   factory version            print this binary's version (no pin check)
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
@@ -52,12 +54,13 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
   factory run-attempt ...    one attempt as one headless child; factory run-attempt --help
   factory iteration ...      one iteration's exit predicate and moved row; factory iteration --help
   factory review-folder ...  one review attempt's handed set and overlay; factory review-folder --help
+  factory queue ...          the run queue for a phase, and the leaf check; factory queue --help
 
 With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
 version and pin first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
 versions, when its pin differs from this binary's or can't be read (ADR-001 D5).
 preflight runs that check itself, as its fourth check, and needs FACTORY_CLONE;
-run-attempt, iteration and review-folder need FACTORY_CLONE too.
+run-attempt, iteration, review-folder and queue need FACTORY_CLONE too.
 `
 
 type osEnv struct{}
@@ -193,6 +196,22 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			return config.Refused
 		}
 		return reviewscope.Run(args[1:], reviewscope.Opts{Clone: clone, Env: env}, stdout, stderr)
+	case "queue":
+		// The pin first: exit 3 is also queue's refusal (ADR-001 D5).
+		if config.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, queue.Help)
+			return config.OK
+		}
+		clone := env.Getenv("FACTORY_CLONE")
+		if clone == "" {
+			fmt.Fprintln(stderr, "queue: usage: run it through scripts/queue.sh, which sets FACTORY_CLONE")
+			return config.Usage
+		}
+		if err := pin.Check(ctx, clone, version); err != nil {
+			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+			return config.Refused
+		}
+		return queue.Run(args[1:], queue.Opts{Clone: clone, Env: env}, stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
 		return config.OK
