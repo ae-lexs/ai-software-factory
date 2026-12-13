@@ -81,12 +81,12 @@ func parseLine(line string) (Fields, error) {
 	}
 	f := Fields{Number: n, Phase: parts[1]}
 	if strings.ContainsRune(f.Phase, '\\') || strings.IndexFunc(f.Phase, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
-		return Fields{}, fmt.Errorf("Phase %q holds a control character or a backslash", f.Phase)
+		return Fields{}, fmt.Errorf("the Phase %q holds a control character or a backslash", f.Phase)
 	}
 	if parts[2] != "" {
-		o, err := strconv.ParseFloat(parts[2], 64)
-		if err != nil || math.IsNaN(o) || math.IsInf(o, 0) {
-			return Fields{}, fmt.Errorf("Order %q is not a finite number", parts[2])
+		o, perr := strconv.ParseFloat(parts[2], 64)
+		if perr != nil || math.IsNaN(o) || math.IsInf(o, 0) {
+			return Fields{}, fmt.Errorf("the Order %q is not a finite number", parts[2])
 		}
 		f.Order, f.HasOrder = o, true
 	}

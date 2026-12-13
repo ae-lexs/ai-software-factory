@@ -103,7 +103,6 @@ func writeManifest(t *testing.T, root string, id int, extra string) {
 	}
 }
 
-
 func TestReadManifests(t *testing.T) {
 	root := t.TempDir()
 	writeManifest(t, root, 11, "stage: execute\nowner: null\nblocked_by: [acme/factory#3]\n")
@@ -152,7 +151,7 @@ func TestReadManifestsUnreadable(t *testing.T) {
 			case "another repo":
 				b = []byte(strings.Replace(string(b), "repo: acme/factory", "repo: acme/app", 1))
 			}
-			if err := os.WriteFile(p, b, 0o600); err != nil {
+			if err := os.WriteFile(p, b, 0o600); err != nil { //nolint:gosec // G703: a path under t.TempDir, made by this test
 				t.Fatal(err)
 			}
 			ms, err := ReadManifests(root, "acme/factory")
@@ -203,21 +202,21 @@ func reasons(ss []Skip) map[int]string {
 // The queue (D1, D2) and the leaf-only rule (orchestrator, 2026-12-11).
 func TestBuild(t *testing.T) {
 	ms := []Manifest{
-		{ID: 30, Stage: "execute"},                                  // Order 30
-		{ID: 31, Stage: "review"},                                   // Order 21: first
-		{ID: 32, Stage: "execute"},                                  // no Order: last
-		{ID: 33, Stage: "execute"},                                  // Order 30, ties with 30, after it
-		{ID: 40, Stage: "execute", Owner: "sess-x"},                 // owned
+		{ID: 30, Stage: "execute"},                                          // Order 30
+		{ID: 31, Stage: "review"},                                           // Order 21: first
+		{ID: 32, Stage: "execute"},                                          // no Order: last
+		{ID: 33, Stage: "execute"},                                          // Order 30, ties with 30, after it
+		{ID: 40, Stage: "execute", Owner: "sess-x"},                         // owned
 		{ID: 41, Stage: "execute", BlockedBy: []string{"acme/factory#3"}},   // open blocker
 		{ID: 42, Stage: "execute", BlockedBy: []string{"acme/factory#4"}},   // closed blocker: in
 		{ID: 43, Stage: "execute", BlockedBy: []string{"acme/factory#999"}}, // unreadable blocker
 		{ID: 44, Stage: "execute", BlockedBy: []string{"not a ref"}},        // malformed blocker
-		{ID: 45, Stage: "spec"},                                     // other stage: listed, not run
-		{ID: 16, Stage: "execute"},                                  // a parent at execute
-		{ID: 82, Stage: "context"},                                  // a parent at context
-		{ID: 50, Stage: "execute"},                                  // Phase 4: not this phase
-		{ID: 51, Stage: "done"},                                     // done: ignored
-		{ID: 52, Stage: "execute"},                                  // not on the board
+		{ID: 45, Stage: "spec"},                                             // other stage: listed, not run
+		{ID: 16, Stage: "execute"},                                          // a parent at execute
+		{ID: 82, Stage: "context"},                                          // a parent at context
+		{ID: 50, Stage: "execute"},                                          // Phase 4: not this phase
+		{ID: 51, Stage: "done"},                                             // done: ignored
+		{ID: 52, Stage: "execute"},                                          // not on the board
 		{ID: 53, Stage: "execute", Err: "the frontmatter can't be read"},
 		{ID: 54, Stage: "execute", BlockedBy: []string{"acme/factory#5"}}, // blocker state neither OPEN nor CLOSED
 	}

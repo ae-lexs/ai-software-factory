@@ -80,12 +80,12 @@ func TestRunRefusals(t *testing.T) {
 		})
 	}
 	t.Run("work root missing", func(t *testing.T) {
-		env, root := cliFixture(t)
+		env2, root := cliFixture(t)
 		if err := os.RemoveAll(root); err != nil {
 			t.Fatal(err)
 		}
 		var out, errb bytes.Buffer
-		if code := Run([]string{"--phase", "2", "acme/factory"}, Opts{Env: env, Tracker: &stubTracker{fields: "30\t2\t30\t0\n"}}, &out, &errb); code != Refused {
+		if code := Run([]string{"--phase", "2", "acme/factory"}, Opts{Env: env2, Tracker: &stubTracker{fields: "30\t2\t30\t0\n"}}, &out, &errb); code != Refused {
 			t.Errorf("exit %d, want %d: %s", code, Refused, errb.String())
 		}
 	})
