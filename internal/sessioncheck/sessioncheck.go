@@ -594,13 +594,21 @@ func (c checker) continuation(manifest, ownContent string, prev, own Prompt, con
 		fmt.Fprintf(c.stderr, "session-check: the manifest's log can't be read: %v; refused\n", err)
 		return Usage
 	}
+	// A fresh child (the previous prompt ran in another session) is the plain
+	// rule 6 case, even though run-attempt has already written its own
+	// run (attempt) row (review 1 F1). Only a same-session previous prompt can
+	// be a coordinator continuation.
+	prevSession := ""
+	if pc, perr := readText(prev.Path); perr == nil {
+		prevSession = Field(pc, "Ran in session", sessionPlaceholder)
+	}
 	child := false
 	for _, a := range atts {
 		if a.Stage == "execute" && a.Session == c.cur {
 			child = true
 		}
 	}
-	if cont == "" && !child {
+	if cont == "" && (!child || prevSession != c.cur) {
 		return c.checkPrevMode(prev.Path, true)
 	}
 	want := strings.TrimSuffix(filepath.Base(prev.Path), ".md")

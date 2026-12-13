@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -45,15 +46,30 @@ type Split struct {
 	Since   time.Time // the marker's time; zero when none
 }
 
-// ReadSplit reads the plan from the manifest and the current PR from its log
-// rows (Rows(manifest)). An item with no plan and no marker is not split.
+// Body is the manifest after its frontmatter: the plan and override lines are
+// read there only, as manifest.sh's awk read them (review 1 F3). A manifest
+// that opens a frontmatter and never closes it has no body.
+func Body(manifest []byte) []byte {
+	s := string(manifest)
+	if !strings.HasPrefix(s, "---\n") {
+		return manifest
+	}
+	if i := strings.Index(s[3:], "\n---\n"); i >= 0 {
+		return []byte(s[3+i+5:])
+	}
+	return nil
+}
+
+// ReadSplit reads the plan from the manifest's body and the current PR from
+// its log rows (Rows(manifest)). An item with no plan and no marker is not split.
 func ReadSplit(manifest []byte, rows []Row) (Split, error) {
 	s := Split{Marker: -1}
-	if n := len(planAny.FindAll(manifest, -1)); n > 1 {
+	body := Body(manifest)
+	if n := len(planAny.FindAll(body, -1)); n > 1 {
 		return s, fmt.Errorf("the manifest has %d 'Split plan:' lines; it must have at most one", n)
 	}
-	if planAny.Match(manifest) {
-		m := planRE.FindSubmatch(manifest)
+	if planAny.Match(body) {
+		m := planRE.FindSubmatch(body)
 		if m == nil {
 			return s, fmt.Errorf("the manifest's 'Split plan:' line is not 'Split plan: <n> PRs, <YYYY-MM-DD>, <https link>'")
 		}
@@ -92,6 +108,33 @@ func (s Split) Scope(rows []Row) []Row {
 	return rows[s.Marker+1:]
 }
 
+// Attempts counts the current PR's launches of stage: the run (attempt) start
+// rows after its marker, plus one when a launch of stage was still open (no
+// end row after its start) when the marker was written, as the manifest
+// guard counts the execute entry open at the marker (review 1 F2).
+func (s Split) Attempts(rows []Row, stage string) int {
+	n := Attempts(s.Scope(rows), stage)
+	if s.Marker < 0 {
+		return n
+	}
+	open := false
+	for _, r := range rows[:s.Marker] {
+		if r.Stage != AttemptStage {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(r.Change, "attempt_started="):
+			open = strings.Contains(" "+r.Change+" ", " stage="+stage+" ")
+		case strings.HasPrefix(r.Change, "attempt_ended="):
+			open = false
+		}
+	}
+	if open {
+		n++
+	}
+	return n
+}
+
 // HasOverride reports whether the manifest holds Alexis's override line for
 // execute attempt n: of the current PR for a split item, of the item otherwise.
 func (s Split) HasOverride(manifest []byte, n int) bool {
@@ -99,7 +142,7 @@ func (s Split) HasOverride(manifest []byte, n int) bool {
 		return HasOverride(manifest, n)
 	}
 	re := regexp.MustCompile(fmt.Sprintf(`(?m)^Override: PR %d execute attempt %d, Alexis \d{4}-\d\d-\d\d, https://\S+$`, s.PR, n))
-	return re.Match(manifest)
+	return re.Match(Body(manifest))
 }
 
 // OverrideLine is the line the refusal asks for.

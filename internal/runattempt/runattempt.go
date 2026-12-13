@@ -1119,7 +1119,7 @@ func prepareClock(f flags, o Opts) (*attemptClock, error) {
 		if serr != nil {
 			return nil, fail(NotReady, "the manifest %s: the split plan: %v", f.manifest, serr)
 		}
-		if n := clock.Attempts(sp.Scope(rows), "execute") + 1; n > b.RetryBudget && !sp.HasOverride(mb, n) {
+		if n := sp.Attempts(rows, "execute") + 1; n > b.RetryBudget && !sp.HasOverride(mb, n) {
 			return nil, fail(NotReady, "this would be execute attempt %d%s; factory.yaml retry_budget is %d, and an attempt stopped at its limit counts (#138 D8). A later attempt needs Alexis's override line '%s'", n, sp.What(), b.RetryBudget, sp.OverrideLine(n))
 		}
 	}

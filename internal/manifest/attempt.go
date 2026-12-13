@@ -33,6 +33,11 @@ entry that was open when the row was written. The override names the PR:
 A marker past the plan, out of order, unreadable, or with no plan, and two
 plan lines, are refused: a PR beyond the plan needs Alexis.
 
+The plan and override lines are read in the body only (after the
+frontmatter), as manifest.sh's guard read them before it moved to Go.
+
+A lone --help after attempt prints this text and exits 2, never 0 (0 means
+the attempt may open).
 Exit 0: the attempt may open (one "manifest: execute attempt <n>" line on
 stdout). Exit 2: refused, or the manifest, its log or factory.yaml can't be
 read (one "manifest: " line on stderr). Exit 3: refused pin.
