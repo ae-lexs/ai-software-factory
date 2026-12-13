@@ -56,6 +56,31 @@ chmod +x "${T}/binmove/c.dat"; g "${T}/binmove" add c.dat; g "${T}/binmove" comm
 git clone -q "file://${T}/mixed" "${T}/cfg"
 g "${T}/cfg" config log.showRoot false; g "${T}/cfg" config diff.renames false
 printf '[log]\n\tshowRoot = false\n[diff]\n\trenames = false\n' >"${T}/global.gitconfig"
+# factory#197 review 2 F1: a typechange (file to symlink, or back) whose blob id
+# stays the same: the file's content is exactly the path the symlink names.
+# git log -p shows it as a delete plus an add, so gitleaks counts it; the raw
+# line is T with old blob = new blob. 5 commits, all content: f, f, add l,
+# l to a symlink, l back to a file.
+git init -q -b main "${T}/tchange"
+echo 1 >"${T}/tchange/f"; g "${T}/tchange" add f; g "${T}/tchange" commit -q -m c1
+echo 2 >"${T}/tchange/f"; g "${T}/tchange" add f; g "${T}/tchange" commit -q -m c2
+printf f >"${T}/tchange/l"; g "${T}/tchange" add l; g "${T}/tchange" commit -q -m add-l
+rm "${T}/tchange/l"; ln -s f "${T}/tchange/l"; g "${T}/tchange" add l; g "${T}/tchange" commit -q -m file-to-symlink-same-blob
+rm "${T}/tchange/l"; printf f >"${T}/tchange/l"; g "${T}/tchange" add l; g "${T}/tchange" commit -q -m symlink-to-file-same-blob
+# Review 2 F1 (c, d): the typechange's count must not cancel a skipped content
+# commit. c1 (text), a binary-only commit gitleaks can't read, l to a symlink
+# (same blob), f changed: 4 content commits, gitleaks counts 3.
+git init -q -b main "${T}/tmask"
+echo 1 >"${T}/tmask/f"; printf f >"${T}/tmask/l"; g "${T}/tmask" add f l; g "${T}/tmask" commit -q -m c1
+printf '\000\001\002' >"${T}/tmask/b.dat"; g "${T}/tmask" add b.dat; g "${T}/tmask" commit -q -m binary-only
+rm "${T}/tmask/l"; ln -s f "${T}/tmask/l"; g "${T}/tmask" add l; g "${T}/tmask" commit -q -m file-to-symlink-same-blob
+echo 2 >"${T}/tmask/f"; g "${T}/tmask" add f; g "${T}/tmask" commit -q -m c4
+# Review 2 F2: a symlink turned into an empty file adds no content (gitleaks
+# does not count it). 2 content commits: add f and the symlink l, change f.
+git init -q -b main "${T}/tempty"
+echo 1 >"${T}/tempty/f"; ln -s f "${T}/tempty/l"; g "${T}/tempty" add f l; g "${T}/tempty" commit -q -m c1
+echo 2 >"${T}/tempty/f"; g "${T}/tempty" add f; g "${T}/tempty" commit -q -m c2
+rm "${T}/tempty/l"; : >"${T}/tempty/l"; g "${T}/tempty" add l; g "${T}/tempty" commit -q -m symlink-to-empty-file
 # A git that fails `git log` (every other subcommand is the real git), so the
 # content count can't be read (K1).
 REAL_GIT="$(command -v git)"
@@ -98,6 +123,12 @@ run_case "repo-local showRoot/renames off: still 3 expected (3 of 7)" 0 "${T}/cf
 run_case "repo-local showRoot off: a skipped root commit fails (2 of 3)" 1 "${T}/cfg" "$(scanned 2)" 0
 GIT_CONFIG_GLOBAL="${T}/global.gitconfig" run_case "global showRoot/renames off: still 3 expected (3 of 3)" 0 "${T}/repo" "$(scanned 3)" 0
 GIT_CONFIG_GLOBAL="${T}/global.gitconfig" run_case "global showRoot off: a skipped root commit fails (2 of 3)" 1 "${T}/repo" "$(scanned 2)" 0
+
+run_case "same-blob typechanges are content (5 of 5)"     0 "${T}/tchange" "$(scanned 5)" 0
+run_case "same-blob typechange: a skipped one fails (4 of 5)" 1 "${T}/tchange" "$(scanned 4)" 0
+run_case "typechange can't mask a skipped binary-only commit (3 of 4)" 1 "${T}/tmask" "$(scanned 3)" 0
+run_case "typechange plus binary, all scanned (4 of 4)"   0 "${T}/tmask"   "$(scanned 4)" 0
+run_case "symlink to empty file is not content (2 of 3)"  0 "${T}/tempty"  "$(scanned 2)" 0
 
 # factory#197 review 1 F1: gitleaks gets the log options explicitly, so a repo's
 # config can't drop the root commit or turn rename detection off.
