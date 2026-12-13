@@ -282,11 +282,16 @@ func TestBuild(t *testing.T) {
 // A parent is never queued, whatever its stage, owner or Order: the test
 // the requirement names (a parent with Phase 2 and an Order in range).
 func TestBuildNeverQueuesAParent(t *testing.T) {
+	// An open parent (review 1 F1: the fixture must be open, or the closed
+	// rule hides the parent rule), at each stage the loop runs.
 	for _, stage := range []string{"execute", "review"} {
 		r := Build("acme/factory", "2", []Manifest{{ID: 16, Stage: stage}},
-			map[int]Fields{16: {Number: 16, Phase: "2", Order: 30, HasOrder: true, SubIssues: 1}}, &stubTracker{})
+			map[int]Fields{16: {Number: 16, Phase: "2", Order: 30, HasOrder: true, SubIssues: 1, Open: true}}, &stubTracker{})
 		if len(r.Queue) != 0 {
 			t.Errorf("stage %s: a parent was queued: %+v", stage, r.Queue)
+		}
+		if len(r.Skipped) != 1 || !strings.Contains(r.Skipped[0].Reason, "a parent") {
+			t.Errorf("stage %s: want it skipped as a parent, got %+v", stage, r.Skipped)
 		}
 	}
 }

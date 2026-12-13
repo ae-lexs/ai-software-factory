@@ -56,7 +56,7 @@ says() { # name pattern: stderr of the last run names the reason
 rl='"rateLimit":{"cost":1,"resetAt":"2026-12-13T00:00:00Z"}'
 node() { # number phase order subs [repo] [state]: one Issue item; phase/order "null" for none
   local p o; [[ "$2" == null ]] && p=null || p="{\"name\":\"$2\"}"; [[ "$3" == null ]] && o=null || o="{\"number\":$3}"
-  printf '{"content":{"__typename":"Issue","state":"OPEN","number":%s,"state":"%s","repository":{"nameWithOwner":"%s"},"subIssuesSummary":{"total":%s}},"phase":%s,"order":%s}' "$1" "${6:-OPEN}" "${5:-acme/factory}" "$4" "${p}" "${o}"
+  printf '{"content":{"__typename":"Issue","number":%s,"state":"%s","repository":{"nameWithOwner":"%s"},"subIssuesSummary":{"total":%s}},"phase":%s,"order":%s}' "$1" "${6:-OPEN}" "${5:-acme/factory}" "$4" "${p}" "${o}"
 }
 page() { # file hasNext cursor nodes...
   local f="$1" h="$2" c="$3"; shift 3
