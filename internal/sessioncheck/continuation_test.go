@@ -163,3 +163,17 @@ func TestContinuationEdges(t *testing.T) {
 		t.Fatalf("bad Stage entered: exit %d err %q", code, errs)
 	}
 }
+
+// Review 1 F1: a fresh child inside factory run (the previous prompt ran in
+// another session) passes as a fresh attempt, although run-attempt has
+// already written the child's own run (attempt) execute row.
+func TestFreshChildInsideRun(t *testing.T) {
+	r := good()
+	r.execSession = "wwww-3333"
+	m := manifestWith(exec(ce1)+"    reopened: x\n", exec(ce2)) + r.log() +
+		row("2026-12-13T02:00:30Z", "run (attempt)", "attempt_started=2026-12-13T02:00:30Z stage=execute session="+cu+" soft=x hard=y")
+	code, out, errs := runAttempt(t, m, prompt("wwww-3333", ce1), prompt(cu, ce2))
+	if code != Fresh || !strings.Contains(out, "fresh (previous wwww-3333") {
+		t.Fatalf("exit %d out %q err %q", code, out, errs)
+	}
+}

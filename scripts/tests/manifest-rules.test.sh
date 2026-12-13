@@ -244,6 +244,17 @@ mark "${T}/sp3n/7/manifest.md" 2026-12-05T00:30:00Z 3
 out="$("${MS}" reopen "${T}/sp3n/7/manifest.md" execute "finding" 2>&1)"; rc=$?
 result $(( rc == 2 )) "split: PR 3 attempt 3 with only an item-level override line: refused" "rc=${rc} ${out}"
 
+# Review 1 F3: an override line in the frontmatter (not a comment) does not count.
+mk "${T}/fmo/7" review 2 "threat_class: mistakes
+Override: execute attempt 3, Alexis 2026-12-11, https://github.com/acme/app/issues/7#issuecomment-1"
+out="$("${MS}" reopen "${T}/fmo/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 2 )) "attempt 3 with the override as a frontmatter line: refused" "rc=${rc} ${out}"
+mk "${T}/fmp/7" review 4 "threat_class: mistakes
+${PLAN}"
+mark "${T}/fmp/7/manifest.md" 2026-12-05T04:30:00Z 3
+out="$("${MS}" reopen "${T}/fmp/7/manifest.md" execute "finding" 2>&1)"; rc=$?
+result $(( rc == 2 )) "split: a plan line in the frontmatter is not a plan (the marker is refused)" "rc=${rc} ${out}"
+
 for bad in "split-out-of-order" "no-plan" "two-plans" "bad-marker"; do
   case "${bad}" in
     no-plan)   mk "${T}/spb-${bad}/7" review 1 "threat_class: mistakes"

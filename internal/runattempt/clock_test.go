@@ -414,7 +414,8 @@ sleep 30`)
 func TestSplitRetryBudget(t *testing.T) {
 	plan := "Split plan: 4 PRs, 2026-12-13, https://example.invalid/plan\n"
 	att := func(ts, s string) string {
-		return "| " + ts + " | run (attempt) | attempt_started=" + ts + " stage=execute session=" + s + " soft=x hard=y |\n"
+		return "| " + ts + " | run (attempt) | attempt_started=" + ts + " stage=execute session=" + s + " soft=x hard=y |\n" +
+			"| " + ts + " | run (attempt) | attempt_ended=" + ts + " outcome=exit:0 |\n"
 	}
 	mark := func(ts string, k int) string { return fmt.Sprintf("| %s | split (pr) | pr=%d: part |\n", ts, k) }
 	rows := mark("2026-12-11T09:00:00Z", 1) + att("2026-12-11T09:10:00Z", "a") + att("2026-12-11T10:10:00Z", "a") +

@@ -70,12 +70,23 @@ func TestDecide(t *testing.T) {
 	}
 }
 
-// Proven reads the window between the two entries only: a review before the
-// previous entry doesn't count.
+// Proven reads the window between the two entries only (review 1 F4): an
+// executor row before the previous entry opened doesn't count, nor does a
+// reopen after the attempt's own entry; a review logged before the
+// executor's attempt doesn't count either.
 func TestProvenWindow(t *testing.T) {
-	r := rows(t, review, revEnd, execU, ended, iterOK, reopen)
+	early := "| 2026-12-13T00:30:00Z | run (attempt) | attempt_started=2026-12-13T00:30:00Z stage=execute session=u soft=x hard=y |"
+	r := rows(t, early, ended, review, revEnd, iterOK, reopen)
+	err := Proven(r, "u", time.Date(2026, 12, 13, 1, 0, 0, 0, time.UTC), time.Date(2026, 12, 13, 2, 0, 0, 0, time.UTC))
+	if err == nil || !strings.Contains(err.Error(), "trigger iv") {
+		t.Fatalf("an executor row before the window: %v", err)
+	}
+	if err := Proven(r, "u", time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 13, 2, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("the same rows with the window opened earlier: %v", err)
+	}
+	r = rows(t, review, revEnd, execU, ended, iterOK, reopen)
 	if err := Proven(r, "u", time.Date(2026, 12, 13, 1, 0, 0, 0, time.UTC), time.Date(2026, 12, 13, 2, 0, 0, 0, time.UTC)); err == nil {
-		t.Fatal("a review before the executor's attempt was accepted")
+		t.Fatal("a review logged before the executor's attempt was accepted")
 	}
 	r = rows(t, execU, ended, review, revEnd, iterOK, reopen)
 	if err := Proven(r, "u", time.Date(2026, 12, 13, 1, 0, 0, 0, time.UTC), time.Date(2026, 12, 13, 2, 0, 0, 0, time.UTC)); err != nil {
