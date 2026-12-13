@@ -5,123 +5,123 @@ work_item: ae-lexs/ai-software-factory#141
 created: 2026-12-12
 findings:
   - {id: F1, severity: important, kind: test-gap, status: open}
-  - {id: F2, severity: important, kind: claim-without-proof, status: open}
-  - {id: F3, severity: nice-to-have, kind: test-gap, status: open}
-  - {id: F4, severity: nice-to-have, kind: other, status: open}
+  - {id: F2, severity: important, kind: other, status: open}
+  - {id: F3, severity: nice-to-have, kind: docs-code-mismatch, status: open}
+  - {id: F4, severity: nice-to-have, kind: test-gap, status: open}
 ---
 
 # Work item 141: review against the ticket
 
-**Spec source:** issue #141 and its approved spec (gate comment https://github.com/ae-lexs/ai-software-factory/issues/141#issuecomment-7607309394). **Diff:** PR #194, `main...4d999f823d5a793c49a9aaebccdbd16bfdc52f6d`.
-**Reviewer:** fresh-context Claude reviewer, 2026-12-12, given the spec, the issue, the PR body, the diff and review 1 (`docs/work/141/review.md` on the branch), with a full clone at the head. **Attempt:** 2
+**Spec source:** issue #141 (body, the [spec gate](https://github.com/ae-lexs/ai-software-factory/issues/141#issuecomment-7607214210), its [approval](https://github.com/ae-lexs/ai-software-factory/issues/141#issuecomment-7607309394), and the [leaf-only requirement](https://github.com/ae-lexs/ai-software-factory/issues/141#issuecomment-7642523882)); the approved spec, template v0.1. **Diff:** PR #195, `main...7dbc8d417b839549c501e57f4e9441b64a53bcb1` (base `4516959`, PR 1, #194).
+**Reviewer:** fresh-context reviewer agent, 2026-12-12, full context (the issue and its comments, the approved spec, the PR body, the diff, and the repo at the head). **Attempt:** 1
 
-**Scope.** PR 1 of #141's split: the two tracker reads (`tracker-gh.sh queue-fields` and `sub-issues`), their adapter contract rows and their tests. That is spec DoD row 3 and the test-plan row for `queue-fields` (A2 (a) with Alexis's condition). The Go queue, the continuation check, the run loop and the other documents land in later PRs and are not judged here.
-
-**Threat class:** `mistakes` (an honest but mistaken agent; input the factory itself produces).
+Scope judged: PR 2 of #141's split. `factory queue --phase N OWNER/REPO` (spec D1, D2), the leaf-only rule and `factory queue --leaf`, the factory-run skill's step-1 leaf check, the STATE column of `tracker-gh.sh queue-fields`, and pin 0.12.0. The continuation check (D4, D5), rules 6-7, the run loop, the run report and the other documents are later PRs and are not flagged here. Threat class: `mistakes`.
 
 ## Step zero: grade the spec
 
 | Check | Result |
 |---|---|
-| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Present |
-| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | A1 and A2 answered by Alexis (gate comment above); D1-D15 decided with evidence |
-| Definition of done: each item tagged and naming an artifact; Documents row present | Yes; row 3 names `adapters/tracker.md`, `adapters/github-issues.md`, `scripts/tracker-gh.sh`; row D present |
+| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Yes: all seven |
+| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | Yes: A1 and A2 answered by Alexis (2026-12-10); D1-D15 decided with evidence; the label was removed at the gate |
+| Definition of done: each item tagged and naming an artifact; Documents row present | Yes: items 1-6 tagged pre-merge or test env, each with an artifact; row D present |
 
-**Grade:** usable as is (unchanged from review 1). The leaf-only requirement on #141 (https://github.com/ae-lexs/ai-software-factory/issues/141#issuecomment-7642523882) explains the `SUB_ISSUES` column and the `sub-issues` op.
+**Grade:** usable as is. The leaf-only requirement was added to the issue after the gate (2026-12-11); it is read from the issue body and comment, not from the spec.
 
 ## Diff stat
 
 | Area | Files | Inside the predicted set? |
 |---|---|---|
-| Adapter script | `scripts/tracker-gh.sh` (+110) | yes (DoD 3) |
-| Contract docs | `adapters/tracker.md`, `adapters/github-issues.md` | yes (DoD 3) |
-| Tests | `scripts/tests/tracker-gh-queue.test.sh` (new, 210 lines, 61 rows) | yes (test plan row) |
-| Review record | `docs/work/141/review.md` (review 1) | yes (stages/review.md Outputs) |
+| Queue package (new) | `internal/queue/queue.go`, `internal/queue/cmd.go`, `internal/queue/queue_test.go`, `internal/queue/cmd_test.go` | yes (DoD 1 names `internal/queue/`) |
+| CLI and wrapper | `cmd/factory/main.go`, `scripts/queue.sh` | yes |
+| Tracker adapter (STATE column) | `scripts/tracker-gh.sh`, `scripts/tests/tracker-gh-queue.test.sh`, `adapters/tracker.md`, `adapters/github-issues.md` | yes (DoD 3) |
+| Skill | `skills/factory-run/SKILL.md` | yes (DoD D; the leaf-only requirement) |
+| Pin | `factory.yaml` | yes (Go change) |
 
-Attempt 2 (`03c46ed`, `4d999f8`) changes the test suite, one sentence of `adapters/tracker.md` and the script's header exit lines. The code of both ops is unchanged since `e0b7d30`.
+12 files, +1033 / -18. Nothing outside the scope note.
 
 ## Red-first proof
 
 | Red commit | Failing output | Precedes the first implementation commit? |
 |---|---|---|
-| [`48a9164`](https://github.com/ae-lexs/ai-software-factory/commit/48a9164) | Reproduced in review 1: `tracker-gh-queue: 4 passed, 26 failed`; the ops did not exist | yes: `48a9164`, then `66ee035`, `e0b7d30` |
-| Attempt 2 ([`03c46ed`](https://github.com/ae-lexs/ai-software-factory/commit/03c46ed656f73efe6090d1e61a47d1e6a12d935d)) | Test-only: the new rows target review 1's mutants. Re-run by this reviewer: 11 of review 1's 12 mutants now fail the suite; one survives (F2) | n/a (no code change) |
-
-## Review 1 findings on this head
-
-| Review 1 | Fixed? | Evidence |
-|---|---|---|
-| F1 `sub-issues` refusal branches untested | Partly. (1)-(5) fixed: deleting the `errors` check, treating a null `subIssues` as a leaf, deleting the list-shape check, deleting the node-shape check, or replacing `read_rc` with `refuse` each now fails 2-3 rows. **(6) not fixed**: deleting the `totalCount > 100` check still leaves 61/61 (F1 (4), F2 below) | mutation of `scripts/tracker-gh.sh` at `4d999f8` |
-| F2 `queue-fields` refusal branches untested | Yes. Each of the six mutants (node null on page 2, `. == floor`, the cached id read, response not an object, item not an object, issue with no repository) now fails at least one row, the `says` rows naming the message | same |
-| F3 PR-body claims without a link | Yes. Gate, live read and the attempt-2 mutant run carry `(no link: reason)`; CI and the secret scan are linked to runs on `4d999f8`; the stale "to be read" CI line is gone | PR #194 body, Verification |
-| F4 the parsing check misses keyword prefixes | Yes. The pattern now covers `while`, `until`, `if`, `elif`, `then`, `do`, `else`, `!`, `{` and `IFS=`, and the row requires all six probes to match. Other ways around it remain (F3) | `scripts/tests/tracker-gh-queue.test.sh`, the parsing row |
-| F5 Project ids unreadable has no row | Yes. Rows for zero and two open Projects; the `\|\| exit 0` mutant fails 4 rows | same |
-| F6 recorded exception and the test changed after red | Yes. "Recorded exceptions: one" names the `jq` vs `gh --jq` difference with its reason; Red first says the green commit rewrote the parsing check and renamed two rows | PR #194 body, Summary and Red first |
-| F7 doc gaps | Yes. `adapters/tracker.md` Permissions says the two list reads look at the whole board and change nothing; the header exit list covers the reads' exit 2 | `adapters/tracker.md`, `scripts/tracker-gh.sh` header |
+| `3f662dc` | Re-run here: `go test ./internal/queue/` fails `TestParseFields`, `TestReadManifests`, `TestReadManifestsUnreadable`, `TestBuild`, `TestLeaf` against the stub, as the PR body says; `tracker-gh-queue.test.sh` 61/61 (unchanged suite) | yes (before `f829c4b`) |
+| `64f4fc8` | Re-run here: the queue package does not build (no `Fields.Open`); `tracker-gh-queue.test.sh` 60 passed, 4 failed (the TSV row without STATE, the MERGED refusal and its message, the no-state refusal), as the PR body says | yes (before `7dbc8d4`) |
 
 ## Claims checked against the diff
 
-| Ticket / PR claim | Where it holds | Result |
+| Ticket claim | Where it holds | Result |
 |---|---|---|
-| One paged GraphQL query, 100 a page, through `call` (budget, ledger, back-off) | `queue_fields`, `Q_QUEUE`; rows "one query per page (2)", "each page in the ledger" | holds |
-| `NUMBER<TAB>PHASE<TAB>ORDER<TAB>SUB_ISSUES`; PRs, drafts, other repos' issues skipped; repo match ignores case | `JQ_ROWS`; the good-read row (removing `ascii_downcase` fails it) | holds |
-| Rows print only after every page passed | `rows` accumulated, printed after the loop; printing per page fails 3 rows | holds |
-| Empty, malformed or failed read is exit 2, `REFUSED`, nothing on stdout; deferred and budget stay exit 4 | `refuse`, `read_rc`; both ops' exit-4 rows | holds |
-| `sub-issues`: lines per child, none for a leaf; more than 100 or a disagreeing count refused | `JQ_SUBS` | holds in code; the `> 100` branch has no row that reaches it (F1 (4)) |
-| "each of the review's 12 mutants ... Against the new suite, every one fails" | re-run at `4d999f8` | **does not hold**: the `> 100` mutant survives (F2) |
-| "The suite has 61 rows"; the parsing check "catches 6 probes" | `tracker-gh-queue: 61 passed, 0 failed`, reproduced on the head | holds |
-| Gate PASS and CI 6/6 green on `4d999f8` | CI run https://github.com/ae-lexs/ai-software-factory/actions/runs/49050284235 and secret scan https://github.com/ae-lexs/ai-software-factory/actions/runs/49050284277 (all six checks pass) | holds |
+| Queue: Phase = N, stage execute or review, no owner, every blocker CLOSED (D1, D2) | `internal/queue/queue.go` (`Build`, `blocked`) | holds |
+| Order by `Order`, then number, unset last | `queue.go` (`Build`, the `sort.SliceStable`); `TestBuild` queue `[31 30 33 42 32]` | holds |
+| A blocker that can't be read keeps the item out (D2) | `queue.go` (`blocked`): not `OWNER/REPO#N`, a read error, a state other than OPEN/CLOSED; `TestBuild` #43, #44, #54 | holds |
+| A manifest that can't be read keeps the item out (K1) | `queue.go` (`ReadManifests`, `readOne`): not a regular file, id or repo not the folder's, no stage, owner or `blocked_by` of the wrong shape; duplicate keys refused by `internal/yamlio` (`Mapping`) | holds |
+| Items at other stages listed as not run (D1) | `queue.go` (`Build`, `NotRun`); `TestBuild` #45 | holds |
+| A closed issue is never queued (#141 body, "Stage ≠ done") | `queue.go` (`Build`, `case !f.Open`); `scripts/tracker-gh.sh` (jq: state must be OPEN or CLOSED); `TestBuild` #66-#69; shell rows 48-49 | holds |
+| `queue-fields`: parsing only through `--jq`, malformed output exit 2, nothing printed (A2 a) | `scripts/tracker-gh.sh` (`Q_QUEUE`, the jq filter); `tracker-gh-queue.test.sh` 64/64 | holds |
+| The queue never selects a parent: "an issue with sub-issues, or listed as a parent in the MVP requirements" ([requirement](https://github.com/ae-lexs/ai-software-factory/issues/141#issuecomment-7642523882)) | `queue.go` (`Build`): `SubIssues > 0` only | half holds (F2) |
+| Test: a parent with Phase 2 and an Order in range is skipped | `TestBuild` #16 (execute) holds; `TestBuildNeverQueuesAParent` is vacuous | partly (F1) |
+| `/factory-run` on a parent refuses, naming its children | `queue.go` (`Leaf`), `cmd.go` (`Run --leaf`), `skills/factory-run/SKILL.md` step 1; `TestLeaf`, `TestRunRefusals` | holds |
+| A sub-issue read that fails refuses, so a parent never reads as a leaf | `queue.go` (`Leaf`); `cmd.go` (`Exec.SubIssues` refuses a line that isn't `OWNER/REPO#N`) | holds |
+| Exit codes 0/2/3/4; 4 when `tracker-gh.sh` exits 4 | `cmd.go` (`Exec.run`, `codeOf`); `TestRunRefusals` (through the stub) | holds; the real mapping untested (F4) |
+| Pin 0.11.0 → 0.12.0 | `factory.yaml` | holds |
+| PR-body test counts: "17 manifests and 17 board rows", "18 refusals" | `internal/queue/queue_test.go` | does not hold (F3) |
 
-## Definition of done (pre-merge items, this PR's scope)
+## Definition of done (pre-merge items)
 
 | # | Item | Evidence | Met? |
 |---|---|---|---|
-| 3 | `queue-fields` in the contract and `tracker-gh.sh`; parsing only through `gh --json`/`--jq`; empty or malformed output exits 2; its fail-closed test | contract rows in both adapter docs; op and 61 rows in the diff; the `jq`-program difference is a recorded exception in the PR body | Met in substance; some refusal checks pass their rows only by accident (F1) |
-| D | Documents for this PR: `adapters/tracker.md`, `adapters/github-issues.md`, the script header | updated and matching the code (review 1 F7 fixed) | yes |
+| 1 | The queue part of `factory run` (`internal/queue/`), unit tests green | `go test ./internal/queue/ ./cmd/factory/` ok at `7dbc8d4` (run here, the Makefile's `GO_IMAGE`); CI 6/6 on the head | yes for this PR's part; loop, claim, decision function, stop-the-line and report are later PRs |
+| 3 | `queue-fields` with STATE, parsing through jq, exit 2 on malformed | `scripts/tracker-gh.sh`; `scripts/tests/tracker-gh-queue.test.sh` 64/64 | yes |
+| 5 | Fail-closed rows for every new refusal (Go table, since #101's `fail-closed.tsv` has not landed) | `TestParseFieldsRefuses` (21 rows), `TestReadManifestsUnreadable`, `TestRunRefusals` (15) | yes |
+| Leaf | The leaf-only requirement | see F1, F2 | partly |
+| D | Documents: `skills/factory-run/SKILL.md`, `adapters/tracker.md`, `adapters/github-issues.md`, `scripts/tracker-gh.sh` header, `factory queue --help`, `cmd/factory` usage | each matches the code (checked line by line against `Build`, `ParseFields`, the jq filter) | yes for this PR's documents; the rest of row D is a later PR |
 
 ## Lenses
 
 | Lens | Hit? | Where |
 |---|---|---|
-| L1 Generic equality on crypto key types | no | no Go code or key types in the diff |
-| L2 A PR claim without a link to its source | no | every checkable claim has a link, an issue or commit reference, or `(no link: reason)`; one claim is linked-by-reproduction but wrong (F2) |
-| L3 Reading outside the handed set | no | this review ran with a full clone and the issue, as its brief directed (see Read scope) |
+| L1 Generic equality on crypto key types | no | no key types in the diff |
+| L2 A PR claim without a link to its source | no | claims link a commit, file, issue or CI run, or carry `(no link: reason)` (gate log, live run); the stale counts are F3, a wrong claim, not an unlinked one |
+| L3 Reading outside the handed set | n/a | no handed set for this review; see Read scope |
 
 ## Findings
 
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | important | test-gap | Refusal checks whose rows pass only because another check refuses the same input, so the check itself can be deleted with every row green. Instances: (1) `queue-fields`, `items.nodes is not a list`: the only row serves `nodes: {}` on page 1, which then refuses as an *empty read*. On page 2 the mutant fails open: a good page 1 followed by a page with `nodes: {}` prints page 1's rows and exits 0, a partial board, the same pattern review 1 rated important (its F2 (1)). The head refuses it (`malformed Project page (... items.nodes is not a list)`). (2) `queue-fields`, `a next page with no endCursor`: the row passes because `jq -r` turns the null cursor into the string `null` and the stub has no `page-null` file, so the next call fails. (3) `sub-issues`, `the response is not an object`: no row; a non-object is refused anyway because `has("errors")` errors on it. (4) `sub-issues`, `more than 100 sub-issues`: the 101 fixture has 0 nodes, so the count check refuses it first (review 1 F1 (6), not fixed). With 101 nodes the head refuses, and the mutant prints all 101 lines. | Mutation of `scripts/tracker-gh.sh` at `4d999f8`: deleting each of the four checks leaves `tracker-gh-queue: 61 passed, 0 failed`. Direct runs with the suite's `gh` stub: (1) page 2 `nodes: {}`: head exit 2, mutant prints `11\t\t\t0` exit 0; (4) 101 nodes: head refuses, mutant prints 101 lines | open: one row each (page 2 `nodes: {}`; a `says` row for the endCursor message; `[1,2]` for `sub-issues` with a `says` row; 101 real nodes) |
-| F2 | important | claim-without-proof | PR body, Attempt 2: "each of the review's 12 mutants passed the attempt-1 suite (30/30). Against the new suite, every one fails, with 1 to 4 rows each". One of the 12, deleting the `totalCount > 100` check (review 1 F1 (6)), still passes 61/61 on `4d999f8`. The claim carries a valid `(no link: ...)` with reproduction steps, and following them disproves it. | Mutation run above; PR #194 body | open: fix the row (F1 (4)) or correct the sentence |
-| F3 | nice-to-have | test-gap | The "parsing only through jq" row is a word-pattern heuristic and misses other ways to parse the response by hand in either op: `mapfile`/`readarray`, the bash regex test (`=~`), parameter expansion (`${out#*:}`), or another interpreter (`python3 -c`). None is used today. | Each of those five lines, tested against the row's pattern, does not match | open: list what the row does not catch in its comment, or widen it |
-| F4 | nice-to-have | other | PR body, Red first: "Green: [`66ee035`]." is a bracketed SHA with no URL, so it renders as literal brackets. The bare SHA still satisfies L2. | PR #194 body | open: PR-body fix |
+| F1 | important | test-gap | `TestBuildNeverQueuesAParent`, "the test the requirement names", no longer tests the parent rule. Its `Fields` has no `Open: true`, so since `7dbc8d4` the parent reads as a closed issue and is skipped as stale before the parent check runs. With the parent case deleted from `Build`, the test still passes. No other test has a parent at stage `review` (`TestBuild` has #16 at execute and #82 at context), so the mutation `case f.SubIssues > 0 && m.Stage != "review":` passes the whole suite. The PR body says the test covers "execute and review". | `internal/queue/queue_test.go` (`TestBuildNeverQueuesAParent`); mutations run here with the Makefile's `GO_IMAGE`: parent case removed, `TestBuildNeverQueuesAParent` PASS; review-only exemption, `go test ./internal/queue/` ok | open. Fix: set `Open: true` in that test (and add an owned and an unowned variant), so it fails when the parent case is removed |
+| F2 | important | other | The requirement defines a parent as "an issue with sub-issues, or listed as a parent in the MVP requirements". The code reads only the sub-issue count (`queue-fields` SUB_ISSUES, `tracker-gh.sh sub-issues`), so an issue that is listed as a parent but has no linked sub-issues would be queued and claimed by an unattended run. The PR body restates the rule as sub-issues only and says "Recorded exceptions: none", so the narrowing is neither implemented nor recorded. On today's board every parent the live run names (#16, #79, #82, #145, #158, #176) has sub-issues, so no real instance is known. | [requirement](https://github.com/ae-lexs/ai-software-factory/issues/141#issuecomment-7642523882); #141 body, Done; `internal/queue/queue.go` (`Build`, `Leaf`); PR #195 body, "Recorded exceptions" | open. Fix: either record on #141 that a linked sub-issue is the one definition of a parent (and that listing a parent means linking its children), or read the other source too |
+| F3 | nice-to-have | docs-code-mismatch | The PR body's Verification counts are stale from before `7dbc8d4`: `TestBuild` has 19 manifests and 21 board rows, not 17 and 17 (it asserts 16 phase-2 items), and `TestParseFieldsRefuses` has 21 refusals, not 18. | `internal/queue/queue_test.go` (`TestBuild`, `TestParseFieldsRefuses`); PR #195 body, Verification | open |
+| F4 | nice-to-have | test-gap | Two test seams read differently from the real input. (a) `node()` in the shell suite prints `"state"` twice in one object (`"state":"OPEN"`, then `"state":"%s"`); the CLOSED and MERGED rows pass only because jq keeps the last key. (b) `Exec`, the real tracker, has no test: the exit-4 to `Deferred` mapping, `IssueState`'s newline trim and `SubIssues`' line check are reached only through the stub. Each mutation tried there still fails closed (a refusal, never a queued item). | `scripts/tests/tracker-gh-queue.test.sh` (`node`); `internal/queue/cmd.go` (`Exec`) | open |
 
-**Safety.** None of the findings is a safety finding. Both ops are read only. A test gap or a wrong sentence in the PR body cannot lose data, leak a secret, change repos or infrastructure destructively, or get around a guard, so none is safety under stages/review.md, in or out of the `mistakes` class. The fail-open in F1 (1) and (4) is in the *mutants*, not the code: the head refuses each case.
+Safety (stages/review.md, threat class `mistakes`): none of the four is a safety finding. F1 and F4 are test gaps on code that is correct at this head. F2 could let a parent be claimed, which is a quality and cost gap; it loses no data, leaks nothing, changes no repo destructively and gets around no listed guard.
 
-**Verdict.** F1 and F2 are important and open, so this review does not pass on its own terms. Under the landing condition that applies from review attempt 2 on (nothing critical, no in-class safety finding), there is nothing that blocks the merge. Both open kinds (`test-gap`, `claim-without-proof`) were also reported in review 1.
+Mutations that were caught (each fails `go test ./internal/queue/`): the closed-issue case removed; the owner case disabled; the repo check removed; the regular-file check removed; the parent case for an issue with no manifest removed.
+
+Real-input risk (an item that should be kept out getting queued): checked for closed, parent, owned, blocked, unreadable-blocker and unreadable-manifest items, including duplicate frontmatter keys (refused by `internal/yamlio`), null and non-scalar `blocked_by` items (refused by `refRE`), a blocker state other than OPEN or CLOSED, and a symlinked work folder (ignored). Apart from F2, none gets queued.
 
 ## Read scope
 
 | Source | Why read | Relied on (finding or verdict) |
 |---|---|---|
-| Issue #141 and its comments | the brief names it; the leaf-only requirement comment | context for step zero only |
-| Full clone of the repo at `4d999f8` (and review 1 on the branch) | to run the suite, the mutations and the direct probes | yes: F1, F2, F3, red-first table. Each result can be reproduced from the PR's commits |
-| PR #194 checks (`gh pr checks`) | the CI claim | the claims table only |
+| Issue #141, body and comments | the ticket, the requirement, the S5 notes | yes (F2, the scope) |
+| The approved spec (D1, D2, test plan, DoD) | step zero, claims | yes |
+| PR #195 body | the claims | yes (F1, F3) |
+| The repo at `7dbc8d4`, `3f662dc`, `64f4fc8` | diff, tests, red runs, mutations | yes |
+| `stages/review.md`, `standards/review-lenses.md`, `standards/hooks-and-checks.md`, `templates/review.md` | the rules | yes |
+| The maintainer's requirements list, read only to see whether today's listed parents have sub-issues | F2's "no real instance" | yes (F2's severity only) |
 
 ## Raise the bar (not blocking)
 
-- A row helper that applies a mutant and checks the suite fails would make "every refusal has its own row" something the suite proves, rather than something each review reruns.
-- `JQ_PAGE`, `JQ_ROWS` and `JQ_SUBS` repeat `bad` and the object/`errors` prelude. One shared jq module would give the next read the same checks.
+- `factory queue --help`'s `skipped` line lists "a parent, held by a session, blocked, unreadable" but not the stale closed issue, which the help states two lines below.
 
 ## Gate
 
 - [ ] `review.md` committed on the PR head
-- [ ] No open critical or important findings (F1, F2 open)
-- [x] Every document in this PR's scope updated and matching the code
-- [ ] Head still green after this commit: to be read after the commit
+- [ ] No open critical or important findings
+- [x] Every document in the definition of done updated and matching the code (this PR's part)
+- [ ] Head still green after this commit: <check run link>
 
 ## Changelog
 
 | Date | Change |
 |---|---|
-| 2026-12-12 | Review attempt 2 of PR #194 against #141: review 1 F2-F7 fixed, F1 fixed except its instance (6); new F1-F4. |
+| 2026-12-12 | Review attempt 1 of PR #195 against #141. |
