@@ -147,9 +147,18 @@ body="$(sed -n '/^queue_fields() {/,/^}/p; /^sub_issues() {/,/^}/p' "${G}")"
 # if, elif, then, do, else) or ! or {, plus any IFS= (review 1 F4).
 cmd='(^|[|;&({]|\$\(|!|\b(while|until|if|elif|then|do|else))[[:space:]]*(awk|sed|cut|grep|read|tr|head|tail)([[:space:]]|$)|IFS='
 caught=0
-for probe in 'x="$(cut -f1 <<<y)"' 'while read -r x; do :; done' 'if grep -q x <<<y; then :; fi' '{ awk 1; }' '! sed q' 'IFS=: v=1'; do
+probes="$(cat <<'PROBES'
+x="$(cut -f1 <<<y)"
+while read -r x; do :; done
+if grep -q x <<<y; then :; fi
+{ awk 1; }
+! sed q
+IFS=: v=1
+PROBES
+)"
+while IFS= read -r probe; do
   grep -Eq "${cmd}" <<<"${probe}" && caught=$((caught+1))
-done
+done <<<"${probes}"
 if [[ -n "${body}" ]] && ! grep -Eq "${cmd}" <<<"${body}" && [[ ${caught} -eq 6 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
 printf '%-4s %-60s\n' "${s}" "queue_fields, sub_issues: parsing only through jq (the check catches 6 probes)"
 
