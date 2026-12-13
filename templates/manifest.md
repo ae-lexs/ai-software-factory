@@ -56,6 +56,15 @@ Leaving a stage:
 - A deferred gate item is not evidence. Link the deferral (Alexis's note and its
   follow-up issue) and say so in the log.
 
+Split items (#141). An item split into PRs that each merge on their own gets
+stages.execute.retry_budget execute attempts per planned PR. It declares the
+plan on one line of the body, written at the start of the line:
+  Split plan: <n> PRs, <YYYY-MM-DD>, <https link to the decision>
+and opens each planned PR with a log row:
+  manifest.sh log MANIFEST 'split (pr)' 'pr=<k>: <title>'
+Its override line names the PR: Override: PR <k> execute attempt <n>, ...
+A PR beyond the plan needs Alexis (factory manifest attempt --help).
+
 Owner. A session claims the item before it starts a stage and releases it
 when the stage closes: scripts/claim.sh claim|release <this file>. A session
 that finds `owner` set to another session stops and reports; it never takes

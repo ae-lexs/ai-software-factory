@@ -29,7 +29,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/ae-lexs/ai-software-factory/internal/clock"
+	"github.com/ae-lexs/ai-software-factory/internal/continuation"
 	"github.com/ae-lexs/ai-software-factory/internal/shconfig"
 	"github.com/ae-lexs/ai-software-factory/internal/yamlio"
 )
@@ -66,6 +69,19 @@ Usage: session-check.sh PREVIOUS_PROMPT [CURRENT_SESSION_ID]
                       execute rule 7, #188) or another. A name
                       with no number, a non-regular file, a duplicate number or
                       no prompt refuses with a message.
+                      Inside factory run (the newest prompt's **Continues:**
+                      names a prompt, or this session has a run (attempt)
+                      execute row in the manifest) a same-session previous
+                      prompt passes only when Continues names it exactly, it
+                      ran in this session, and the log between the two Stage
+                      entered times holds: this session's run (attempt)
+                      execute row; after it a review row from another session
+                      that ended outcome=exit:0; a reopen to execute after
+                      that; no row going to spec; and a last run (iteration)
+                      row with repeated=[], no kind other and moved=yes
+                      (execute rule 7 b, factory#141 D4). Continues on the
+                      first prompt refuses. A log row that can't be read is
+                      exit 2.
   CURRENT_SESSION_ID  defaults to $FACTORY_SESSION_ID, then $CLAUDE_CODE_SESSION_ID
 
 The field (#41 D1 a; #102 D2 a): on the first line holding **Ran in session:**,
@@ -99,8 +115,9 @@ const usageLine = "usage: session-check.sh PREVIOUS_PROMPT|none [CURRENT_SESSION
 
 // Placeholders the template leaves in an unfilled prompt.
 const (
-	sessionPlaceholder = "<session id>"
-	enteredPlaceholder = "<stage entered>"
+	sessionPlaceholder   = "<session id>"
+	enteredPlaceholder   = "<stage entered>"
+	continuesPlaceholder = "<continued prompt, or none>"
 )
 
 // ErrUnreadable is returned when a file can't be read as a regular file.
@@ -544,9 +561,76 @@ func (c checker) attempt(target string) int {
 		fmt.Fprintf(c.stderr, "session-check: FAILED. %s (the newest prompt) has Stage entered '%s', but the current execute entry was entered %s; this attempt needs a new compiled prompt (prompt-execute-%d.md, scripts/factory-new.sh compiled-prompt, written after the execute entry opens).\n", own.Path, shown, entered, own.N+1)
 		return NotFresh
 	}
+	cont := Field(ownContent, "Continues", continuesPlaceholder)
+	if cont == "none" {
+		cont = ""
+	}
 	if len(list) > 1 {
-		return c.checkPrevMode(list[len(list)-2].Path, true)
+		return c.continuation(content, ownContent, list[len(list)-2], own, cont)
+	}
+	if cont != "" {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s (the newest prompt) says Continues: %s, but it is the first prompt of execute.\n", own.Path, cont)
+		return NotFresh
 	}
 	fmt.Fprintf(c.stdout, "session-check: first prompt of execute, %s in session %s\n", filepath.Base(own.Path), c.cur)
+	return Fresh
+}
+
+// continuation is --attempt's check of the previous prompt (factory#141 D4,
+// rule 7 b). An attempt inside `factory run` (its prompt names the previous
+// one in **Continues:**, or the previous attempt ran as a coordinator child in
+// this session, a run (attempt) execute row with this session) continues only
+// on the coordinator's record (continuation.Proven); every other same-session
+// case there is refused. A hand session keeps rule 7 (a): the previous prompt
+// may have run in this session (#188).
+func (c checker) continuation(manifest, ownContent string, prev, own Prompt, cont string) int {
+	rows, err := clock.Rows([]byte(manifest))
+	if err != nil {
+		fmt.Fprintf(c.stderr, "session-check: the manifest's log can't be read: %v; refused\n", err)
+		return Usage
+	}
+	atts, err := continuation.Attempts(rows)
+	if err != nil {
+		fmt.Fprintf(c.stderr, "session-check: the manifest's log can't be read: %v; refused\n", err)
+		return Usage
+	}
+	child := false
+	for _, a := range atts {
+		if a.Stage == "execute" && a.Session == c.cur {
+			child = true
+		}
+	}
+	if cont == "" && !child {
+		return c.checkPrevMode(prev.Path, true)
+	}
+	want := strings.TrimSuffix(filepath.Base(prev.Path), ".md")
+	if cont == "" {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. Session %s ran an execute attempt of this item as a factory run child, and %s has no Continues field; inside factory run a continuation names its previous prompt (Continues: %s) and needs the coordinator's record (execute rule 7 b, factory#141 D4).\n", c.cur, own.Path, want)
+		return NotFresh
+	}
+	if cont != want {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s says Continues: %s, but the previous prompt is %s.\n", own.Path, cont, want)
+		return NotFresh
+	}
+	prevContent, err := readText(prev.Path)
+	if err != nil {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s (the previous prompt) can't be read as text (%v), so the continuation can't be proven.\n", prev.Path, err)
+		return NotFresh
+	}
+	if ran := Field(prevContent, "Ran in session", sessionPlaceholder); ran != c.cur {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s says Continues: %s, but that prompt ran in session %q, not this one (%s); a continuation is the same session.\n", own.Path, cont, ran, c.cur)
+		return NotFresh
+	}
+	pe, perr := time.Parse(time.RFC3339, Field(prevContent, "Stage entered", enteredPlaceholder))
+	oe, oerr := time.Parse(time.RFC3339, Field(ownContent, "Stage entered", enteredPlaceholder))
+	if perr != nil || oerr != nil {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. The Stage entered of %s or %s is not an RFC 3339 time, so the window between the attempts can't be read.\n", prev.Path, own.Path)
+		return NotFresh
+	}
+	if err := continuation.Proven(rows, c.cur, pe, oe); err != nil {
+		fmt.Fprintf(c.stderr, "session-check: FAILED. %s can't continue %s in session %s: %v (execute rule 7 b, factory#141 D4).\n", own.Path, cont, c.cur, err)
+		return NotFresh
+	}
+	fmt.Fprintf(c.stdout, "session-check: continuation (%s continues %s in session %s; the coordinator's record shows a review in another session between them; execute rule 7 b)\n", filepath.Base(own.Path), cont, c.cur)
 	return Fresh
 }

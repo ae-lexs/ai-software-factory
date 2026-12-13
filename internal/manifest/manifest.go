@@ -2,8 +2,10 @@
 // (factory#168, M-2 of #145; ADR-001 D7 item 2). It reads one top-level key of
 // a work item's manifest frontmatter, decoded as YAML through internal/yamlio
 // (ADR-001 D4), and refuses, with exit 2 and its own message, every manifest
-// it can't read instead of reading it as empty (#110). `set` and the other
-// subcommands stay in scripts/manifest.sh (#145 spec D1, D12).
+// it can't read instead of reading it as empty (#110). `attempt` is the
+// execute-attempt guard that manifest.sh's advance and reopen call (#177;
+// per planned PR, factory#141). `set` and the other subcommands stay in
+// scripts/manifest.sh (#145 spec D1, D12).
 package manifest
 
 import (
@@ -69,6 +71,9 @@ scripts/manifest.sh when bin/factory is missing (run make install).
 
 Run it through scripts/manifest.sh, which sets FACTORY_CLONE (the schema is
 read from $FACTORY_CLONE/schemas/manifest.schema.yaml).
+
+factory manifest attempt MANIFEST is the execute-attempt guard that
+manifest.sh advance and reopen call (factory manifest attempt --help).
 `
 
 // IsHelp reports whether args ask for the help text.
@@ -79,20 +84,38 @@ func IsHelp(args []string) bool {
 // ErrRefused wraps every manifest `get` refuses to read.
 var ErrRefused = errors.New("refused")
 
-// Run is `factory manifest ARGS`. Only `get MANIFEST KEY` is served here.
+// Run is `factory manifest ARGS`: `get MANIFEST KEY`, and `attempt MANIFEST`,
+// the execute-attempt guard (#177; per planned PR, factory#141).
 func Run(ctx context.Context, args []string, env Env, stdout, stderr io.Writer) int {
 	if IsHelp(args) {
 		fmt.Fprint(stdout, Help)
 		return OK
 	}
-	if len(args) != 3 || args[0] != "get" {
-		fmt.Fprint(stderr, "usage: manifest.sh get MANIFEST KEY (factory manifest --help)\n")
+	if len(args) == 2 && args[0] == "attempt" && IsHelp(args[1:]) {
+		fmt.Fprint(stdout, AttemptHelp)
+		return Usage
+	}
+	if (len(args) != 3 || args[0] != "get") && (len(args) != 2 || args[0] != "attempt") {
+		fmt.Fprint(stderr, "usage: manifest.sh get MANIFEST KEY | factory manifest attempt MANIFEST (factory manifest --help)\n")
 		return Usage
 	}
 	clone := env.Getenv("FACTORY_CLONE")
 	if clone == "" {
 		fmt.Fprintln(stderr, "manifest: run it through scripts/manifest.sh, which sets FACTORY_CLONE")
 		return Usage
+	}
+	if args[0] == "attempt" {
+		if err := ctx.Err(); err != nil {
+			fmt.Fprintf(stderr, "manifest: %v\n", err)
+			return Usage
+		}
+		n, _, err := Attempt(clone, args[1])
+		if err != nil {
+			fmt.Fprintf(stderr, "manifest: %s\n", strings.TrimPrefix(err.Error(), ErrRefused.Error()+": "))
+			return Usage
+		}
+		fmt.Fprintf(stdout, "manifest: execute attempt %d\n", n)
+		return OK
 	}
 	out, err := Get(ctx, clone, args[1], args[2])
 	if err != nil {

@@ -109,7 +109,9 @@ factory.yaml (each a positive integer, else exit 3) and computes
   soft = min(launch + clock_minutes, item start + item_minutes)
   hard = soft + grace_minutes
 It refuses (exit 3, no child) a third or later execute attempt without
-Alexis's override line, and an attempt whose soft deadline has already passed
+Alexis's override line (for a split item, a third attempt of its current
+planned PR: the attempts after its "split (pr)" row, factory manifest attempt
+--help, #141), a split plan it can't read, and an attempt whose soft deadline has already passed
 (it logs a park row). It writes OUT/overlay.json, the overlay plus a
 PreToolUse hook, ` + "`factory hook clock --deadline SOFT`" + `, that denies every tool
 call after SOFT except releasing the claim and writing a checkpoint; and it
@@ -1112,8 +1114,13 @@ func prepareClock(f flags, o Opts) (*attemptClock, error) {
 		ck.killGrace = 10 * time.Second
 	}
 	if f.stage == "execute" {
-		if n := clock.Attempts(rows, "execute") + 1; n > b.RetryBudget && !clock.HasOverride(mb, n) {
-			return nil, fail(NotReady, "this would be execute attempt %d; factory.yaml retry_budget is %d, and an attempt stopped at its limit counts (#138 D8). A later attempt needs Alexis's override line 'Override: execute attempt %d, Alexis <YYYY-MM-DD>, <https link>'", n, b.RetryBudget, n)
+		// A split item counts its current planned PR's attempts (#141, per-PR cap).
+		sp, serr := clock.ReadSplit(mb, rows)
+		if serr != nil {
+			return nil, fail(NotReady, "the manifest %s: the split plan: %v", f.manifest, serr)
+		}
+		if n := clock.Attempts(sp.Scope(rows), "execute") + 1; n > b.RetryBudget && !sp.HasOverride(mb, n) {
+			return nil, fail(NotReady, "this would be execute attempt %d%s; factory.yaml retry_budget is %d, and an attempt stopped at its limit counts (#138 D8). A later attempt needs Alexis's override line '%s'", n, sp.What(), b.RetryBudget, sp.OverrideLine(n))
 		}
 	}
 	minute := o.Minute
