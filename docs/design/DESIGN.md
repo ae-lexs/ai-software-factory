@@ -78,7 +78,7 @@ Prompt compiled from template + ticket + spec. TDD with proof: failing test outp
 
 ### 5.5 Review
 
-Step zero grades the spec source (ticket or PR description); a missing definition of done is a finding. Diff stat, then full diff, candidate verification loop, rollout safety, data validation. Findings: critical / important / nice-to-have, with "raise the bar" kept as a separate list. Own PRs are reviewed in a fresh session given the spec, the diff and the PR body (#125). Inside `factory run` the reviewer is always a new child with no session persistence, given the handed set (`factory review-folder`); the coordinator commits its `review.md` to the PR branch and runs `factory iteration`.
+Step zero grades the spec source (ticket or PR description); a missing definition of done is a finding. Diff stat, then full diff, candidate verification loop, rollout safety, data validation. Findings: critical / important / nice-to-have, with "raise the bar" kept as a separate list. Own PRs are reviewed in a fresh session given the spec, the diff and the PR body (#125). Inside `factory run` the reviewer is always a new child with no session persistence, given the handed set (`factory review-folder`); the coordinator commits its `review.md` on the reviewed head (refused when the branch moved during the review) and runs `factory iteration`; an agent merge takes only that review commit on the reviewed head (factory#201). The local branch moves by fast-forward only, never when checked out.
 
 ### 5.6 Verify (test, then production)
 

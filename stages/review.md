@@ -33,7 +33,7 @@
 - **Read-only** toward code.
 - A reviewer child runs with the folder's `overlay.json`: Read and Edit denied on the notes repo, the coordinator scratch and the factory clone, Edit and Write allowed only in `out/`; launched with `run-attempt --overlay <folder>/overlay.json --workdir <folder>/out --sandbox reviewer --deny-file <folder>/deny.txt`, so its Bash is held to the same roots by the OS sandbox (#51) and its public check reads `deny.txt`. User settings are never written.
 - Writes only `review.md` and the manifest on the PR branch, plus tracker comments.
-- **Inside `factory run`** (factory#141 D13) the reviewer is always a new child, launched with `--no-session-persistence`; it writes only `out/review.md`, and the coordinator commits it to the PR branch as `docs/work/<id>/review.md` (an earlier one kept as `review-<k>.md`, in the same content commit) before it runs `factory iteration`.
+- **Inside `factory run`** (factory#141 D13) the reviewer is always a new child, launched with `--no-session-persistence`; it writes only `out/review.md`, and the coordinator commits it to the PR branch as `docs/work/<id>/review.md` (an earlier one kept as `review-<k>.md`, in the same content commit) before it runs `factory iteration`. The commit sits **on the reviewed head** and is pushed without force: a branch that moved while the reviewer ran is refused, nothing committed, and the item parks. An agent merge in a run refuses unless origin's branch is that review commit, its one parent is the reviewed head, and it changes only the item's review files (factory#201).
 
 ## Gate
 - `review.md` is committed on the PR head.
@@ -97,6 +97,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-14 | Permissions: inside `factory run` the review commit sits on the reviewed head, and the agent merge refuses a head that moved after the review (factory#201, #141 review 2 N1). |
 | 2026-12-13 | Permissions: inside `factory run` the reviewer is a new child with no session persistence, and the coordinator commits its review.md (factory#141 D13). |
 | 2026-12-12 | Context loaded: the handed set (`factory review-folder`, `stages.review.scope`); Permissions: the review overlay and the sandboxed launch (factory#140, #82 D7). |
 | 2026-12-12 | Outputs: the findings list in the review frontmatter and the fixed **Finding kinds** list (Alexis, 2026-12-10, factory#139 D1, D8); Gate: the exit predicate in `factory.yaml`, evaluated by `factory iteration`, with N = 2 (factory#139). |

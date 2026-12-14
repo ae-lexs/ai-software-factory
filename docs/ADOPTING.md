@@ -225,7 +225,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `.githooks/pre-push`, `scripts/lib/gate-log.sh`, `.github/workflows/ci.yaml` | every pushed commit's author and committer are in `FACTORY_COMMIT_IDENTITIES` (#172); a push to `main` needs a `gate-check.sh` PASS log for the pushed SHA; other refs run `make ci-local`; CI runs the same targets on Linux and macOS | `scripts/tests/pre-push.test.sh` |
 | `hooks/claude-delete-guard`, `scripts/claude-hook.sh` | The deletion guard: a Claude Code hook that denies deletes outside the allowed roots; `make install-claude-hook` adds it to the user settings | `scripts/tests/claude-delete-guard.test.sh` |
 
-**`factory run`** (factory#141). `scripts/run.sh --phase N --minutes M [--agent-merge] OWNER/REPO` runs one phase's queue serially: execute and review only, each attempt a coordinator child, parked at every human gate, stopped by the clock, an empty queue or a stop-the-line event; the report goes to `FACTORY_REPORTS/<date>-run-phase-<N>.md`. It needs `FACTORY_SCRATCH_ROOT` and `FACTORY_REPORTS` set, and the repo's clone in `FACTORY_REPOS`. `--dry-run` lists what it would pick, in order, and writes nothing. Sessions started by hand with `/factory-run` keep execute rule 7 (a). `scripts/run.sh --help` is the contract.
+**`factory run`** (factory#141). `scripts/run.sh --phase N --minutes M [--agent-merge] OWNER/REPO` runs one phase's queue serially: execute and review only, each attempt a coordinator child, parked at every human gate, stopped by the clock, an empty queue or a stop-the-line event; the report goes to `FACTORY_REPORTS/<date>-run-phase-<N>.md`. It needs `FACTORY_SCRATCH_ROOT` and `FACTORY_REPORTS` set, and the repo's clone in `FACTORY_REPOS`. `--dry-run` lists what it would pick, in order, and writes nothing. Sessions started by hand with `/factory-run` keep execute rule 7 (a). The run moves your clone's local branch of an item only by fast-forward: a branch you have checked out, or one holding a commit you haven't pushed, is never moved, and the item parks with a message naming it (factory#201). `scripts/run.sh --help` is the contract.
 
 ## References
 
@@ -243,6 +243,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-14 | §9: the run's branch moves are fast-forward only, never a checked-out branch (factory#201). |
 | 2026-12-13 | §9: `factory run` (the loop, its config keys, `--dry-run`, the report), factory#141 D13. |
 | 2026-12-11 | v0.17.1. §9: the config key `FACTORY_COMMIT_IDENTITIES`, read by `.githooks/pre-push` (#172). |
 | 2026-12-11 | v0.17. §9: Preflight, `scripts/preflight.sh` (`factory preflight`), and the config key `FACTORY_AGENT_ACCOUNT` (#178). |

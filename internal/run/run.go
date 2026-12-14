@@ -90,7 +90,8 @@ type Env interface {
 	// WaitChecks waits for head's required checks (merge-checks.sh --wait,
 	// at most 10 minutes); an error is a failure or a check still pending.
 	WaitChecks(it Item, head string) error
-	// Merge squash-merges the item's PR at head as the agent (D8).
+	// Merge squash-merges the item's PR at head as the agent (D8), only when
+	// head is the review commit on reviewed (#201).
 	Merge(it Item, reviewed, head string) error
 	// Park posts the decision on the issue, writes the log row and leaves
 	// the item for Alexis.
@@ -346,6 +347,7 @@ func (l *loop) item(it Item) (Outcome, error) {
 				return out, stopf("stop-the-line: no session id: %v", err)
 			}
 			var ln Launch
+			reviewed := head
 			claimed, err := l.child(it, reviewer, func() error {
 				var rerr error
 				head, ln, rerr = l.env.Review(it, head, reviewer)
@@ -374,7 +376,7 @@ func (l *loop) item(it Item) (Outcome, error) {
 				if !l.o.AgentMerge {
 					return out, l.park(&out, "review PASS: Alexis merges (the run has no --agent-merge)")
 				}
-				if err := l.env.Merge(it, head, head); err != nil {
+				if err := l.env.Merge(it, reviewed, head); err != nil {
 					return out, l.park(&out, fmt.Sprintf("review PASS, but the merge failed or its rules don't hold: %v", err))
 				}
 				if err := l.env.Advance(it, "verify", head); err != nil {
