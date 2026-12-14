@@ -28,21 +28,26 @@ func TestReadConfigLateChecks(t *testing.T) {
 	if strings.Join(c.Late, ",") != "test-macos" {
 		t.Fatalf("late %q, want [test-macos]", c.Late)
 	}
+	// A GitHub check name may hold spaces: one argument, as given.
+	if c, err = ReadConfig(writeYAML(t, strings.Replace(lateYAML, "[test-macos]", `[test-macos, "Unit Tests"]`, 1))); err != nil || strings.Join(c.Late, ",") != "test-macos,Unit Tests" {
+		t.Fatalf("a name with a space: late %q err %v", c.Late, err)
+	}
 	// Not configured is a decided state: no late checks.
 	if c, err = ReadConfig(writeYAML(t, goodYAML)); err != nil || len(c.Late) != 0 {
 		t.Fatalf("no late_checks: late %q err %v, want none", c.Late, err)
 	}
 	bad := map[string]string{
-		"not a list":          strings.Replace(lateYAML, "[test-macos]", "test-macos", 1),
-		"an empty name":       strings.Replace(lateYAML, "[test-macos]", `[test-macos, ""]`, 1),
-		"a non-string item":   strings.Replace(lateYAML, "[test-macos]", "[test-macos, 3]", 1),
-		"a null item":         strings.Replace(lateYAML, "[test-macos]", "[test-macos, ~]", 1),
-		"a map item":          strings.Replace(lateYAML, "[test-macos]", "[{name: test-macos}]", 1),
-		"a name twice":        strings.Replace(lateYAML, "[test-macos]", "[test-macos, test-macos]", 1),
-		"a name with a space": strings.Replace(lateYAML, "[test-macos]", `["test macos --wait"]`, 1),
-		"a name like a flag":  strings.Replace(lateYAML, "[test-macos]", `["--wait"]`, 1),
-		"null":                strings.Replace(lateYAML, "[test-macos]", "~", 1),
-		"on review":           strings.Replace(lateYAML, "    exit: [review-on-head", "    late_checks: [test-macos]\n    exit: [review-on-head", 1),
+		"not a list":            strings.Replace(lateYAML, "[test-macos]", "test-macos", 1),
+		"an empty name":         strings.Replace(lateYAML, "[test-macos]", `[test-macos, ""]`, 1),
+		"a non-string item":     strings.Replace(lateYAML, "[test-macos]", "[test-macos, 3]", 1),
+		"a null item":           strings.Replace(lateYAML, "[test-macos]", "[test-macos, ~]", 1),
+		"a map item":            strings.Replace(lateYAML, "[test-macos]", "[{name: test-macos}]", 1),
+		"a name twice":          strings.Replace(lateYAML, "[test-macos]", "[test-macos, test-macos]", 1),
+		"a name with a newline": strings.Replace(lateYAML, "[test-macos]", `["test-macos\n"]`, 1),
+		"a name with a tab":     strings.Replace(lateYAML, "[test-macos]", `["test-macos\t"]`, 1),
+		"a name like a flag":    strings.Replace(lateYAML, "[test-macos]", `["--wait"]`, 1),
+		"null":                  strings.Replace(lateYAML, "[test-macos]", "~", 1),
+		"on review":             strings.Replace(lateYAML, "    exit: [review-on-head", "    late_checks: [test-macos]\n    exit: [review-on-head", 1),
 	}
 	for name, body := range bad {
 		_, err := ReadConfig(writeYAML(t, body))

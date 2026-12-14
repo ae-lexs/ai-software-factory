@@ -124,6 +124,7 @@ stages:
     clock_minutes: 90  # hard limit per attempt, wall-clock: run-attempt's soft hook, then its watchdog after run.grace_minutes (#138 D8)
     target_minutes: 30 # target, not enforced: overruns go to metrics/flow.csv execute_over_target (#138 D8)
     exit: [gate-pass, ci-green]   # the exit predicate: names from a fixed set, read by `factory iteration`; nothing here runs (#139 D2)
+    late_checks: [test-macos]      # checks execute's CI wait doesn't hold for: they may finish after it, the merge waits for them (merge-checks --late; the macOS runner queue stalled #177, #197, #206; #207)
   review:
     contract: stages/review.md
     inputs: [spec]
@@ -161,4 +162,4 @@ run:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.16.0
+    version: 0.18.0

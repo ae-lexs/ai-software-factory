@@ -87,8 +87,10 @@ type Env interface {
 	// Advance is manifest.sh advance to the next stage (review after a
 	// passing execute, verify after a merge), with head's evidence.
 	Advance(it Item, to, head string) error
-	// WaitChecks waits for head's required checks (merge-checks.sh --wait,
-	// at most 10 minutes); an error is a failure or a check still pending.
+	// WaitChecks is execute's wait for head's checks (merge-checks.sh --wait,
+	// at most 10 minutes, with stages.execute.late_checks as --late: those may
+	// finish later, #207); an error is a check still pending or a read that
+	// failed. The merge waits for every check itself.
 	WaitChecks(it Item, head string) error
 	// Merge squash-merges the item's PR at head as the agent (D8), only when
 	// head is the review commit on reviewed (#201).

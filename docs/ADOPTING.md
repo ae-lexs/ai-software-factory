@@ -1,4 +1,4 @@
-# Adopting the factory in a new project
+; `--late NAME` lets execute's wait pass with NAME still pending (#207)# Adopting the factory in a new project
 
 How to set up the AI Software Factory in a project, from zero. The worked example is the pilot, a realtime messaging platform on Google Cloud (Go services, Firestore, Terraform, GitHub). Every identifier below is a placeholder: substitute your own and never commit real project numbers, billing IDs or account emails to a public repo.
 
@@ -243,6 +243,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-14 | Scripts: merge-checks `--late NAME`, for execute's CI wait (factory#207). |
 | 2026-12-14 | §9: the run's branch moves are fast-forward only, never a checked-out branch (factory#201). |
 | 2026-12-13 | §9: `factory run` (the loop, its config keys, `--dry-run`, the report), factory#141 D13. |
 | 2026-12-11 | v0.17.1. §9: the config key `FACTORY_COMMIT_IDENTITIES`, read by `.githooks/pre-push` (#172). |
