@@ -14,7 +14,9 @@ trap 'rm -rf "${T}"' EXIT
 mkdir -p "${T}/bin"
 # The stub: `gh api [--paginate] PATH`. check-runs -> $FIX/runs[-<call>].json
 # (a later call reads runs-2.json, runs-3.json ... when present), statuses ->
-# $FIX/statuses.json ([] when absent), issues/N -> $FIX/issue-N.json or a 404.
+# $FIX/statuses.json ([] when absent), issues/N -> $FIX/issue-N.json or a 404,
+# actions/jobs/N -> $FIX/job-N.json or a 404 (JOB_FAIL=1: a 502 for jobs only;
+# each job read is logged to $FIX/.jobs, #200).
 cat >"${T}/bin/gh" <<'SH'
 #!/usr/bin/env bash
 [[ "${GH_FAIL:-0}" == 1 ]] && { echo "gh: HTTP 502" >&2; exit 1; }
@@ -32,6 +34,9 @@ case "${path}" in
     f="${FIX}/runs.json"; while [[ ${n} -gt 1 ]]; do [[ -f "${FIX}/runs-${n}.json" ]] && { f="${FIX}/runs-${n}.json"; break; }; n=$((n-1)); done
     cat "${f}" ;;
   */statuses*) if [[ -f "${FIX}/statuses.json" ]]; then cat "${FIX}/statuses.json"; else echo '[]'; fi ;;
+  */actions/jobs/*) n="${path##*/}"; echo "${n}" >>"${FIX}/.jobs"
+    [[ "${JOB_FAIL:-0}" == 1 ]] && { echo "gh: HTTP 502" >&2; exit 1; }
+    [[ -f "${FIX}/job-${n}.json" ]] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; cat "${FIX}/job-${n}.json" ;;
   */issues/*) n="${path##*/}"; [[ -f "${FIX}/issue-${n}.json" ]] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; cat "${FIX}/issue-${n}.json" ;;
   *) echo "stub: unexpected path ${path}" >&2; exit 9 ;;
 esac
@@ -39,12 +44,13 @@ SH
 chmod +x "${T}/bin/gh"
 export PATH="${T}/bin:${PATH}" MERGE_CHECKS_POLL="0 0 0 0"
 
-runs() { # out-file "id|name|status|conclusion[|suite]" ...  -> one check-runs page (suite defaults to 1)
-  local out="$1" sep="" r id name st co su; shift
+runs() { # out-file "id|name|status|conclusion[|suite[|app slug]]" ...  -> one check-runs page (suite defaults to 1; no app when unset)
+  local out="$1" sep="" r id name st co su app; shift
   { printf '{"total_count":%s,"check_runs":[' "$#"
-    for r in "$@"; do IFS='|' read -r id name st co su <<<"${r}"
+    for r in "$@"; do IFS='|' read -r id name st co su app <<<"${r}"
       [[ -n "${co}" ]] && co="\"${co}\"" || co=null
-      printf '%s{"id":%s,"name":"%s","status":"%s","conclusion":%s,"completed_at":"2026-11-29T17:%02d:00Z","check_suite":{"id":%s}}' "${sep}" "${id}" "${name}" "${st}" "${co}" "$((id % 60))" "${su:-1}"; sep=","
+      [[ -n "${app}" ]] && app=",\"app\":{\"slug\":\"${app}\"}" || app=""
+      printf '%s{"id":%s,"name":"%s","status":"%s","conclusion":%s,"completed_at":"2026-11-29T17:%02d:00Z","check_suite":{"id":%s}%s}' "${sep}" "${id}" "${name}" "${st}" "${co}" "$((id % 60))" "${su:-1}" "${app}"; sep=","
     done; printf ']}\n'; } >>"${out}"
 }
 fixture() { FIX="${T}/$1"; mkdir -p "${FIX}"; export FIX; }
@@ -53,7 +59,7 @@ pass=0; fail=0
 check() { # name want-exit [grep-pattern] -- cmd...
   local name="$1" want="$2" pat="" out rc ok=1; shift 2
   if [[ "$1" != "--" ]]; then pat="$1"; shift; fi; shift
-  rm -f "${FIX}/.calls"
+  rm -f "${FIX}/.calls" "${FIX}/.jobs"
   out="$("$@" 2>&1)"; rc=$?
   [[ ${rc} -eq ${want} ]] || ok=0
   [[ -z "${pat}" ]] || grep -q -E -- "${pat}" <<<"${out}" || ok=0
@@ -161,6 +167,114 @@ check "--wait, a cited check created on a later poll: 0, ACCEPTED" 0 'ACCEPTED' 
 fixture i1; runs "${FIX}/runs.json" "1|gitleaks|completed|success"
 cp "${T}/e3/issue-50.json" "${FIX}/"
 check "one read, a cited check that never appears: 2"            2 'Unit Testz' -- "${MC}" "${R}" "${SHA}" --accept-flaky "Unit Testz=acme/app#50"
+
+# #200: a GitHub Actions job cancelled in the runner queue (no runner, 0 steps)
+# is capacity, not a failure. A check whose every earlier failed attempt is
+# capacity, and whose latest attempt passed, reads passed with a note. The four
+# recorded cases use their real job ids (gap candidate 5).
+job() { # dir id conclusion runner steps -> $dir/job-<id>.json ("null" runner: JSON null)
+  local r st="" i
+  [[ "$4" == null ]] && r=null || r="\"$4\""
+  for ((i = 1; i <= $5; i++)); do st="${st:+${st},}{\"name\":\"step ${i}\",\"number\":${i}}"; done
+  printf '{"id":%s,"run_attempt":1,"conclusion":"%s","runner_name":%s,"steps":[%s]}\n' "$2" "$3" "${r}" "${st}" >"$1/job-$2.json"
+}
+GA=github-actions
+OTHERS=("1|gitleaks|completed|success|9|${GA}" "2|go|completed|success|9|${GA}" "3|lint|completed|success|9|${GA}"
+  "4|pin-bump|completed|skipped|9|${GA}" "5|test-linux|completed|success|9|${GA}")
+# b0faa7d (#102): two queue cancels, then a pass.
+fixture c200-b0faa7d
+runs "${FIX}/runs.json" "${OTHERS[@]}" "150061036257|test-macos|completed|cancelled|9|${GA}" \
+  "150087135943|test-macos|completed|cancelled|9|${GA}" "150953376024|test-macos|completed|success|9|${GA}"
+job "${FIX}" 150061036257 cancelled "" 0; job "${FIX}" 150087135943 cancelled "" 0
+check "200 b0faa7d: two queue cancels, then a pass: 0"            0 'test-macos[[:space:]]passed.*150061036257.*150087135943' -- "${MC}" "${R}" "${SHA}"
+check "200 b0faa7d: the summary names the capacity check"        0 '6 passed.*capacity: test-macos' -- "${MC}" "${R}" "${SHA}"
+# 02da221 (#167): one queue cancel (runner_name null), then a pass.
+fixture c200-02da221
+runs "${FIX}/runs.json" "${OTHERS[@]}" "150087890423|test-macos|completed|cancelled|9|${GA}" "150953379469|test-macos|completed|success|9|${GA}"
+job "${FIX}" 150087890423 cancelled null 0
+check "200 02da221: one queue cancel (runner null), then a pass: 0" 0 'test-macos[[:space:]]passed.*150087890423' -- "${MC}" "${R}" "${SHA}"
+# eb01656 (#177).
+fixture c200-eb01656
+runs "${FIX}/runs.json" "${OTHERS[@]}" "150182566705|test-macos|completed|cancelled|9|${GA}" "150202438638|test-macos|completed|success|9|${GA}"
+job "${FIX}" 150182566705 cancelled "" 0
+check "200 eb01656: one queue cancel, then a pass: 0"             0 'test-macos[[:space:]]passed.*150182566705' -- "${MC}" "${R}" "${SHA}"
+check "200 eb01656: under --wait too: 0"                          0 'test-macos[[:space:]]passed' -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" --wait
+# 3851928 (#197).
+fixture c200-3851928
+runs "${FIX}/runs.json" "${OTHERS[@]}" "151227350567|test-macos|completed|cancelled|9|${GA}" "151245482678|test-macos|completed|success|9|${GA}"
+job "${FIX}" 151227350567 cancelled "" 0
+check "200 3851928: one queue cancel, then a pass: 0"             0 'test-macos[[:space:]]passed.*151227350567' -- "${MC}" "${R}" "${SHA}"
+reads_only_cancelled() { "${MC}" "${R}" "${SHA}" >/dev/null && [[ "$(cat "${FIX}/.jobs")" == 151227350567 ]]; }
+check "200 3851928: only the cancelled job is read"               0 -- reads_only_cancelled
+cp "${T}/e3/issue-50.json" "${FIX}/"
+check "200 3851928: accepting a capacity check: nothing to accept, 2" 2 'nothing to accept' -- "${MC}" "${R}" "${SHA}" --accept-flaky "test-macos=acme/app#50"
+# Every other case keeps today's verdict.
+fixture c200-fail; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|failure|9|${GA}" "11|test-macos|completed|success|9|${GA}"
+job "${FIX}" 10 failure "GitHub Actions 7" 4
+check "200: a real failure, then a pass: FAILED-THEN-PASSED, 1"   1 'test-macos[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+fixture c200-runner; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}" "11|test-macos|completed|success|9|${GA}"
+job "${FIX}" 10 cancelled "GitHub Actions 7" 0
+check "200: a cancel with a runner, 0 steps, then a pass: 1"      1 'test-macos[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+fixture c200-steps; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}" "11|test-macos|completed|success|9|${GA}"
+job "${FIX}" 10 cancelled "GitHub Actions 7" 3
+check "200: a cancel after 3 steps ran, then a pass: 1"           1 'test-macos[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+fixture c200-steps-norunner; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}" "11|test-macos|completed|success|9|${GA}"
+job "${FIX}" 10 cancelled "" 2
+check "200: a cancel with no runner but 2 steps, then a pass: 1"  1 'test-macos[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+fixture c200-mixed; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}" \
+  "11|test-macos|completed|failure|9|${GA}" "12|test-macos|completed|success|9|${GA}"
+job "${FIX}" 10 cancelled "" 0; job "${FIX}" 11 failure "GitHub Actions 7" 4
+check "200: a queue cancel and a real failure, then a pass: 1"    1 'test-macos[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+fixture c200-notactions; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|other-ci" "11|test-macos|completed|success|9|other-ci"
+check "200: not a GitHub Actions run: FAILED-THEN-PASSED, 1"      1 'test-macos[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+reads_no_job() { local rc=0; "${MC}" "${R}" "${SHA}" >/dev/null || rc=$?; [[ ! -e "${FIX}/.jobs" ]] || return 9; return "${rc}"; }
+check "200: not a GitHub Actions run: no job is read"             1 -- reads_no_job
+fixture c200-noapp; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9" "11|test-macos|completed|success|9"
+check "200: a run with no app: FAILED-THEN-PASSED, 1"             1 'test-macos[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+fixture c200-latest; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}"
+job "${FIX}" 10 cancelled "" 0
+check "200: the latest attempt a queue cancel, no re-run: FAILED, 1" 1 'test-macos[[:space:]]FAILED[[:space:]]' -- "${MC}" "${R}" "${SHA}"
+fixture c200-latest2; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|success|9|${GA}" "11|test-macos|completed|cancelled|9|${GA}"
+job "${FIX}" 11 cancelled "" 0
+check "200: a pass, then a queue-cancelled re-run: FAILED, 1"     1 'test-macos[[:space:]]FAILED[[:space:]]' -- "${MC}" "${R}" "${SHA}"
+fixture c200-redo-pend; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}" "11|test-macos|queued||9|${GA}"
+job "${FIX}" 10 cancelled "" 0
+check "200: a queue cancel, its re-run still queued: pending, 3"  3 'pending: test-macos' -- "${MC}" "${R}" "${SHA}"
+# Fails closed (K1): a job that can't be read, or isn't in the expected shape, is exit 2, never capacity.
+fixture c200-err; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}" "11|test-macos|completed|success|9|${GA}"
+job "${FIX}" 10 cancelled "" 0
+check "200: a job read fails: 2"                                  2 'job 10' -- env JOB_FAIL=1 "${MC}" "${R}" "${SHA}"
+rm -f "${FIX}/job-10.json"
+check "200: a job not found: 2"                                   2 'job 10' -- "${MC}" "${R}" "${SHA}"
+echo '{"id":10,"conclusion":"cancelled","runner_name":""}' >"${FIX}/job-10.json"
+check "200: a job with no steps field: 2"                         2 'job 10' -- "${MC}" "${R}" "${SHA}"
+echo '{"id":10,"conclusion":"cancelled","runner_name":"","steps":"none"}' >"${FIX}/job-10.json"
+check "200: a job whose steps is not a list: 2"                   2 'job 10' -- "${MC}" "${R}" "${SHA}"
+echo '{"id":10,"conclusion":"cancelled","steps":[]}' >"${FIX}/job-10.json"
+check "200: a job with no runner_name field: 2"                   2 'job 10' -- "${MC}" "${R}" "${SHA}"
+echo '{"id":99,"conclusion":"cancelled","runner_name":"","steps":[]}' >"${FIX}/job-10.json"
+check "200: a job whose id is another: 2"                         2 'job 10' -- "${MC}" "${R}" "${SHA}"
+echo '{"id":10,"conclusion":"success","runner_name":"","steps":[]}' >"${FIX}/job-10.json"
+check "200: a job whose conclusion is not cancelled: 2"           2 'job 10' -- "${MC}" "${R}" "${SHA}"
+echo 'not json' >"${FIX}/job-10.json"
+check "200: a job that is not JSON: 2"                            2 'job 10' -- "${MC}" "${R}" "${SHA}"
+
+# #200 review 1, F1: an empty field must not shift the columns (bash's read
+# collapses consecutive tabs), so a real failure, or a failed commit status,
+# with an empty completed_at / updated_at never reads as capacity.
+fixture c200-f1-run
+printf '%s\n' '{"total_count":2,"check_runs":[{"id":10,"name":"t","status":"completed","conclusion":"failure","completed_at":"","check_suite":{"id":1},"app":{"slug":"github-actions"}},{"id":11,"name":"t","status":"completed","conclusion":"success","completed_at":"","check_suite":{"id":1},"app":{"slug":"github-actions"}}]}' >"${FIX}/runs.json"
+check "200 F1: a real failure, empty completed_at, then a pass: FAILED-THEN-PASSED, 1" 1 't[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+fixture c200-f1-status; runs "${FIX}/runs.json" "1|a|completed|success"
+echo '[{"id":9,"context":"ci/legacy","state":"success","updated_at":""},{"id":7,"context":"ci/legacy","state":"error","updated_at":""}]' >"${FIX}/statuses.json"
+check "200 F1: a status error, then success, empty updated_at: 1"   1 'ci/legacy[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+# Review 1, F2: an app that is not an object never drops a check run.
+fixture c200-f2-only
+printf '%s\n' '{"total_count":2,"check_runs":[{"id":1,"name":"a","status":"completed","conclusion":"success","completed_at":"x","check_suite":{"id":1}},{"id":10,"name":"t","status":"completed","conclusion":"cancelled","completed_at":"x","check_suite":{"id":1},"app":"github-actions"}]}' >"${FIX}/runs.json"
+check "200 F2: the only attempt cancelled, app a string: FAILED, 1" 1 't[[:space:]]FAILED[[:space:]]' -- "${MC}" "${R}" "${SHA}"
+fixture c200-f2-latest
+printf '%s\n' '{"total_count":2,"check_runs":[{"id":10,"name":"t","status":"completed","conclusion":"success","completed_at":"x","check_suite":{"id":1},"app":["github-actions"]},{"id":11,"name":"t","status":"completed","conclusion":"cancelled","completed_at":"x","check_suite":{"id":1},"app":["github-actions"]}]}' >"${FIX}/runs.json"
+check "200 F2: a pass, then a cancelled latest attempt, app a list: FAILED, 1" 1 't[[:space:]]FAILED[[:space:]]' -- "${MC}" "${R}" "${SHA}"
 
 # Review F2: the tests can fail. A copy of the script without filter=all, or
 # without --paginate, is refused by the stub.
