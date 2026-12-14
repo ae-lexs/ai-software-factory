@@ -91,7 +91,7 @@ read_checks() {
     def fail_run: .status == "completed" and ((.conclusion | IN("success", "skipped", "neutral")) | not);
     ([ $r[].check_runs[]? | {name, key: ((.check_suite.id // "-" | tostring) + "/" + .name), suite: (.check_suite.id // "-" | tostring),
          id, pass: pass_run, fail: fail_run, latest: (.status + "/" + (.conclusion // "-")), done: (.completed_at // "-"),
-         queue_cancel: (.conclusion == "cancelled" and .app.slug? == "github-actions")} ]
+         queue_cancel: (.conclusion == "cancelled" and (.app | type) == "object" and .app.slug == "github-actions")} ]
      + [ $s[][]? | {name: .context, key: ("status/" + .context), suite: "status", id,
          pass: (.state == "success"), fail: (.state | IN("failure", "error")), latest: ("status/" + .state), done: (.updated_at // "-"),
          queue_cancel: false} ])
@@ -106,7 +106,10 @@ read_checks() {
         (if $suites[$l.name] > 1 then $l.name + " (suite " + $l.suite + ")" else $l.name end),
         $v, $l.latest, $l.done,
         # The jobs to read for capacity (#200): every earlier failure an Actions cancel.
-        (if $v == "FAILED-THEN-PASSED" and all($f[]; .queue_cancel) then ($f | map(.id | tostring) | join(",")) else "-" end) ] | @tsv'
+        (if $v == "FAILED-THEN-PASSED" and all($f[]; .queue_cancel) then ($f | map(.id | tostring) | join(",")) else "-" end) ]
+    # An empty field is "-": read with IFS=tab collapses empty fields and
+    # would shift the columns (#200 review 1 F1).
+    | map(if . == null or . == "" then "-" else tostring end) | @tsv'
 }
 
 # capacity: reads the job of each listed attempt (#200). A FAILED-THEN-PASSED
@@ -120,7 +123,7 @@ capacity() {
   while IFS=$'\t' read -r base name verdict latest fin ids; do
     [[ -n "${name}" ]] || continue
     cap="-"
-    if [[ "${verdict}" == FAILED-THEN-PASSED && "${ids}" != "-" ]]; then
+    if [[ "${verdict}" == FAILED-THEN-PASSED && -n "${ids}" && "${ids}" != "-" ]]; then
       cap=capacity
       for id in ${ids//,/ }; do
         if ! j="$(gh api "repos/${repo}/actions/jobs/${id}" 2>&1)"; then
