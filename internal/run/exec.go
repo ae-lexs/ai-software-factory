@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -633,14 +634,20 @@ func (e *Exec) reviewCommitOnly(it Item, reviewed, head string) error {
 	if f := strings.Fields(par); len(f) != 2 || f[1] != reviewed {
 		return fmt.Errorf("the head %s is not one review commit on the reviewed head %s (parents %v); not merged", head, reviewed, f[1:])
 	}
-	names, err := must(e.RepoDir, "git", "diff", "--no-renames", "--name-only", reviewed, head)
+	// Only what commitReview makes: review files added or modified, never
+	// deleted (#201 review 1 F5). -z keeps odd paths whole.
+	names, err := must(e.RepoDir, "git", "diff", "--no-renames", "--name-status", "-z", reviewed, head)
 	if err != nil {
 		return err
 	}
 	ok := regexp.MustCompile(`^docs/work/` + strconv.Itoa(it.ID) + `/review(-[0-9]+)?\.md$`)
-	for _, p := range strings.Split(strings.TrimSpace(names), "\n") {
-		if !ok.MatchString(p) {
-			return fmt.Errorf("the review commit %s changes %q, not only this item's review files; not merged", head, p)
+	f := strings.Split(strings.TrimSuffix(names, "\x00"), "\x00")
+	if len(f) < 2 || len(f)%2 != 0 {
+		return fmt.Errorf("the review commit %s changes nothing this check can read; not merged", head)
+	}
+	for i := 0; i < len(f); i += 2 {
+		if (f[i] != "A" && f[i] != "M") || !ok.MatchString(f[i+1]) {
+			return fmt.Errorf("the review commit %s has %s %q, not only this item's review files added or changed; not merged", head, f[i], f[i+1])
 		}
 	}
 	return nil
@@ -733,6 +740,11 @@ func moveBranch(dir, br, head string) error {
 	if old = strings.TrimSpace(old); old == head {
 		return nil
 	}
+	// A branch a worktree is rebasing or bisecting shows as detached in
+	// `worktree list`; its git dir names it (#201 review 1 F1).
+	if serr := inProgress(dir, br); serr != nil {
+		return serr
+	}
 	wts, err := must(dir, "git", "worktree", "list", "--porcelain")
 	if err != nil {
 		return err
@@ -746,12 +758,56 @@ func moveBranch(dir, br, head string) error {
 			return fmt.Errorf("branch %s is checked out in %s; not moved (it is at %s, the head is %s): switch that worktree off it, or bring it to the head", br, at, old, head)
 		}
 	}
-	if _, _, c, aerr := sh(dir, "git", "merge-base", "--is-ancestor", old, head); aerr != nil || c != 0 {
+	_, aes, c, aerr := sh(dir, "git", "merge-base", "--is-ancestor", old, head)
+	switch {
+	case aerr != nil:
+		return aerr
+	case c > 1:
+		return fmt.Errorf("can't tell whether moving %s from %s to %s is a fast-forward (merge-base exit %d: %s); not moved", br, old, head, c, strings.TrimSpace(aes))
+	case c == 1:
 		drop, _ := must(dir, "git", "log", "--oneline", head+".."+old)
 		return fmt.Errorf("moving %s from %s to %s is not a fast-forward; it would drop: %s", br, old, head, strings.TrimSpace(drop))
 	}
 	_, err = must(dir, "git", "update-ref", ref, head, old)
 	return err
+}
+
+// inProgress refuses when a worktree of the clone is rebasing or bisecting
+// br: rebase-merge/head-name or rebase-apply/head-name holds refs/heads/br,
+// or BISECT_START holds br. It reads the git dirs themselves (the common dir
+// and each worktrees/<name>), so a worktree whose folder is gone is still
+// read. A state file that exists but can't be read is a refusal (K1).
+func inProgress(dir, br string) error {
+	common, err := must(dir, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return err
+	}
+	common = strings.TrimSpace(common)
+	dirs := []string{common}
+	linked, err := filepath.Glob(filepath.Join(common, "worktrees", "*"))
+	if err != nil {
+		return err
+	}
+	dirs = append(dirs, linked...)
+	for _, d := range dirs {
+		for _, s := range []struct{ file, want, what string }{
+			{"rebase-merge/head-name", "refs/heads/" + br, "being rebased"},
+			{"rebase-apply/head-name", "refs/heads/" + br, "being rebased"},
+			{"BISECT_START", br, "being bisected"},
+		} {
+			b, rerr := os.ReadFile(filepath.Join(d, s.file)) //nolint:gosec // G304: the clone's own git dir
+			switch {
+			case errors.Is(rerr, fs.ErrNotExist):
+				continue
+			case rerr != nil:
+				return fmt.Errorf("can't read %s to tell whether %s is in use: %w; not moved", filepath.Join(d, s.file), br, rerr)
+			}
+			if v := strings.TrimSpace(string(b)); v == s.want || v == "refs/heads/"+br {
+				return fmt.Errorf("branch %s is %s (%s); not moved: finish or abort that first", br, s.what, filepath.Join(d, s.file))
+			}
+		}
+	}
+	return nil
 }
 
 // WaitChecks is merge-checks.sh --wait on head: nil once every check has
