@@ -204,7 +204,8 @@ fixture c200-3851928
 runs "${FIX}/runs.json" "${OTHERS[@]}" "151227350567|test-macos|completed|cancelled|9|${GA}" "151245482678|test-macos|completed|success|9|${GA}"
 job "${FIX}" 151227350567 cancelled "" 0
 check "200 3851928: one queue cancel, then a pass: 0"             0 'test-macos[[:space:]]passed.*151227350567' -- "${MC}" "${R}" "${SHA}"
-check "200 3851928: only the cancelled job is read"               0 -- bash -c '"$1" "$2" "$3" >/dev/null && [[ "$(cat "${FIX}/.jobs")" == 151227350567 ]]' _ "${MC}" "${R}" "${SHA}"
+reads_only_cancelled() { "${MC}" "${R}" "${SHA}" >/dev/null && [[ "$(cat "${FIX}/.jobs")" == 151227350567 ]]; }
+check "200 3851928: only the cancelled job is read"               0 -- reads_only_cancelled
 cp "${T}/e3/issue-50.json" "${FIX}/"
 check "200 3851928: accepting a capacity check: nothing to accept, 2" 2 'nothing to accept' -- "${MC}" "${R}" "${SHA}" --accept-flaky "test-macos=acme/app#50"
 # Every other case keeps today's verdict.
@@ -226,7 +227,8 @@ job "${FIX}" 10 cancelled "" 0; job "${FIX}" 11 failure "GitHub Actions 7" 4
 check "200: a queue cancel and a real failure, then a pass: 1"    1 'test-macos[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
 fixture c200-notactions; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|other-ci" "11|test-macos|completed|success|9|other-ci"
 check "200: not a GitHub Actions run: FAILED-THEN-PASSED, 1"      1 'test-macos[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
-check "200: not a GitHub Actions run: no job is read"             1 -- bash -c '"$1" "$2" "$3" >/dev/null; rc=$?; [[ ! -e "${FIX}/.jobs" ]] && exit ${rc}; exit 9' _ "${MC}" "${R}" "${SHA}"
+reads_no_job() { local rc=0; "${MC}" "${R}" "${SHA}" >/dev/null || rc=$?; [[ ! -e "${FIX}/.jobs" ]] || return 9; return "${rc}"; }
+check "200: not a GitHub Actions run: no job is read"             1 -- reads_no_job
 fixture c200-noapp; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9" "11|test-macos|completed|success|9"
 check "200: a run with no app: FAILED-THEN-PASSED, 1"             1 'test-macos[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
 fixture c200-latest; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}"

@@ -116,8 +116,8 @@ read_checks() {
 # list, is exit 2 (K1): never capacity. Lines in: read_checks's; out: base,
 # name, verdict, latest, done, "capacity" or "-".
 capacity() {
-  local base name verdict latest done ids id j cap
-  while IFS=$'\t' read -r base name verdict latest done ids; do
+  local base name verdict latest fin ids id j cap
+  while IFS=$'\t' read -r base name verdict latest fin ids; do
     [[ -n "${name}" ]] || continue
     cap="-"
     if [[ "${verdict}" == FAILED-THEN-PASSED && "${ids}" != "-" ]]; then
@@ -134,7 +134,7 @@ capacity() {
         verdict=passed; latest="${latest}; capacity: job ${ids//,/, } cancelled in the runner queue (no runner, 0 steps)"
       fi
     fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${base}" "${name}" "${verdict}" "${latest}" "${done}" "${cap}"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${base}" "${name}" "${verdict}" "${latest}" "${fin}" "${cap}"
   done
 }
 
