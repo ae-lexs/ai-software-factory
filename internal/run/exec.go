@@ -463,11 +463,11 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 	if err != nil || ln.Session != s {
 		return head, ln, err
 	}
-	nh, err := e.commitReview(it, filepath.Join(folder, "out", "review.md"), n)
+	nh, err := e.commitReview(it, filepath.Join(folder, "out", "review.md"), n, head)
 	return nh, ln, err
 }
 
-func (e *Exec) commitReview(it Item, review string, n int) (string, error) {
+func (e *Exec) commitReview(it Item, review string, n int, _ string) (string, error) {
 	w, err := e.worktree(it)
 	if err != nil {
 		return "", err
@@ -550,7 +550,7 @@ func (e *Exec) Reopen(it Item, reason string) error {
 }
 
 // Merge is a squash merge of the item's PR at head (D8).
-func (e *Exec) Merge(it Item, head string) error {
+func (e *Exec) Merge(it Item, _, head string) error {
 	pr, err := e.get(it, "pr")
 	if err != nil {
 		return err
