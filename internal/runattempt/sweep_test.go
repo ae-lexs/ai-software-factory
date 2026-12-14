@@ -1,8 +1,10 @@
 package runattempt
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -189,5 +191,52 @@ printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s"}
 	}
 	if len(rec.rows) != 2 || !strings.HasSuffix(rec.rows[1], "outcome=exit:0") {
 		t.Errorf("rows = %q, want the end row's outcome exit:0", rec.rows)
+	}
+}
+
+// Review 1 F2: the child's settings carry a SessionStart hook, so every
+// session runs at least one command through the shell prefix and leaves a
+// record; OUT/overlay.json is written for every attempt.
+func TestCanaryHook(t *testing.T) {
+	f := newFx(t)
+	if code, _, errs := f.run(t); code != OK {
+		t.Fatalf("exit %d; %s", code, errs)
+	}
+	args := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(f.childLog, "args"))), "\n")
+	i := slices.Index(args, "--settings")
+	if i < 0 || args[i+1] != filepath.Join(f.out, "overlay.json") {
+		t.Fatalf("child args %q: --settings is not OUT/overlay.json", args)
+	}
+	var s struct {
+		Hooks map[string][]struct {
+			Matcher *string `json:"matcher"`
+			Hooks   []struct{ Type, Command string } `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, args[i+1])), &s); err != nil {
+		t.Fatal(err)
+	}
+	ss := s.Hooks["SessionStart"]
+	if len(ss) != 1 || ss[0].Matcher != nil || len(ss[0].Hooks) != 1 || ss[0].Hooks[0].Type != "command" || ss[0].Hooks[0].Command != "true" {
+		t.Errorf("SessionStart hooks %+v, want one entry, no matcher, command true", ss)
+	}
+	if es, err := os.ReadDir(filepath.Join(f.out, "sessions")); err != nil || len(es) == 0 {
+		t.Errorf("the canary left no record: %v %v", es, err)
+	}
+}
+
+// Review 1 F2: a child that ran to the end and left no record had no shell
+// prefix in effect (its Bash went unrecorded, so the sweep found nothing):
+// refused, exit 3, nothing recorded.
+func TestNoRecordRefused(t *testing.T) {
+	f := newFx(t)
+	f.noCanary = true
+	f.stub(t, `printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s","num_turns":1}' "$sid"`)
+	code, _, errs := f.run(t)
+	if code != NotReady || !strings.Contains(errs, "no record") {
+		t.Fatalf("exit %d, want 3 naming no record; stderr %q", code, errs)
+	}
+	if _, err := os.Stat(filepath.Join(f.out, "result.json")); err == nil {
+		t.Error("result.json written for an attempt with no record")
 	}
 }

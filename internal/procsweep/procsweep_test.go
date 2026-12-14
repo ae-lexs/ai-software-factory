@@ -125,10 +125,12 @@ func TestPrefixRecordsAndExecs(t *testing.T) {
 	}
 }
 
-// A second command in the same session keeps the first record's time, which
-// the sweep's reused-leader check reads: the first prefix's command sets its
-// record's time back to 2020, then runs a second prefix in the same session.
-func TestRecordKeepsFirstTime(t *testing.T) {
+// A second command in the same session refreshes the record's time (review
+// 1 F4): the tracker reads a record whose time moved as the pid recorded
+// again, and a live leader is checked against its own record's time. The
+// first prefix's command sets its record's time back to 2020, then runs a
+// second prefix in the same session.
+func TestRecordRefreshesTime(t *testing.T) {
 	dir := t.TempDir()
 	inner := "'" + self(t) + "' shell-prefix --record '" + dir + "' true"
 	cmd := exec.CommandContext(context.Background(), self(t), "shell-prefix", "--record", dir, "touch -t 202001010000 "+dir+"/$$ && "+inner) //nolint:gosec // G204: the test binary as the prefix
@@ -138,8 +140,8 @@ func TestRecordKeepsFirstTime(t *testing.T) {
 		t.Fatalf("prefix: %v: %s", err, out)
 	}
 	fi, err := os.Stat(filepath.Join(dir, strconv.Itoa(cmd.Process.Pid)))
-	if err != nil || fi.ModTime().Year() != 2020 {
-		t.Errorf("the first record's time changed: %v %v", fi, err)
+	if err != nil || fi.ModTime().Year() == 2020 {
+		t.Errorf("the record's time was not refreshed: %v %v", fi, err)
 	}
 	if es, _ := os.ReadDir(dir); len(es) != 1 {
 		t.Errorf("records %v, want one (both prefixes ran in one session)", es)
@@ -181,7 +183,7 @@ func TestSweepSkipsOwnSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sleeper.Process.Kill(); _ = sleeper.Wait() })
-	if _, err := Sweep(t.Context(), dir, time.Now().Add(-time.Minute), syscall.SIGKILL); err != nil {
+	if _, err := NewTracker(dir, time.Now().Add(-time.Minute)).Sweep(t.Context(), syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
 	if gone(sleeper.Process.Pid) {
@@ -249,7 +251,7 @@ func TestSweepStopsRecordedSession(t *testing.T) {
 	dir := t.TempDir()
 	sid, pid := orphan(t)
 	record(t, dir, sid, time.Now())
-	n, err := Sweep(t.Context(), dir, launched, syscall.SIGKILL)
+	n, err := NewTracker(dir, launched).Sweep(t.Context(), syscall.SIGKILL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +261,7 @@ func TestSweepStopsRecordedSession(t *testing.T) {
 	// SIGTERM is swept the same way.
 	sid, pid = orphan(t)
 	record(t, dir, sid, time.Now())
-	if _, err := Sweep(t.Context(), dir, launched, syscall.SIGTERM); err != nil {
+	if _, err := NewTracker(dir, launched).Sweep(t.Context(), syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
 	if !waitGone(pid, 2*time.Second) {
@@ -269,7 +271,7 @@ func TestSweepStopsRecordedSession(t *testing.T) {
 
 // An empty record folder (the child ran no Bash) is nothing to sweep.
 func TestSweepEmpty(t *testing.T) {
-	if n, err := Sweep(t.Context(), t.TempDir(), time.Now(), syscall.SIGKILL); n != 0 || err != nil {
+	if n, err := NewTracker(t.TempDir(), time.Now()).Sweep(t.Context(), syscall.SIGKILL); n != 0 || err != nil {
 		t.Errorf("Sweep = %d, %v", n, err)
 	}
 }
@@ -282,7 +284,7 @@ func TestSweepSkips(t *testing.T) {
 		sid, pid := orphan(t)
 		future := time.Now().Add(5 * time.Second)
 		record(t, dir, sid, future)
-		if _, err := Sweep(t.Context(), dir, future, syscall.SIGKILL); err != nil {
+		if _, err := NewTracker(dir, future).Sweep(t.Context(), syscall.SIGKILL); err != nil {
 			t.Fatal(err)
 		}
 		if gone(pid) {
@@ -299,7 +301,7 @@ func TestSweepSkips(t *testing.T) {
 		t.Cleanup(func() { _ = leader.Process.Kill(); _ = leader.Wait() })
 		past := time.Now().Add(-10 * time.Second)
 		record(t, dir, leader.Process.Pid, past)
-		if _, err := Sweep(t.Context(), dir, past.Add(-10*time.Second), syscall.SIGKILL); err != nil {
+		if _, err := NewTracker(dir, past.Add(-10*time.Second)).Sweep(t.Context(), syscall.SIGKILL); err != nil {
 			t.Fatal(err)
 		}
 		if gone(leader.Process.Pid) {
@@ -312,14 +314,14 @@ func TestSweepSkips(t *testing.T) {
 // that is not a session id above 1 or not a regular file, or one older than
 // the launch is an error; the valid records are still swept.
 func TestSweepRefuses(t *testing.T) {
-	if _, err := Sweep(t.Context(), filepath.Join(t.TempDir(), "none"), time.Now(), syscall.SIGKILL); err == nil {
+	if _, err := NewTracker(filepath.Join(t.TempDir(), "none"), time.Now()).Sweep(t.Context(), syscall.SIGKILL); err == nil {
 		t.Error("a missing record folder swept nothing and no error")
 	}
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Sweep(t.Context(), file, time.Now(), syscall.SIGKILL); err == nil {
+	if _, err := NewTracker(file, time.Now()).Sweep(t.Context(), syscall.SIGKILL); err == nil {
 		t.Error("a record folder that is a file: no error")
 	}
 	for _, c := range []struct{ name, entry, want string }{
@@ -348,7 +350,7 @@ func TestSweepRefuses(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, err := Sweep(t.Context(), dir, launched, syscall.SIGKILL)
+			_, err := NewTracker(dir, launched).Sweep(t.Context(), syscall.SIGKILL)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("err %v, want one naming %q", err, c.want)
 			}

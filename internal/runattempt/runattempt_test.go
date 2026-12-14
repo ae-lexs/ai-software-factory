@@ -86,6 +86,7 @@ type fx struct {
 	cfg, deny, prompt, overlay     string
 	workdir, out, childLog, claude string
 	env                            mapEnv
+	noCanary                       bool // the stub runs no SessionStart hook (a prefix not in effect)
 }
 
 func newFx(t *testing.T) *fx {
@@ -102,7 +103,9 @@ func newFx(t *testing.T) *fx {
 	tgit(t, f.clone, "commit", "-q", "-m", "init")
 	tgit(t, f.clone, "remote", "add", "origin", f.origin)
 	tgit(t, f.clone, "push", "-q", "-u", "origin", "main")
-	write(t, filepath.Join(f.clone, "bin", "factory"), "#!/bin/sh\necho 9.9.9\n", 0o700)
+	// The snapshot's bin/factory is the child's shell prefix (#192): its
+	// shell-prefix is the test binary's, which records as the real one does.
+	write(t, filepath.Join(f.clone, "bin", "factory"), "#!/bin/sh\n[ \"$1\" = shell-prefix ] && exec '"+testPrefix(t)+"' \"$@\"\necho 9.9.9\n", 0o700)
 	f.sha = tgit(t, f.clone, "rev-parse", "HEAD")
 
 	f.deny = filepath.Join(d, "deny.txt")
@@ -132,11 +135,16 @@ func newFx(t *testing.T) *fx {
 }
 
 // stub writes the fake claude: it records its arguments, environment, working
-// directory and stdin under childLog, then runs body with $sid set to the
-// --session-id it was given.
+// directory and stdin under childLog, runs the SessionStart hook through the
+// shell prefix as Claude Code does (#192 review 1 F2, unless noCanary), then
+// runs body with $sid set to the --session-id it was given.
 func (f *fx) stub(t *testing.T, body string) {
 	t.Helper()
 	f.claude = filepath.Join(f.dir, "claude-stub")
+	canary := bashLine("true")
+	if f.noCanary {
+		canary = ":"
+	}
 	script := fmt.Sprintf(`#!/bin/sh
 mkdir -p %[1]q
 printf '%%s\n' "$@" > %[1]q/args
@@ -146,8 +154,9 @@ cat > %[1]q/stdin
 sid=""
 prev=""
 for a in "$@"; do { [ "$prev" = "--session-id" ] || [ "$prev" = "--resume" ]; } && sid="$a"; prev="$a"; done
+%[3]s
 %[2]s
-`, f.childLog, body)
+`, f.childLog, body, canary)
 	write(t, f.claude, script, 0o700)
 }
 

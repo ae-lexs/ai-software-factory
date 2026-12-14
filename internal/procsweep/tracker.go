@@ -1,0 +1,217 @@
+package procsweep
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// leaderSlack is how much later than its record a live leader may have
+// started and still be the recorder: ps's whole-second start times, plus a
+// ps read that ends late on a loaded machine (review 1 F4). A pid can't be
+// reused within it: that takes a full wrap of the pid space.
+const leaderSlack = 5 * time.Second
+
+// sys is what a Tracker reads and signals; the tests replace it.
+type sys struct {
+	list   func(context.Context) ([]proc, error)
+	getsid func(int) (int, error)
+	kill   func(int, syscall.Signal) error
+	now    func() time.Time
+}
+
+func realSys() sys {
+	return sys{list: list, getsid: getsid, kill: syscall.Kill, now: time.Now}
+}
+
+// span is a stretch of time in which a recorded session id was the child's
+// session: from its record's time until the tracker saw that session's
+// leader dead, or saw a live leader with that pid that started after the
+// record (the pid reused). until is zero while the span is open.
+type span struct{ from, until time.Time }
+
+type track struct {
+	rec   time.Time // the record's time the last span opened at
+	spans []span
+}
+
+// Tracker follows the sessions the child's Bash records in dir over the
+// whole attempt (review 1 F1). A session id is a pid, so once a session's
+// leader has exited its id can come back as an unrelated session: one read
+// at the end can't tell that session's processes from the child's. Watch
+// reads the records and the process list every interval and closes a
+// session's span when it sees the leader gone or reused; Sweep signals a
+// process only when its start time falls inside a span of its session.
+type Tracker struct {
+	dir      string
+	launched time.Time
+	sys      sys
+	mu       sync.Mutex
+	sess     map[int]*track
+	reads    int
+	failed   int
+	firstErr error
+}
+
+// NewTracker follows the sessions recorded in dir, for an attempt launched
+// at launched.
+func NewTracker(dir string, launched time.Time) *Tracker {
+	return &Tracker{dir: dir, launched: launched, sys: realSys(), sess: map[int]*track{}}
+}
+
+// Watch reads the records and the process list every interval until ctx
+// ends. A read that fails is counted and its first error kept (WatchErr).
+func (t *Tracker) Watch(ctx context.Context, every time.Duration) {
+	tk := time.NewTicker(every)
+	defer tk.Stop()
+	for {
+		_, _, err := t.observe(ctx)
+		t.mu.Lock()
+		t.reads++
+		if err != nil {
+			t.failed++
+			if t.firstErr == nil {
+				t.firstErr = err
+			}
+		}
+		t.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-tk.C:
+		}
+	}
+}
+
+// WatchErr is nil when every read Watch made succeeded.
+func (t *Tracker) WatchErr() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.failed == 0 {
+		return nil
+	}
+	return fmt.Errorf("%d of %d reads of the child's sessions failed while it ran, so a pid reused in that time could be read as the child's; the first: %w", t.failed, t.reads, t.firstErr)
+}
+
+// Seen is how many recorded sessions the tracker has followed.
+func (t *Tracker) Seen() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.sess)
+}
+
+// observe reads the records, then the process list (a record is written by
+// its leader, so a leader the list doesn't hold had exited by then), and
+// updates the spans. It returns the list and the records' own errors; err
+// is a failed list.
+func (t *Tracker) observe(ctx context.Context) (ps []proc, recErrs []error, err error) {
+	recs, recErrs := records(t.dir, t.launched)
+	ps, err = t.sys.list(ctx)
+	if err != nil {
+		return nil, recErrs, err
+	}
+	now := t.sys.now()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.update(recs, ps, now)
+	return ps, recErrs, nil
+}
+
+func (t *Tracker) update(recs map[int]time.Time, ps []proc, now time.Time) {
+	start := make(map[int]time.Time, len(ps))
+	for _, p := range ps {
+		start[p.pid] = p.start
+	}
+	for sid, mt := range recs {
+		tr := t.sess[sid]
+		if tr == nil {
+			tr = &track{}
+			t.sess[sid] = tr
+		}
+		if !mt.Equal(tr.rec) {
+			// A new record, or the child's own command recorded this id
+			// again (the pid came back to the child): a new span. An open
+			// span ends there, since its leader exited before the pid came back.
+			if n := len(tr.spans); n > 0 && tr.spans[n-1].until.IsZero() {
+				tr.spans[n-1].until = mt
+			}
+			tr.rec = mt
+			tr.spans = append(tr.spans, span{from: mt})
+		}
+	}
+	_ = start // red (#192 attempt 2): spans never close yet
+}
+
+// inSpan reports whether a process of session sid that started at start
+// started while sid was the child's session.
+func (t *Tracker) inSpan(sid int, start time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tr := t.sess[sid]
+	if tr == nil {
+		return false
+	}
+	for _, s := range tr.spans {
+		if !start.Before(s.from.Add(-slack)) && (s.until.IsZero() || start.Before(s.until)) {
+			return true
+		}
+	}
+	return false
+}
+
+// Sweep sends sig to every process whose session is recorded in the
+// tracker's folder and that started inside one of that session's spans, and
+// at or after the launch (less slack). It never signals its own pid or its
+// own session. A record whose name is not a session id above 1, that is not
+// a regular file or that is older than the launch is an error, and skipped.
+// With SIGKILL it repeats the pass, up to three times, while a pass finds a
+// process it hasn't signalled, so a fork during the sweep is caught. It
+// returns how many processes it signalled; every record it could read is
+// swept even when it returns an error.
+//
+// ctx bounds the ps calls; pass one that a cancel doesn't end
+// (context.WithoutCancel), since a cancel is when the sweep is needed.
+func (t *Tracker) Sweep(ctx context.Context, sig syscall.Signal) (int, error) {
+	me := os.Getpid()
+	own, err := t.sys.getsid(0)
+	if err != nil {
+		return 0, fmt.Errorf("can't read the sweep's own session: %w", err)
+	}
+	var errs []error
+	done := map[int]bool{}
+	passes := 1
+	if sig == syscall.SIGKILL {
+		passes = 3
+	}
+	for i := range passes {
+		ps, recErrs, err := t.observe(ctx)
+		if i == 0 {
+			errs = append(errs, recErrs...)
+		}
+		if err != nil {
+			return len(done), errors.Join(append(errs, err)...)
+		}
+		found := false
+		for _, p := range ps {
+			if p.pid == me || p.pid <= 1 || done[p.pid] || p.start.Before(t.launched.Add(-slack)) {
+				continue
+			}
+			sid, err := t.sys.getsid(p.pid)
+			if err != nil || sid == own || !t.inSpan(sid, p.start) {
+				continue // gone since the list, not ours to read, or not the child's
+			}
+			done[p.pid], found = true, true
+			if err := t.sys.kill(p.pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+				errs = append(errs, fmt.Errorf("can't signal process %d of session %d: %w", p.pid, sid, err))
+			}
+		}
+		if !found {
+			break
+		}
+	}
+	return len(done), errors.Join(errs...)
+}
