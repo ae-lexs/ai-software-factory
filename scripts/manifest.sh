@@ -13,6 +13,15 @@
 #                                                     the check can't run: restored, non-zero
 #   scripts/manifest.sh log MANIFEST STAGE TEXT       append a row to the ## Log table
 #   scripts/manifest.sh last-log MANIFEST [PATTERN]   the last log row (matching PATTERN)
+#   scripts/manifest.sh needs-gate-log MANIFEST       whether closing execute for the manifest's
+#                                                     repo needs a gate-check.sh log, advance's
+#                                                     own rule (#204): exit 0 yes (direct-push,
+#                                                     or the entry has a `gate` key), 1 no
+#                                                     (pull-request, no `gate`: CI is the
+#                                                     evidence), 2 can't tell (factory.yaml
+#                                                     unreadable, the repo not listed, another
+#                                                     merge mode, an entry line not in canonical
+#                                                     form). Reads factory.yaml; writes nothing
 #   scripts/manifest.sh advance MANIFEST EVIDENCE NEXT TEXT
 #       close the current stage through its gate: refuse a NEXT that is not
 #       one of the schema's `stage` values (exit 2), then validate the item's
@@ -213,6 +222,25 @@ has_gate() { # repo -> 0: the entry lists `gate`; 1: it has none, or the repo is
     { refuse(NR, $0) }
     END { if (bad) exit 2; exit !found }
   ' "${fy}"
+}
+
+# Whether closing execute in repo $1 needs a gate-check.sh log (#71 D1, #123
+# D1 a; one source for advance and needs-gate-log, #204): 0 yes, 1 no, 2 can't
+# tell, with the reason on stderr. Never 1 on a read it couldn't make (K1).
+needs_gate_log() { # repo
+  local mmode hg=0
+  mmode="$(merge_mode "$1")"
+  case "${mmode}" in
+    direct-push) return 0 ;;
+    pull-request) ;;
+    *) echo "manifest: can't read the merge mode of '$1' from factory.yaml (got '${mmode}'); closing execute fails closed (#71)" >&2; return 2 ;;
+  esac
+  has_gate "$1" || hg=$?
+  case "${hg}" in
+    0) return 0 ;;
+    1) return 1 ;;
+    *) echo "manifest: can't read whether '$1' lists gate targets in factory.yaml (an unreadable file, or a line of its entry not in the canonical form, named above); closing execute fails closed (#123)" >&2; return 2 ;;
+  esac
 }
 
 set_key() { # key value
@@ -426,20 +454,14 @@ advance() { # evidence next text
   # I1 (review 2, Alexis): closing execute fails closed unless the repo's merge
   # mode reads as exactly direct-push or pull-request (factory.yaml missing or
   # unreadable, the repo not listed, or anything unexpected on its line).
-  local mmode=""
+  local mmode="" needlog=0 ng=0
   if [[ "$(get stage)" == execute ]]; then
     mmode="$(merge_mode "$(get repo)")"
-    [[ "${mmode}" == direct-push || "${mmode}" == pull-request ]] \
-      || { echo "manifest: can't read the merge mode of '$(get repo)' from factory.yaml (got '${mmode}'); closing execute fails closed (#71); stage not advanced" >&2; exit 2; }
-  fi
-  local needlog=0
-  if [[ "${mmode}" == direct-push ]]; then needlog=1
-  elif [[ -n "${mmode}" ]]; then
-    local hg=0; has_gate "$(get repo)" || hg=$?
-    case "${hg}" in
+    needs_gate_log "$(get repo)" || ng=$?
+    case "${ng}" in
       0) needlog=1 ;;
       1) ;;
-      *) echo "manifest: can't read whether '$(get repo)' lists gate targets in factory.yaml (an unreadable file, or a line of its entry not in the canonical form, named above); closing execute fails closed (#123); stage not advanced" >&2; exit 2 ;;
+      *) echo "manifest: stage not advanced" >&2; exit 2 ;;
     esac
   fi
   if [[ ${needlog} -eq 1 ]]; then
@@ -530,6 +552,10 @@ case "${op}" in
   advance)  [[ $# -eq 3 ]] || usage; advance "$1" "$2" "$3" ;;
   reopen)   [[ $# -eq 2 ]] || usage; reopen "$1" "$2" ;;
   close-unfinished) [[ $# -eq 3 ]] || usage; close_unfinished "$1" "$2" "$3" ;;
+  needs-gate-log) [[ $# -eq 0 ]] || usage
+            r="$(get repo)"
+            [[ -n "${r}" ]] || { echo "manifest: ${f} names no repo; can't tell whether it needs a gate log (#204)" >&2; exit 2; }
+            needs_gate_log "${r}" ;;
   last-log) awk '/^## Log[[:space:]]*$/ {l=1; next} l && /^## / {l=0} l && /^\| [0-9][0-9][0-9][0-9]-/ {print}' "${f}" \
               | { if [[ $# -ge 1 && -n "$1" ]]; then grep -E -- "$1" || true; else cat; fi; } | tail -n 1 ;;
   *) usage ;;

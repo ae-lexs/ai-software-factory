@@ -348,9 +348,21 @@ func (e *Exec) Head(it Item) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
-// Gate is gate-check.sh --out <work folder> head.
+// Gate is gate-check.sh --out <work folder> head, where the item's repo needs
+// a gate log: scripts/manifest.sh needs-gate-log exits 0. Exit 1 (pull-request,
+// no gate targets: RMP, the fixture) runs nothing, CI being the evidence; any
+// other exit is an error and runs nothing (#204, K1).
 func (e *Exec) Gate(it Item, head string) error {
-	_, err := must(e.Clone, e.script("gate-check.sh"), "--out", filepath.Dir(it.Path), "--repo", e.RepoDir, head)
+	_, errs, code, err := sh(e.Clone, e.script("manifest.sh"), "needs-gate-log", it.Path)
+	switch {
+	case err != nil:
+		return fmt.Errorf("manifest.sh needs-gate-log: %w", err)
+	case code == 1:
+		return nil
+	case code != 0:
+		return fmt.Errorf("manifest.sh needs-gate-log: exit %d: %s", code, strings.TrimSpace(errs))
+	}
+	_, err = must(e.Clone, e.script("gate-check.sh"), "--out", filepath.Dir(it.Path), "--repo", e.RepoDir, head)
 	return err
 }
 

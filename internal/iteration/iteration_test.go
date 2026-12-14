@@ -398,10 +398,21 @@ type stub struct {
 	headErr     error
 	logged      []string
 	logErr      error
+	// #204: noGateLog is manifest.sh needs-gate-log exit 1 (a pull-request
+	// repo with no gate targets); needErr is a read it couldn't make (exit 2).
+	noGateLog bool
+	needErr   error
+	needArg   string
+	gateCalls int
 }
 
 func (s *stub) Gate(workDir, sha, repoDir, slug string) (bool, string, error) {
+	s.gateCalls++
 	return s.gatePass, s.gateFailing, s.gateErr
+}
+func (s *stub) NeedsGateLog(manifest string) (bool, error) {
+	s.needArg = manifest
+	return !s.noGateLog, s.needErr
 }
 func (s *stub) CI(repo, sha string) (bool, []string, error) {
 	return s.ciErr == nil && len(s.ciFailing) == 0, s.ciFailing, s.ciErr
@@ -497,6 +508,7 @@ func TestPredicates(t *testing.T) {
 	}{
 		{"gate log PASS for another SHA (gate fails)", "execute", func(s *stub) { s.gatePass, s.gateFailing = false, "gate:invalid-log" }, false, "gate:invalid-log"},
 		{"no gate log", "execute", func(s *stub) { s.gatePass, s.gateFailing = false, "gate:no-log" }, false, "gate:no-log"},
+		{"no gate log, in a repo that needs none (#204)", "execute", func(s *stub) { s.noGateLog, s.gatePass, s.gateFailing = true, false, "gate:no-log" }, true, ""},
 		{"a pending CI check", "execute", func(s *stub) { s.ciFailing = []string{"ci-pending:lint"} }, false, "ci-pending:lint"},
 		{"a failed CI check", "execute", func(s *stub) { s.ciFailing = []string{"ci:test-linux"} }, false, "ci:test-linux"},
 		{"review.md absent from the head", "review", func(s *stub) { s.reviewFound, s.reviewBody = false, nil }, false, "review:absent"},
@@ -747,5 +759,42 @@ func TestSplitCapPerPlannedPR(t *testing.T) {
 				t.Fatalf("code %d out %q err %q", code, out, errs)
 			}
 		})
+	}
+}
+
+// #204: gate-pass asks manifest.sh needs-gate-log, with this item's manifest,
+// before it reads a gate log. A repo that needs none (pull-request, no gate
+// targets: RMP, the fixture) passes on CI alone and its log is never read; a
+// read it couldn't make is an error, never a pass (K1).
+func TestGatePassNeedsGateLog(t *testing.T) {
+	f := newFixture(t)
+	f.s.noGateLog, f.s.gatePass, f.s.gateFailing = true, false, "gate:no-log"
+	code, out, errs := f.run(t, base(f, "execute", shaA)...)
+	if code != 0 || strings.TrimSpace(out) != "next=done" {
+		t.Fatalf("code %d out %q err %q", code, out, errs)
+	}
+	if f.s.gateCalls != 0 {
+		t.Fatalf("the gate log was read %d times in a repo that needs none", f.s.gateCalls)
+	}
+	if f.s.needArg == "" || filepath.Base(f.s.needArg) != "manifest.md" {
+		t.Fatalf("needs-gate-log got %q, not the item's manifest", f.s.needArg)
+	}
+
+	g := newFixture(t)
+	g.s.needErr, g.s.gatePass = errors.New("needs-gate-log: exit 2"), true
+	code, out, _ = g.run(t, base(g, "execute", shaA)...)
+	if code == 0 || strings.Contains(out, "next=done") {
+		t.Fatalf("a needs-gate-log error passed: code %d out %q", code, out)
+	}
+	for _, r := range g.s.logged {
+		if strings.Contains(r, "predicate=pass") {
+			t.Fatalf("a needs-gate-log error logged a pass: %q", r)
+		}
+	}
+
+	h := newFixture(t)
+	h.s.gatePass, h.s.gateFailing = false, "gate:no-log"
+	if _, _, _ = h.run(t, base(h, "execute", shaA)...); h.s.gateCalls != 1 {
+		t.Fatalf("a repo that needs a gate log: Gate called %d times, want 1", h.s.gateCalls)
 	}
 }

@@ -41,7 +41,8 @@ claims the item for the child's session U (claim.sh claim MANIFEST U, D3),
 and releases it after the child exits. Execute: a new child for the first attempt of the item in the
 run; after a review FAIL, continuation.Decide picks a continued child
 (run-attempt --resume U) or a fresh one (D5, rule 7 b). After it, the
-coordinator runs the D9 check, gate-check.sh --repo, waits for the head's
+coordinator runs the D9 check, gate-check.sh --repo (only where manifest.sh
+needs-gate-log says a log is needed, #204), waits for the head's
 checks (merge-checks.sh --wait), then factory iteration itself (D7); a pass
 advances the manifest to review. Review: the D9 check, the handed set
 (factory review-folder, with the PR body's link check in checks/), a new

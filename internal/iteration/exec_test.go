@@ -145,3 +145,51 @@ func TestExecCI(t *testing.T) {
 		})
 	}
 }
+
+// #204: Exec.NeedsGateLog runs the clone's scripts/manifest.sh needs-gate-log
+// MANIFEST: exit 0 needs a log, 1 needs none, anything else (2, a crash, no
+// script) is an error naming the output, never "needs none" (K1).
+func TestExecNeedsGateLog(t *testing.T) {
+	clone := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(clone, "scripts"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	rec, codeFile := filepath.Join(t.TempDir(), "args"), filepath.Join(t.TempDir(), "code")
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + rec + "\necho 'needs-gate-log: said so' >&2\nexit $(cat " + codeFile + ")\n"
+	if err := os.WriteFile(filepath.Join(clone, "scripts", "manifest.sh"), []byte(stub), 0o700); err != nil { //nolint:gosec // G306: a test's own stub script in its temp folder
+		t.Fatal(err)
+	}
+	n, ok := any(Exec{Clone: clone}).(interface {
+		NeedsGateLog(manifest string) (bool, error)
+	})
+	if !ok {
+		t.Fatal("Exec has no NeedsGateLog (#204)")
+	}
+	m := filepath.Join(t.TempDir(), "manifest.md")
+	for _, c := range []struct {
+		code       string
+		need, fail bool
+	}{{"0", true, false}, {"1", false, false}, {"2", false, true}, {"3", false, true}, {"127", false, true}} {
+		if err := os.WriteFile(codeFile, []byte(c.code), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		need, err := n.NeedsGateLog(m)
+		if (err != nil) != c.fail || (!c.fail && need != c.need) {
+			t.Fatalf("exit %s: need=%v err=%v", c.code, need, err)
+		}
+		if c.fail && !strings.Contains(err.Error(), "said so") {
+			t.Fatalf("exit %s: the error doesn't carry the script's output: %v", c.code, err)
+		}
+		if b, _ := os.ReadFile(rec); string(b) != "needs-gate-log\n"+m+"\n" {
+			t.Fatalf("exit %s: args %q", c.code, b)
+		}
+	}
+	gone, _ := any(Exec{Clone: t.TempDir()}).(interface {
+		NeedsGateLog(manifest string) (bool, error)
+	})
+	if gone != nil {
+		if _, err := gone.NeedsGateLog(m); err == nil {
+			t.Fatal("a missing manifest.sh is not an error")
+		}
+	}
+}

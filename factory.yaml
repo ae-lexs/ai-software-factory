@@ -54,6 +54,15 @@ repos:
       pr_template: templates/pr.md
       issue_template: templates/ticket.md
       red_commit: allowed-on-branch
+  ae-lexs/factory-fixture:
+    merge: pull-request   # #201 (c): the factory's canary, a real run before each new factory version is installed; no gate, like RMP (#204)
+    standards:
+      sources: [CONTRIBUTING.md]
+      branch: "{type}/{issue}-{slug}"
+      commit: conventional
+      pr_template: .github/pull_request_template.md
+      issue_template: templates/ticket.md   # the fixture has none; the factory's applies
+      red_commit: allowed-on-branch
 
 # Triggers that start work without a person: events, schedules, deploys.
 automations:
@@ -161,4 +170,4 @@ run:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.15.0
+    version: 0.16.0
