@@ -103,8 +103,9 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
                    folder, / or home ($HOME or the account's), spelled through
                    /System/Volumes/Data, and a write root that is, holds or
                    sits in a denied one
-With both --sandbox and the clock, OUT/overlay.json is one file: the stage
-overlay, plus the sandbox block, plus the clock hook.
+OUT/overlay.json, written for every attempt, is one file: the stage overlay,
+plus the sandbox block (--sandbox), plus the clock hook (the clock), plus a
+SessionStart hook that runs true, the canary (factory#192, below).
 The clock (factory#138; the three flags come together or not at all):
   --stage S        execute or review: picks stages.S.clock_minutes
   --manifest FILE  the item's manifest: its log rows give the item's first
@@ -121,7 +122,7 @@ It refuses (exit 3, no child) a third or later execute attempt without
 Alexis's override line (for a split item, a third attempt of its current
 planned PR: the attempts after its "split (pr)" row, factory manifest attempt
 --help, #141), a split plan it can't read, and an attempt whose soft deadline has already passed
-(it logs a park row). It writes OUT/overlay.json, the overlay plus a
+(it logs a park row). It adds to OUT/overlay.json a
 PreToolUse hook, ` + "`factory hook clock --deadline SOFT`" + `, that denies every tool
 call after SOFT except releasing the claim and writing a checkpoint; and it
 runs the child in its own process group, which gets SIGTERM at HARD and
@@ -140,14 +141,21 @@ child's group, and a process it backgrounds stays in that session after the
 command ends. The child gets CLAUDE_CODE_SHELL_PREFIX, the snapshot's
 ` + "`bin/factory shell-prefix --record REC`" + `, which records each command's session
 as REC/<sid> before it runs the command (REC is OUT/sessions, or
-OUT/scratch/sessions with --sandbox, a fresh 0700 folder). When the child
-exits, and at HARD and HARD + 10 s with the clock, run-attempt signals every
-process in a recorded session that started after the launch: never its own
-session, and never a session whose live leader started after its record (a
-reused pid). A sweep that fails (a record that is not a session id above 1,
-not a regular file, or older than the launch; the folder gone; ps unreadable)
-refuses the attempt, exit 3, nothing recorded; the end row keeps the child's
-own outcome. User settings whose env sets CLAUDE_CODE_SHELL_PREFIX, or that
+OUT/scratch/sessions with --sandbox, a fresh 0700 folder; a record's time is
+its latest command's). A session id is a pid, so once a session's leader has
+exited the id can come back as an unrelated session: from the launch on,
+run-attempt reads the records and the process list once a second, and a
+recorded session is the child's from its record until its leader was seen
+gone, or seen reused (alive, and started more than 5 s after its record). When
+the child exits, and at HARD and HARD + 10 s with the clock, it signals every
+process of a recorded session that started after the launch and while that
+session was the child's: never its own session. A sweep that fails (a record
+that is not a session id above 1, not a regular file, or older than the
+launch; the folder gone; ps unreadable, then or in a read while the child
+ran) refuses the attempt, exit 3, nothing recorded; the end row keeps the
+child's own outcome. So does a child that exits 0 having left no record: the
+SessionStart canary runs through the prefix in every session, so no record
+means the prefix was not in effect and the child's Bash went unfollowed. User settings whose env sets CLAUDE_CODE_SHELL_PREFIX, or that
 can't be read, are refused (exit 3) before anything is written. A process
 that leaves its session (setsid) is not found. Targets (target_minutes, run.item_target_minutes) are not
 enforced: they are flow.csv's over_target columns.
@@ -443,18 +451,25 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 		}
 	}
 	// One settings file for the child: the stage overlay, plus the sandbox
-	// block (#51), plus the clock hook (#138), written once to OUT/overlay.json.
-	settings := f.overlay
-	if sandboxed != nil || ck != nil {
-		b := sandboxed
-		if ck != nil {
-			if b, err = withClockHook(f, b, snap, ck.d.Soft); err != nil {
-				return "", "", err
-			}
-		}
-		if settings, err = writeOverlay(f.out, b); err != nil {
+	// block (#51), plus the clock hook (#138), plus the SessionStart canary
+	// (#192 review 1 F2), written once to OUT/overlay.json.
+	b := sandboxed
+	if ck != nil {
+		if b, err = withClockHook(f, b, snap, ck.d.Soft); err != nil {
 			return "", "", err
 		}
+	}
+	if b == nil {
+		if b, err = readRegular("overlay", f.overlay); err != nil {
+			return "", "", fail(Usage, "%v", err)
+		}
+	}
+	if b, err = withCanaryHook(b); err != nil {
+		return "", "", err
+	}
+	settings, err := writeOverlay(f.out, b)
+	if err != nil {
+		return "", "", err
 	}
 	var res []byte
 	if ck == nil {
@@ -1042,7 +1057,7 @@ func launch(ctx context.Context, claude string, f flags, settings, id, prompt st
 	cmd.WaitDelay = 10 * time.Second // a grandchild holding the pipes can't hang the coordinator
 	// The sweep runs after a cancel too: that is when the child is stopped.
 	sctx := context.WithoutCancel(ctx)
-	sw := &sweeper{dir: rec, launched: time.Now()}
+	sw := newSweeper(sctx, rec)
 	var err error
 	if hardIn == 0 {
 		err = cmd.Run()
@@ -1066,17 +1081,36 @@ func launch(ctx context.Context, claude string, f flags, settings, id, prompt st
 	return stdout.Bytes(), nil
 }
 
-// sweeper signals the sessions the child's Bash recorded (#192) and keeps
-// the sweeps' errors.
+// watchEvery is how often the tracker reads the child's sessions while it
+// runs (#192 review 1 F1): a pid can't wrap round in that time.
+const watchEvery = time.Second
+
+// sweeper follows and signals the sessions the child's Bash recorded (#192)
+// and keeps the sweeps' errors. The tracker reads them from the launch on,
+// so a session id the child's leader left and an unrelated session took up
+// is not read as the child's (review 1 F1).
 type sweeper struct {
-	dir      string
-	launched time.Time
-	mu       sync.Mutex
-	errs     []error
+	t         *procsweep.Tracker
+	dir       string
+	stopWatch func()
+	once      sync.Once
+	mu        sync.Mutex
+	errs      []error
+}
+
+func newSweeper(ctx context.Context, dir string) *sweeper {
+	t := procsweep.NewTracker(dir, time.Now())
+	wctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		t.Watch(wctx, watchEvery)
+		close(done)
+	}()
+	return &sweeper{t: t, dir: dir, stopWatch: func() { cancel(); <-done }}
 }
 
 func (s *sweeper) sweep(ctx context.Context, sig syscall.Signal) {
-	_, err := procsweep.Sweep(ctx, s.dir, s.launched, sig)
+	_, err := s.t.Sweep(ctx, sig)
 	if err != nil {
 		s.mu.Lock()
 		s.errs = append(s.errs, err)
@@ -1084,10 +1118,29 @@ func (s *sweeper) sweep(ctx context.Context, sig syscall.Signal) {
 	}
 }
 
-// wrap is primary, or a *sweepError carrying it when a sweep failed.
+// finish stops the tracker's reads and keeps a read that failed.
+func (s *sweeper) finish() {
+	s.once.Do(func() {
+		s.stopWatch()
+		if err := s.t.WatchErr(); err != nil {
+			s.mu.Lock()
+			s.errs = append(s.errs, err)
+			s.mu.Unlock()
+		}
+	})
+}
+
+// wrap is primary, or a *sweepError carrying it when a sweep failed. A child
+// that ran to the end (primary nil) and left no record had no shell prefix in
+// effect: its SessionStart canary hook ran none (review 1 F2), so nothing it
+// started was followed, and that is a failed sweep too.
 func (s *sweeper) wrap(primary error) error {
+	s.finish()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if primary == nil && s.t.Seen() == 0 {
+		s.errs = append(s.errs, fmt.Errorf("the child left no record in %s: none of its commands, not even the SessionStart canary hook, ran through CLAUDE_CODE_SHELL_PREFIX, so its Bash sessions were not followed", s.dir))
+	}
 	if len(s.errs) == 0 {
 		return primary
 	}
@@ -1467,6 +1520,32 @@ func withClockHook(f flags, base []byte, snap string, soft time.Time) ([]byte, e
 	}
 	pre, _ := hooks["PreToolUse"].([]any)
 	hooks["PreToolUse"] = append(pre, entry)
+	top["hooks"] = hooks
+	out, err := json.MarshalIndent(top, "", "  ")
+	if err != nil {
+		return nil, fail(Refused, "can't write the overlay: %v", err)
+	}
+	return append(out, '\n'), nil
+}
+
+// withCanaryHook adds a SessionStart hook that runs `true` (#192 review 1
+// F2). Claude Code runs every hook command through CLAUDE_CODE_SHELL_PREFIX,
+// so every session of the child leaves at least one record (probe of
+// 2026-12-14: a headless claude -p ran its SessionStart hook through the
+// prefix), and an attempt that leaves none had no prefix in effect.
+func withCanaryHook(base []byte) ([]byte, error) {
+	var top map[string]any
+	if err := json.Unmarshal(base, &top); err != nil {
+		return nil, fail(Refused, "can't read the overlay for the canary hook: %v", err)
+	}
+	hooks, _ := top["hooks"].(map[string]any)
+	if hooks == nil {
+		hooks = map[string]any{}
+	}
+	ss, _ := hooks["SessionStart"].([]any)
+	hooks["SessionStart"] = append(ss, map[string]any{"hooks": []any{map[string]any{
+		"type": "command", "command": "true", "timeout": 10,
+	}}})
 	top["hooks"] = hooks
 	out, err := json.MarshalIndent(top, "", "  ")
 	if err != nil {

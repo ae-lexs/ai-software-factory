@@ -35,10 +35,14 @@ const Help = `factory shell-prefix --record DIR COMMAND (factory#192)
 
 The prefix a run-attempt child's Bash runs every command through
 (CLAUDE_CODE_SHELL_PREFIX, which Claude Code also applies to hook commands).
-It records its own session id as an empty file DIR/<sid> (an existing record
-keeps its time), then replaces itself with $SHELL -c COMMAND (/bin/sh when
+It records its own session id as an empty file DIR/<sid>, its time now (an
+existing record's time is refreshed), then replaces itself with $SHELL -c COMMAND (/bin/sh when
 SHELL is unset), so COMMAND runs as the same process, the session's leader.
-run-attempt's sweep then signals every process in a recorded session.
+run-attempt follows each recorded session while the child runs (one read of
+the records and the process list a second) and, at the end, signals a
+process of a recorded session only if it started while that session was the
+child's: from the record until its leader was seen gone, or seen reused (a
+live leader with that pid that started after the record).
 
 DIR must be an absolute path to a folder (not a symlink). Exit 2, with
 COMMAND not run, on usage (exactly --record DIR COMMAND), a DIR that is not
@@ -70,8 +74,8 @@ func Prefix(args []string, getenv func(string) string, stderr io.Writer) int {
 	return refuse("can't exec %s: %v", sh, err)
 }
 
-// Record writes the caller's session id as the empty file dir/<sid>. An
-// existing record is kept as it is, with its time.
+// Record writes the caller's session id as the empty file dir/<sid>, its
+// time now; an existing record gets its time refreshed.
 func Record(dir string) error {
 	if dir == "" || !filepath.IsAbs(dir) {
 		return fmt.Errorf("the record folder %q is not an absolute path", dir)
@@ -95,7 +99,12 @@ func Record(dir string) error {
 	if err != nil {
 		return fmt.Errorf("can't write the record %s: %w", p, err)
 	}
-	if err := f.Close(); err != nil {
+	// The record's time is this command's (review 1 F4): the tracker opens
+	// a new span when a pid comes back to the child, and checks a live
+	// leader against its own command's record.
+	now := syscall.NsecToTimeval(time.Now().UnixNano())
+	terr := syscall.Futimes(int(f.Fd()), []syscall.Timeval{now, now}) //nolint:gosec // G115: a file descriptor fits an int
+	if err := errors.Join(terr, f.Close()); err != nil {
 		return fmt.Errorf("can't write the record %s: %w", p, err)
 	}
 	return nil
@@ -103,64 +112,6 @@ func Record(dir string) error {
 
 // slack covers ps's whole-second start times.
 const slack = 2 * time.Second
-
-// Sweep sends sig to every process whose session is recorded in dir and that
-// started at or after launched (less slack). It never signals its own pid,
-// its own session, or a session whose live leader started after its record
-// (the session id is a pid, reused). A record whose name is not a session id
-// above 1, that is not a regular file or that is older than the launch is an
-// error, and skipped. With SIGKILL it repeats the pass, up to three times,
-// while a pass finds a process it hasn't signalled, so a fork during the
-// sweep is caught. It returns how many processes it signalled; every record
-// it could read is swept even when it returns an error.
-//
-// ctx bounds the ps calls; pass one that a cancel doesn't end
-// (context.WithoutCancel), since a cancel is when the sweep is needed.
-func Sweep(ctx context.Context, dir string, launched time.Time, sig syscall.Signal) (int, error) {
-	recs, errs := records(dir, launched)
-	if len(recs) == 0 {
-		return 0, errors.Join(errs...)
-	}
-	me := os.Getpid()
-	own, err := getsid(0)
-	if err != nil {
-		return 0, errors.Join(append(errs, fmt.Errorf("can't read the sweep's own session: %w", err))...)
-	}
-	delete(recs, own)
-	done := map[int]bool{}
-	passes := 1
-	if sig == syscall.SIGKILL {
-		passes = 3
-	}
-	for range passes {
-		ps, err := list(ctx)
-		if err != nil {
-			return len(done), errors.Join(append(errs, err)...)
-		}
-		reused(recs, ps)
-		found := false
-		for _, p := range ps {
-			if p.pid == me || p.pid <= 1 || done[p.pid] || p.start.Before(launched.Add(-slack)) {
-				continue
-			}
-			sid, err := getsid(p.pid)
-			if err != nil || sid == own {
-				continue // gone since the list, or not ours to read
-			}
-			if _, ok := recs[sid]; !ok {
-				continue
-			}
-			done[p.pid], found = true, true
-			if err := syscall.Kill(p.pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
-				errs = append(errs, fmt.Errorf("can't signal process %d of session %d: %w", p.pid, sid, err))
-			}
-		}
-		if !found {
-			break
-		}
-	}
-	return len(done), errors.Join(errs...)
-}
 
 var sidRE = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
 
@@ -198,16 +149,6 @@ func records(dir string, launched time.Time) (map[int]time.Time, []error) {
 		recs[sid] = info.ModTime()
 	}
 	return recs, errs
-}
-
-// reused drops each recorded session whose leader is alive and started after
-// its record: the pid was reused, and that session is not the child's.
-func reused(recs map[int]time.Time, ps []proc) {
-	for _, p := range ps {
-		if t, ok := recs[p.pid]; ok && p.start.After(t.Add(slack)) {
-			delete(recs, p.pid)
-		}
-	}
 }
 
 type proc struct {

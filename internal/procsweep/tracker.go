@@ -64,12 +64,16 @@ func NewTracker(dir string, launched time.Time) *Tracker {
 }
 
 // Watch reads the records and the process list every interval until ctx
-// ends. A read that fails is counted and its first error kept (WatchErr).
+// ends. A read that fails is counted and its first error kept (WatchErr); a
+// read under way when ctx ends is dropped, not counted.
 func (t *Tracker) Watch(ctx context.Context, every time.Duration) {
 	tk := time.NewTicker(every)
 	defer tk.Stop()
 	for {
 		_, _, err := t.observe(ctx)
+		if ctx.Err() != nil {
+			return // stopped: a read the stop cut short is not a failed read
+		}
 		t.mu.Lock()
 		t.reads++
 		if err != nil {
@@ -95,6 +99,13 @@ func (t *Tracker) WatchErr() error {
 		return nil
 	}
 	return fmt.Errorf("%d of %d reads of the child's sessions failed while it ran, so a pid reused in that time could be read as the child's; the first: %w", t.failed, t.reads, t.firstErr)
+}
+
+// Reads is how many reads Watch has counted.
+func (t *Tracker) Reads() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.reads
 }
 
 // Seen is how many recorded sessions the tracker has followed.
@@ -142,8 +153,20 @@ func (t *Tracker) update(recs map[int]time.Time, ps []proc, now time.Time) {
 			tr.rec = mt
 			tr.spans = append(tr.spans, span{from: mt})
 		}
+		s := &tr.spans[len(tr.spans)-1]
+		if !s.until.IsZero() {
+			continue
+		}
+		switch st, alive := start[sid]; {
+		case !alive:
+			// The leader exited at or before now; a process ps dates up to
+			// slack later started before it did.
+			s.until = now.Add(slack)
+		case st.After(s.from.Add(leaderSlack)):
+			// The pid was reused: the child's processes started before it.
+			s.until = st
+		}
 	}
-	_ = start // red (#192 attempt 2): spans never close yet
 }
 
 // inSpan reports whether a process of session sid that started at start

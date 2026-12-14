@@ -75,6 +75,13 @@ type osEnv struct{}
 func (osEnv) Getenv(k string) string { return os.Getenv(k) }
 
 func main() {
+	// shell-prefix execs the child's shell in this process: it runs before
+	// the signal handling below is installed, so a signal the command
+	// inherited as ignored stays ignored (a handled signal is reset to its
+	// default at exec; #192 review 1 F5).
+	if len(os.Args) > 1 && os.Args[1] == "shell-prefix" && !config.IsHelp(os.Args[2:]) {
+		os.Exit(procsweep.Prefix(os.Args[2:], os.Getenv, os.Stderr))
+	}
 	// A signal cancels the context, so run-attempt stops its child's whole
 	// process group instead of leaving it to run (factory#138 review 1 F3).
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)

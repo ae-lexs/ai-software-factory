@@ -232,7 +232,7 @@ func TestChildArguments(t *testing.T) {
 		t.Fatalf("exit %d; %s", code, errs)
 	}
 	args := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(f.childLog, "args"))), "\n")
-	want := []string{"-p", "--session-id", fixedID, "--output-format", "json", "--settings", f.overlay,
+	want := []string{"-p", "--session-id", fixedID, "--output-format", "json", "--settings", filepath.Join(f.out, "overlay.json"),
 		"--permission-mode", "dontAsk", "--permission-prompts", "none", "--setting-sources", "user", "--strict-mcp-config", "--tools", "Read,Grep"}
 	if strings.Join(args, " ") != strings.Join(want, " ") {
 		t.Fatalf("child args\n got %q\nwant %q", args, want)

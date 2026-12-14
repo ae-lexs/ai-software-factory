@@ -24,7 +24,9 @@ type fakeProc struct {
 
 const fakeOwn = 99
 
-func newFake(now time.Time) *fakeSys { return &fakeSys{now: now, procs: map[int]fakeProc{}, listOK: true} }
+func newFake(now time.Time) *fakeSys {
+	return &fakeSys{now: now, procs: map[int]fakeProc{}, listOK: true}
+}
 
 func (f *fakeSys) sys() sys {
 	return sys{
@@ -132,8 +134,8 @@ func TestTrackerRecordedAgain(t *testing.T) {
 	f.procs[second] = fakeProc{t0.Add(61 * time.Second), sid}
 	f.now = t0.Add(62 * time.Second)
 	observe(t, tr)
-	if got := sweepKilled(t, tr, f); !slices.Equal(got, []int{first, sid, second}) {
-		t.Errorf("killed %v, want %v (not %d, started between the spans)", got, []int{first, sid, second}, other)
+	if got := sweepKilled(t, tr, f); !slices.Equal(got, []int{sid, first, second}) {
+		t.Errorf("killed %v, want %v (not %d, started between the spans)", got, []int{sid, first, second}, other)
 	}
 }
 
@@ -157,16 +159,35 @@ func TestTrackerLateRead(t *testing.T) {
 func TestTrackerWatchErr(t *testing.T) {
 	f := newFake(time.Now())
 	tr, _ := fakeTracker(t, time.Now(), f)
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	tr.Watch(ctx, time.Hour)
+	watchOnce := func() {
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		before := tr.Reads()
+		go func() { tr.Watch(ctx, time.Hour); close(done) }()
+		for tr.Reads() == before {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+		<-done
+	}
+	watchOnce()
 	if tr.WatchErr() != nil {
 		t.Fatalf("a read that worked is reported: %v", tr.WatchErr())
 	}
 	f.listOK = false
-	tr.Watch(ctx, time.Hour)
+	watchOnce()
 	if err := tr.WatchErr(); err == nil {
 		t.Error("a failed read while the child ran is not reported")
+	}
+	// A read cut short by the stop is not a failure.
+	stopped := newFake(time.Now())
+	st, _ := fakeTracker(t, time.Now(), stopped)
+	stopped.listOK = false
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	st.Watch(ctx, time.Hour)
+	if err := st.WatchErr(); err != nil {
+		t.Errorf("a read under way at the stop is reported: %v", err)
 	}
 }
 

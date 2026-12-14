@@ -209,7 +209,7 @@ func TestCanaryHook(t *testing.T) {
 	}
 	var s struct {
 		Hooks map[string][]struct {
-			Matcher *string `json:"matcher"`
+			Matcher *string                          `json:"matcher"`
 			Hooks   []struct{ Type, Command string } `json:"hooks"`
 		} `json:"hooks"`
 	}
