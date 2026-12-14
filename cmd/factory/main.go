@@ -10,6 +10,7 @@
 // factory#139: `factory iteration`, behind scripts/iteration.sh.
 // factory#140: `factory review-folder`, behind scripts/review-folder.sh.
 // factory#141: `factory queue`, behind scripts/queue.sh.
+// factory#192: `factory shell-prefix`, the prefix run-attempt gives a child's Bash.
 package main
 
 import (
@@ -28,6 +29,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/manifest"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
+	"github.com/ae-lexs/ai-software-factory/internal/procsweep"
 	"github.com/ae-lexs/ai-software-factory/internal/queue"
 	"github.com/ae-lexs/ai-software-factory/internal/reviewscope"
 	runloop "github.com/ae-lexs/ai-software-factory/internal/run"
@@ -43,7 +45,7 @@ var version = "dev"
 const usage = `usage: factory version | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
        factory hook session-tmpdir|delete-guard|clock | factory preflight | factory manifest get ...
        factory run-attempt ... | factory iteration ... | factory review-folder ... | factory queue ...
-       factory run ...
+       factory run ... | factory shell-prefix --record DIR COMMAND
 
   factory version            print this binary's version (no pin check)
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
@@ -58,9 +60,11 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
   factory review-folder ...  one review attempt's handed set and overlay; factory review-folder --help
   factory queue ...          the run queue for a phase, and the leaf check; factory queue --help
   factory run ...            the serial loop over a phase's queue; factory run --help
+  factory shell-prefix ...   the prefix of a run-attempt child's Bash commands: records
+                             the command's session, then runs it; factory shell-prefix --help
 
 With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
-version and pin first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
+version, pin and shell-prefix first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
 versions, when its pin differs from this binary's or can't be read (ADR-001 D5).
 preflight runs that check itself, as its fourth check, and needs FACTORY_CLONE;
 run-attempt, iteration, review-folder and queue need FACTORY_CLONE too.
@@ -231,6 +235,14 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			return config.Refused
 		}
 		return runloop.Main(args[1:], runloop.CmdOpts{Clone: clone, Env: env}, stdout, stderr)
+	case "shell-prefix":
+		// No pin check: the child's environment has no FACTORY_CLONE, and
+		// this runs before every Bash and hook command of the child (#192).
+		if config.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, procsweep.Help)
+			return config.OK
+		}
+		return procsweep.Prefix(args[1:], env.Getenv, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
 		return config.OK

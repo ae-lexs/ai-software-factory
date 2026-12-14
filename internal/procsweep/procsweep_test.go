@@ -126,26 +126,66 @@ func TestPrefixRecordsAndExecs(t *testing.T) {
 }
 
 // A second command in the same session keeps the first record's time, which
-// the sweep's reused-leader check reads.
+// the sweep's reused-leader check reads: the first prefix's command sets its
+// record's time back to 2020, then runs a second prefix in the same session.
 func TestRecordKeepsFirstTime(t *testing.T) {
 	dir := t.TempDir()
-	if err := Record(dir); err != nil {
-		t.Fatal(err)
+	inner := "'" + self(t) + "' shell-prefix --record '" + dir + "' true"
+	cmd := exec.CommandContext(context.Background(), self(t), "shell-prefix", "--record", dir, "touch -t 202001010000 "+dir+"/$$ && "+inner) //nolint:gosec // G204: the test binary as the prefix
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("prefix: %v: %s", err, out)
 	}
-	sid, err := getsid(0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := filepath.Join(dir, strconv.Itoa(sid))
-	old := time.Now().Add(-time.Hour).Truncate(time.Second)
-	if err := os.Chtimes(p, old, old); err != nil {
-		t.Fatal(err)
-	}
-	if err := Record(dir); err != nil {
-		t.Fatal(err)
-	}
-	if fi, err := os.Stat(p); err != nil || !fi.ModTime().Equal(old) {
+	fi, err := os.Stat(filepath.Join(dir, strconv.Itoa(cmd.Process.Pid)))
+	if err != nil || fi.ModTime().Year() != 2020 {
 		t.Errorf("the first record's time changed: %v %v", fi, err)
+	}
+	if es, _ := os.ReadDir(dir); len(es) != 1 {
+		t.Errorf("records %v, want one (both prefixes ran in one session)", es)
+	}
+}
+
+// inOwnSession runs the named test again in a child test process that leads
+// a session of its own, with PROCSWEEP_CHILD set: the go test container's
+// PID 1 holds session 1, which the sweep and Record refuse.
+func inOwnSession(t *testing.T, name string) bool {
+	t.Helper()
+	if os.Getenv("PROCSWEEP_CHILD") == name {
+		return true
+	}
+	cmd := exec.CommandContext(context.Background(), self(t), "-test.run=^"+name+"$", "-test.count=1", "-test.v") //nolint:gosec // G204: the test binary
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Env = append(os.Environ(), "PROCSWEEP_CHILD="+name)
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--- PASS: "+name) {
+		t.Fatalf("%s in its own session: %v\n%s", name, err, out)
+	}
+	return false
+}
+
+// The sweep never signals a process in its own session, even when that
+// session is recorded.
+func TestSweepSkipsOwnSession(t *testing.T) {
+	if !inOwnSession(t, "TestSweepSkipsOwnSession") {
+		return
+	}
+	dir := t.TempDir()
+	own, err := getsid(0)
+	if err != nil || own != os.Getpid() {
+		t.Fatalf("not a session leader: sid %d pid %d (%v)", own, os.Getpid(), err)
+	}
+	record(t, dir, own, time.Now())
+	sleeper := exec.CommandContext(context.Background(), "sleep", "30")
+	if err := sleeper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sleeper.Process.Kill(); _ = sleeper.Wait() })
+	if _, err := Sweep(dir, time.Now().Add(-time.Minute), syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	if gone(sleeper.Process.Pid) {
+		t.Error("the sweep signalled a process in its own session")
 	}
 }
 
@@ -234,29 +274,9 @@ func TestSweepEmpty(t *testing.T) {
 	}
 }
 
-// The sweep never signals the coordinator's own session, a process that
-// started before the launch, or a session whose live leader started after its
-// record (a reused pid).
+// The sweep never signals a process that started before the launch, or a
+// session whose live leader started after its record (a reused pid).
 func TestSweepSkips(t *testing.T) {
-	t.Run("own session", func(t *testing.T) {
-		dir := t.TempDir()
-		own, err := getsid(0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		record(t, dir, own, time.Now())
-		sleeper := exec.CommandContext(context.Background(), "sleep", "30")
-		if err := sleeper.Start(); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = sleeper.Process.Kill(); _ = sleeper.Wait() })
-		if _, err := Sweep(dir, time.Now().Add(-time.Minute), syscall.SIGKILL); err != nil {
-			t.Fatal(err)
-		}
-		if gone(sleeper.Process.Pid) {
-			t.Error("the sweep signalled a process in its own session")
-		}
-	})
 	t.Run("started before the launch", func(t *testing.T) {
 		dir := t.TempDir()
 		sid, pid := orphan(t)

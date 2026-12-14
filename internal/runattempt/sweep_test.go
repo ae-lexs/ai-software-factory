@@ -51,7 +51,9 @@ func bgPid(t *testing.T, p string) int {
 	return pid
 }
 
-// gone polls briefly for pid to exit (a zombie counts as gone, #191).
+// gone polls briefly for pid to exit: kill(2) returns before the target has
+// died. A zombie counts as gone (alive, #191); a process still running after
+// two seconds does not.
 func gone(pid int) bool {
 	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		if !alive(pid) {
@@ -75,7 +77,7 @@ func TestWatchdogKillsBashSession(t *testing.T) {
 		t.Fatalf("exit %d, want 1 killed; stderr %q", code, errs)
 	}
 	if pid := bgPid(t, gp); !gone(pid) {
-		t.Errorf("the Bash command's backgrounded sleep %d outlived the hard-limit kill", pid)
+		t.Errorf("the Bash command's backgrounded sleep %d outlived the hard-limit kill (state %q)", pid, procState(pid))
 	}
 }
 
@@ -90,7 +92,7 @@ func TestLeftoverBashSessionStopped(t *testing.T) {
 			t.Fatalf("exit %d: %s", code, errs)
 		}
 		if pid := bgPid(t, gp); !gone(pid) {
-			t.Errorf("the backgrounded sleep %d outlived the attempt", pid)
+			t.Errorf("the backgrounded sleep %d outlived the attempt (state %q)", pid, procState(pid))
 		}
 		if len(rec.rows) != 2 || !strings.HasSuffix(rec.rows[1], "outcome=exit:0") {
 			t.Errorf("rows = %q", rec.rows)
@@ -104,7 +106,7 @@ func TestLeftoverBashSessionStopped(t *testing.T) {
 			t.Fatalf("exit %d: %s", code, errs)
 		}
 		if pid := bgPid(t, gp); !gone(pid) {
-			t.Errorf("the backgrounded sleep %d outlived the attempt", pid)
+			t.Errorf("the backgrounded sleep %d outlived the attempt (state %q)", pid, procState(pid))
 		}
 	})
 }

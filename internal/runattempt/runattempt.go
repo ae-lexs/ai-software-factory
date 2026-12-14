@@ -27,12 +27,14 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/ae-lexs/ai-software-factory/internal/clock"
 	"github.com/ae-lexs/ai-software-factory/internal/config"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
+	"github.com/ae-lexs/ai-software-factory/internal/procsweep"
 	"github.com/ae-lexs/ai-software-factory/internal/sandbox"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 	"github.com/ae-lexs/ai-software-factory/internal/shconfig"
@@ -62,8 +64,8 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
                    non-empty list of rules; no permissions.ask; defaultMode
                    absent or dontAsk
   --workdir DIR    the child's own worktree (not the clone, nor inside it)
-  --out DIR        the attempt's folder: gets snapshot/ and, if accepted,
-                   result.json; refused if it already holds either
+  --out DIR        the attempt's folder: gets snapshot/, sessions/ and, if
+                   accepted, result.json; refused if it already holds any
   --deny-file FILE the child's PUBLIC_ARTIFACT_DENY_FILE: a copy the child can
                    read (factory#140: a review folder's deny.txt, since a
                    sandboxed reviewer can't read the notes repo). Refused
@@ -123,14 +125,31 @@ planned PR: the attempts after its "split (pr)" row, factory manifest attempt
 PreToolUse hook, ` + "`factory hook clock --deadline SOFT`" + `, that denies every tool
 call after SOFT except releasing the claim and writing a checkpoint; and it
 runs the child in its own process group, which gets SIGTERM at HARD and
-SIGKILL 10 s later. It logs run (attempt) rows when the attempt starts and
+SIGKILL 10 s later, as does every process in a session the child's Bash
+started (below). It logs run (attempt) rows when the attempt starts and
 ends (outcome exit:N or killed, from its own clock); after a kill or an end
 past SOFT it releases the claim if the child holds it, and at the item limit
 it logs a park row. A killed attempt is exit 1, and counts toward
 retry_budget. A launch row that can't be written stops the attempt before
 the child (exit 3); an end, release or park row that can't be written leaves
 the attempt unrecorded (exit 3). When the child exits, anything still in its
-process group is stopped. A signal to run-attempt stops the group too. Targets (target_minutes, run.item_target_minutes) are not
+process group is stopped. A signal to run-attempt stops the group too.
+The sessions (factory#192, with or without the clock): Claude Code starts
+every Bash and hook command as the leader of a new session, outside the
+child's group, and a process it backgrounds stays in that session after the
+command ends. The child gets CLAUDE_CODE_SHELL_PREFIX, the snapshot's
+` + "`bin/factory shell-prefix --record REC`" + `, which records each command's session
+as REC/<sid> before it runs the command (REC is OUT/sessions, or
+OUT/scratch/sessions with --sandbox, a fresh 0700 folder). When the child
+exits, and at HARD and HARD + 10 s with the clock, run-attempt signals every
+process in a recorded session that started after the launch: never its own
+session, and never a session whose live leader started after its record (a
+reused pid). A sweep that fails (a record that is not a session id above 1,
+not a regular file, or older than the launch; the folder gone; ps unreadable)
+refuses the attempt, exit 3, nothing recorded; the end row keeps the child's
+own outcome. User settings whose env sets CLAUDE_CODE_SHELL_PREFIX, or that
+can't be read, are refused (exit 3) before anything is written. A process
+that leaves its session (setsid) is not found. Targets (target_minutes, run.item_target_minutes) are not
 enforced: they are flow.csv's over_target columns.
 
 Steps: check the inputs; read PUBLIC_ARTIFACT_DENY_FILE from the local config
@@ -148,7 +167,7 @@ Bash run a command Claude Code treats as read-only, such as echo, with no
 rule. A rule is Tool or Tool(specifier), Tool a built-in tool's name.
 The child's environment holds only HOME PATH USER LOGNAME SHELL LANG LC_ALL
 TERM TMPDIR (when set; OUT/scratch/tmp with --sandbox), FACTORY_HOME (the snapshot), FACTORY_CONFIG,
-PUBLIC_ARTIFACT_DENY_FILE and FACTORY_SESSION_ID (U). Never --bare, never
+PUBLIC_ARTIFACT_DENY_FILE, FACTORY_SESSION_ID (U) and CLAUDE_CODE_SHELL_PREFIX. Never --bare, never
 bypassPermissions.
 
 Exit 0: accepted; the child's JSON is written to OUT/result.json. Exit 1: no
@@ -157,7 +176,8 @@ not start, exited non-zero, printed no or unreadable JSON (one object, no
 duplicate key), a session_id other than U, or is_error true; or result.json
 appeared during the attempt; nothing is recorded. Exit 2: usage or a bad
 input. Exit 3: not ready (the clone, a failed fetch, the config, the deny
-file, the snapshot), or (factory) the clone's pin differs from this binary's.
+file, the snapshot, the user settings, the session sweep), or (factory) the
+clone's pin differs from this binary's.
 `
 
 // IsHelp reports whether args ask for the help text.
@@ -326,6 +346,9 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if err != nil {
 		return "", "", fail(Usage, "%v", err)
 	}
+	if err = userPrefix(o.Env.Getenv("HOME")); err != nil {
+		return "", "", err
+	}
 	var top map[string]json.RawMessage
 	if f.sandbox != "" {
 		if top, err = overlayWithoutSandbox(f.overlay); err != nil {
@@ -399,6 +422,10 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 			return "", "", err
 		}
 	}
+	rec, err := shellPrefix(f, o, snap, set)
+	if err != nil {
+		return "", "", err
+	}
 	filled, err := fillPrompt(f.prompt, prompt, id)
 	if err != nil {
 		return "", "", err
@@ -431,10 +458,10 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	}
 	var res []byte
 	if ck == nil {
-		res, err = launch(ctx, o.Claude, f, settings, id, filled, tools, env, 0, 0)
+		res, err = launch(ctx, o.Claude, f, settings, id, filled, tools, env, rec, 0, 0)
 	} else {
 		res, err = ck.run(f, id, func() ([]byte, error) {
-			return launch(ctx, o.Claude, f, settings, id, filled, tools, env, ck.d.Hard.Sub(o.now()), ck.killGrace)
+			return launch(ctx, o.Claude, f, settings, id, filled, tools, env, rec, ck.d.Hard.Sub(o.now()), ck.killGrace)
 		})
 	}
 	if err != nil {
@@ -447,6 +474,66 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 		return "", "", err
 	}
 	return id, f.out, nil
+}
+
+// shellPrefix makes the folder the child's Bash records its sessions in,
+// OUT/sessions (OUT/scratch/sessions under --sandbox, the only place a
+// sandboxed prefix may write), and sets CLAUDE_CODE_SHELL_PREFIX to the
+// snapshot's `bin/factory shell-prefix --record` it (#192). It returns the
+// folder.
+func shellPrefix(f flags, o Opts, snap string, set map[string]string) (string, error) {
+	dir := filepath.Join(f.out, "sessions")
+	if f.sandbox != "" {
+		dir = filepath.Join(f.out, "scratch", "sessions")
+	}
+	bin := o.PrefixBin
+	if bin == "" {
+		bin = filepath.Join(snap, "bin", "factory")
+	}
+	b, e1 := shellWord(bin)
+	d, e2 := shellWord(dir)
+	if err := errors.Join(e1, e2); err != nil {
+		return "", fail(Usage, "the shell prefix: %v", err)
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return "", fail(NotReady, "can't make the folder the child's Bash records its sessions in: %v", err)
+	}
+	set["CLAUDE_CODE_SHELL_PREFIX"] = b + " shell-prefix --record " + d
+	return dir, nil
+}
+
+// userPrefix refuses user settings (which the child loads,
+// --setting-sources user) whose env sets CLAUDE_CODE_SHELL_PREFIX: it would
+// replace the prefix that records the child's Bash sessions, and the sweep
+// would find none (#192). Settings it can't read are refused too (K1).
+func userPrefix(home string) error {
+	if home == "" || !filepath.IsAbs(home) {
+		return fail(NotReady, "HOME %q is not an absolute path; the child's user settings can't be checked", home)
+	}
+	us := filepath.Join(home, ".claude", "settings.json")
+	b, err := os.ReadFile(us) //nolint:gosec // G304: the user settings --setting-sources user loads
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fail(NotReady, "the user settings %s can't be read: %v", us, err)
+	}
+	var ut map[string]json.RawMessage
+	if err := json.Unmarshal(b, &ut); err != nil || ut == nil {
+		return fail(NotReady, "the user settings %s are not a JSON object; the child would load them", us)
+	}
+	raw, ok := ut["env"]
+	if !ok || string(bytes.TrimSpace(raw)) == "null" {
+		return nil
+	}
+	var env map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &env); err != nil || env == nil {
+		return fail(NotReady, "the user settings %s: env is not an object", us)
+	}
+	if _, ok := env["CLAUDE_CODE_SHELL_PREFIX"]; ok {
+		return fail(NotReady, "the user settings %s set env.CLAUDE_CODE_SHELL_PREFIX, which would replace the prefix that records the sessions the child's Bash starts (#192)", us)
+	}
+	return nil
 }
 
 func checkDirs(f flags, clone string) error {
@@ -465,7 +552,7 @@ func checkDirs(f flags, clone string) error {
 		}
 		return fail(Usage, "--workdir %s is inside the factory clone %s; a child works in its own worktree (review 1 F1)", f.workdir, clone)
 	}
-	names := []string{"result.json", "snapshot"}
+	names := []string{"result.json", "snapshot", "sessions"}
 	if f.clockOn() || f.sandbox != "" {
 		names = append(names, "overlay.json")
 	}
@@ -933,8 +1020,12 @@ var errKilled = errors.New("killed")
 
 // launch runs the child. With a hard deadline (#138 D4) the child runs in its
 // own process group; at hard the group gets SIGTERM, then SIGKILL after
-// killGrace, and the outcome is killed whatever the child printed.
-func launch(ctx context.Context, claude string, f flags, settings, id, prompt string, tools, env []string, hardIn, killGrace time.Duration) ([]byte, error) {
+// killGrace, and the outcome is killed whatever the child printed. The
+// sessions the child's Bash recorded in rec get the same signals, and SIGKILL
+// at the end of every attempt, with or without a deadline (#192). A sweep
+// that fails refuses the attempt (a *sweepError) after the child's own
+// outcome is known.
+func launch(ctx context.Context, claude string, f flags, settings, id, prompt string, tools, env []string, rec string, hardIn, killGrace time.Duration) ([]byte, error) {
 	if claude == "" {
 		p, err := exec.LookPath("claude")
 		if err != nil {
@@ -949,23 +1040,80 @@ func launch(ctx context.Context, claude string, f flags, settings, id, prompt st
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = 10 * time.Second // a grandchild holding the pipes can't hang the coordinator
+	sw := &sweeper{dir: rec, launched: time.Now()}
 	var err error
 	if hardIn == 0 {
 		err = cmd.Run()
+		sw.sweep(syscall.SIGKILL)
 	} else {
 		var killed bool
-		if killed, err = runWatched(cmd, max(hardIn, time.Millisecond), killGrace); killed {
-			return nil, &killedError{}
+		if killed, err = runWatched(cmd, max(hardIn, time.Millisecond), killGrace, sw); killed {
+			return nil, sw.wrap(&killedError{})
 		}
 	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
-		return nil, &childExitError{ee.ExitCode(), fmt.Sprintf("the child exited %d: %s; nothing recorded", ee.ExitCode(), lastLine(stderr.String()))}
+		return nil, sw.wrap(&childExitError{ee.ExitCode(), fmt.Sprintf("the child exited %d: %s; nothing recorded", ee.ExitCode(), lastLine(stderr.String()))})
 	}
 	if err != nil {
-		return nil, fail(Refused, "can't start the child %s: %v", claude, err)
+		return nil, sw.wrap(fail(Refused, "can't start the child %s: %v", claude, err))
+	}
+	if serr := sw.wrap(nil); serr != nil {
+		return nil, serr
 	}
 	return stdout.Bytes(), nil
+}
+
+// sweeper signals the sessions the child's Bash recorded (#192) and keeps
+// the sweeps' errors.
+type sweeper struct {
+	dir      string
+	launched time.Time
+	mu       sync.Mutex
+	errs     []error
+}
+
+func (s *sweeper) sweep(sig syscall.Signal) {
+	_, err := procsweep.Sweep(s.dir, s.launched, sig)
+	if err != nil {
+		s.mu.Lock()
+		s.errs = append(s.errs, err)
+		s.mu.Unlock()
+	}
+}
+
+// wrap is primary, or a *sweepError carrying it when a sweep failed.
+func (s *sweeper) wrap(primary error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.errs) == 0 {
+		return primary
+	}
+	return &sweepError{primary: primary, err: errors.Join(s.errs...)}
+}
+
+// sweepError is an attempt whose sweep of the child's Bash sessions failed:
+// processes it started may still run, so the attempt is refused (exit 3) and
+// nothing is recorded (K1). primary is the child's own outcome, which the
+// end row keeps.
+type sweepError struct {
+	primary error
+	err     error
+}
+
+func (e *sweepError) Error() string { return e.exit().msg }
+
+func (e *sweepError) exit() *exitError {
+	return &exitError{NotReady, fmt.Sprintf("the sweep of the sessions the child's Bash started failed (%v); processes it started may still run; nothing recorded", e.err)}
+}
+
+// Unwrap gives the refusal first, so Run reports it, then the child's own
+// outcome, so the clock's end row reads it.
+func (e *sweepError) Unwrap() []error {
+	if e.primary == nil {
+		return []error{e.exit()}
+	}
+	return []error{e.exit(), e.primary}
 }
 
 func lastLine(s string) string {
@@ -1056,7 +1204,7 @@ func (e *childExitError) Error() string { return e.msg }
 // hardIn (measured from the coordinator's clock at launch) it sends SIGTERM to
 // the group, then SIGKILL after grace (#138 D4), so a tool subprocess the
 // child started is stopped too.
-func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration) (bool, error) {
+func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration, sw *sweeper) (bool, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// The child is out of the coordinator's group, so a signal to the
 	// coordinator no longer reaches it: on cancel (main's signal context),
@@ -1079,14 +1227,17 @@ func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration) (bool, error) {
 		case <-t.C:
 		}
 		_ = syscall.Kill(-pgid, syscall.SIGTERM)
+		sw.sweep(syscall.SIGTERM)
 		g := time.NewTimer(grace)
 		defer g.Stop()
 		select {
 		case <-done:
 		case <-g.C:
 		}
-		// The group, not just the child: a grandchild may outlive it.
+		// The group, not just the child: a grandchild may outlive it. And
+		// the sessions the child's Bash made, which the group misses (#192).
 		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		sw.sweep(syscall.SIGKILL)
 		killed <- true
 	}()
 	err := cmd.Wait()
@@ -1096,7 +1247,9 @@ func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration) (bool, error) {
 	k := <-killed
 	// The attempt is over: a tool process the child left running in its group
 	// is stopped too (review 1 F2). ESRCH, an empty group, is the usual case.
+	// So is anything left in a session the child's Bash made (#192).
 	_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	sw.sweep(syscall.SIGKILL)
 	return k, err
 }
 
@@ -1211,12 +1364,18 @@ func (c *attemptClock) run(f flags, id string, attempt func() ([]byte, error)) (
 	outcome := "exit:0"
 	var ke *killedError
 	var ce *childExitError
+	// A failed sweep (#192) refuses the attempt, but the row keeps the
+	// child's own outcome.
+	own := err
+	if se := (*sweepError)(nil); errors.As(err, &se) {
+		own = se.primary
+	}
 	switch {
-	case errors.As(err, &ke):
+	case errors.As(own, &ke):
 		outcome = "killed"
-	case errors.As(err, &ce):
+	case errors.As(own, &ce):
 		outcome = "exit:" + strconv.Itoa(ce.code)
-	case err != nil:
+	case own != nil:
 		outcome = "exit:start-failed"
 	}
 	lost = append(lost, c.log(fmt.Sprintf("attempt_ended=%s outcome=%s", ended.Format(rfc), outcome)))

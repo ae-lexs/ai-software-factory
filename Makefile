@@ -92,8 +92,10 @@ install:
 ## golangci-lint, each in a pinned container. CI runs it as the check `go`.
 go: go-test go-lint
 
+## --init: the container's PID 1 reaps orphans, so a grandchild a test kills
+## doesn't stay a zombie that kill(pid, 0) reads as alive (factory#191, #192).
 go-test:
-	docker run --rm -v "$$PWD":/src -w /src $(GO_IMAGE) sh -c 'go build -buildvcs=false ./... && go test -race -buildvcs=false ./...'
+	docker run --rm --init -v "$$PWD":/src -w /src $(GO_IMAGE) sh -c 'go build -buildvcs=false ./... && go test -race -buildvcs=false ./...'
 
 go-lint:
 	docker run --rm -v "$$PWD":/src -w /src $(GOLANGCI_IMAGE) golangci-lint run ./...
