@@ -294,3 +294,81 @@ func TestAdvanceRefusesABranchCheckedOutInAWorktree(t *testing.T) {
 		t.Fatalf("Advance of a branch checked out in a worktree: err %v", err)
 	}
 }
+
+// Review 1 F1: a branch a worktree is rebasing or bisecting reads as
+// detached in `worktree list`, and is still never moved.
+func TestAdvanceRefusesABranchInARebaseOrBisect(t *testing.T) {
+	for _, c := range []struct {
+		name, says string
+		op         func(t *testing.T, wt, main string)
+	}{
+		{"rebase", "being rebased", func(t *testing.T, wt, _ string) {
+			t.Helper()
+			_, _ = exec.Command("git", "-C", wt, "-c", "commit.gpgsign=false", "rebase", "-x", "false", "--root").CombinedOutput() //nolint:gosec,noctx // G204: a test's own arguments
+		}},
+		{"bisect", "being bisected", func(t *testing.T, wt, _ string) {
+			t.Helper()
+			g(t, wt, "bisect", "start")
+		}},
+	} {
+		for _, where := range []string{"worktree", "main checkout"} {
+			t.Run(c.name+" in the "+where, func(t *testing.T) {
+				e, it, head, _ := fixture201(t)
+				main := g(t, e.RepoDir, "rev-parse", "main")
+				g(t, e.RepoDir, "branch", "-q", br201, head+"^")
+				wt := e.RepoDir
+				if where == "worktree" {
+					wt = filepath.Join(t.TempDir(), "wt")
+					g(t, e.RepoDir, "worktree", "add", "-q", wt, br201)
+				} else {
+					g(t, e.RepoDir, "checkout", "-q", br201)
+				}
+				c.op(t, wt, main)
+				before := localBranch(t, e)
+				if err := e.Advance(it, "review", head); err == nil || !strings.Contains(err.Error(), c.says) {
+					t.Fatalf("Advance of a branch in a %s: err %v, want a refusal naming the %s", c.name, err, c.name)
+				}
+				if b := localBranch(t, e); b != before {
+					t.Fatalf("the branch moved from %s to %s", before, b)
+				}
+			})
+		}
+	}
+}
+
+// Review 1 F4: a head the clone doesn't hold is refused with its own message,
+// not "it would drop:" and an empty list.
+func TestAdvanceNamesAHeadItCantCompare(t *testing.T) {
+	e, it, head, _ := fixture201(t)
+	g(t, e.RepoDir, "branch", "-q", br201, head+"^")
+	err := e.Advance(it, "review", "1111111111111111111111111111111111111111")
+	if err == nil || strings.Contains(err.Error(), "would drop") {
+		t.Fatalf("Advance to a missing head: err %v, want a refusal that says it can't compare", err)
+	}
+}
+
+// Review 1 F5: a review commit that deletes an earlier review file is not
+// what commitReview makes, and is refused.
+func TestMergeRefusesAReviewCommitThatDeletes(t *testing.T) {
+	e, it, head, rec := fixture201(t)
+	nh, err := e.commitReview(it, reviewFile(t), 1, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nh2, err := e.commitReview(it, reviewFile(t), 2, nh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := filepath.Join(t.TempDir(), "w")
+	g(t, filepath.Dir(w), "clone", "-q", "-b", br201, g(t, e.RepoDir, "remote", "get-url", "origin"), w)
+	g(t, w, "rm", "-q", "docs/work/7/review-1.md")
+	g(t, w, "commit", "-q", "-m", "a review commit deleting review-1")
+	g(t, w, "push", "-q", "origin", br201)
+	del := g(t, w, "rev-parse", "HEAD")
+	if err := e.Merge(it, nh2, del); err == nil {
+		t.Fatal("merged a review commit that deletes an earlier review file")
+	}
+	if ghMerged(t, rec) {
+		t.Fatal("gh pr merge ran")
+	}
+}
