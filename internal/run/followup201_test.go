@@ -66,10 +66,10 @@ func fixture201(t *testing.T) (*Exec, Item, string, string) {
 	g(t, repo, "branch", "-q", "-D", br201)
 	rec := filepath.Join(root, "gh.rec")
 	stubs := map[string]string{
-		filepath.Join(clone, "scripts", "manifest.sh"): "#!/bin/sh\ncase \"$1\" in get) case \"$3\" in branch) echo " + br201 + ";; pr) echo https://github.com/o/r/pull/9;; esac;; advance) echo advance \"$@\" >>" + rec + ";; esac\n",
+		filepath.Join(clone, "scripts", "manifest.sh"):              "#!/bin/sh\ncase \"$1\" in get) case \"$3\" in branch) echo " + br201 + ";; pr) echo https://github.com/o/r/pull/9;; esac;; advance) echo advance \"$@\" >>" + rec + ";; esac\n",
 		filepath.Join(clone, "scripts", "merge-checks.sh"):          "#!/bin/sh\nexit 0\n",
 		filepath.Join(clone, "scripts", "public-artifact-check.sh"): "#!/bin/sh\nexit 0\n",
-		filepath.Join(bin, "gh"): "#!/bin/sh\necho gh \"$@\" >>" + rec + "\ncase \"$1 $2\" in 'pr view') echo body;; esac\n",
+		filepath.Join(bin, "gh"):                                    "#!/bin/sh\necho gh \"$@\" >>" + rec + "\ncase \"$1 $2\" in 'pr view') echo body;; esac\n",
 	}
 	for p, s := range stubs {
 		if err := os.WriteFile(p, []byte(s), 0o700); err != nil { //nolint:gosec // G306, G703: a test's own stub scripts
