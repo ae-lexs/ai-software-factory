@@ -344,6 +344,15 @@ func TestSandboxWithClock(t *testing.T) {
 	if !strings.Contains(readFile(t, filepath.Join(f.childLog, "env")), "TMPDIR="+filepath.Join(f.out, "scratch", "tmp")+"\n") {
 		t.Error("child TMPDIR is not OUT/scratch/tmp")
 	}
+	// #192: the sandboxed shell prefix can write only OUT/scratch, so its
+	// record folder is there.
+	recDir := filepath.Join(f.out, "scratch", "sessions")
+	if want := "CLAUDE_CODE_SHELL_PREFIX='" + filepath.Join(f.out, "snapshot", "bin", "factory") + "' shell-prefix --record '" + recDir + "'\n"; !strings.Contains(readFile(t, filepath.Join(f.childLog, "env")), want) {
+		t.Errorf("child env has no %q", want)
+	}
+	if fi, err := os.Lstat(recDir); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+		t.Errorf("record folder %s: %v %v, want a 0700 folder", recDir, fi, err)
+	}
 	if len(rec.rows) != 2 {
 		t.Errorf("rows = %q", rec.rows)
 	}

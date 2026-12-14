@@ -14,13 +14,20 @@ import (
 
 	"go.uber.org/goleak"
 
+	"github.com/ae-lexs/ai-software-factory/internal/procsweep"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 )
 
 // TestMain checks that no test leaves a goroutine behind: launching the child
 // copies its stdin and output on goroutines of os/exec (decided by Alexis 2026-12-11:
 // goleak in tests only).
+//
+// Run as `runattempt.test shell-prefix ...`, the test binary is the shell
+// prefix a child's Bash runs through (factory#192), as bin/factory would be.
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "shell-prefix" {
+		os.Exit(procsweep.Prefix(os.Args[2:], os.Getenv, os.Stderr))
+	}
 	goleak.VerifyTestMain(m)
 }
 

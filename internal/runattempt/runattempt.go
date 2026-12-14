@@ -181,6 +181,8 @@ type Opts struct {
 	UserTemp    string // the per-user temp folder; "" asks getconf (macOS) or takes /tmp
 	ClaudeTemp  string // Claude Code's sandbox temp folder; "" is /tmp/claude-<uid>
 	AccountHome string // the account's home folder; "" reads the user database
+	// The shell prefix (#192); "" is the snapshot's bin/factory.
+	PrefixBin string
 }
 
 const denyKey = "PUBLIC_ARTIFACT_DENY_FILE"
