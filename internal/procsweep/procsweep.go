@@ -76,7 +76,7 @@ func Record(dir string) error {
 	if dir == "" || !filepath.IsAbs(dir) {
 		return fmt.Errorf("the record folder %q is not an absolute path", dir)
 	}
-	fi, err := os.Lstat(dir)
+	fi, err := os.Lstat(dir) //nolint:gosec // G703: the record folder run-attempt made, named in the prefix it set; only its own kind is accepted below
 	if err != nil {
 		return fmt.Errorf("the record folder: %w", err)
 	}
@@ -113,7 +113,10 @@ const slack = 2 * time.Second
 // while a pass finds a process it hasn't signalled, so a fork during the
 // sweep is caught. It returns how many processes it signalled; every record
 // it could read is swept even when it returns an error.
-func Sweep(dir string, launched time.Time, sig syscall.Signal) (int, error) {
+//
+// ctx bounds the ps calls; pass one that a cancel doesn't end
+// (context.WithoutCancel), since a cancel is when the sweep is needed.
+func Sweep(ctx context.Context, dir string, launched time.Time, sig syscall.Signal) (int, error) {
 	recs, errs := records(dir, launched)
 	if len(recs) == 0 {
 		return 0, errors.Join(errs...)
@@ -130,7 +133,7 @@ func Sweep(dir string, launched time.Time, sig syscall.Signal) (int, error) {
 		passes = 3
 	}
 	for range passes {
-		ps, err := list()
+		ps, err := list(ctx)
 		if err != nil {
 			return len(done), errors.Join(append(errs, err)...)
 		}
@@ -215,8 +218,10 @@ type proc struct {
 // list is every process, with its start time from ps's elapsed time: the
 // same ps columns on macOS and Linux, so the Linux CI tests the code macOS
 // runs.
-func list() ([]proc, error) {
-	cmd := exec.CommandContext(context.Background(), "ps", "-A", "-o", "pid=", "-o", "etime=")
+func list(ctx context.Context) ([]proc, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ps", "-A", "-o", "pid=", "-o", "etime=")
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.Output()
 	now := time.Now()

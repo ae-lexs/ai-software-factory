@@ -181,7 +181,7 @@ func TestSweepSkipsOwnSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sleeper.Process.Kill(); _ = sleeper.Wait() })
-	if _, err := Sweep(dir, time.Now().Add(-time.Minute), syscall.SIGKILL); err != nil {
+	if _, err := Sweep(t.Context(), dir, time.Now().Add(-time.Minute), syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
 	if gone(sleeper.Process.Pid) {
@@ -249,7 +249,7 @@ func TestSweepStopsRecordedSession(t *testing.T) {
 	dir := t.TempDir()
 	sid, pid := orphan(t)
 	record(t, dir, sid, time.Now())
-	n, err := Sweep(dir, launched, syscall.SIGKILL)
+	n, err := Sweep(t.Context(), dir, launched, syscall.SIGKILL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestSweepStopsRecordedSession(t *testing.T) {
 	// SIGTERM is swept the same way.
 	sid, pid = orphan(t)
 	record(t, dir, sid, time.Now())
-	if _, err := Sweep(dir, launched, syscall.SIGTERM); err != nil {
+	if _, err := Sweep(t.Context(), dir, launched, syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
 	if !waitGone(pid, 2*time.Second) {
@@ -269,7 +269,7 @@ func TestSweepStopsRecordedSession(t *testing.T) {
 
 // An empty record folder (the child ran no Bash) is nothing to sweep.
 func TestSweepEmpty(t *testing.T) {
-	if n, err := Sweep(t.TempDir(), time.Now(), syscall.SIGKILL); n != 0 || err != nil {
+	if n, err := Sweep(t.Context(), t.TempDir(), time.Now(), syscall.SIGKILL); n != 0 || err != nil {
 		t.Errorf("Sweep = %d, %v", n, err)
 	}
 }
@@ -282,7 +282,7 @@ func TestSweepSkips(t *testing.T) {
 		sid, pid := orphan(t)
 		future := time.Now().Add(5 * time.Second)
 		record(t, dir, sid, future)
-		if _, err := Sweep(dir, future, syscall.SIGKILL); err != nil {
+		if _, err := Sweep(t.Context(), dir, future, syscall.SIGKILL); err != nil {
 			t.Fatal(err)
 		}
 		if gone(pid) {
@@ -299,7 +299,7 @@ func TestSweepSkips(t *testing.T) {
 		t.Cleanup(func() { _ = leader.Process.Kill(); _ = leader.Wait() })
 		past := time.Now().Add(-10 * time.Second)
 		record(t, dir, leader.Process.Pid, past)
-		if _, err := Sweep(dir, past.Add(-10*time.Second), syscall.SIGKILL); err != nil {
+		if _, err := Sweep(t.Context(), dir, past.Add(-10*time.Second), syscall.SIGKILL); err != nil {
 			t.Fatal(err)
 		}
 		if gone(leader.Process.Pid) {
@@ -312,14 +312,14 @@ func TestSweepSkips(t *testing.T) {
 // that is not a session id above 1 or not a regular file, or one older than
 // the launch is an error; the valid records are still swept.
 func TestSweepRefuses(t *testing.T) {
-	if _, err := Sweep(filepath.Join(t.TempDir(), "none"), time.Now(), syscall.SIGKILL); err == nil {
+	if _, err := Sweep(t.Context(), filepath.Join(t.TempDir(), "none"), time.Now(), syscall.SIGKILL); err == nil {
 		t.Error("a missing record folder swept nothing and no error")
 	}
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Sweep(file, time.Now(), syscall.SIGKILL); err == nil {
+	if _, err := Sweep(t.Context(), file, time.Now(), syscall.SIGKILL); err == nil {
 		t.Error("a record folder that is a file: no error")
 	}
 	for _, c := range []struct{ name, entry, want string }{
@@ -348,7 +348,7 @@ func TestSweepRefuses(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, err := Sweep(dir, launched, syscall.SIGKILL)
+			_, err := Sweep(t.Context(), dir, launched, syscall.SIGKILL)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("err %v, want one naming %q", err, c.want)
 			}

@@ -1040,14 +1040,16 @@ func launch(ctx context.Context, claude string, f flags, settings, id, prompt st
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = 10 * time.Second // a grandchild holding the pipes can't hang the coordinator
+	// The sweep runs after a cancel too: that is when the child is stopped.
+	sctx := context.WithoutCancel(ctx)
 	sw := &sweeper{dir: rec, launched: time.Now()}
 	var err error
 	if hardIn == 0 {
 		err = cmd.Run()
-		sw.sweep(syscall.SIGKILL)
+		sw.sweep(sctx, syscall.SIGKILL)
 	} else {
 		var killed bool
-		if killed, err = runWatched(cmd, max(hardIn, time.Millisecond), killGrace, sw); killed {
+		if killed, err = runWatched(sctx, cmd, max(hardIn, time.Millisecond), killGrace, sw); killed {
 			return nil, sw.wrap(&killedError{})
 		}
 	}
@@ -1073,8 +1075,8 @@ type sweeper struct {
 	errs     []error
 }
 
-func (s *sweeper) sweep(sig syscall.Signal) {
-	_, err := procsweep.Sweep(s.dir, s.launched, sig)
+func (s *sweeper) sweep(ctx context.Context, sig syscall.Signal) {
+	_, err := procsweep.Sweep(ctx, s.dir, s.launched, sig)
 	if err != nil {
 		s.mu.Lock()
 		s.errs = append(s.errs, err)
@@ -1204,7 +1206,7 @@ func (e *childExitError) Error() string { return e.msg }
 // hardIn (measured from the coordinator's clock at launch) it sends SIGTERM to
 // the group, then SIGKILL after grace (#138 D4), so a tool subprocess the
 // child started is stopped too.
-func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration, sw *sweeper) (bool, error) {
+func runWatched(ctx context.Context, cmd *exec.Cmd, hardIn, grace time.Duration, sw *sweeper) (bool, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// The child is out of the coordinator's group, so a signal to the
 	// coordinator no longer reaches it: on cancel (main's signal context),
@@ -1227,7 +1229,7 @@ func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration, sw *sweeper) (bool, 
 		case <-t.C:
 		}
 		_ = syscall.Kill(-pgid, syscall.SIGTERM)
-		sw.sweep(syscall.SIGTERM)
+		sw.sweep(ctx, syscall.SIGTERM)
 		g := time.NewTimer(grace)
 		defer g.Stop()
 		select {
@@ -1237,7 +1239,7 @@ func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration, sw *sweeper) (bool, 
 		// The group, not just the child: a grandchild may outlive it. And
 		// the sessions the child's Bash made, which the group misses (#192).
 		_ = syscall.Kill(-pgid, syscall.SIGKILL)
-		sw.sweep(syscall.SIGKILL)
+		sw.sweep(ctx, syscall.SIGKILL)
 		killed <- true
 	}()
 	err := cmd.Wait()
@@ -1249,7 +1251,7 @@ func runWatched(cmd *exec.Cmd, hardIn, grace time.Duration, sw *sweeper) (bool, 
 	// is stopped too (review 1 F2). ESRCH, an empty group, is the usual case.
 	// So is anything left in a session the child's Bash made (#192).
 	_ = syscall.Kill(-pgid, syscall.SIGKILL)
-	sw.sweep(syscall.SIGKILL)
+	sw.sweep(ctx, syscall.SIGKILL)
 	return k, err
 }
 
