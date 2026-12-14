@@ -13,6 +13,15 @@
 #                        earlier attempt failed
 #     FAILED-THEN-PASSED an earlier attempt failed and the latest passed: blocks
 #                        until accepted (a re-run can hide a flaky test)
+#     passed (capacity)  the latest attempt passed and every earlier failed
+#                        attempt is a GitHub Actions job cancelled in the runner
+#                        queue: its job (actions/jobs/<id>) has no runner
+#                        (runner_name empty or null) and 0 steps (#200). Not a
+#                        test result, so it passes, with a note naming the job
+#                        ids on its line and the check in the summary. A cancel
+#                        with a runner or a step, any other failure, or a run
+#                        from another app keeps FAILED-THEN-PASSED. A job read
+#                        that fails, or a job not in that shape, is exit 2
 #     FAILED             the latest attempt failed (any other conclusion;
 #                        status failure or error)
 #     pending            the latest attempt hasn't finished (status pending)
@@ -81,24 +90,58 @@ read_checks() {
     def pass_run: .status == "completed" and (.conclusion | IN("success", "skipped", "neutral"));
     def fail_run: .status == "completed" and ((.conclusion | IN("success", "skipped", "neutral")) | not);
     ([ $r[].check_runs[]? | {name, key: ((.check_suite.id // "-" | tostring) + "/" + .name), suite: (.check_suite.id // "-" | tostring),
-         id, pass: pass_run, fail: fail_run, latest: (.status + "/" + (.conclusion // "-")), done: (.completed_at // "-")} ]
+         id, pass: pass_run, fail: fail_run, latest: (.status + "/" + (.conclusion // "-")), done: (.completed_at // "-"),
+         queue_cancel: (.conclusion == "cancelled" and .app.slug? == "github-actions")} ]
      + [ $s[][]? | {name: .context, key: ("status/" + .context), suite: "status", id,
-         pass: (.state == "success"), fail: (.state | IN("failure", "error")), latest: ("status/" + .state), done: (.updated_at // "-")} ])
+         pass: (.state == "success"), fail: (.state | IN("failure", "error")), latest: ("status/" + .state), done: (.updated_at // "-"),
+         queue_cancel: false} ])
     | (group_by(.name) | map({key: .[0].name, value: (map(.suite) | unique | length)}) | from_entries) as $suites
     | group_by(.key)[]
-    | sort_by(.id) as $a | $a[-1] as $l
+    | sort_by(.id) as $a | $a[-1] as $l | [ $a[:-1][] | select(.fail) ] as $f
+    | (if $l.fail then "FAILED"
+       elif ($l.pass | not) then "pending"
+       elif ($f | length) > 0 then "FAILED-THEN-PASSED"
+       else "passed" end) as $v
     | [ $l.name,
         (if $suites[$l.name] > 1 then $l.name + " (suite " + $l.suite + ")" else $l.name end),
-        (if $l.fail then "FAILED"
-         elif ($l.pass | not) then "pending"
-         elif any($a[:-1][]; .fail) then "FAILED-THEN-PASSED"
-         else "passed" end),
-        $l.latest, $l.done ] | @tsv'
+        $v, $l.latest, $l.done,
+        # The jobs to read for capacity (#200): every earlier failure an Actions cancel.
+        (if $v == "FAILED-THEN-PASSED" and all($f[]; .queue_cancel) then ($f | map(.id | tostring) | join(",")) else "-" end) ] | @tsv'
+}
+
+# capacity: reads the job of each listed attempt (#200). A FAILED-THEN-PASSED
+# check whose every listed job has no runner and 0 steps becomes passed, with a
+# note; any job with a runner or a step leaves it as it was. A job that can't be
+# read, or isn't a cancelled job with a runner_name (string or null) and a steps
+# list, is exit 2 (K1): never capacity. Lines in: read_checks's; out: base,
+# name, verdict, latest, done, "capacity" or "-".
+capacity() {
+  local base name verdict latest done ids id j cap
+  while IFS=$'\t' read -r base name verdict latest done ids; do
+    [[ -n "${name}" ]] || continue
+    cap="-"
+    if [[ "${verdict}" == FAILED-THEN-PASSED && "${ids}" != "-" ]]; then
+      cap=capacity
+      for id in ${ids//,/ }; do
+        if ! j="$(gh api "repos/${repo}/actions/jobs/${id}" 2>&1)"; then
+          echo "merge-checks: reading job ${id} of ${name} failed (${j})" >&2; return 2; fi
+        jq -e --argjson id "${id}" 'type == "object" and .id == $id and .conclusion == "cancelled" and has("runner_name")
+            and (.runner_name == null or (.runner_name | type) == "string") and (.steps | type) == "array"' <<<"${j}" >/dev/null 2>&1 \
+          || { echo "merge-checks: job ${id} of ${name} is not a cancelled job with runner_name and steps; can't tell capacity" >&2; return 2; }
+        [[ "$(jq -r '(.runner_name // "") == "" and (.steps | length) == 0' <<<"${j}")" == true ]] || cap="-"
+      done
+      if [[ "${cap}" == capacity ]]; then
+        verdict=passed; latest="${latest}; capacity: job ${ids//,/, } cancelled in the runner queue (no runner, 0 steps)"
+      fi
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${base}" "${name}" "${verdict}" "${latest}" "${done}" "${cap}"
+  done
 }
 
 evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
-  local lines rc=0 base name verdict latest done i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 n_runs=0 out=""
+  local lines rc=0 base name verdict latest done cap caps="" i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 n_runs=0 out=""
   lines="$(read_checks)" || { echo "merge-checks: reading ${repo}@${sha} failed" >&2; return 2; }
+  lines="$(capacity <<<"${lines}")" || return 2
   # A cited name that has no check yet is pending on every read under --wait
   # (it may be created later) and an error on a single read. Whether a cited
   # check is acceptable is judged on the final read only: it must have a
@@ -115,8 +158,9 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
     grep -qx pending <<<"${verdicts}" && continue
     echo "merge-checks: --accept-flaky ${acc_names[$i]}: it is $(sort -u <<<"${verdicts}" | paste -sd, -), not a failure followed by a pass; nothing to accept" >&2; return 2
   done
-  while IFS=$'\t' read -r base name verdict latest done; do
+  while IFS=$'\t' read -r base name verdict latest done cap; do
     [[ -n "${name}" ]] || continue
+    [[ "${cap}" == capacity ]] && caps="${caps:+${caps}, }${name}"
     if [[ "${verdict}" == FAILED-THEN-PASSED ]]; then
       for i in ${acc_names[@]+"${!acc_names[@]}"}; do
         [[ "${acc_names[$i]}" == "${base}" ]] && { verdict="ACCEPTED"; latest="${latest} flaky, tracked in ${acc_urls[$i]}"; }
@@ -138,6 +182,7 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
   if [[ ${n_fail} -gt 0 ]]; then rc=1; elif [[ ${n_pend} -gt 0 || ${n_pass} -eq 0 || ${n_runs} -eq 0 ]]; then rc=3; fi
   printf 'merge-checks: %s@%s: %s passed (%s accepted), %s pending, %s failed' "${repo}" "${sha}" "${n_pass}" "${n_acc}" "${n_pend}" "${n_fail}"
   [[ -z "${out}" ]] || printf '; pending: %s' "${out}"
+  [[ -z "${caps}" ]] || printf '; capacity: %s (cancelled in the runner queue, re-run passed)' "${caps}"
   [[ ${n_runs} -gt 0 ]] || printf '; no check runs yet'
   printf '\n'
   return ${rc}
