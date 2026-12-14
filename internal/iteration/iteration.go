@@ -333,6 +333,7 @@ func strictSubset(a, b []string) bool {
 type Config struct {
 	Exit        map[string][]string // stages.<stage>.exit
 	RetryBudget int                 // stages.execute.retry_budget
+	Late        []string            // stages.execute.late_checks (#207)
 }
 
 // ReadConfig reads stages.execute.exit, stages.review.exit and
@@ -459,7 +460,7 @@ type Checks interface {
 	// Gate: pass, or the failing name (gate:<target>, gate:no-log, gate:invalid-log).
 	Gate(workDir, sha, repoDir, slug string) (bool, string, error)
 	// CI: pass, or the failing names (ci:<check>, ci-pending:<check>).
-	CI(repo, sha string) (bool, []string, error)
+	CI(repo, sha string, late []string) (bool, []string, error)
 	// Show: the file at sha, and whether it is in that commit.
 	Show(repoDir, sha, path string) ([]byte, bool, error)
 	// HasCommit: nil when sha is a commit in repoDir.
@@ -665,7 +666,7 @@ func observe(f flags, ch Checks, names []string, repo, item string, id int) (Obs
 				failed(cmpOr(name, "gate:invalid-log"))
 			}
 		case "ci-green":
-			ok, failing, err := ch.CI(repo, f.head)
+			ok, failing, err := ch.CI(repo, f.head, nil)
 			if err != nil {
 				return obs, fmt.Errorf("CI on the head can't be read: %w", err)
 			}
@@ -763,7 +764,7 @@ func (e Exec) Gate(workDir, sha, repoDir, slug string) (bool, string, error) {
 
 // CI runs scripts/merge-checks.sh REPO SHA once: exit 0 passes; 1 and 3 give
 // the failing and pending checks from its lines; anything else is an error.
-func (e Exec) CI(repo, sha string) (bool, []string, error) {
+func (e Exec) CI(repo, sha string, _ []string) (bool, []string, error) {
 	cmd := exec.Command(filepath.Join(e.Clone, "scripts", "merge-checks.sh"), repo, sha) //nolint:gosec,noctx // G204: the clone's own script
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb

@@ -138,7 +138,7 @@ func TestExecCI(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := Exec{Clone: fakeClone(t, c.out, c.code)}
-			ok, failing, err := e.CI("o/r", shaA)
+			ok, failing, err := e.CI("o/r", shaA, nil)
 			if (err != nil) != c.err || ok != c.pass || strings.Join(failing, ",") != c.failing {
 				t.Fatalf("ok=%v failing=%q err=%v", ok, failing, err)
 			}

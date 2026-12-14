@@ -283,6 +283,40 @@ sed 's/filter=all&//' "${MC}" >"${T}/mc-nofilter.sh"; sed 's/--paginate //g' "${
 check "mutant without filter=all: fails (2)"                     2 -- "${T}/mc-nofilter.sh" "${R}" "${SHA}"
 check "mutant without --paginate: fails (2)"                     2 -- "${T}/mc-nopage.sh" "${R}" "${SHA}"
 
+# #207: --late NAME. A late check still pending doesn't hold the exit code
+# (execute's wait: the Linux checks finish, macOS may finish later); a late
+# check that failed still fails; without --late nothing changes (the merge's
+# wait). The #206 state on d190128: five green, test-macos queued.
+fixture l207; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|queued||9|${GA}"
+check "207: test-macos queued, no --late: pending, 3"            3 'pending: test-macos' -- "${MC}" "${R}" "${SHA}"
+check "207: test-macos queued, --late test-macos: 0"             0 'test-macos[[:space:]]pending \(late\)' -- "${MC}" "${R}" "${SHA}" --late test-macos
+check "207: the summary names the late check"                    0 'late: test-macos' -- "${MC}" "${R}" "${SHA}" --late test-macos
+check "207: --late another name: test-macos still holds, 3"      3 'pending: test-macos' -- "${MC}" "${R}" "${SHA}" --late test-windows
+check "207: --wait --late returns on the first read: 0"          0 'pending \(late\)' -- env MERGE_CHECKS_POLL="1 0 1 2" "${MC}" "${R}" "${SHA}" --wait --late test-macos
+check "207: --wait without --late: still pending at the cap, 3"  3 'still pending' -- env MERGE_CHECKS_POLL="1 0 1 2" "${MC}" "${R}" "${SHA}" --wait
+fixture l207-run; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|in_progress||9|${GA}"
+check "207: test-macos running, --late: 0"                       0 'pending \(late\)' -- "${MC}" "${R}" "${SHA}" --late test-macos
+fixture l207-other; runs "${FIX}/runs.json" "1|gitleaks|completed|success|9|${GA}" "5|test-linux|in_progress||9|${GA}" "10|test-macos|queued||9|${GA}"
+check "207: a Linux check pending too: 3, only it held"          3 'pending: test-linux;' -- "${MC}" "${R}" "${SHA}" --late test-macos
+runs "${FIX}/runs-2.json" "1|gitleaks|completed|success|9|${GA}" "5|test-linux|completed|success|9|${GA}" "10|test-macos|queued||9|${GA}"
+check "207: --wait --late: Linux finishes, macOS still queued: 0" 0 'test-macos[[:space:]]pending \(late\)' -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" --wait --late test-macos
+fixture l207-fail; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|failure|9|${GA}"
+check "207: a late check that failed: FAILED, 1"                 1 'test-macos[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}" --late test-macos
+fixture l207-qc; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}"
+job "${FIX}" 10 cancelled "" 0
+check "207: a late check cancelled in the queue, no re-run: FAILED, 1" 1 'test-macos[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}" --late test-macos
+fixture l207-ftp; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|failure|9|${GA}" "11|test-macos|completed|success|9|${GA}"
+check "207: a late check failed then passed: FAILED-THEN-PASSED, 1" 1 'FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}" --late test-macos
+fixture l207-green; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|success|9|${GA}"
+check "207: a late check green: passed, 0"                       0 'test-macos[[:space:]]passed' -- "${MC}" "${R}" "${SHA}" --late test-macos
+fixture l207-only; runs "${FIX}/runs.json" "10|test-macos|queued||9|${GA}"
+check "207: only a late check, still queued: nothing passed, 3"  3 -- "${MC}" "${R}" "${SHA}" --late test-macos
+fixture l207-none; runs "${FIX}/runs.json"
+check "207: no check runs yet, --late: pending, 3"               3 'no check runs yet' -- "${MC}" "${R}" "${SHA}" --late test-macos
+check "207: --late with no name: usage, 2"                       2 -- "${MC}" "${R}" "${SHA}" --late
+check "207: --late with an empty name: usage, 2"                 2 -- "${MC}" "${R}" "${SHA}" --late ""
+check "207: --late followed by an option: usage, 2"              2 -- "${MC}" "${R}" "${SHA}" --late --wait
+
 # Fails closed.
 fixture err; runs "${FIX}/runs.json" "1|a|completed|success"
 check "gh fails: 2"                                              2 -- env GH_FAIL=1 "${MC}" "${R}" "${SHA}"
