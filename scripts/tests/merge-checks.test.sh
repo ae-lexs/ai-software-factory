@@ -259,6 +259,23 @@ check "200: a job whose conclusion is not cancelled: 2"           2 'job 10' -- 
 echo 'not json' >"${FIX}/job-10.json"
 check "200: a job that is not JSON: 2"                            2 'job 10' -- "${MC}" "${R}" "${SHA}"
 
+# #200 review 1, F1: an empty field must not shift the columns (bash's read
+# collapses consecutive tabs), so a real failure, or a failed commit status,
+# with an empty completed_at / updated_at never reads as capacity.
+fixture c200-f1-run
+printf '%s\n' '{"total_count":2,"check_runs":[{"id":10,"name":"t","status":"completed","conclusion":"failure","completed_at":"","check_suite":{"id":1},"app":{"slug":"github-actions"}},{"id":11,"name":"t","status":"completed","conclusion":"success","completed_at":"","check_suite":{"id":1},"app":{"slug":"github-actions"}}]}' >"${FIX}/runs.json"
+check "200 F1: a real failure, empty completed_at, then a pass: FAILED-THEN-PASSED, 1" 1 't[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+fixture c200-f1-status; runs "${FIX}/runs.json" "1|a|completed|success"
+echo '[{"id":9,"context":"ci/legacy","state":"success","updated_at":""},{"id":7,"context":"ci/legacy","state":"error","updated_at":""}]' >"${FIX}/statuses.json"
+check "200 F1: a status error, then success, empty updated_at: 1"   1 'ci/legacy[[:space:]]FAILED-THEN-PASSED' -- "${MC}" "${R}" "${SHA}"
+# Review 1, F2: an app that is not an object never drops a check run.
+fixture c200-f2-only
+printf '%s\n' '{"total_count":2,"check_runs":[{"id":1,"name":"a","status":"completed","conclusion":"success","completed_at":"x","check_suite":{"id":1}},{"id":10,"name":"t","status":"completed","conclusion":"cancelled","completed_at":"x","check_suite":{"id":1},"app":"github-actions"}]}' >"${FIX}/runs.json"
+check "200 F2: the only attempt cancelled, app a string: FAILED, 1" 1 't[[:space:]]FAILED[[:space:]]' -- "${MC}" "${R}" "${SHA}"
+fixture c200-f2-latest
+printf '%s\n' '{"total_count":2,"check_runs":[{"id":10,"name":"t","status":"completed","conclusion":"success","completed_at":"x","check_suite":{"id":1},"app":["github-actions"]},{"id":11,"name":"t","status":"completed","conclusion":"cancelled","completed_at":"x","check_suite":{"id":1},"app":["github-actions"]}]}' >"${FIX}/runs.json"
+check "200 F2: a pass, then a cancelled latest attempt, app a list: FAILED, 1" 1 't[[:space:]]FAILED[[:space:]]' -- "${MC}" "${R}" "${SHA}"
+
 # Review F2: the tests can fail. A copy of the script without filter=all, or
 # without --paginate, is refused by the stub.
 fixture f2; cp "${T}/e3/runs.json" "${FIX}/runs.json"
