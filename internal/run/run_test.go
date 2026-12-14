@@ -136,8 +136,8 @@ func (f *fake) WaitChecks(it Item, _ string) error {
 	}
 	return nil
 }
-func (f *fake) Merge(it Item, _ string) error  { f.rec("merge #%d", it.ID); return f.mergeErr }
-func (f *fake) Park(it Item, why string) error { f.rec("park #%d: %s", it.ID, why); return nil }
+func (f *fake) Merge(it Item, _, _ string) error { f.rec("merge #%d", it.ID); return f.mergeErr }
+func (f *fake) Park(it Item, why string) error   { f.rec("park #%d: %s", it.ID, why); return nil }
 
 func one(id int, stage string) queue.Result {
 	return queue.Result{Queue: []queue.Entry{{ID: id, Path: fmt.Sprintf("m%d", id), Stage: stage}}}

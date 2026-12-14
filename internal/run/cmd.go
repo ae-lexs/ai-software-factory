@@ -45,10 +45,15 @@ coordinator runs the D9 check, gate-check.sh --repo, waits for the head's
 checks (merge-checks.sh --wait), then factory iteration itself (D7); a pass
 advances the manifest to review. Review: the D9 check, the handed set
 (factory review-folder, with the PR body's link check in checks/), a new
-reviewer child with --no-session-persistence, its review.md committed to the
-branch, then factory iteration; a FAIL reopens to execute. An agent merge
-first checks the merge rules (every check green on the head, the branch up
-to date with main, the PR body's link check), then advances to verify. next=stop, a review PASS without --agent-merge, a merge, or any
+reviewer child with --no-session-persistence, its review.md committed on the
+reviewed head and pushed without force (a branch that moved during the review
+parks the item, nothing committed), then factory iteration; a FAIL reopens to
+execute. An agent merge first checks the merge rules (origin's branch is the
+review commit, its one parent the reviewed head, and it changes only the
+item's review files; every check green on the head; the branch up to date
+with main; the PR body's link check), then advances to verify. The local
+branch is moved to a new head by fast-forward only; a move that would drop
+commits, or of a branch checked out in a worktree, is refused and parks. next=stop, a review PASS without --agent-merge, a merge, or any
 step that fails parks the item: a decision table on the issue and a run
 (park) row, both carrying agent_merge=yes|no (D8); then the next item. A refused claim skips the item.
 Stop-the-line (D9): origin/main red; a child whose session id is not U; a

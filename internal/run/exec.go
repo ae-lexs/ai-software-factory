@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -463,11 +464,17 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 	if err != nil || ln.Session != s {
 		return head, ln, err
 	}
-	nh, err := e.commitReview(it, filepath.Join(folder, "out", "review.md"), n)
+	nh, err := e.commitReview(it, filepath.Join(folder, "out", "review.md"), n, head)
 	return nh, ln, err
 }
 
-func (e *Exec) commitReview(it Item, review string, n int) (string, error) {
+// commitReview commits the reviewer's review.md on the reviewed head and
+// pushes it without force (#201, #141 review 2 N1). A branch that moved while
+// the reviewer ran is refused, with nothing committed or pushed: the review
+// covers the reviewed head only, and a commit on the tip would carry an
+// unreviewed change into the merge. A push that lands after this check is
+// rejected by git, since the push is not forced.
+func (e *Exec) commitReview(it Item, review string, n int, reviewed string) (string, error) {
 	w, err := e.worktree(it)
 	if err != nil {
 		return "", err
@@ -476,10 +483,18 @@ func (e *Exec) commitReview(it Item, review string, n int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, c := range [][]string{{"fetch", "-q", "origin", br}, {"checkout", "-q", "--detach", "origin/" + br}} {
-		if _, gerr := must(w, "git", c...); gerr != nil {
-			return "", gerr
-		}
+	if _, ferr := must(w, "git", "fetch", "-q", "origin", br); ferr != nil {
+		return "", ferr
+	}
+	tip, err := must(w, "git", "rev-parse", "--verify", "origin/"+br+"^{commit}")
+	if err != nil {
+		return "", err
+	}
+	if tip = strings.TrimSpace(tip); tip != reviewed {
+		return "", fmt.Errorf("the branch moved during the review: origin/%s is %s, the reviewed head is %s; no review committed", br, tip, reviewed)
+	}
+	if _, cerr := must(w, "git", "checkout", "-q", "--detach", reviewed); cerr != nil {
+		return "", cerr
 	}
 	rel := filepath.Join("docs", "work", strconv.Itoa(it.ID))
 	if merr := os.MkdirAll(filepath.Join(w, rel), 0o750); merr != nil {
@@ -550,10 +565,15 @@ func (e *Exec) Reopen(it Item, reason string) error {
 }
 
 // Merge is a squash merge of the item's PR at head (D8).
-func (e *Exec) Merge(it Item, head string) error {
+func (e *Exec) Merge(it Item, reviewed, head string) error {
 	pr, err := e.get(it, "pr")
 	if err != nil {
 		return err
+	}
+	// The head merged is the review commit on the reviewed head, nothing more
+	// (#201, #141 review 2 N1).
+	if rerr := e.reviewCommitOnly(it, reviewed, head); rerr != nil {
+		return rerr
 	}
 	// The agent-merge rules (stages/review.md, review 1 F6): every check
 	// green on the head, the branch up to date with main, and the PR body's
@@ -587,6 +607,50 @@ func (e *Exec) Merge(it Item, head string) error {
 	}
 	_, err = must(e.RepoDir, "gh", "pr", "merge", pr, "--squash", "--match-head-commit", head)
 	return err
+}
+
+// reviewCommitOnly refuses unless origin's branch is head, head's only parent
+// is reviewed, and head changes only this item's review files
+// (docs/work/<id>/review.md and review-<k>.md, the earlier one kept).
+func (e *Exec) reviewCommitOnly(it Item, reviewed, head string) error {
+	br, err := e.get(it, "branch")
+	if err != nil {
+		return err
+	}
+	if _, ferr := must(e.RepoDir, "git", "fetch", "-q", "origin", br); ferr != nil {
+		return ferr
+	}
+	tip, err := must(e.RepoDir, "git", "rev-parse", "--verify", "origin/"+br+"^{commit}")
+	if err != nil {
+		return err
+	}
+	if tip = strings.TrimSpace(tip); tip != head {
+		return fmt.Errorf("the branch moved after the review: origin/%s is %s, the review commit is %s; not merged", br, tip, head)
+	}
+	par, err := must(e.RepoDir, "git", "rev-list", "--parents", "-n", "1", head)
+	if err != nil {
+		return err
+	}
+	if f := strings.Fields(par); len(f) != 2 || f[1] != reviewed {
+		return fmt.Errorf("the head %s is not one review commit on the reviewed head %s (parents %v); not merged", head, reviewed, f[1:])
+	}
+	// Only what commitReview makes: review files added or modified, never
+	// deleted (#201 review 1 F5). -z keeps odd paths whole.
+	names, err := must(e.RepoDir, "git", "diff", "--no-renames", "--name-status", "-z", reviewed, head)
+	if err != nil {
+		return err
+	}
+	ok := regexp.MustCompile(`^docs/work/` + strconv.Itoa(it.ID) + `/review(-[0-9]+)?\.md$`)
+	f := strings.Split(strings.TrimSuffix(names, "\x00"), "\x00")
+	if len(f) < 2 || len(f)%2 != 0 {
+		return fmt.Errorf("the review commit %s changes nothing this check can read; not merged", head)
+	}
+	for i := 0; i < len(f); i += 2 {
+		if (f[i] != "A" && f[i] != "M") || !ok.MatchString(f[i+1]) {
+			return fmt.Errorf("the review commit %s has %s %q, not only this item's review files added or changed; not merged", head, f[i], f[i+1])
+		}
+	}
+	return nil
 }
 
 // Park posts why on the issue (tracker-gh.sh comment, which runs the public
@@ -633,7 +697,8 @@ func nextReviewName(dir string) string {
 
 // Advance is manifest.sh advance: to review with the head's gate log, to
 // verify with the review on the head (review 1 F2). advance reads the
-// branch's head in the local clone, so the local branch is set to head first.
+// branch's head in the local clone, so the local branch is moved to head
+// first, by fast-forward only (moveBranch, #201).
 func (e *Exec) Advance(it Item, to, head string) error {
 	br, err := e.get(it, "branch")
 	if err != nil {
@@ -648,11 +713,101 @@ func (e *Exec) Advance(it Item, to, head string) error {
 	default:
 		return fmt.Errorf("advance to %q is not one the loop makes", to)
 	}
-	if _, berr := must(e.RepoDir, "git", "branch", "-f", br, head); berr != nil {
+	if berr := moveBranch(e.RepoDir, br, head); berr != nil {
 		return berr
 	}
 	_, err = must(e.Clone, e.script("manifest.sh"), "advance", it.Path, ev, to, fmt.Sprintf("%s factory run: → %s at %s", e.flag(), to, head))
 	return err
+}
+
+// moveBranch sets the local branch br to head (#201, #141 review 2 N2): it
+// creates a missing branch, leaves one already at head, and otherwise moves
+// it only by fast-forward, compare-and-swap, never with branch -f. A move that
+// would drop commits is refused and names them; a branch checked out in any
+// worktree of the clone is never moved.
+func moveBranch(dir, br, head string) error {
+	ref := "refs/heads/" + br
+	old, _, code, err := sh(dir, "git", "rev-parse", "--verify", "-q", ref+"^{commit}")
+	switch {
+	case err != nil:
+		return err
+	case code == 1:
+		_, cerr := must(dir, "git", "branch", "--no-track", br, head)
+		return cerr
+	case code != 0:
+		return fmt.Errorf("git rev-parse %s: exit %d", ref, code)
+	}
+	if old = strings.TrimSpace(old); old == head {
+		return nil
+	}
+	// A branch a worktree is rebasing or bisecting shows as detached in
+	// `worktree list`; its git dir names it (#201 review 1 F1).
+	if serr := inProgress(dir, br); serr != nil {
+		return serr
+	}
+	wts, err := must(dir, "git", "worktree", "list", "--porcelain")
+	if err != nil {
+		return err
+	}
+	at := ""
+	for _, l := range strings.Split(wts, "\n") {
+		if p, ok := strings.CutPrefix(l, "worktree "); ok {
+			at = p
+		}
+		if l == "branch "+ref {
+			return fmt.Errorf("branch %s is checked out in %s; not moved (it is at %s, the head is %s): switch that worktree off it, or bring it to the head", br, at, old, head)
+		}
+	}
+	_, aes, c, aerr := sh(dir, "git", "merge-base", "--is-ancestor", old, head)
+	switch {
+	case aerr != nil:
+		return aerr
+	case c > 1:
+		return fmt.Errorf("can't tell whether moving %s from %s to %s is a fast-forward (merge-base exit %d: %s); not moved", br, old, head, c, strings.TrimSpace(aes))
+	case c == 1:
+		drop, _ := must(dir, "git", "log", "--oneline", head+".."+old)
+		return fmt.Errorf("moving %s from %s to %s is not a fast-forward; it would drop: %s", br, old, head, strings.TrimSpace(drop))
+	}
+	_, err = must(dir, "git", "update-ref", ref, head, old)
+	return err
+}
+
+// inProgress refuses when a worktree of the clone is rebasing or bisecting
+// br: rebase-merge/head-name or rebase-apply/head-name holds refs/heads/br,
+// or BISECT_START holds br. It reads the git dirs themselves (the common dir
+// and each worktrees/<name>), so a worktree whose folder is gone is still
+// read. A state file that exists but can't be read is a refusal (K1).
+func inProgress(dir, br string) error {
+	common, err := must(dir, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return err
+	}
+	common = strings.TrimSpace(common)
+	dirs := []string{common}
+	linked, err := filepath.Glob(filepath.Join(common, "worktrees", "*"))
+	if err != nil {
+		return err
+	}
+	dirs = append(dirs, linked...)
+	for _, d := range dirs {
+		for _, s := range []struct{ file, want, what string }{
+			{"rebase-merge/head-name", "refs/heads/" + br, "being rebased"},
+			{"rebase-apply/head-name", "refs/heads/" + br, "being rebased"},
+			{"BISECT_START", br, "being bisected"},
+		} {
+			b, rerr := os.ReadFile(filepath.Join(d, s.file)) //nolint:gosec // G304: the clone's own git dir
+			switch {
+			case errors.Is(rerr, fs.ErrNotExist):
+				continue
+			case rerr != nil:
+				return fmt.Errorf("can't read %s to tell whether %s is in use: %w; not moved", filepath.Join(d, s.file), br, rerr)
+			}
+			if v := strings.TrimSpace(string(b)); v == s.want || v == "refs/heads/"+br {
+				return fmt.Errorf("branch %s is %s (%s); not moved: finish or abort that first", br, s.what, filepath.Join(d, s.file))
+			}
+		}
+	}
+	return nil
 }
 
 // WaitChecks is merge-checks.sh --wait on head: nil once every check has
