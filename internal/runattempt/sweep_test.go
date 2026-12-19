@@ -36,7 +36,7 @@ func testPrefix(t *testing.T) string {
 func bgStub(t *testing.T, f *fx, tail string) string {
 	t.Helper()
 	gpid := filepath.Join(f.dir, "bash-bg.pid")
-	f.stub(t, bashLine(`sleep 30 >/dev/null 2>&1 </dev/null & echo $! > `+gpid)+`
+	f.stub(t, bashLine(`sleep 30 >/dev/null 2>&1 </dev/null & `+pidTo(gpid))+`
 printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s"}' "$sid"
 `+tail)
 	return gpid
@@ -51,6 +51,59 @@ func bgPid(t *testing.T, p string) int {
 	}
 	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 	return pid
+}
+
+// pidTo is shell that writes $! to p whole: to a temporary name, then renamed,
+// so a reader that sees p sees the whole pid.
+func pidTo(p string) string { return `echo $! > ` + p + `.tmp && mv ` + p + `.tmp ` + p }
+
+// waitFile waits for p to exist, the stub's readiness signal: a process
+// started before p was written is running when p appears. It gives up after
+// 30 s, long past any normal start, so a stub that never gets there fails the
+// test rather than hanging it.
+func waitFile(p string) bool {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// firedTimer is a hard-deadline timer the test fires on an event, not at a
+// wall-clock time (#192 attempt 3): the watchdog acts only once the stub
+// has written its pid file, however long the stub took to start.
+type firedTimer struct {
+	ready string
+	at    chan time.Time // when the deadline fired
+}
+
+// afterReady is a firedTimer for Opts.HardAfter that fires once ready exists.
+func afterReady(ready string) *firedTimer {
+	return &firedTimer{ready: ready, at: make(chan time.Time, 1)}
+}
+
+func (ft *firedTimer) after(time.Duration) <-chan time.Time {
+	c := make(chan time.Time, 1)
+	go func() {
+		waitFile(ft.ready)
+		now := time.Now()
+		ft.at <- now
+		c <- now
+	}()
+	return c
+}
+
+// firedAt is when the deadline fired; a deadline that never fired fails t.
+func (ft *firedTimer) firedAt(t *testing.T) time.Time {
+	t.Helper()
+	select {
+	case at := <-ft.at:
+		return at
+	default:
+		t.Fatal("the hard deadline never fired")
+		return time.Time{}
+	}
 }
 
 // gone polls briefly for pid to exit: kill(2) returns before the target has
@@ -73,11 +126,17 @@ func TestWatchdogKillsBashSession(t *testing.T) {
 	o.PrefixBin = testPrefix(t)
 	write(t, m, "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n", 0o600)
 	gp := bgStub(t, f, "sleep 30")
+	// The deadline fires once the backgrounded sleep is running (its pid
+	// file is written after the prefix recorded its session), not 200 ms
+	// after launch: a slow stub start was killed before it got there.
+	ft := afterReady(gp)
+	o.HardAfter = ft.after
 	args := append(f.args(), "--stage", "execute", "--manifest", m, "--run-started", time.Now().UTC().Add(-time.Minute).Format(time.RFC3339))
 	code, errs := f.runOpts(t, o, args...)
 	if code != Refused || !strings.Contains(errs, "killed") {
 		t.Fatalf("exit %d, want 1 killed; stderr %q", code, errs)
 	}
+	ft.firedAt(t)
 	if pid := bgPid(t, gp); !gone(pid) {
 		t.Errorf("the Bash command's backgrounded sleep %d outlived the hard-limit kill (state %q)", pid, procState(pid))
 	}

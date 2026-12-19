@@ -178,17 +178,20 @@ func TestWatchdogKillsGroup(t *testing.T) {
 	o.Now = time.Now
 	write(t, filepath.Join(f.dir, "work", "138", "manifest.md"), "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n", 0o600)
 	gpid := filepath.Join(f.dir, "grandchild.pid")
-	f.stub(t, `sleep 30 & echo $! > `+gpid+`
+	f.stub(t, `sleep 30 & `+pidTo(gpid)+`
 printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s"}' "$sid"
 sleep 30`)
+	// The deadline fires once the grandchild is running (#192 attempt 3),
+	// not 200 ms after launch, which a slow stub start missed.
+	ft := afterReady(gpid)
+	o.HardAfter = ft.after
 	args := append(f.args(), "--stage", "execute", "--manifest", m, "--run-started", time.Now().UTC().Add(-time.Minute).Format(time.RFC3339))
-	start := time.Now()
 	code, errs := f.runOpts(t, o, args...)
 	if code != Refused || !strings.Contains(errs, "killed") {
 		t.Fatalf("exit %d, want 1 killed; stderr %q", code, errs)
 	}
-	if el := time.Since(start); el > 3*time.Second {
-		t.Errorf("took %v; the watchdog did not stop the child near hard", el)
+	if el := time.Since(ft.firedAt(t)); el > 3*time.Second {
+		t.Errorf("took %v from the hard deadline; the watchdog did not stop the child near hard", el)
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(readFile(t, gpid)))
 	if err != nil {
@@ -410,10 +413,16 @@ printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s"}
 func TestCancelStopsGroup(t *testing.T) {
 	f, o, _, m := clockFx(t, 90, 240, 3, time.Minute)
 	gpid := filepath.Join(f.dir, "grandchild.pid")
-	f.stub(t, `sleep 30 >/dev/null 2>&1 </dev/null & echo $! > `+gpid+`
+	f.stub(t, `sleep 30 >/dev/null 2>&1 </dev/null & `+pidTo(gpid)+`
 sleep 30`)
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	// The cancel comes once the grandchild is running (#192 attempt 3), not
+	// 500 ms after the start, which a slow stub start missed.
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	go func() {
+		waitFile(gpid)
+		cancel()
+	}()
 	o.Claude = f.claude
 	var out, errs strings.Builder
 	if code := Run(ctx, clockArgs(f, m), o, &out, &errs); code == OK {

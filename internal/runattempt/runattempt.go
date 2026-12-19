@@ -203,6 +203,7 @@ type Opts struct {
 	Now       func() time.Time                             // the coordinator's clock
 	Minute    time.Duration                                // one budget minute (tests shorten it)
 	KillGrace time.Duration                                // SIGTERM to SIGKILL (D4: 10 s)
+	HardAfter func(time.Duration) <-chan time.Time         // the hard deadline's timer; nil is a real timer (tests fire it on an event)
 	Log       func(manifest, stage, text string) error     // appends a log row: scripts/manifest.sh log
 	Release   func(manifest, session string) (bool, error) // releases session's claim, if it holds one: scripts/claim.sh
 	// --sandbox (#51); each "" is the real one.

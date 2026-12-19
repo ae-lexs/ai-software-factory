@@ -169,6 +169,11 @@ func list(ctx context.Context) ([]proc, error) {
 	if err != nil {
 		return nil, fmt.Errorf("can't list the processes (ps): %w", err)
 	}
+	return parsePS(out, now)
+}
+
+// parsePS reads ps's "pid etime" lines, taken at now.
+func parsePS(out []byte, now time.Time) ([]proc, error) {
 	var ps []proc
 	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		f := strings.Fields(l)

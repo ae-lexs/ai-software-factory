@@ -361,21 +361,86 @@ func TestSweepRefuses(t *testing.T) {
 	}
 }
 
+// Every elapsed-time form macOS and Linux ps print (#192 attempt 3). The
+// "real" rows are ps output seen on a Mac (macOS 26.6, 2026-12-15 and
+// 2026-12-19: one process went 59:59, 60:00, 01:00:01) and from procps on
+// Linux; the edges are the boundaries between the forms.
 func TestParseEtime(t *testing.T) {
-	for in, want := range map[string]time.Duration{
-		"00:05":       5 * time.Second,
-		"1:05":        65 * time.Second,
-		"01:02:03":    time.Hour + 2*time.Minute + 3*time.Second,
-		"2-01:02:03":  49*time.Hour + 2*time.Minute + 3*time.Second,
-		"99-20:28:50": 99*24*time.Hour + 20*time.Hour + 28*time.Minute + 50*time.Second,
+	const h, mi, s = time.Hour, time.Minute, time.Second
+	for _, c := range []struct {
+		in, from string
+		want     time.Duration
+	}{
+		{"00:05", "procps, macOS", 5 * s},
+		{"1:05", "short minutes", 65 * s},
+		{"21:29", "macOS", 21*mi + 29*s},
+		{"59:59", "macOS, the last mm:ss below an hour", 59*mi + 59*s},
+		{"60:00", "macOS, exactly one hour with no hour field", h},
+		{"60:59", "minutes past 60, no hour field", h + 59*s},
+		{"99:59", "two-digit minutes, the edge", 99*mi + 59*s},
+		{"100:00", "three-digit minutes, no hour field", 100 * mi},
+		{"01:00:01", "macOS, right after 60:00", h + s},
+		{"1:00:00", "a one-digit hour", h},
+		{"01:02:03", "procps", h + 2*mi + 3*s},
+		{"04:35:08", "macOS", 4*h + 35*mi + 8*s},
+		{"23:59:59", "the last hh:mm:ss below a day", 23*h + 59*mi + 59*s},
+		{"24:00:00", "hours past 23, no day field", 24 * h},
+		{"1-00:00:00", "exactly one day", 24 * h},
+		{"2-01:02:03", "procps", 49*h + 2*mi + 3*s},
+		{"99-20:28:50", "procps", 99*24*h + 20*h + 28*mi + 50*s},
+		{"104-23:54:49", "macOS", 104*24*h + 23*h + 54*mi + 49*s},
 	} {
-		if got, err := parseEtime(in); err != nil || got != want {
-			t.Errorf("parseEtime(%q) = %v, %v; want %v", in, got, err, want)
+		if got, err := parseEtime(c.in); err != nil || got != c.want {
+			t.Errorf("parseEtime(%q) (%s) = %v, %v; want %v", c.in, c.from, got, err, c.want)
 		}
 	}
-	for _, in := range []string{"", "5", "1:2:3:4", "x:05", "-1:05", "1--2:03:04", "00:60", "1-00:05", "00:+5", "00:5 "} {
-		if got, err := parseEtime(in); err == nil {
+	for _, in := range []string{
+		"", "5", "1:2:3:4", "x:05", "-1:05", "1--2:03:04", "00:+5", "00:5 ", " 00:05", "00:5",
+		"00:60",      // seconds past 59
+		"1:60:00",    // minutes past 59 with an hour field
+		"1-00:05",    // days with no hour field
+		"1-24:00:00", // hours past 23 with a day field
+		"1234567:00", // a part too long to be a real age
+		"1-1234567:00:00",
+	} {
+		got, err := parseEtime(in)
+		if err == nil {
 			t.Errorf("parseEtime(%q) = %v, want an error", in, got)
+			continue
+		}
+		if !strings.Contains(err.Error(), strconv.Quote(in)) {
+			t.Errorf("parseEtime(%q): the error %q doesn't name the raw value", in, err)
+		}
+	}
+}
+
+// A ps line the reader can't read refuses the whole list, and the error names
+// the raw line and why (fail closed, K1).
+func TestParsePS(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	ps, err := parsePS([]byte("  712 60:00\n    1 104-23:54:49\n 8001 00:05\n"), now)
+	if err != nil {
+		t.Fatalf("parsePS: %v", err)
+	}
+	want := []proc{{1, now.Add(-(104*24*time.Hour + 23*time.Hour + 54*time.Minute + 49*time.Second))}, {712, now.Add(-time.Hour)}, {8001, now.Add(-5 * time.Second)}}
+	if len(ps) != len(want) {
+		t.Fatalf("parsePS = %v, want %v", ps, want)
+	}
+	for i := range want {
+		if ps[i] != want[i] {
+			t.Errorf("parsePS[%d] = %v, want %v", i, ps[i], want[i])
+		}
+	}
+	for _, c := range []struct{ out, want string }{
+		{"  712 61:5\n", `"712 61:5"`},
+		{"  712 1-60:00\n", `"1-60:00"`},
+		{"  712\n", `"712"`},
+		{"  x 00:05\n", `"x"`},
+		{"  712 00:05 extra\n", `"712 00:05 extra"`},
+	} {
+		_, err := parsePS([]byte(c.out), now)
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "can't read the ps line") {
+			t.Errorf("parsePS(%q) = %v, want an error naming %s", c.out, err, c.want)
 		}
 	}
 }
