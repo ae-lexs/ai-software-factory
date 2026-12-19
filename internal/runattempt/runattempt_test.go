@@ -14,13 +14,20 @@ import (
 
 	"go.uber.org/goleak"
 
+	"github.com/ae-lexs/ai-software-factory/internal/procsweep"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 )
 
 // TestMain checks that no test leaves a goroutine behind: launching the child
 // copies its stdin and output on goroutines of os/exec (decided by Alexis 2026-12-11:
 // goleak in tests only).
+//
+// Run as `runattempt.test shell-prefix ...`, the test binary is the shell
+// prefix a child's Bash runs through (factory#192), as bin/factory would be.
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "shell-prefix" {
+		os.Exit(procsweep.Prefix(os.Args[2:], os.Getenv, os.Stderr))
+	}
 	goleak.VerifyTestMain(m)
 }
 
@@ -79,6 +86,7 @@ type fx struct {
 	cfg, deny, prompt, overlay     string
 	workdir, out, childLog, claude string
 	env                            mapEnv
+	noCanary                       bool // the stub runs no SessionStart hook (a prefix not in effect)
 }
 
 func newFx(t *testing.T) *fx {
@@ -95,7 +103,9 @@ func newFx(t *testing.T) *fx {
 	tgit(t, f.clone, "commit", "-q", "-m", "init")
 	tgit(t, f.clone, "remote", "add", "origin", f.origin)
 	tgit(t, f.clone, "push", "-q", "-u", "origin", "main")
-	write(t, filepath.Join(f.clone, "bin", "factory"), "#!/bin/sh\necho 9.9.9\n", 0o700)
+	// The snapshot's bin/factory is the child's shell prefix (#192): its
+	// shell-prefix is the test binary's, which records as the real one does.
+	write(t, filepath.Join(f.clone, "bin", "factory"), "#!/bin/sh\n[ \"$1\" = shell-prefix ] && exec '"+testPrefix(t)+"' \"$@\"\necho 9.9.9\n", 0o700)
 	f.sha = tgit(t, f.clone, "rev-parse", "HEAD")
 
 	f.deny = filepath.Join(d, "deny.txt")
@@ -125,11 +135,16 @@ func newFx(t *testing.T) *fx {
 }
 
 // stub writes the fake claude: it records its arguments, environment, working
-// directory and stdin under childLog, then runs body with $sid set to the
-// --session-id it was given.
+// directory and stdin under childLog, runs the SessionStart hook through the
+// shell prefix as Claude Code does (#192 review 1 F2, unless noCanary), then
+// runs body with $sid set to the --session-id it was given.
 func (f *fx) stub(t *testing.T, body string) {
 	t.Helper()
 	f.claude = filepath.Join(f.dir, "claude-stub")
+	canary := bashLine("true")
+	if f.noCanary {
+		canary = ":"
+	}
 	script := fmt.Sprintf(`#!/bin/sh
 mkdir -p %[1]q
 printf '%%s\n' "$@" > %[1]q/args
@@ -139,8 +154,9 @@ cat > %[1]q/stdin
 sid=""
 prev=""
 for a in "$@"; do { [ "$prev" = "--session-id" ] || [ "$prev" = "--resume" ]; } && sid="$a"; prev="$a"; done
+%[3]s
 %[2]s
-`, f.childLog, body)
+`, f.childLog, body, canary)
 	write(t, f.claude, script, 0o700)
 }
 
@@ -216,7 +232,7 @@ func TestChildArguments(t *testing.T) {
 		t.Fatalf("exit %d; %s", code, errs)
 	}
 	args := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(f.childLog, "args"))), "\n")
-	want := []string{"-p", "--session-id", fixedID, "--output-format", "json", "--settings", f.overlay,
+	want := []string{"-p", "--session-id", fixedID, "--output-format", "json", "--settings", filepath.Join(f.out, "overlay.json"),
 		"--permission-mode", "dontAsk", "--permission-prompts", "none", "--setting-sources", "user", "--strict-mcp-config", "--tools", "Read,Grep"}
 	if strings.Join(args, " ") != strings.Join(want, " ") {
 		t.Fatalf("child args\n got %q\nwant %q", args, want)

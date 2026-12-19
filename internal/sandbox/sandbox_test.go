@@ -53,6 +53,16 @@ func both(ps ...string) []string {
 	return out
 }
 
+// sameSet reports whether got holds each path of want once and nothing else.
+// The sandbox reads each list as a set, and the order of a path's two
+// spellings follows which one exists: /tmp/claude is resolved to
+// /private/tmp/claude first on a Mac where it exists, and kept as written on
+// Linux (#192 attempt 3, the native macOS run).
+func sameSet(got, want []string) bool {
+	g, w := slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))
+	return slices.Equal(g, w) && len(slices.Compact(slices.Clone(g))) == len(g)
+}
+
 func TestReviewerFragment(t *testing.T) {
 	f := newRoots(t)
 	b, err := ForRole("reviewer", f.r)
@@ -79,8 +89,8 @@ func TestReviewerFragment(t *testing.T) {
 		// (/tmp/claude, ~/.npm/_logs) are denied too, existing or not.
 		{"denyWrite", b.Filesystem.DenyWrite, both(f.r.UserTemp, f.r.ClaudeTemp, "/tmp/claude", filepath.Join(f.r.Home, ".npm", "_logs"), f.r.NotesRepo, f.r.Scratch, f.r.Clone)},
 	} {
-		if !slices.Equal(c.got, c.want) {
-			t.Errorf("%s = %q, want %q", c.list, c.got, c.want)
+		if !sameSet(c.got, c.want) {
+			t.Errorf("%s = %q, want %q in any order, each once", c.list, c.got, c.want)
 		}
 		for _, p := range c.got {
 			if !filepath.IsAbs(p) {

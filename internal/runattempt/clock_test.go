@@ -144,7 +144,32 @@ func TestClockKeepsOverlayHooks(t *testing.T) {
 	}
 }
 
-func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+// alive reports whether pid still runs. kill(pid, 0) succeeds on a zombie
+// too: a killed grandchild is reparented to PID 1 and stays a zombie until
+// PID 1 reaps it, which the go test container's PID 1 may not do (#191). So
+// on Linux a zombie (/proc/<pid>/stat state Z), which runs nothing, is not
+// alive; a process in any other state is.
+func alive(pid int) bool {
+	if syscall.Kill(pid, 0) != nil {
+		return false
+	}
+	return procState(pid) != "Z"
+}
+
+// procState is pid's state letter from /proc/<pid>/stat (Linux), or "" when
+// it can't be read (macOS, or the process is gone).
+func procState(pid int) string {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat") //nolint:gosec // G304: a test reading a process's state
+	if err != nil {
+		return ""
+	}
+	s := string(b)
+	i := strings.LastIndexByte(s, ')')
+	if i < 0 || len(s) < i+3 {
+		return ""
+	}
+	return s[i+2 : i+3]
+}
 
 // D4: a sleeping child and its sleeping grandchild are both gone after hard
 // + the kill grace; the outcome is killed whatever the child printed (D5).
@@ -153,25 +178,28 @@ func TestWatchdogKillsGroup(t *testing.T) {
 	o.Now = time.Now
 	write(t, filepath.Join(f.dir, "work", "138", "manifest.md"), "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n", 0o600)
 	gpid := filepath.Join(f.dir, "grandchild.pid")
-	f.stub(t, `sleep 30 & echo $! > `+gpid+`
+	f.stub(t, `sleep 30 & `+pidTo(gpid)+`
 printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s"}' "$sid"
 sleep 30`)
+	// The deadline fires once the grandchild is running (#192 attempt 3),
+	// not 200 ms after launch, which a slow stub start missed.
+	ft := afterReady(gpid)
+	o.HardAfter = ft.after
 	args := append(f.args(), "--stage", "execute", "--manifest", m, "--run-started", time.Now().UTC().Add(-time.Minute).Format(time.RFC3339))
-	start := time.Now()
 	code, errs := f.runOpts(t, o, args...)
 	if code != Refused || !strings.Contains(errs, "killed") {
 		t.Fatalf("exit %d, want 1 killed; stderr %q", code, errs)
 	}
-	if el := time.Since(start); el > 3*time.Second {
-		t.Errorf("took %v; the watchdog did not stop the child near hard", el)
+	if el := time.Since(ft.firedAt(t)); el > 3*time.Second {
+		t.Errorf("took %v from the hard deadline; the watchdog did not stop the child near hard", el)
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(readFile(t, gpid)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if alive(pid) {
+	if !gone(pid) {
+		t.Errorf("the grandchild outlived the watchdog (state %q)", procState(pid))
 		_ = syscall.Kill(pid, syscall.SIGKILL)
-		t.Error("the grandchild outlived the watchdog")
 	}
 	if len(rec.rows) != 3 || !strings.HasSuffix(rec.rows[1], "outcome=killed") || !strings.Contains(rec.rows[2], "released after clock limit") {
 		t.Errorf("rows = %q", rec.rows)
@@ -374,10 +402,9 @@ printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s"}
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(200 * time.Millisecond)
-	if alive(pid) {
+	if !gone(pid) {
+		t.Errorf("a leftover tool process outlived the attempt (state %q)", procState(pid))
 		_ = syscall.Kill(pid, syscall.SIGKILL)
-		t.Error("a leftover tool process outlived the attempt")
 	}
 }
 
@@ -386,10 +413,16 @@ printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s"}
 func TestCancelStopsGroup(t *testing.T) {
 	f, o, _, m := clockFx(t, 90, 240, 3, time.Minute)
 	gpid := filepath.Join(f.dir, "grandchild.pid")
-	f.stub(t, `sleep 30 >/dev/null 2>&1 </dev/null & echo $! > `+gpid+`
+	f.stub(t, `sleep 30 >/dev/null 2>&1 </dev/null & `+pidTo(gpid)+`
 sleep 30`)
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	// The cancel comes once the grandchild is running (#192 attempt 3), not
+	// 500 ms after the start, which a slow stub start missed.
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	go func() {
+		waitFile(gpid)
+		cancel()
+	}()
 	o.Claude = f.claude
 	var out, errs strings.Builder
 	if code := Run(ctx, clockArgs(f, m), o, &out, &errs); code == OK {
@@ -399,10 +432,9 @@ sleep 30`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(200 * time.Millisecond)
-	if alive(pid) {
+	if !gone(pid) {
+		t.Errorf("the child's group outlived the coordinator's cancel (state %q)", procState(pid))
 		_ = syscall.Kill(pid, syscall.SIGKILL)
-		t.Error("the child's group outlived the coordinator's cancel")
 	}
 }
 

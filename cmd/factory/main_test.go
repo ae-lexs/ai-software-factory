@@ -4,10 +4,38 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
+
+// TestMain runs main itself when a test starts this binary as the factory
+// (FACTORY_MAIN_UNDER_TEST), so a test can check what main does before run.
+func TestMain(m *testing.M) {
+	if os.Getenv("FACTORY_MAIN_UNDER_TEST") == "1" {
+		main()
+	}
+	os.Exit(m.Run())
+}
+
+// #192 review 1 F5: the prefix runs before every Bash and hook command of a
+// child, and execs the shell; a signal it inherited as ignored stays ignored
+// in the command, since main dispatches shell-prefix before it installs its
+// signal handling (a handled signal is reset to its default at exec).
+func TestShellPrefixKeepsIgnoredSignals(t *testing.T) {
+	signal.Ignore(syscall.SIGINT)
+	t.Cleanup(func() { signal.Reset(syscall.SIGINT) })
+	cmd := exec.CommandContext(context.Background(), os.Args[0], "shell-prefix", "--record", t.TempDir(), "kill -INT $$; echo survived") //nolint:gosec // G204: the test binary as the factory
+	cmd.Env = append(os.Environ(), "FACTORY_MAIN_UNDER_TEST=1", "SHELL=/bin/sh")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	out, err := cmd.Output()
+	if string(out) != "survived\n" {
+		t.Errorf("the command's ignored SIGINT was reset: output %q, %v", out, err)
+	}
+}
 
 type mapEnv map[string]string
 

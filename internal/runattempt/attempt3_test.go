@@ -3,6 +3,7 @@ package runattempt
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -139,12 +140,15 @@ func TestInternalRefusals(t *testing.T) {
 				return fixedID, nil
 			}
 		}, Refused, "can't write the session id into the prompt", false},
-		{"result.json can't be written", func(t *testing.T, f *fx) func() (string, error) {
+		{"out folder moved away by the child", func(t *testing.T, f *fx) func() (string, error) {
 			t.Helper()
-			// The child moves the out folder away and leaves a file in its place.
+			// The child moves the out folder away and leaves a file in its
+			// place. That takes the session records with it, so the sweep
+			// refuses before the result is written (#192); record's own
+			// "can't write" is TestRecordCantWrite.
 			f.stub(t, fmt.Sprintf(`mv %[1]q %[1]q.moved && printf x > %[1]q; printf '{"session_id":"%%s"}' "$sid"`, f.out))
 			return nil
-		}, Refused, "can't write", true},
+		}, NotReady, "the sweep of the sessions", true},
 		{"no claude on PATH", func(t *testing.T, f *fx) func() (string, error) {
 			t.Helper()
 			bin := filepath.Join(f.dir, "only-git")
@@ -178,5 +182,18 @@ func TestInternalRefusals(t *testing.T) {
 				t.Error("a refused attempt recorded result.json")
 			}
 		})
+	}
+}
+
+// The result can't be written where OUT is no longer a folder: refused.
+func TestRecordCantWrite(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	if err := os.WriteFile(out, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := record(out, []byte(`{}`))
+	var e *exitError
+	if !errors.As(err, &e) || e.code != Refused || !strings.Contains(e.msg, "can't write") {
+		t.Fatalf("record = %v, want a Refused \"can't write\"", err)
 	}
 }

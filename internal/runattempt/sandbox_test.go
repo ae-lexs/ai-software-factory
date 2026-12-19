@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -108,19 +109,41 @@ func TestSandboxReviewer(t *testing.T) {
 	}
 }
 
-// Without --sandbox nothing changes: the stage overlay is passed as is.
+// Without --sandbox nothing changes but the SessionStart canary (#192 review
+// 1 F2): the child's settings are the stage overlay, every key as it was,
+// plus that one hook; no sandbox block, no scratch.
 func TestNoSandboxUnchanged(t *testing.T) {
 	f, o := sandboxFx(t)
 	if code, errs := f.runOpts(t, o, f.args()...); code != OK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
-	if !strings.Contains(readFile(t, filepath.Join(f.childLog, "args")), "--settings\n"+f.overlay+"\n") {
-		t.Error("without --sandbox the child did not get the stage overlay")
+	merged := filepath.Join(f.out, "overlay.json")
+	if !strings.Contains(readFile(t, filepath.Join(f.childLog, "args")), "--settings\n"+merged+"\n") {
+		t.Fatal("without --sandbox the child did not get OUT/overlay.json")
 	}
-	for _, p := range []string{"overlay.json", "scratch"} {
-		if _, err := os.Lstat(filepath.Join(f.out, p)); err == nil {
-			t.Errorf("OUT/%s written without --sandbox", p)
-		}
+	var got, want map[string]any
+	if err := json.Unmarshal([]byte(readFile(t, merged)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(readFile(t, f.overlay)), &want); err != nil {
+		t.Fatal(err)
+	}
+	hooks, _ := got["hooks"].(map[string]any)
+	ss, _ := hooks["SessionStart"].([]any)
+	if len(ss) == 0 {
+		t.Fatalf("no SessionStart canary in %v", got)
+	}
+	if hooks["SessionStart"] = ss[:len(ss)-1]; len(ss) == 1 {
+		delete(hooks, "SessionStart")
+	}
+	if len(hooks) == 0 {
+		delete(got, "hooks")
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("without --sandbox the settings are not the stage overlay plus the canary:\n got %v\nwant %v", got, want)
+	}
+	if _, err := os.Lstat(filepath.Join(f.out, "scratch")); err == nil {
+		t.Error("OUT/scratch written without --sandbox")
 	}
 }
 
@@ -343,6 +366,15 @@ func TestSandboxWithClock(t *testing.T) {
 	}
 	if !strings.Contains(readFile(t, filepath.Join(f.childLog, "env")), "TMPDIR="+filepath.Join(f.out, "scratch", "tmp")+"\n") {
 		t.Error("child TMPDIR is not OUT/scratch/tmp")
+	}
+	// #192: the sandboxed shell prefix can write only OUT/scratch, so its
+	// record folder is there.
+	recDir := filepath.Join(f.out, "scratch", "sessions")
+	if want := "CLAUDE_CODE_SHELL_PREFIX='" + filepath.Join(f.out, "snapshot", "bin", "factory") + "' shell-prefix --record '" + recDir + "'\n"; !strings.Contains(readFile(t, filepath.Join(f.childLog, "env")), want) {
+		t.Errorf("child env has no %q", want)
+	}
+	if fi, err := os.Lstat(recDir); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+		t.Errorf("record folder %s: %v %v, want a 0700 folder", recDir, fi, err)
 	}
 	if len(rec.rows) != 2 {
 		t.Errorf("rows = %q", rec.rows)
