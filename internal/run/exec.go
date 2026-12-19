@@ -18,6 +18,7 @@ import (
 
 	"github.com/ae-lexs/ai-software-factory/internal/clock"
 	"github.com/ae-lexs/ai-software-factory/internal/continuation"
+	"github.com/ae-lexs/ai-software-factory/internal/iteration"
 	"github.com/ae-lexs/ai-software-factory/internal/queue"
 )
 
@@ -578,7 +579,8 @@ func (e *Exec) Merge(it Item, reviewed, head string) error {
 	// The agent-merge rules (stages/review.md, review 1 F6): every check
 	// green on the head, the branch up to date with main, and the PR body's
 	// link check clean. Branch protection still applies on GitHub's side.
-	if werr := e.WaitChecks(it, head); werr != nil {
+	// The merge waits for every check: no late ones (#207).
+	if werr := e.waitChecks(head, nil); werr != nil {
 		return werr
 	}
 	if _, cerr := must(e.Clone, e.script("merge-checks.sh"), e.Repo, head); cerr != nil {
@@ -810,11 +812,28 @@ func inProgress(dir, br string) error {
 	return nil
 }
 
-// WaitChecks is merge-checks.sh --wait on head: nil once every check has
-// finished, green or not (a failure is factory iteration's ci-green to
-// judge); an error when one is still pending at the cap or the read failed.
+// WaitChecks is execute's wait: merge-checks.sh --wait on head with --late
+// NAME for each name in factory.yaml's stages.execute.late_checks (#207), so
+// a late check (test-macos) may still be pending. A factory.yaml it can't
+// read is an error, never a wait without the late checks (K1).
 func (e *Exec) WaitChecks(_ Item, head string) error {
-	_, errs, code, err := sh(e.Clone, e.script("merge-checks.sh"), e.Repo, head, "--wait")
+	c, err := iteration.ReadConfig(filepath.Join(e.Clone, "factory.yaml"))
+	if err != nil {
+		return fmt.Errorf("the late checks can't be read: %w", err)
+	}
+	return e.waitChecks(head, c.Late)
+}
+
+// waitChecks is merge-checks.sh --wait on head, with --late for each of late:
+// nil once every other check has finished, green or not (a failure is factory
+// iteration's ci-green to judge, or the merge's read); an error when one is
+// still pending at the cap or the read failed.
+func (e *Exec) waitChecks(head string, late []string) error {
+	args := []string{e.script("merge-checks.sh"), e.Repo, head, "--wait"}
+	for _, n := range late {
+		args = append(args, "--late", n)
+	}
+	_, errs, code, err := sh(e.Clone, args[0], args[1:]...)
 	switch {
 	case err != nil:
 		return err

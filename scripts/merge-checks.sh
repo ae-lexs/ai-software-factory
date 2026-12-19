@@ -2,7 +2,7 @@
 # Verify's check on a merge commit (#34, stages/verify.md): passes only once
 # every check on the commit has finished green.
 #
-# Usage: scripts/merge-checks.sh OWNER/REPO SHA [--wait] [--accept-flaky NAME=OWNER/REPO#N]...
+# Usage: scripts/merge-checks.sh OWNER/REPO SHA [--wait] [--accept-flaky NAME=OWNER/REPO#N]... [--late NAME]...
 #   Reads every check run on SHA, every attempt (check-runs?filter=all, all
 #   pages), and every commit status (statuses, all pages), through `gh api`.
 #   Whatever app or workflow made a check counts, not the branch protection list.
@@ -35,6 +35,14 @@
 #   check yet is pending under --wait and exit 2 on a single read; anything
 #   else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
 #   records it in the verify report.
+#   --late NAME (#207): a check named NAME whose latest attempt hasn't finished
+#   reads "pending (late)" and doesn't hold the exit code; the summary names it
+#   ("late: NAME"). Only pending changes: a late check that failed is FAILED,
+#   one that failed then passed is FAILED-THEN-PASSED, and nothing passed or no
+#   check runs is still pending. Execute's CI wait passes the names in
+#   factory.yaml stages.execute.late_checks (test-macos: the macOS runner queue
+#   stalls); the merge and verify pass none, so they wait for every check. NAME
+#   is non-empty and not an option.
 #   --wait polls with the gate's backoff (30 s, then 30 s longer each time, at
 #   most 120 s between polls) for at most 10 minutes. It stops early on green
 #   or on a failure, and at the cap it reports what is still pending.
@@ -54,7 +62,7 @@ usage() { sed -n '/^# Usage:/,/^# Prints one line/p' "$0" | sed '$d; s/^# \{0,1\
 repo="$1"; sha="$2"; shift 2
 [[ "${repo}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "merge-checks: not OWNER/REPO: ${repo}" >&2; exit 2; }
 [[ "${sha}" =~ ^[0-9a-fA-F]{7,40}$ ]] || { echo "merge-checks: not a commit sha: ${sha}" >&2; exit 2; }
-wait=0; acc_names=(); acc_refs=(); acc_urls=()
+wait=0; acc_names=(); acc_refs=(); acc_urls=(); late_names=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --wait) wait=1; shift ;;
@@ -63,6 +71,9 @@ while [[ $# -gt 0 ]]; do
       ref="${2##*=}"
       [[ "${ref}" =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)$ ]] || { echo "merge-checks: not OWNER/REPO#N: ${ref}" >&2; exit 2; }
       acc_names+=("${2%=*}"); acc_refs+=("${ref}"); shift 2 ;;
+    --late)
+      [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || { echo "merge-checks: --late needs a check name" >&2; exit 2; }
+      late_names+=("$2"); shift 2 ;;
     *) echo "merge-checks: unknown option: $1" >&2; usage ;;
   esac
 done
@@ -142,7 +153,7 @@ capacity() {
 }
 
 evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
-  local lines rc=0 base name verdict latest done cap caps="" i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 n_runs=0 out=""
+  local lines rc=0 base name verdict latest done cap caps="" i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 n_runs=0 out="" lates="" l
   lines="$(read_checks)" || { echo "merge-checks: reading ${repo}@${sha} failed" >&2; return 2; }
   lines="$(capacity <<<"${lines}")" || return 2
   # A cited name that has no check yet is pending on every read under --wait
@@ -169,10 +180,16 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
         [[ "${acc_names[$i]}" == "${base}" ]] && { verdict="ACCEPTED"; latest="${latest} flaky, tracked in ${acc_urls[$i]}"; }
       done
     fi
+    if [[ "${verdict}" == pending ]]; then
+      for l in ${late_names[@]+"${late_names[@]}"}; do
+        [[ "${l}" == "${base}" ]] && { verdict="pending (late)"; break; }
+      done
+    fi
     [[ "${latest}" == status/* ]] || n_runs=$((n_runs+1))   # a check run, not a commit status
     case "${verdict}" in
       passed|ACCEPTED) n_pass=$((n_pass+1)); [[ "${verdict}" == ACCEPTED ]] && n_acc=$((n_acc+1)) ;;
       pending) n_pend=$((n_pend+1)); out="${out:+${out}, }${name}" ;;
+      "pending (late)") lates="${lates:+${lates}, }${name}" ;;
       *) n_fail=$((n_fail+1)) ;;
     esac
     printf '%s\t%s\t%s\t%s\n' "${name}" "${verdict}" "${done}" "${latest}"
@@ -185,6 +202,7 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
   if [[ ${n_fail} -gt 0 ]]; then rc=1; elif [[ ${n_pend} -gt 0 || ${n_pass} -eq 0 || ${n_runs} -eq 0 ]]; then rc=3; fi
   printf 'merge-checks: %s@%s: %s passed (%s accepted), %s pending, %s failed' "${repo}" "${sha}" "${n_pass}" "${n_acc}" "${n_pend}" "${n_fail}"
   [[ -z "${out}" ]] || printf '; pending: %s' "${out}"
+  [[ -z "${lates}" ]] || printf '; late: %s (not finished; the merge waits for it)' "${lates}"
   [[ -z "${caps}" ]] || printf '; capacity: %s (cancelled in the runner queue, re-run passed)' "${caps}"
   [[ ${n_runs} -gt 0 ]] || printf '; no check runs yet'
   printf '\n'

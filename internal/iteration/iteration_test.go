@@ -391,6 +391,7 @@ type stub struct {
 	gateFailing string
 	gateErr     error
 	ciFailing   []string
+	ciLate      [][]string
 	ciErr       error
 	reviewFound bool
 	reviewBody  []byte
@@ -403,7 +404,8 @@ type stub struct {
 func (s *stub) Gate(workDir, sha, repoDir, slug string) (bool, string, error) {
 	return s.gatePass, s.gateFailing, s.gateErr
 }
-func (s *stub) CI(repo, sha string) (bool, []string, error) {
+func (s *stub) CI(repo, sha string, late []string) (bool, []string, error) {
+	s.ciLate = append(s.ciLate, late)
 	return s.ciErr == nil && len(s.ciFailing) == 0, s.ciFailing, s.ciErr
 }
 func (s *stub) Show(repoDir, sha, path string) ([]byte, bool, error) {
