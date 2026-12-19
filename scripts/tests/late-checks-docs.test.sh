@@ -22,7 +22,7 @@ has() { # name file fixed-string
 # F1: the H1 is line 1, and the merge-checks row names --late.
 first="$(head -n 1 "${ROOT}/docs/ADOPTING.md" 2>/dev/null)"
 result "$([[ "${first}" == "# Adopting the factory in a new project" ]] && echo 1 || echo 0)" "ADOPTING.md line 1 is its H1"
-row="$(grep -F '| `scripts/merge-checks.sh` |' "${ROOT}/docs/ADOPTING.md" 2>/dev/null)"
+row="$(grep -F "| \`scripts/merge-checks.sh\` |" "${ROOT}/docs/ADOPTING.md" 2>/dev/null)"
 result "$([[ "${row}" == *'--late NAME'* ]] && echo 1 || echo 0)" "ADOPTING.md's merge-checks row names --late"
 
 # F2: no "execute ends only on a green head" left.
@@ -34,7 +34,7 @@ lacks "ADOPTING.md: no green-head-only"              docs/ADOPTING.md  "review s
 lacks "factory.yaml order rules: no green-head-only" factory.yaml      "review starts only on a green"
 lacks "factory.yaml execute next: no green-head-only" factory.yaml     "only on a green head"
 lacks "factory-run skill: no green-on-the-head gate" skills/factory-run/SKILL.md "| the checks are green on the head |"
-lacks "merge-checks.sh header: not green-only"       scripts/merge-checks.sh "every check on the commit has finished green"
+lacks "merge-checks.sh header: not green-only"       scripts/merge-checks.sh "every check on the commit has finished green."
 lacks "merge-checks.sh exit 0: not green-only"       scripts/merge-checks.sh "Exit 0: every check finished green."
 # And each says where the late checks go.
 has "execute.md Next stage names the late checks"    stages/execute.md "review, on a head green except the late checks"

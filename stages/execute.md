@@ -25,7 +25,7 @@
 - The pre-merge items of the definition of done are met.
 - The red-then-green commits exist.
 - **A repo that lists `gate` targets in `factory.yaml`, or is direct-push: the evidence is a `scripts/gate-check.sh <sha>` log** (#71; Alexis, 2026-12-05; #123). The factory is such a repo: pull-request since #105, with `gate` targets. The script runs the repo's `gate` targets in a clean detached worktree of the head SHA, never in the working folder. `manifest.sh advance` refuses any other evidence for execute, accepting only `gate-<sha>.log` in the work item's folder ending in `gate-check: PASS <sha>`. It also refuses when it can't read whether the repo lists `gate` targets: `factory.yaml` unreadable, or a line of the repo's entry not in its canonical form (a comment line inside the entry, a tagged, anchored, quoted or explicit key, an alias or anchored value), which it names as `factory.yaml:<n>`. The reader is a line scanner, not a YAML parser: a line it wrongly takes as the entry's end (a CR-only blank line, a multi-line quoted value) is not refused, and a `gate` after it reads as none (#136). A pull-request repo with no `gate` targets (RMP) keeps CI on the PR head as the evidence.
-- **Required checks are green on the PR head.** This gate owns green checks; review starts only on a green head (Alexis, 2026-11-29).
+- **Required checks are green on the PR head, except the late checks** (below), which may still be pending but must not have failed. This gate owns green checks; review starts on a head green except the late checks (Alexis, 2026-11-29; #207), and the merge waits for every check.
 - **Waiting for the required checks is part of this gate, not watching CI** (Alexis, 2026-11-29). Poll the head's checks with backoff (30 s, then 30 s longer each time, at most 120 s between polls) for at most **10 minutes**, about twice the typical CI time. **Late checks** (orchestrator, 2026-12-14, #207): the checks named in `factory.yaml` `stages.execute.late_checks` (today `test-macos`; the macOS runner queue stalled #177, #197 and #206 with every Linux check green) need not finish within the wait. The wait is `scripts/merge-checks.sh <repo> <head> --wait --late test-macos`: a late check still pending reads `pending (late)` and doesn't hold the gate, while a late check that failed fails it. `factory run`'s execute wait and `factory iteration`'s `ci-green` at execute pass the same list. The merge waits for every check (`stages/review.md`, Agent merge). All green: the gate passes. A failure: *On fail*. Still pending at 10 minutes: stop, checkpoint the names of the pending checks, and report. Never wait past the cap, and never retry in a loop. Outside a gate, a session doesn't watch CI.
 - The PR description matches the ticket.
 - Approver: the checks.
@@ -48,12 +48,13 @@
 - Stop before step 1 when the session check fails.
 
 ## Next stage
-review, only on a green head. **Never merge from execute.**
+review, on a head green except the late checks (#207). **Never merge from execute.**
 
 ## Changelog
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Gate and Next stage: review starts on a head green except the late checks (#207 review 1 F2). |
 | 2026-12-14 | Gate: late checks, `stages.execute.late_checks` (`test-macos`), need not finish within execute's CI wait; a failed late check still fails it; the merge waits for every check (orchestrator, 2026-12-14, #207). |
 | 2026-12-13 | Limit 3: a split item's attempt budget is per planned PR, against the manifest's `Split plan:` line and `split (pr)` rows; a PR beyond the plan needs Alexis (orchestrator, 2026-12-13, #141). Rule 7 split into (a) hand sessions, unchanged, and (b) inside `factory run`, the continuation triggers (i)-(iv); rule 6: the coordinator continuation case of `session-check --attempt` (#141 D4, D5, D12; Alexis, A1 a). |
 | 2026-12-11 | Limit 3: two execute attempts per item (`factory.yaml` `retry_budget: 2`), then merge or park; attempt 3+ needs Alexis's override line and entering execute needs `threat_class`, both checked by `manifest.sh` (Alexis, 2026-12-11, #177). |

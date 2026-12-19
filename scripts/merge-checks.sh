@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Verify's check on a merge commit (#34, stages/verify.md): passes only once
-# every check on the commit has finished green.
+# every check on the commit has finished green, except a check named with --late
+# (execute's wait, #207), which may still be pending.
 #
 # Usage: scripts/merge-checks.sh OWNER/REPO SHA [--wait] [--accept-flaky NAME=OWNER/REPO#N]... [--late NAME]...
 #   Reads every check run on SHA, every attempt (check-runs?filter=all, all
@@ -52,7 +53,7 @@
 # Prints one line per check (name, verdict, completed_at, latest
 # status/conclusion), then a summary line. --accept-flaky NAME applies to every
 # suite's NAME that is FAILED-THEN-PASSED; a same-named FAILED check in another
-# suite stays FAILED. Exit 0: every check finished green. Exit 1: a check failed, or
+# suite stays FAILED. Exit 0: every check finished green (a check named with --late may be pending). Exit 1: a check failed, or
 # a failure followed by a pass is not accepted. Exit 3: still pending. Exit 2:
 # usage, a bad --accept-flaky, or a GitHub read failed.
 set -euo pipefail

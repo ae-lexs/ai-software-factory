@@ -5,7 +5,7 @@
 **Order rule.** Review completes, with `docs/work/<id>/review.md` committed to the PR branch, **before the merge**. A merge without a committed review artifact is a process failure; it happened once, in RMP #34.
 
 ## Inputs
-- The pull request, **on a green head**: review starts only after execute's gate (Alexis, 2026-11-29). The diff, the ticket and the manifest.
+- The pull request, **on a head green except the late checks**: review starts only after execute's gate (Alexis, 2026-11-29), whose wait lets the late checks (`test-macos`) finish later; the merge waits for every check (#207). The diff, the ticket and the manifest.
 
 ## Outputs
 - **`docs/work/<id>/review.md`**, committed to the PR branch:
@@ -97,6 +97,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Inputs: the pull request on a head green except the late checks (#207 review 1 F2). |
 | 2026-12-14 | Agent merge: every check green, the late checks included; execute's wait may pass with `test-macos` still pending, the merge waits for it (orchestrator, 2026-12-14, #207). |
 | 2026-12-14 | Permissions: inside `factory run` the review commit sits on the reviewed head, and the agent merge refuses a head that moved after the review (factory#201, #141 review 2 N1). |
 | 2026-12-13 | Permissions: inside `factory run` the reviewer is a new child with no session persistence, and the coordinator commits its review.md (factory#141 D13). |

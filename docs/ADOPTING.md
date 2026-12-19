@@ -1,4 +1,4 @@
-; `--late NAME` lets execute's wait pass with NAME still pending (#207)# Adopting the factory in a new project
+# Adopting the factory in a new project
 
 How to set up the AI Software Factory in a project, from zero. The worked example is the pilot, a realtime messaging platform on Google Cloud (Go services, Firestore, Terraform, GitHub). Every identifier below is a placeholder: substitute your own and never commit real project numbers, billing IDs or account emails to a public repo.
 
@@ -59,7 +59,7 @@ Stages read it only through `scripts/repo-standards.sh`, which refuses a repo wi
 
 ### Required checks and branch protection
 
-Protect `main` and require every CI check that execute must make green, **including gitleaks**. Execute owns green checks and review starts only on a green head, so the required list is the factory's definition of "green".
+Protect `main` and require every CI check, **including gitleaks**. Execute owns green checks, and review starts on a head green except the late checks (`stages.execute.late_checks`, `test-macos`), which may still be pending; the merge waits for every required check, so the required list is the factory's definition of "green" (#207).
 
 - Pilot: 11 required checks (substrate boundary, proto lint and breaking, Go lint, unit tests, build, four Docker builds, Terraform validate, gitleaks).
 - Set them in the repo's branch protection settings, then confirm what is required:
@@ -216,7 +216,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/claim.sh` | Owner field: claim, release, refuse a held item, one item per session | `scripts/tests/claim.test.sh` |
 | `scripts/checkpoint.sh`, `scripts/resume.sh` | Mid-stage checkpoints; resume reads them and re-checks `gh`, the remote and Docker | `scripts/tests/claim.test.sh` |
 | `scripts/manifest.sh` | Read and write manifest frontmatter and log rows; `set` refuses a key the schema lacks; `advance` validates the work dir first | `scripts/tests/claim.test.sh`, `scripts/tests/artifact-check.test.sh` |
-| `scripts/merge-checks.sh` | Verify's check on a merge commit: every check run (every attempt) and status green; waits with the gate's backoff, 10-minute cap; a flaky re-run passes only when accepted citing its tracking issue | `scripts/tests/merge-checks.test.sh` |
+| `scripts/merge-checks.sh` | Verify's check on a merge commit: every check run (every attempt) and status green; waits with the gate's backoff, 10-minute cap; a flaky re-run passes only when accepted citing its tracking issue; `--late NAME` lets execute's wait pass with NAME still pending (#207) | `scripts/tests/merge-checks.test.sh` |
 | `scripts/factory-new.sh` | `/factory-new`: render a template into the work dir, validated, never overwriting | `scripts/tests/artifact-check.test.sh` |
 | `scripts/artifact-check.sh` | Validate artifacts against `schemas/` (gate, notes hook, by hand) | `scripts/tests/artifact-check.test.sh` |
 | `scripts/notes-hook.sh`, `hooks/notes-pre-commit` | Install and run the notes-repo artifact hook | `scripts/tests/artifact-check.test.sh` |
@@ -243,6 +243,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Line 1 is the H1 again; the `--late` note moved into the merge-checks row; required checks: review starts on a head green except the late checks (#207 review 1 F1, F2). |
 | 2026-12-14 | Scripts: merge-checks `--late NAME`, for execute's CI wait (factory#207). |
 | 2026-12-14 | §9: the run's branch moves are fast-forward only, never a checked-out branch (factory#201). |
 | 2026-12-13 | §9: `factory run` (the loop, its config keys, `--dry-run`, the report), factory#141 D13. |
