@@ -389,6 +389,10 @@ func TestParseEtime(t *testing.T) {
 		{"2-01:02:03", "procps", 49*h + 2*mi + 3*s},
 		{"99-20:28:50", "procps", 99*24*h + 20*h + 28*mi + 50*s},
 		{"104-23:54:49", "macOS", 104*24*h + 23*h + 54*mi + 49*s},
+		// procps-ng 4.0.4 prints this one value for a process that started
+		// after ps took its time (CI run 50523048087; reproduced in the go
+		// image while forking: 3 of 3000 listings): just started, age 0.
+		{"441077234-00:18:40", "procps-ng 4.0.4, a process started during the ps run", 0},
 	} {
 		if got, err := parseEtime(c.in); err != nil || got != c.want {
 			t.Errorf("parseEtime(%q) (%s) = %v, %v; want %v", c.in, c.from, got, err, c.want)
@@ -402,6 +406,8 @@ func TestParseEtime(t *testing.T) {
 		"1-24:00:00", // hours past 23 with a day field
 		"1234567:00", // a part too long to be a real age
 		"1-1234567:00:00",
+		"441077235-00:18:40", // not procps's value: a day count no real age has
+		"441077234-00:18:41",
 	} {
 		got, err := parseEtime(in)
 		if err == nil {
@@ -418,11 +424,11 @@ func TestParseEtime(t *testing.T) {
 // the raw line and why (fail closed, K1).
 func TestParsePS(t *testing.T) {
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
-	ps, err := parsePS([]byte("  712 60:00\n    1 104-23:54:49\n 8001 00:05\n"), now)
+	ps, err := parsePS([]byte("  712 60:00\n    1 104-23:54:49\n 8001 00:05\n 6599 441077234-00:18:40\n"), now)
 	if err != nil {
 		t.Fatalf("parsePS: %v", err)
 	}
-	want := []proc{{1, now.Add(-(104*24*time.Hour + 23*time.Hour + 54*time.Minute + 49*time.Second))}, {712, now.Add(-time.Hour)}, {8001, now.Add(-5 * time.Second)}}
+	want := []proc{{1, now.Add(-(104*24*time.Hour + 23*time.Hour + 54*time.Minute + 49*time.Second))}, {712, now.Add(-time.Hour)}, {6599, now}, {8001, now.Add(-5 * time.Second)}}
 	if len(ps) != len(want) {
 		t.Fatalf("parsePS = %v, want %v", ps, want)
 	}
