@@ -200,6 +200,14 @@ func parsePS(out []byte, now time.Time) ([]proc, error) {
 // at most six digits so no value overflows.
 var etimeRE = regexp.MustCompile(`^(?:([0-9]{1,6})-)?(?:([0-9]{1,6}):)?([0-9]{1,6}):([0-9]{2})$`)
 
+// procpsStartedDuringRead is the elapsed time procps-ng 4.0.4 (the go image's
+// ps) prints for a process that started after ps took its own time: its age
+// comes out negative and is printed as this one value, on amd64 and arm64
+// alike (#192: CI run 50523048087; reproduced while forking, 3 of 3000
+// listings, always this value). Only this exact value is read; any other day
+// count past six digits is still refused.
+const procpsStartedDuringRead = "441077234-00:18:40"
+
 // parseEtime reads ps's elapsed time in every form macOS and Linux (procps)
 // print:
 //   - mm:ss, with no hour field. macOS prints one hour as 60:00 (one process
@@ -208,9 +216,16 @@ var etimeRE = regexp.MustCompile(`^(?:([0-9]{1,6})-)?(?:([0-9]{1,6}):)?([0-9]{1,
 //   - hh:mm:ss, minutes and seconds 0-59, any hours;
 //   - dd-hh:mm:ss, hours 0-23 too.
 //
+// One more value is read: procpsStartedDuringRead, procps-ng's placeholder for
+// a process that started after ps took its time, read as age 0 (it had just
+// started, so a sweep sees it as the new process it is).
+//
 // Anything else is an error that names the raw value: days without an hour
 // field, a part out of its range, a sign, a space or any other text.
 func parseEtime(s string) (time.Duration, error) {
+	if s == procpsStartedDuringRead {
+		return 0, nil
+	}
 	m := etimeRE.FindStringSubmatch(s)
 	if m == nil {
 		return 0, fmt.Errorf("elapsed time %q is not mm:ss, hh:mm:ss or dd-hh:mm:ss", s)
