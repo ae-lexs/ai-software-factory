@@ -172,18 +172,23 @@ func list(ctx context.Context) ([]proc, error) {
 	return parsePS(out, now)
 }
 
-// parsePS reads ps's "pid etime" lines, taken at now.
+// parsePS reads ps's "pid etime" lines, taken at now. A line it can't read
+// refuses the whole list, and the error names the line and why (fail closed,
+// K1): one age misread could keep or end the wrong session.
 func parsePS(out []byte, now time.Time) ([]proc, error) {
 	var ps []proc
 	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		f := strings.Fields(l)
 		if len(f) != 2 {
-			return nil, fmt.Errorf("can't read the ps line %q", l)
+			return nil, fmt.Errorf("can't read the ps line %q: want a pid and an elapsed time", l)
 		}
 		pid, perr := strconv.Atoi(f[0])
+		if perr != nil || pid < 0 {
+			return nil, fmt.Errorf("can't read the ps line %q: pid %q is not a process id", l, f[0])
+		}
 		el, eerr := parseEtime(f[1])
-		if perr != nil || pid < 0 || eerr != nil {
-			return nil, fmt.Errorf("can't read the ps line %q", l)
+		if eerr != nil {
+			return nil, fmt.Errorf("can't read the ps line %q: %w", l, eerr)
 		}
 		ps = append(ps, proc{pid, now.Add(-el)})
 	}
@@ -191,27 +196,40 @@ func parsePS(out []byte, now time.Time) ([]proc, error) {
 	return ps, nil
 }
 
-var etimeRE = regexp.MustCompile(`^(?:(?:([0-9]+)-)?([0-9]{1,2}):)?([0-9]{1,2}):([0-9]{2})$`)
+// etimeRE is ps's elapsed time: mm:ss, hh:mm:ss or dd-hh:mm:ss, each part
+// at most six digits so no value overflows.
+var etimeRE = regexp.MustCompile(`^(?:([0-9]{1,6})-)?(?:([0-9]{1,6}):)?([0-9]{1,6}):([0-9]{2})$`)
 
-// parseEtime reads ps's etime, [[dd-]hh:]mm:ss.
+// parseEtime reads ps's elapsed time in every form macOS and Linux (procps)
+// print:
+//   - mm:ss, with no hour field. macOS prints one hour as 60:00 (one process
+//     was seen going 59:59, 60:00, 01:00:01, #192), so the minutes are not
+//     bounded here; the seconds are;
+//   - hh:mm:ss, minutes and seconds 0-59, any hours;
+//   - dd-hh:mm:ss, hours 0-23 too.
+//
+// Anything else is an error that names the raw value: days without an hour
+// field, a part out of its range, a sign, a space or any other text.
 func parseEtime(s string) (time.Duration, error) {
 	m := etimeRE.FindStringSubmatch(s)
 	if m == nil {
-		return 0, fmt.Errorf("etime %q is not [[dd-]hh:]mm:ss", s)
+		return 0, fmt.Errorf("elapsed time %q is not mm:ss, hh:mm:ss or dd-hh:mm:ss", s)
 	}
 	n := func(x string) int {
-		if x == "" {
-			return 0
-		}
-		v, _ := strconv.Atoi(x)
+		v, _ := strconv.Atoi(x) // the pattern admits 1-6 digits; an absent part is "", read as 0
 		return v
 	}
-	if strings.Contains(s, "-") && strings.Count(s, ":") != 2 {
-		return 0, fmt.Errorf("etime %q: days without hours", s)
-	}
+	hasDays, hasHours := m[1] != "", m[2] != ""
 	d, h, mi, sec := n(m[1]), n(m[2]), n(m[3]), n(m[4])
-	if h > 23 && m[1] != "" || mi > 59 || sec > 59 {
-		return 0, fmt.Errorf("etime %q is out of range", s)
+	switch {
+	case hasDays && !hasHours:
+		return 0, fmt.Errorf("elapsed time %q has days but no hours", s)
+	case sec > 59:
+		return 0, fmt.Errorf("elapsed time %q: seconds %d are out of range", s, sec)
+	case hasHours && mi > 59:
+		return 0, fmt.Errorf("elapsed time %q: minutes %d are out of range with an hour field", s, mi)
+	case hasDays && h > 23:
+		return 0, fmt.Errorf("elapsed time %q: hours %d are out of range with a day field", s, h)
 	}
 	return time.Duration(d)*24*time.Hour + time.Duration(h)*time.Hour + time.Duration(mi)*time.Minute + time.Duration(sec)*time.Second, nil
 }

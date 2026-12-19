@@ -474,10 +474,10 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	}
 	var res []byte
 	if ck == nil {
-		res, err = launch(ctx, o.Claude, f, settings, id, filled, tools, env, rec, 0, 0)
+		res, err = launch(ctx, o.Claude, f, settings, id, filled, tools, env, rec, 0, 0, nil)
 	} else {
 		res, err = ck.run(f, id, func() ([]byte, error) {
-			return launch(ctx, o.Claude, f, settings, id, filled, tools, env, rec, ck.d.Hard.Sub(o.now()), ck.killGrace)
+			return launch(ctx, o.Claude, f, settings, id, filled, tools, env, rec, ck.d.Hard.Sub(o.now()), ck.killGrace, o.HardAfter)
 		})
 	}
 	if err != nil {
@@ -1041,7 +1041,7 @@ var errKilled = errors.New("killed")
 // at the end of every attempt, with or without a deadline (#192). A sweep
 // that fails refuses the attempt (a *sweepError) after the child's own
 // outcome is known.
-func launch(ctx context.Context, claude string, f flags, settings, id, prompt string, tools, env []string, rec string, hardIn, killGrace time.Duration) ([]byte, error) {
+func launch(ctx context.Context, claude string, f flags, settings, id, prompt string, tools, env []string, rec string, hardIn, killGrace time.Duration, hardAfter func(time.Duration) <-chan time.Time) ([]byte, error) {
 	if claude == "" {
 		p, err := exec.LookPath("claude")
 		if err != nil {
@@ -1065,7 +1065,7 @@ func launch(ctx context.Context, claude string, f flags, settings, id, prompt st
 		sw.sweep(sctx, syscall.SIGKILL)
 	} else {
 		var killed bool
-		if killed, err = runWatched(sctx, cmd, max(hardIn, time.Millisecond), killGrace, sw); killed {
+		if killed, err = runWatched(sctx, cmd, max(hardIn, time.Millisecond), killGrace, sw, hardAfter); killed {
 			return nil, sw.wrap(&killedError{})
 		}
 	}
@@ -1259,8 +1259,9 @@ func (e *childExitError) Error() string { return e.msg }
 // runWatched starts cmd in its own process group and waits for it; after
 // hardIn (measured from the coordinator's clock at launch) it sends SIGTERM to
 // the group, then SIGKILL after grace (#138 D4), so a tool subprocess the
-// child started is stopped too.
-func runWatched(ctx context.Context, cmd *exec.Cmd, hardIn, grace time.Duration, sw *sweeper) (bool, error) {
+// child started is stopped too. hardAfter, when not nil, is the hard
+// deadline's timer in place of a real one (tests fire it on an event, #192).
+func runWatched(ctx context.Context, cmd *exec.Cmd, hardIn, grace time.Duration, sw *sweeper, hardAfter func(time.Duration) <-chan time.Time) (bool, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// The child is out of the coordinator's group, so a signal to the
 	// coordinator no longer reaches it: on cancel (main's signal context),
@@ -1274,13 +1275,19 @@ func runWatched(ctx context.Context, cmd *exec.Cmd, hardIn, grace time.Duration,
 	done := make(chan struct{})
 	killed := make(chan bool, 1)
 	go func() {
-		t := time.NewTimer(hardIn)
-		defer t.Stop()
+		var hard <-chan time.Time
+		if hardAfter != nil {
+			hard = hardAfter(hardIn)
+		} else {
+			t := time.NewTimer(hardIn)
+			defer t.Stop()
+			hard = t.C
+		}
 		select {
 		case <-done:
 			killed <- false
 			return
-		case <-t.C:
+		case <-hard:
 		}
 		_ = syscall.Kill(-pgid, syscall.SIGTERM)
 		sw.sweep(ctx, syscall.SIGTERM)
