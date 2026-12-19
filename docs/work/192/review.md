@@ -2,174 +2,148 @@
 type: review
 schema_version: 1
 work_item: ae-lexs/ai-software-factory#192
-created: 2026-12-14
+created: 2026-12-19
 findings:
   - {id: F1, severity: important, kind: fail-open, status: open}
   - {id: F2, severity: nice-to-have, kind: fail-open, status: open}
-  - {id: F3, severity: nice-to-have, kind: other, status: open}
-  - {id: F4, severity: nice-to-have, kind: fail-open, status: open}
-  - {id: F5, severity: nice-to-have, kind: docs-code-mismatch, status: open}
-  - {id: F6, severity: nice-to-have, kind: fail-open, status: open}
-  - {id: F7, severity: nice-to-have, kind: test-gap, status: open}
-  - {id: F8, severity: nice-to-have, kind: other, status: open}
-  - {id: F9, severity: nice-to-have, kind: other, status: open}
+  - {id: F3, severity: nice-to-have, kind: test-gap, status: open}
+  - {id: F4, severity: nice-to-have, kind: claim-without-proof, status: open}
 ---
 
 # Work item 192: review against the ticket
 
-**Spec source:** issue #192 (with #191 folded in) and its design comment of 2026-12-14 (no ticket template version). **Diff:** PR #206, `main...cad1f13`.
-**Reviewer:** fresh-context reviewer child, 2026-12-14, context given: the handed set only (spec, PR body, diff, head tree, review 1, gate log, `-count=200`/`-count=50` log, red logs of attempts 1 and 2, the review stage, lenses, hooks-and-checks standard, review template, #146's issue text). **Attempt:** 2
-
-**Read scope:** only inside the handed set, plus probe tests of my own, run in the pinned Go container (`golang:1.26.11`, `--init`) against a copy of the head's `internal/procsweep` (F1, F3, F5). Some answers below also use the reviewer's own knowledge of Claude Code hook semantics and of kernel pid allocation; each such place says so, and no finding rests on it alone.
+**Spec source:** issue #192 (with #191 folded in), its design comment, the native macOS findings of 2026-12-15 and Alexis's attempt-3 approval of 2026-12-19 (`spec/`; no ticket template version). **Diff:** PR #206, `main...b525956cb4e608a23c7a436bb87bdc1b321a7250`; under review: attempt 3 only, `409f4f4..b525956` (`diff-attempt3.patch`).
+**Reviewer:** fresh-context reviewer child, 2026-12-19, context given: the handed set only (spec, PR body, both diffs, head tree, reviews 1 and 2, gate, red, native macOS, kill-50, Linux count-30, CI and procps reproduction logs, the review stage, lenses, hooks-and-checks standard, review template, deny patterns). **Attempt:** 3
 
 ## Step zero: grade the spec
 
 | Check | Result |
 |---|---|
-| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Problem, reproduction, Done when, scope addition, design and tests are present. No decision table, no measurement plan (F9, unchanged since review 1 F7). |
-| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | No decision section. The design comes from the Session A probe; threat class `mistakes` is stated; nothing needs human approval. |
-| Definition of done: each item tagged and naming an artifact; Documents row present | Items are not tagged pre- or post-merge (the live check can only run after the merge), and there is no Documents row (F9). |
+| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Unchanged since review 2 (its F9): problem, reproduction, Done when and design present; no decision table, no measurement plan. Attempt 3's scope is stated precisely in `spec/attempt3.md` (three items, out-of-scope list). |
+| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | Attempt 3 is approved by Alexis (2026-12-19, with the issue-comment link). Nothing awaits approval. |
+| Definition of done: each item tagged and naming an artifact; Documents row present | Attempt 3's three items each name a checkable artifact (a table test, the four tests, a 50-run native log). No Documents row; attempt 3 changes no user-facing document. |
 
-**Grade:** usable with the gaps below (F9). Every Done-when item and design point can be checked against the diff.
+**Grade:** usable as is for attempt 3. Every scope item can be checked against the diff and `checks/`.
 
 ## Diff stat
 
+Attempt 3 (`diff-attempt3.patch`, 6 files):
+
 | Area | Files | Inside the predicted set? |
 |---|---|---|
-| New package | `internal/procsweep/procsweep.go`, `tracker.go` (attempt 2), `getsid_darwin.go`, `getsid_linux.go`, `procsweep_test.go`, `tracker_test.go` (attempt 2) | yes (design 1, 3; review 1 F1) |
-| run-attempt | `internal/runattempt/runattempt.go` (+262 −33), `sweep_test.go`, `clock_test.go`, `attempt3_test.go`, `sandbox_test.go`, `runattempt_test.go` | yes (design 2-5; review 1 F2) |
-| CLI | `cmd/factory/main.go`, `main_test.go` (attempt 2: dispatch before the signal context) | yes (review 1 F5) |
-| Build, docs, pin, review | `Makefile` (`--init`), `docs/design/DESIGN.md`, `factory.yaml` (0.16.0), `docs/work/192/review.md` (review 1) | yes |
+| ps age parsing | `internal/procsweep/procsweep.go` (+53 −15: `parsePS` split out of `list`, new `etimeRE`, `parseEtime`, `procpsStartedDuringRead`), `procsweep_test.go` (+81 −10: `TestParseEtime` table, `TestParsePS`) | yes (scope 1) |
+| Test seam | `internal/runattempt/runattempt.go` (+17 −9: `Opts.HardAfter`, threaded through `launch` into `runWatched`; nil keeps the real timer) | yes (scope 2; product code, test-only seam, production never sets it: `grep HardAfter` finds only the field, the pass-through and two test assignments) |
+| Kill tests | `internal/runattempt/clock_test.go` (+15 −6), `sweep_test.go` (+60 −1: `pidTo`, `waitFile`, `firedTimer`) | yes (scope 2, 3) |
+| Sandbox test | `internal/sandbox/sandbox_test.go` (+12 −2: `sameSet`) | yes (scope 2, `TestReviewerFragment`) |
+
+Nothing outside the scope; #209 is untouched.
 
 ## Red-first proof
 
 | Red commit | Failing output | Precedes the first implementation commit? |
 |---|---|---|
-| `8d3fe94` (attempt 1) | red-execute-1 log: `TestWatchdogKillsBashSession` and both `TestLeftoverBashSessionStopped` cases fail with "the backgrounded sleep … outlived" (the issue's bug, with a setsid stub); procsweep stubs fail | Taken from the PR body; the handed set has no git history. |
-| `fd9a708` (attempt 2) | red-execute-2 log: `TestRecordRefreshesTime` (the 2020 time kept), `TestSweepSkips/reused_leader`, `TestTrackerReusedAfterLeaderGone` and `TestTrackerReusedLeaderThenGone` ("killed [5000 6000]"), `TestTrackerRecordedAgain`, `TestCanaryHook` (`--settings is not OUT/overlay.json`), `TestNoRecordRefused` (exit 0), `TestShellPrefixKeepsIgnoredSignals` ("signal: interrupt") | The log matches the PR body's list; order taken from the PR body. Each fails on behaviour, not on a missing symbol. |
-
-## Review 1's findings on this head
-
-| Review 1 | Fixed on `cad1f13`? | Where, and what is left |
-|---|---|---|
-| F1 (a reused session id swept) | **Fixed in substance.** `procsweep.Tracker` follows each record from the launch, one read a second (`runattempt.go` `watchEvery`, `newSweeper`), and `Sweep` signals only a process inside a span (`tracker.go` `update`, `inSpan`). The whole-attempt window is gone. | Two things are new. The span closes when the **leader** is gone, so the child's own later processes are missed (**F1**, important, a fail-open attempt 1 did not have). And a small arithmetic window is left in which a reused id's members are still signalled (**F3**). |
-| F2 (a prefix not in effect is silent) | **Fixed for an accepted child.** Every `OUT/overlay.json` gets the SessionStart canary (`withCanaryHook`), and `sweeper.wrap` refuses a child that exited 0 with no record (`TestNoRecordRefused`). | Not applied when the child is killed at hard or exits non-zero, which is the issue's main case (**F2**). |
-| F3 (PR claims without a source) | **Fixed.** The three `go` runs and the CI run are linked; the gate line, the `-count` results and the canary probe carry `(no link: …)` with a reason. | The review 1 link points at a branch path that this review will replace and that the merge deletes (**F8**). |
-| F4 (silent drop of the child's own session) | **(a) fixed:** `Record` refreshes the time (`syscall.Futimes`, `TestRecordRefreshesTime`). **(b) partly:** `leaderSlack` is 5 s. | A `ps` read can still end more than about 4 s late (the timeout is 10 s), and a drop still prints nothing (**F4**). |
-| F5 (ignored signals reset) | **Fixed for SIGINT and SIGHUP.** `main` dispatches `shell-prefix` before `signal.NotifyContext` (`TestShellPrefixKeepsIgnoredSignals`). | The Go runtime still resets the other signals that were ignored when the process started (**F5**). |
-| F6 (test gaps) | Partly. A failed `ps` read while the child runs is covered (`TestTrackerWatchErr`, with a fake). | A cancel with a backgrounded Bash session and `userPrefix`'s HOME refusal are still untested (**F7**). |
-| F7 (spec gaps) | Not in execute's reach; unchanged. | **F9**. |
+| `492c482` (per the PR body) | `checks/red-execute-3.log`, first block: `TestParseEtime` fails on `60:00`, `60:59`, `99:59` ("out of range") and `100:00` ("is not dd-hh:mm:ss with the day and hour parts optional"); `TestParsePS` "can't read the ps line \"712 60:00\""; `TestWatchdogKillsGroup` and `TestWatchdogKillsBashSession` "the hard deadline never fired" | yes, by the log's own label ("base 409f4f4 + test changes and stubs"); the commit sha itself is not in the log (F4) |
+| `3491942` (per the PR body) | same log, second block: `TestParseEtime` and `TestParsePS` refuse `441077234-00:18:40` ("is not mm:ss, hh:mm:ss or dd-hh:mm:ss") | yes, by the log's text; sha not in the log (F4) |
+| (none) | `TestCancelStopsGroup`, `TestReviewerFragment`: the log notes they pass with their test changes alone; their red is `checks/native-macos-409f4f4….log` (both FAIL on 409f4f4) | n/a: test-only fixes, red shown on the base |
 
 ## Claims checked against the diff
 
-| Ticket claim | Where it holds | Result |
+| Attempt-3 claim (PR body, code comments) | Where it holds | Result |
 |---|---|---|
-| Design 1: `shell-prefix --record DIR COMMAND` records `DIR/<sid>`, then execs `$SHELL -c COMMAND` (`/bin/sh` when unset); can't record means exit 2, nothing run | `procsweep.go` `Prefix`, `Record` (`getsid(0)`, `O_NOFOLLOW`, `Futimes`, `syscall.Exec`); `TestPrefixRefuses`, `TestPrefixRecordsAndExecs` | holds |
-| Design 2: the prefix is set to the snapshot's `bin/factory shell-prefix --record DIR`, with DIR `OUT/sessions`, or `OUT/scratch/sessions` under `--sandbox` | `runattempt.go` `shellPrefix` (made after `makeScratch`, quoted with `shellWord`); `TestShellPrefixEnv`, `TestSandboxWithClock` | holds |
-| Design 2: user settings whose `env` sets the prefix are refused | `userPrefix` (`$HOME/.claude/settings.json`; unreadable, a non-object or an `env` that is not an object are refused too); `TestUserSettingsShellPrefixRefused` | holds for the file the child loads today. `passThrough` drops `CLAUDE_CONFIG_DIR`, so the child loads `$HOME/.claude`. Project and local settings are not loaded (`--setting-sources user`), and the overlay may not hold `env` (`checkOverlay`). Managed settings are listed as not covered. See the #146 notes. |
-| Design 3: the sweep runs with the group kill: TERM at hard, KILL after the grace, KILL at every end, with or without the clock | `launch` (no clock: `cmd.Run`, then `sweep(SIGKILL)`), `runWatched` (TERM, KILL, end KILL); `context.WithoutCancel`, so a cancel still sweeps | holds for when it runs. **Does not hold** for what it reaches: the issue's "every process the child started" (F1). |
-| Design 3: never its own pid or session, never sid ≤ 1, never a process older than the launch, never a session whose live leader started after its record | `Tracker.Sweep` (`me`, `own`, `p.pid <= 1`, `launched-slack`), `records` (`sid <= 1`), `update` (`leaderSlack`) | holds, except a reused leader's own early members (F3) |
-| Design 3: start times come from `ps -A -o pid= -o etime=`, the same on macOS and Linux | `list`, `parseEtime` (`mm:ss`, `hh:mm:ss`, `d-hh:mm:ss`; `1-02:03:04` and `99-20:28:50` tested; days without hours refused) | holds. The resolution is 1 s; the computed start is at or after the true start, later by up to 1 s plus however late the read ended (`now` is taken after `Output`). |
-| Design 4: a sweep that can't run refuses (exit 3, nothing recorded), the `run (attempt)` outcome unchanged | `sweepError`, `sweeper.wrap`, `attemptClock.run` (`own = se.primary`); `TestSweepFailureRefuses` | holds |
-| Design 5 / #191: `--init`; a zombie counts as gone | `Makefile` `go-test`; `clock_test.go` `alive`, `procState`; the gate log shows the `--init` command line | holds |
-| Attempt 2 (PR body): spans per recorded session, closed when the leader is seen gone or reused, one read a second | `tracker.go` `Watch`, `update`, `inSpan` | holds as described. The design itself is the defect in F1. |
-| Attempt 2 (PR body): a child that exits 0 with no record is refused, exit 3 | `sweeper.wrap` (`primary == nil && Seen() == 0`) | holds for exit 0; see F2 for the other outcomes |
-| Attempt 2 (PR body): "a signal the command inherited as ignored stays ignored after the exec" | `cmd/factory/main.go` | holds for SIGINT and SIGHUP only (F5) |
-| Done: `TestWatchdogKillsGroup` `-count=200` | count200 log: `ok … internal/runattempt 51.789s`; `ok … internal/procsweep 55.746s` (`-count=50`) | holds |
-| Done: CI `go` green on 3 runs of one head | PR body links attempts 1-3 of run 49388445000 | linked (CI not re-read here, as the brief says) |
-| Done: the live check repeated | post-merge by necessity | post-merge |
+| `parseEtime` reads `mm:ss` with minutes of any count, `hh:mm:ss`, `dd-hh:mm:ss` (hours 0-23 with days) | `procsweep.go` `etimeRE`, `parseEtime` switch; `TestParseEtime` rows `59:59`, `60:00`, `60:59`, `99:59`, `100:00`, `1:00:00`, `01:00:01`, `23:59:59`, `24:00:00`, `1-00:00:00`, `104-23:54:49`. My probe (copy in `out/scratch/mod`, `go test -run 'TestParseEtime|TestParsePS'`): ok | holds |
+| Anything else is an error that names the raw value | refusal rows each checked for `strconv.Quote(in)` in the error; `TestParsePS` checks the ps-line error names the line. Probe: `106752-00:00:00` and `999999-23:59:59` are accepted with a wrapped, negative duration (F1); `1:5:00`, `000060:00` accepted (F2) | does not hold for day counts 106,752-999,999 (F1) |
+| "each part at most six digits so no value overflows" (`etimeRE` comment) | `time.Duration` overflows past 106,751 days; six digits of days reach 999,999 | does not hold (F1) |
+| ps line error says why the line was refused (`parsePS`, split out of `list`) | `parsePS`: field count, pid, and `%w` of the etime error; `list` now only runs ps and passes `now` (taken after `Output`, as before) | holds |
+| `Opts.HardAfter` (nil is the real timer) lets a test fire the hard deadline on an event | `runWatched`: `hardAfter != nil` uses its channel, else `time.NewTimer` with `defer t.Stop()`; the real path is unchanged otherwise; `launch(...0, 0, nil)` for the no-clock path | holds |
+| Kill tests fire the deadline, or cancel, once the stub's pid file exists, written whole by a rename | `pidTo` (`echo $! > p.tmp && mv p.tmp p`, same folder, so an atomic rename); `afterReady`/`firedTimer.after` waits on `waitFile`; `TestCancelStopsGroup` cancels from a goroutine after `waitFile` | holds; but a `waitFile` timeout still fires the deadline (F3a) |
+| `TestReviewerFragment` compares the lists as sets, since the order of a path's two spellings follows which one exists | `sameSet`: sorted equality plus no duplicates in `got`; `spellings` in `sandbox.go` returns the as-written spelling first, so the order depends on `EvalSymlinks`' result | holds (the vendor claim "the sandbox reads each list as a set" is not checkable in the handed set; not relied on) |
+| procps-ng 4.0.4 prints the fixed value `441077234-00:18:40` for a process that started after ps took its time; read as age 0; any other day count past six digits still refused | `checks/ci-50523048087-go-fail.txt` (the CI refusal), `checks/procps-repro-output.txt` (3 of 3000 listings, all this value, just-forked `sh`/`sleep`); exact-string match before the regex; `441077235-00:18:40` and `441077234-00:18:41` refused in the test | holds; see the judgement below |
+| "on amd64 and arm64 alike" | the repro output says arm64; the CI log line names no architecture | not shown in the handed set (F4d) |
+| Kill tests 50 of 50 native on `b525956` (and on `ae788bf`) | `checks/kill50-b525956….log` and `kill50-ae788bf….log`: "kill50: 50 of 50 passed, 0 failed", loop over the six kill tests with `-race -count=1` | holds |
+| Native `go test -race -count=1 ./...` on `b525956`: every package ok | `checks/native-macos-b525956….log`: every package `ok`, no `FAIL` line (grep count 0) | holds |
+| Same tests `-count=30` in the go container with `--init`: ok | `checks/linux-kill30.txt`: one `ok internal/runattempt 90.817s` line, no head, filter or count recorded | not shown in the handed set (F4a) |
+| `gate-check.sh` PASS on `b525956` | `checks/gate-b525956….log` last line | holds |
+| CI on the head | `checks/merge-checks-b525956.log`: 6 passed, 0 failed | holds |
+
+### The procps placeholder read as age 0: right and safe
+
+**Where the value comes from (my derivation from the numbers; procps source is not in the handed set).** 2^64 / 100, as a double, is exactly 184,467,440,737,095,520 s. That is 2,135,039,823,346 days and 1,120 s, and the day count modulo 2^32 is 441,077,234: so `441077234-00:18:40` is an unsigned wrap of a small negative tick difference, divided by USER_HZ (100 on Linux), with the days printed as a 32-bit value. Doubles at that size are 32 s apart, so every negative age under about 12 s prints the same string. That fits the observations (CI and local Docker, different boot times, identical value) and explains why an exact match is enough. A larger negative age would print a different value, which is still refused (fail closed, K1).
+
+**Reading it as age 0 is right.** The process started after ps read the clock and before ps exited. `list` takes `now` after `Output` returns, so the computed start, `now`, is at or after the true start, late by at most the ps run. That is the direction the design already assumes for the 1 s etime truncation (review 2: "the computed start is at or after the true start").
+
+**It can't make the sweep kill a non-child process.** A late date can move a process *into* a span only across the span's `from`, the record's time, less 2 s slack. That needs a process of session S that started before S's record by more than 2 s. Two things rule that out. The prefix records before it execs anything, so nothing in S starts before the record. And a session id can't become a new session while the old session S still has members (the kernel keeps the pid allocated while it is anyone's session id, and setsid refuses an existing group id; my own kernel knowledge, consistent with review 2). If the placeholder process is the *leader* pid of a recorded session, it started after this read's records were read (`observe` reads records before ps), so it is not the recorder. It is correctly seen as reused (`st.After(from+5s)`) once the record is over 5 s old. `until` is then late by at most the ps run, the same class as review 2 F3(a), and no worse than the existing 1 s truncation.
+
+**It can't make the sweep skip one that is the child's.** A late date can move a process *out of* a span only past `until`. An `until` set by an earlier read predates this process's true start, since the process started during this read's ps. An `until` set by this same read is `now + slack`, after `now`. `p.start.Before(launched - slack)` is false for `now`. So no child process is skipped because of the placeholder.
+
+**Conclusion:** the reading is right and safe. The only residual risk is a different placeholder value, from a negative age over about 12 s or another procps build. That fails closed: the attempt is refused with exit 3 and an error naming the line. It costs reliability, not safety.
+
+### Timing assumptions left in the four tests
+
+- `TestWatchdogKillsGroup`: the readiness is real (the pid file is written after `sleep 30 &`). What is left is `el > 3 s` from the fired deadline to `Run`'s return. That bounds the property under test (SIGTERM, 300 ms grace, sweeps), not a start-up guess. Acceptable.
+- `TestWatchdogKillsBashSession`: the pid file is written by the Bash line after the prefix recorded its session (the prefix records before exec), so the sweep's own `observe` sees the record, and the sleep's start is at or before the sweep's `now`, inside the span. No wall-clock assumption is left besides `gone`'s 2 s poll (#191, unchanged).
+- `TestCancelStopsGroup`: the cancel follows the pid file. Nothing else is timed except `gone`.
+- `TestReviewerFragment`: not a timing test; the order comparison is gone.
+- In all three kill tests, `waitFile` gives up after 30 s and the deadline or cancel then fires anyway (F3a). That is a bound against a hang, not a timing assumption on the happy path.
 
 ## Definition of done (pre-merge items)
 
 | # | Item | Evidence | Met? |
 |---|---|---|---|
-| 1 | Every process the child started is stopped at hard and at the end, including Bash's new sessions | `TestWatchdogKillsBashSession`, `TestLeftoverBashSessionStopped`; gate PASS `cad1f13` | **no**: a process the child's session forks more than about 3 s after the Bash command returned survives (F1, probe) |
-| 2 | A test where the child's Bash backgrounds a process, gone after the kill | as above (stub child, Perl `POSIX::setsid`) | yes, for a process started at once |
-| 3 | #191: orphans reaped, zombie treated as gone, `-count=200` | `Makefile`, `clock_test.go`, count200 log | yes |
-| 4 | CI `go` green on 3 runs of one head | PR body links | linked |
-| 5 | Live check repeated | post-merge | post-merge |
-| D | Documents: `factory run-attempt --help`, `factory shell-prefix --help`, `factory --help`, `docs/design/DESIGN.md`, `Makefile` comment (the PR's table; the spec has no Documents row, F9) | all in the diff. The span wording matches the code. The run-attempt help's "as does every process in a session the child's Bash started" and DESIGN.md's "signals the processes of a recorded session with the group" overstate it (F1). The PR body's ignored-signal sentence overstates it too (F5). | yes, with F1 and F5 |
+| 1 | ps age parsing reads every form, with a table test of real outputs and the edges 59:59, 60:00, 99:59, 1:00:00, 1-00:00:00; an unreadable age fails closed naming the raw value | `TestParseEtime` (all five edges present, plus real macOS and procps rows); refusals checked for the quoted raw value | partly: day counts 106,752-999,999 are misread, not refused (F1) |
+| 2 | The four native failures get real synchronization, not longer timeouts | pid-file readiness via `pidTo`/`waitFile`, `Opts.HardAfter`, cancel on readiness; `sameSet` for the ordering; no timeout lengthened in the diff | yes |
+| 3 | Kill tests 50 of 50 native passes | `checks/kill50-b525956….log` | yes |
+| D | Documents: none named for attempt 3 | No user-facing text describes the etime forms (`grep` of head for `etime`/`mm:ss` outside the code finds only the earlier reviews). The `run-attempt` help's "ps unreadable" still matches. | yes |
 
 ## Lenses
 
 | Lens | Hit? | Where |
 |---|---|---|
-| L1 Generic equality on crypto key types | no | no key types in the diff |
-| L2 A PR claim without a link to its source | no (review 1's hits fixed) | the review 1 link resolves now but will not after the merge (F8) |
+| L1 Generic equality on crypto key types | no | no key types in the attempt-3 diff |
+| L2 A PR claim without a link to its source | no (borderline, listed in F4e) | PR body, attempt-3 bullet: the reproduction "3 of 3000 listings" shares a sentence with the CI run link but has no `(no link: ...)` of its own |
 | L3 Reading outside the handed set | no | see Read scope |
+
+## Public artifacts
+
+`pr-body.md`: `PUBLIC_ARTIFACT_DENY_FILE=deny.txt scripts/public-artifact-check.sh` (head's script, on a copy in `out/scratch`): "clean (1 input(s), 17 patterns)". A grep for a wiki-link opener, `/Users/`, `/private/` and `/tmp/` finds nothing. Local artifacts are marked `(no link: local artifacts)`.
 
 ## Findings
 
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | important | fail-open | **A process the child's session starts after the session's leader has exited is never signalled.** Attempt 2 closes a span when the tracker sees the leader gone (`until = now + slack`). The session lives on in every process it backgrounded, though, and those keep forking. For a typical `cmd &`, the Bash command (the leader) returns at once, so the span closes within about 3 s. After that, anything the background job starts is outside every span: the end-of-attempt SIGKILL and the hard-limit sweep skip it. Its parent, which did start in the span, is killed, so the child is reparented to PID 1 and runs on: the issue's bug, delayed by a few seconds. Realistic cases: `nohup go test ./... &` (the test binaries start over minutes), a dev server that starts workers later, `(sleep 10; long-job) &`. Attempt 1 swept every process of a recorded session, so this is a fail-open attempt 2 added. It also contradicts the help ("as does every process in a session the child's Bash started") and DESIGN.md. **Not a safety finding** under the definition: a process outlives the attempt, as all of them do on `main`. It loses no data, leaks nothing and gets around no listed guard. It is a ticket promise not kept (Done when 1). | `internal/procsweep/tracker.go` `update` (`case !alive: s.until = now.Add(slack)`), `inSpan`. Probe in the pinned container (real `Tracker`, real prefix, `Watch` every 1 s): a session runs `(sleep 4; sleep 1234; true) & echo started`; after 8 s, `Sweep(SIGKILL)` signals 1 process, no error, `WatchErr` nil, `Seen` 1, and `sleep 1234` survives in the recorded session (`state/sid: S 1776`). No test covers a background job that forks after its leader exits. | Open. Close a span only when no listed process has that session id (one `getsid` per listed pid per read, as `Sweep` already does), or when a live process with the id's pid started after the record. A pid is not handed out again while a process group with that id exists (POSIX), and on Linux while any process has it as its session id (reviewer's knowledge of the kernels, not verified here). So "the session has a member" is the condition that keeps the id the child's. Add a test where the background job forks after the leader exits. |
-| F2 | nice-to-have | fail-open | **The canary refusal covers only a child that exited 0.** `sweeper.wrap` adds the no-record error only when `primary == nil`. When the child is killed at hard (the issue's headline case) or exits non-zero, an attempt that left no record (the prefix not in effect) is still silent: the sweep followed nothing, its processes may run on, and nothing says so. A cause like managed settings or a Claude Code change is systemic, so the first accepted attempt would catch it. But a lane whose attempts are all killed never gets there. | `runattempt.go` `sweeper.wrap`; `TestNoRecordRefused` covers only no clock, exit 0 | Open. Apply the no-record check to every outcome where the child started (only a start failure is exempt), keeping the outcome in the end row as `sweepError` already does, or at least print it on stderr. |
-| F3 | nice-to-have | other | **The span arithmetic can still signal a few members of a session that reused the id.** Two instances. (a) For a live reused leader, `until = st`, the leader's own computed start, with no slack. `ps` dates a start up to about 1 s late, plus the read's lateness, so a member the unrelated leader starts within about 1 s of itself can be dated before `until` and is killed. (b) For a leader seen gone, `until = now + slack`, so an unrelated session that takes the id within about 2 s after the read and starts a member then is in the span. Both need pid N handed out again within about one read interval of the child's session ending entirely, so the likelihood is very low. The consequence is a SIGKILL to an unrelated process, so the help's "only if it started while that session was the child's" is not strictly kept. | `tracker.go` `update` (`s.until = st`, `s.until = now.Add(slack)`), `inSpan`. Two fake-sys probes against the head's code (`update`/`Sweep` unchanged) fail: `TestProbeReusedAliveCutoff` (leader dated t0+100.9, member dated t0+100.3: killed) and `TestProbeGoneSlack` (member started 1 s after the read that saw the leader gone: killed) | Open. Use `until = st - slack` for a reused leader, and close a gone session at the last read that saw a member. For an exact fix, read start times at full resolution (`/proc/<pid>/stat` starttime on Linux; `kinfo_proc` `p_starttime` via sysctl on macOS) instead of `etime`. |
-| F4 | nice-to-have | fail-open | **The child's own leader can still be dropped silently.** Two instances. (a) A `ps` read that ends more than about 4 s late (`list` allows 10 s, and `now` is taken after `Output`) dates a live leader past `from + leaderSlack`. The span then closes at its start, and that leader (a long foreground command, outside the child's group) and its later members are not signalled at hard. (b) The lower bound `start ≥ from − 2 s` misses a leader whose prefix took more than about 1 s to write its record after the fork, on a loaded machine. Either drop prints nothing, which review 1 F4 asked for. | `tracker.go` `update`, `inSpan`; `procsweep.go` `list` | Open. Refuse, or skip without closing on, a read whose `ps` call took longer than a set bound (measure before and after `Output`), and print each span closed as "reused" on stderr. |
-| F5 | nice-to-have | docs-code-mismatch | **Only SIGINT and SIGHUP stay ignored.** The Go runtime keeps an inherited SIG_IGN only for SIGHUP and SIGINT, and installs its own handler for the others at start-up, so exec resets them to default. Probe in the pinned container: `trap '' INT HUP TERM QUIT USR1`, then `setsid sh -c 'grep SigIgn /proc/self/status'` gives `0000000000004207`, and the same through the prefix gives `0000000000000003`. TERM, QUIT and USR1 are lost. The PR body ("a signal the command inherited as ignored stays ignored after the exec") and the `main.go` comment say all of them stay ignored. | `cmd/factory/main.go` `main`; `TestShellPrefixKeepsIgnoredSignals` checks SIGINT only | Open. Say "SIGINT and SIGHUP" in the comment and the PR body. Or restore the dispositions before the exec: read them at start-up (`signal.Ignored`) and `signal.Ignore` them again, which sets SIG_IGN, and exec keeps that. |
-| F6 | nice-to-have | fail-open | **Writing `OUT/overlay.json` for every attempt left two input checks behind.** (a) `checkDirs` still refuses an existing `overlay.json` only with the clock or `--sandbox`. Without either, the refusal comes late, at `writeOverlay`, as exit 1 (`Refused`) after the snapshot and `sessions/` were made, and the help's `--out` line does not list `overlay.json`. (b) `withCanaryHook` reads `hooks` and `hooks.SessionStart` with `, _ :=`. A `hooks` that is not an object (without the clock; `clockHooks` checks it only with the clock), or a `SessionStart` that is not a list, is silently replaced, which drops the stage overlay's own entries instead of refusing (K1). Both `factory run` launches use the clock, so neither is reached by the coordinator today. | `runattempt.go` `checkDirs` (`names`), `writeOverlay`, `withCanaryHook`, `clockHooks` | Open. Add `overlay.json` to `checkDirs` unconditionally and to the help, and refuse a hooks block of the wrong shape in `withCanaryHook`. |
-| F7 | nice-to-have | test-gap | **Paths without a test.** (1) The no-record refusal with the clock, and its absence when the child is killed or exits non-zero (F2). (2) A background job that forks after its leader exits (F1). (3) A signal to run-attempt (cancel) with a backgrounded Bash session: `TestCancelStopsGroup` covers only the group (review 1 F6). (4) `userPrefix`'s HOME empty or relative refusal (review 1 F6). | `sweep_test.go`, `clock_test.go`, `tracker_test.go` | Open |
-| F8 | nice-to-have | other | **The review 1 link in the PR body points at a branch path.** `blob/fix/192-sweep-child-sessions/docs/work/192/review.md` will hold this review once it is committed (review 1 moves to `review-1.md`), and the merge deletes the branch, so the link goes to the wrong document and then to nothing. | PR body, Summary and Red first | Open. Pin it to the commit that added review 1 (`3b777ab`, named in the PR body). |
-| F9 | nice-to-have | other | **Spec gaps (step zero, review 1 F7).** No decision table or measurement plan; Done-when items not tagged pre- or post-merge; no Documents row. | spec | Open (spec template) |
+| F1 | important | fail-open | **A day count of 106,752 to 999,999 is accepted and misread, not refused.** `etimeRE` allows six digits of days, but `time.Duration` holds at most about 106,751 days. `time.Duration(d)*24*time.Hour` wraps silently, so a ps age of 106,752 days or more reads as a large *negative* age, and the process's start is dated about 290 years in the future. The comment "each part at most six digits so no value overflows" is false, and the attempt-3 promise "an age that still can't be read keeps failing closed with an error that names the raw value" is not kept for these values. No refusal row covers them. **Not a safety finding:** no ps output seen (macOS, procps, or the procps placeholder, which is nine digits and matched exactly) produces such a value, so it is not reachable on factory-produced input. A misdated process is still signalled only if its session is recorded. As a leader, it would close its span, which is a miss, not an extra kill. | Probe against head's `parseEtime` (`out/scratch/mod/internal/procsweep/probe_review_test.go`): `"106752-00:00:00" -> -2562047h34m33.7s err=<nil>`, `"999999-23:59:59" -> -1620477h52m49.5s err=<nil>`, `parsePS(" 5 200000-00:00:00")` accepted with a start in the future. Hours (≤999,999 h) and minutes don't overflow. | Open. Allow at most five digits of days and refuse `d > 106751`, or check `d*24+h` against `math.MaxInt64/time.Hour`. Add `106752-00:00:00` and `999999-23:59:59` to the refusal rows, and fix the comment. |
+| F2 | nice-to-have | fail-open | **Shapes ps never prints are accepted (K1: accept only the shapes you know).** Three instances. (a) `parsePS`'s pid uses `strconv.Atoi`, so `+5` reads as 5 and `-0` as 0 (the `pid < 0` check doesn't catch a sign). (b) In `hh:mm:ss`, minutes may be one digit (`1:5:00` reads as 1 h 5 min), while seconds need two. (c) Zero-padded over-long parts (`000060:00` reads as 1 h). Each reads to the value the text means, so nothing is misdated; the cost is only a looser contract than the comment's "a sign, a space or any other text" is an error. | Probe: `1:5:00 -> 1h5m0s`, `000060:00 -> 1h0m0s`, `parsePS(" -0 00:05\n +5 00:05")` accepted as pids 0 and 5 | Open. Match the pid with `^[0-9]+$`; require two-digit minutes when an hour field is present; optionally refuse leading zeros past two digits. |
+| F3 | nice-to-have | test-gap | Two instances. (a) `waitFile` returns false after 30 s, but `firedTimer.after` and `TestCancelStopsGroup`'s goroutine ignore the result and fire, or cancel, anyway. A stub that never writes its pid file is then reported as a `readFile` failure, or as a kill that "worked", not as "the stub never got ready". `firedAt`'s "never fired" can only catch a `HardAfter` that was never called. (b) `firedTimer.after` ignores the `hardIn` it is given, so `TestWatchdogKillsGroup` and `TestWatchdogKillsBashSession` no longer check that the watchdog's deadline is the hard limit. Before attempt 3, `TestWatchdogKillsGroup`'s "took ≤3 s from start" did. Only `TestItemLimitParks` (real timer) checks it, coarsely: it fails only if hard comes after the stub's 30 s sleep. | `sweep_test.go` `waitFile`, `firedTimer.after`; `clock_test.go` `TestCancelStopsGroup`; diff-attempt3 removes `start := time.Now()` and the bound from launch | Open. Record `hardIn` in `firedTimer` and assert it is close to the configured hard limit; have `after` report a `waitFile` timeout (a field read by `firedAt`, which then fails with "the stub never wrote its pid file"). |
+| F4 | nice-to-have | claim-without-proof | **Some attempt-3 claims are not tied to their artifacts.** Five instances. (a) `checks/linux-kill30.txt` records no head, `-run` filter or count; it holds only `ok internal/runattempt 90.817s`. So the PR's "the same tests `-count=30` in the go container with `--init`: ok" can't be tied to `b525956` from it. (b) `red-execute-3.log` labels the red runs "base 409f4f4 + test changes and stubs" and by time, not by the red commits `492c482` and `3491942` the PR names. (c) The PR says the four `TestParseEtime` red failures were "out of range"; `100:00` failed with "is not dd-hh:mm:ss with the day and hour parts optional" (minor). (d) "On amd64 and arm64 alike": the CI failure line names no architecture; only the reproduction says arm64. (e) The reproduction "3 of 3000 listings" has no `(no link: ...)` reason of its own (L2 borderline). | `checks/linux-kill30.txt`, `checks/red-execute-3.log`, `checks/ci-50523048087-go-fail.txt`, `pr-body.md` attempt-3 bullet and Red first | Open. Put the head sha, command and count at the top of each log; name the red sha in the red log; correct (c); add `(no link: local reproduction)` to (e). |
 
-No critical findings. F1 is the only important finding, and it is not a safety finding: a missed process keeps running, which is the cost and quality class, and `main` misses all of them. F3 is the one place where an unrelated process could be signalled, and it needs a pid wrap landing within about one read interval of a session's end.
-
-F1's kind, `fail-open`, matches review 1 F2's. `factory iteration` compares kinds by value, so it will read this attempt as not having moved on that kind, although F2's own defect is fixed and F1 is a different defect.
-
-## Answers to the brief's three questions
-
-**1. When the prefix is missing or fails.**
-- **Not set or overridden.** Project and local settings are not loaded (`--setting-sources user`). The overlay may not set `env`. User settings that set the prefix, or can't be read, are refused before anything is written. Managed settings are listed as not covered. Each case where the prefix is out of effect is now visible when the child exits 0 (the canary), but not when it is killed or exits non-zero (F2). The canary shows that hooks go through the prefix, not that Bash does: a Claude Code version that applied it to hooks only would pass (Raise the bar).
-- **Snapshot binary missing or not executable.** The shell exits 126/127, not 2. A PreToolUse hook (the clock hook) then lets the call through, as DESIGN.md says for a hook Claude Code can't run. Every Bash command fails visibly. The canary leaves no record, so an exit-0 child is refused. This is no worse than `main`, whose clock hook is the same binary.
-- **SHELL** unset: `/bin/sh`. Relative: refused (tested). Odd (fish): commands run under it and fail visibly. Hooks now run under `$SHELL -c`, where Claude Code would otherwise run them with its own shell; that is harmless for the factory's hook commands (reviewer's knowledge, not verified).
-- **Record folder missing, unwritable, full.** Exit 2, nothing run (tested for missing, a file, a symlink, a relative path). A record is an empty file whose name is the data, so a partial record can't happen; a failed `Futimes` is exit 2 too.
-- **A failing prefix on each hook event** (Claude Code hook semantics from the reviewer's knowledge, not read here). PreToolUse: exit 2 blocks the call, as claimed. Since the clock hook runs through the prefix, a broken record folder blocks every tool call, including the claim release and the checkpoint the clock allows after SOFT. That fails closed, and the hard kill is the backstop. PostToolUse: stderr goes back to the model after the tool ran. SessionStart (the canary, and the TMPDIR hook if #146 installs it): skipped, and no record means an exit-0 child is refused. Stop or UserPromptSubmit: exit 2 blocks stopping or the prompt. The factory installs neither, but the operator's own user settings could.
-- **The sweep afterwards.** A missing folder, a bad record or a failed `ps` read refuses (exit 3), and the end row keeps the child's own outcome (`TestSweepFailureRefuses`, `TestTrackerWatchErr`).
-
-**2. Never killing a process it didn't record.**
-- Own pid, own session, sid ≤ 1, a process older than the launch, and a live reused leader are all in `Tracker.Sweep`/`update` as described. The own-session guard also covers a Claude Code command that is *not* a new session's leader: its prefix records run-attempt's own session, which is skipped, so the operator's terminal or Claude session is never swept.
-- `etime`: `mm:ss`, `hh:mm:ss` or `dd-hh:mm:ss` (days require hours), ranges checked. The 1 s truncation dates a start late, never early. On Linux `etime` comes from boot-time ticks while records carry wall-clock times, so a wall-clock step during an attempt shifts one against the other. macOS computes both from wall time (Raise the bar).
-- The race between listing and signalling is closed by a fresh `getsid` per pid just before `kill`. What is left is a microsecond window that would also need a pid wrap.
-- A recorded sid can match an unrelated session only after the child's whole session has ended and the id has been handed out again. The tracker shrinks that from review 1's whole-attempt window to about one read interval plus slack (F3, probes).
-- The tracker can now also **miss** the child's own processes (F1, F4).
-
-**3. Fit with #146's agent profile.** See Raise the bar: these need #146's code, and none is reachable on this head.
-
-**Does always writing `OUT/overlay.json` change anything else?** Both `factory run` launches already used the clock (`internal/run/exec.go`: execute with `--stage execute`, review with `--sandbox reviewer` and the clock), so they already got `OUT/overlay.json`. Only a direct launch without the clock or the sandbox changes: the F6 checks, and the stage overlay is re-encoded (key order, number format). Claude Code resolves a `/path` permission rule against the settings file's folder (reviewer's knowledge). Moving the file would change such a rule, but the factory's overlays use `//absolute` rules (`internal/reviewscope` `Overlay`) or none (`stages/overlays/execute.json`), so nothing changes today.
+No critical findings. One important finding (F1), not a safety finding: it is not reachable from any ps output in the item's threat class (`mistakes`), and it can't lose data, leak a secret, change repos destructively or get around a guard.
 
 ## Read scope
 
 | Source | Why read | Relied on (finding or verdict) |
 |---|---|---|
-| Only the handed set | the review | yes |
-| Probe tests of my own in the pinned Go container against a copy of the head's `internal/procsweep` (no network source) | F1, F3, F5 | yes, F1 (important), F3 and F5 (nice-to-have) |
-| Claude Code hook exit-code semantics, `/path` rule resolution, and kernel pid-reuse rules, from the reviewer's knowledge (not read here) | answers 1-3; F1's suggested fix | no finding rests on them alone: F1 stands on the probe |
+| Probes in `out/scratch/mod` (a copy of `head/`), run with the handed Go toolchain (`GOTOOLCHAIN=local`) | to check `parseEtime`/`parsePS` edges (F1, F2), and to run `TestParseEtime`, `TestParsePS`, `TestReviewerFragment` | yes (F1, F2). The `internal/runattempt` kill tests could not be run: their modules (`goleak`, `mvdan.cc/sh`, `yaml/v4`) need a download, and the network is out of bounds. The native and Linux logs in `checks/` are used instead. |
+| My own arithmetic on the placeholder (Python, no files read) and my own knowledge of Linux pid and session allocation and USER_HZ | the placeholder judgement | supports the judgement; no finding rests on it alone |
+
+Otherwise only the handed set. The probe test file is left in `out/scratch/mod/internal/procsweep/`: the delete guard refused to remove it, and it is inside `out/`.
 
 ## Raise the bar (not blocking)
 
-- **#146 must carry:**
-  - (a) `passThrough` drops `CLAUDE_CONFIG_DIR`, so today a child loads `$HOME/.claude` even when the coordinator runs under the agent profile, which inherits the personal approvals #146 removes. Once #146 passes the profile to children, `userPrefix` and `sandboxScope` must both read `$CLAUDE_CONFIG_DIR/settings.json` through one shared helper. Otherwise the refusal checks one file while the child loads another, and the prefix and sandbox-scope refusals fail open.
-  - (b) The profile never sets `env.CLAUDE_CODE_SHELL_PREFIX`, and preflight refuses it by name, as #146 already plans for `CLAUDE_CODE_TMPDIR`.
-  - (c) Every profile hook runs through the prefix inside a child: the delete-guard (PreToolUse, blocked on a prefix failure, so it fails closed) and the TMPDIR SessionStart hook (skipped on a failure). The profile should carry no Stop or UserPromptSubmit hook, or #146 states what a failing prefix does to it. An exit 2 there blocks stopping or the prompt.
-  - (d) If the user-level sandbox applies to children run without `--sandbox`, `OUT/sessions` must be inside its write scope, or every Bash command exits 2. The record folder is chosen from the `--sandbox` flag, not from "a sandbox applies".
-  - (e) run-attempt must run outside the sandbox: `ps` is denied there (the spec's probe), so every read would fail and every attempt would be refused (exit 3, visible). Signalling processes outside the sandbox may be denied too. Preflight can check this.
-  - (f) The canary also catches a profile that drops the prefix, on an exit-0 child (and on every outcome once F2 is fixed).
-- A Bash-level check: the canary proves hooks go through the prefix. Comparing the count of Bash tool calls in the child's JSON with the records, or adding a PostToolUse hook, would show Bash does too.
-- Run `ps` by absolute path (`/bin/ps`), not from PATH.
-- Linux: `etime` is boot-time based while records are wall-clock; full-resolution start times (F3) would remove both this and the 1 s slack.
-- `TestTrackerReusedAfterLeaderGone` models pid 4242 reused while process 5000 still has session 4242, which the kernels don't allow. A test of the state that can happen (the session empty, then the id reused) would pin the real contract.
+- Read start times at full resolution: `/proc/<pid>/stat` starttime on Linux, `kinfo_proc` `p_starttime` via sysctl on macOS. That removes the etime text format entirely, including both attempt-3 defects (macOS `60:00`, the procps placeholder) and the 1 s slack, as review 2 F3 already suggests.
+- Document the placeholder's mechanism next to `procpsStartedDuringRead`: 2^64/100 as a double, days modulo 2^32, the same value for any negative age under about 12 s. A later reader can then tell when the exact match stops being enough.
+- Count how often the placeholder is read (a debug counter or a log line in the sweep error path), so a different placeholder on another procps build shows up as a known cause, not as an opaque exit 3.
+- `TestParsePS` could add a line with leading and trailing blank lines, and an empty `ps` output. The empty output is refused today ("want a pid and an elapsed time"), which is right, but no test pins it.
 
 ## Gate
 
 - [ ] `review.md` committed on the PR head
-- [ ] No open critical or important findings (F1 open)
-- [ ] Every document in the definition of done updated and matching the code (F1's wording in the help and DESIGN.md, F5's in the PR body)
-- [ ] Head still green after this commit: to be read after the commit
+- [ ] No open critical or important findings (F1 important open)
+- [x] Every document in the definition of done updated and matching the code (none named for attempt 3)
+- [x] Head green: `checks/merge-checks-b525956.log` 6 of 6 passed; `checks/gate-b525956….log` PASS
 
-**Verdict:** FAIL at the review gate: F1 is open and important. Under the landing condition from review attempt 2 on, there is nothing critical and no in-class safety finding. F1 is a missed process, which is cost and quality, not safety. F3, the only place an unrelated process could be signalled, is nice-to-have on its likelihood. Whether to merge under the landing condition, or spend no further attempt (the retry budget is 2), is the coordinator's call under the standing rules.
+**Verdict:** meets the landing condition (review attempt 3: nothing critical, no in-class safety finding), but it is not a clean pass: F1 is important and open. The three scope items hold, except the "fail closed on an unreadable age" half of item 1, for day counts of 106,752 to 999,999. Reading the procps placeholder as age 0 is right and safe.
 
 ## Changelog
 
 | Date | Change |
 |---|---|
-| 2026-12-14 | Review attempt 2 of PR #206 against #192. |
+| 2026-12-19 | Review attempt 3 of PR #206 against #192 (execute attempt 3, `409f4f4..b525956`). |
