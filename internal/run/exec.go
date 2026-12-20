@@ -349,19 +349,27 @@ func (e *Exec) Head(it Item) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
-// Gate is gate-check.sh --out <work folder> head, where the item's repo needs
-// a gate log: scripts/manifest.sh needs-gate-log exits 0. Exit 1 (pull-request,
-// no gate targets: RMP, the fixture) runs nothing, CI being the evidence; any
-// other exit is an error and runs nothing (#204, K1).
-func (e *Exec) Gate(it Item, head string) error {
+// needsGateLog is scripts/manifest.sh needs-gate-log on the item's manifest:
+// exit 0 is true, exit 1 (pull-request, no gate targets: RMP, the fixture) is
+// false, CI being the evidence; any other exit is an error (#204, K1).
+func (e *Exec) needsGateLog(it Item) (bool, error) {
 	_, errs, code, err := sh(e.Clone, e.script("manifest.sh"), "needs-gate-log", it.Path)
 	switch {
 	case err != nil:
-		return fmt.Errorf("manifest.sh needs-gate-log: %w", err)
-	case code == 1:
-		return nil
-	case code != 0:
-		return fmt.Errorf("manifest.sh needs-gate-log: exit %d: %s", code, strings.TrimSpace(errs))
+		return false, fmt.Errorf("manifest.sh needs-gate-log: %w", err)
+	case code == 0 || code == 1:
+		return code == 0, nil
+	}
+	return false, fmt.Errorf("manifest.sh needs-gate-log: exit %d: %s", code, strings.TrimSpace(errs))
+}
+
+// Gate is gate-check.sh --out <work folder> head, where the item's repo needs
+// a gate log (needsGateLog); where it needs none, or the rule can't be read
+// (an error), it runs nothing (#204).
+func (e *Exec) Gate(it Item, head string) error {
+	need, err := e.needsGateLog(it)
+	if err != nil || !need {
+		return err
 	}
 	_, err = must(e.Clone, e.script("gate-check.sh"), "--out", filepath.Dir(it.Path), "--repo", e.RepoDir, head)
 	return err
@@ -709,8 +717,10 @@ func nextReviewName(dir string) string {
 	return fmt.Sprintf("review-%d.md", hi+1)
 }
 
-// Advance is manifest.sh advance: to review with the head's gate log, to
-// verify with the review on the head (review 1 F2). advance reads the
+// Advance is manifest.sh advance: to review with the head's gate log, or,
+// where the item's repo needs none, with the link to the head's checks on
+// GitHub, which factory iteration's ci-green has just passed (#204 review 1
+// F1); to verify with the review on the head (review 1 F2). advance reads the
 // branch's head in the local clone, so the local branch is moved to head
 // first, by fast-forward only (moveBranch, #201).
 func (e *Exec) Advance(it Item, to, head string) error {
@@ -721,7 +731,14 @@ func (e *Exec) Advance(it Item, to, head string) error {
 	var ev string
 	switch to {
 	case "review":
+		need, nerr := e.needsGateLog(it)
+		if nerr != nil {
+			return nerr
+		}
 		ev = "gate-" + head + ".log"
+		if !need {
+			ev = fmt.Sprintf("https://github.com/%s/commit/%s/checks", e.Repo, head)
+		}
 	case "verify":
 		ev = fmt.Sprintf("https://github.com/%s/blob/%s/docs/work/%d/review.md", e.Repo, head, it.ID)
 	default:
