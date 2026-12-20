@@ -31,7 +31,7 @@ import (
 )
 
 // Help is the contract of `factory shell-prefix`.
-const Help = `factory shell-prefix --record DIR COMMAND (factory#192)
+const Help = `factory shell-prefix --record DIR [--tmp TMP --denied DENIED] COMMAND (factory#192)
 
 The prefix a run-attempt child's Bash runs every command through
 (CLAUDE_CODE_SHELL_PREFIX, which Claude Code also applies to hook commands),
@@ -47,9 +47,26 @@ process of a recorded session only if it started while that session was the
 child's: from the record until its leader was seen gone, or seen reused (a
 live leader with that pid that started after the record).
 
-DIR must be an absolute path to a folder (not a symlink). Exit 2, with
-COMMAND not run, on usage (exactly --record DIR COMMAND), a DIR that is not
-such a folder, a SHELL that is not absolute, a record that can't be written,
+--tmp and --denied (factory#146) are for a sandboxed child, whose own temp
+folder DENIED (/tmp/claude-<uid>) the sandbox denies. Claude Code points
+TMPDIR and TMPPREFIX there and ends each Bash call by writing the current
+folder to DENIED/cwd-<id>, so a command that succeeded returned 1. With them,
+those two variables and that last write go to TMP, and a failure of that write
+is not the command's, so the exit code is the one the command gives in Claude
+Code's wrapping outside a sandbox. (That wrapping makes zsh ignore set -e in
+the command: join steps with &&.) What the child asked to run is never
+changed, only the wrapping, and the sandbox is not widened: TMP is a folder it
+already allows. The folder a cd ends in is not carried to the next call, as
+before. One wrapping is known: a set-up, "&& eval " and the command as one
+shell word, an optional " < /dev/null", and "&& pwd -P >| DENIED/cwd-<id>". Any
+other COMMAND that names DENIED is refused, since its exit code could be false,
+except a hook's, which runs as it is: one with no eval, when TMPDIR is not in
+DENIED.
+
+DIR must be an absolute path to a folder (not a symlink); TMP and DENIED
+absolute paths (TMP may be gone: the child may delete it). Exit 2, with COMMAND
+not run, on usage, a DIR that is not such a folder, a wrapping it doesn't
+know, a SHELL that is not absolute, a record that can't be written,
 or an exec that fails. Exit 2 also blocks the tool call when COMMAND is a
 PreToolUse hook, so a prefix that can't record fails closed.
 `
@@ -60,10 +77,23 @@ func Prefix(args []string, getenv func(string) string, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "shell-prefix: refused: "+format+"; the command was not run (factory#192)\n", a...)
 		return 2
 	}
-	if len(args) != 3 || args[0] != "--record" {
-		return refuse("usage: factory shell-prefix --record DIR COMMAND")
+	if len(args) < 3 || args[0] != "--record" {
+		return refuse("usage: factory shell-prefix --record DIR [--tmp TMP --denied DENIED] COMMAND")
 	}
-	if err := Record(args[1]); err != nil {
+	temp, rest, err := parseTemp(args[2:])
+	if err != nil {
+		return refuse("%v", err)
+	}
+	if len(rest) != 1 {
+		return refuse("usage: factory shell-prefix --record DIR [--tmp TMP --denied DENIED] COMMAND")
+	}
+	env, cmd := os.Environ(), rest[0]
+	if temp != nil {
+		if env, cmd, err = temp.apply(env, cmd); err != nil {
+			return refuse("%v", err)
+		}
+	}
+	if err = Record(args[1]); err != nil {
 		return refuse("%v", err)
 	}
 	sh := getenv("SHELL")
@@ -73,7 +103,7 @@ func Prefix(args []string, getenv func(string) string, stderr io.Writer) int {
 	if !filepath.IsAbs(sh) {
 		return refuse("SHELL %q is not an absolute path", sh)
 	}
-	err := syscall.Exec(sh, []string{sh, "-c", args[2]}, os.Environ()) //nolint:gosec // G204: the child's own shell, running the child's own command, as Claude Code would
+	err = syscall.Exec(sh, []string{sh, "-c", cmd}, env) //nolint:gosec // G204: the child's own shell, running the child's own command, as Claude Code would
 	return refuse("can't exec %s: %v", sh, err)
 }
 
