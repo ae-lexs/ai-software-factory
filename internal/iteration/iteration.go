@@ -39,7 +39,11 @@ MANIFEST       the item's manifest; its folder is the work folder (gate-<SHA>.lo
 It evaluates stages.<stage>.exit from factory.yaml, a list of names from a
 fixed set (nothing in the file runs):
   gate-pass         gate-<SHA>.log in the work folder passes gate_log_check
-                    (scripts/lib/gate-log.sh, the rule advance and pre-push use)
+                    (scripts/lib/gate-log.sh, the rule advance and pre-push use);
+                    in a repo that needs no gate log (scripts/manifest.sh
+                    needs-gate-log exits 1: pull-request, no gate targets, as
+                    RMP), it holds with no log, CI being the evidence (#204);
+                    a needs-gate-log that can't tell is an error
   ci-green          scripts/merge-checks.sh REPO SHA exits 0 (one read, no --wait);
                     at execute, with --late NAME for each name in
                     stages.execute.late_checks: those may finish later (#207)
@@ -467,6 +471,8 @@ func Blocking(fs []Finding) (int, []string) {
 type Checks interface {
 	// Gate: pass, or the failing name (gate:<target>, gate:no-log, gate:invalid-log).
 	Gate(workDir, sha, repoDir, slug string) (bool, string, error)
+	// NeedsGateLog: whether the manifest's repo needs a gate log (#204).
+	NeedsGateLog(manifest string) (bool, error)
 	// CI: pass, or the failing names (ci:<check>, ci-pending:<check>).
 	CI(repo, sha string, late []string) (bool, []string, error)
 	// Show: the file at sha, and whether it is in that commit.
@@ -671,6 +677,13 @@ func observe(f flags, ch Checks, names, late []string, repo, item string, id int
 	for _, n := range names {
 		switch n {
 		case "gate-pass":
+			need, err := ch.NeedsGateLog(f.manifest)
+			if err != nil {
+				return obs, fmt.Errorf("whether the repo needs a gate log can't be read: %w", err)
+			}
+			if !need {
+				continue // #204: a pull-request repo with no gate targets; ci-green is the evidence
+			}
 			ok, name, err := ch.Gate(filepath.Dir(f.manifest), f.head, f.repoDir, repo)
 			if err != nil {
 				return obs, fmt.Errorf("the gate log check can't run: %w", err)
@@ -773,6 +786,25 @@ func (e Exec) Gate(workDir, sha, repoDir, slug string) (bool, string, error) {
 		return false, "gate:" + m[2], nil
 	}
 	return false, "gate:invalid-log", nil
+}
+
+// NeedsGateLog runs scripts/manifest.sh needs-gate-log MANIFEST, advance's own
+// rule (#204): exit 0 needs a log, 1 needs none; anything else, a crash or no
+// script included, is an error carrying its output, never "needs none" (K1).
+func (e Exec) NeedsGateLog(manifest string) (bool, error) {
+	cmd := exec.Command(filepath.Join(e.Clone, "scripts", "manifest.sh"), "needs-gate-log", manifest) //nolint:gosec,noctx // G204: the clone's own script, arguments as words
+	var errb bytes.Buffer
+	cmd.Stderr = &errb
+	err := cmd.Run()
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &ee) && ee.ExitCode() == 1:
+		return false, nil
+	default:
+		return false, fmt.Errorf("manifest.sh needs-gate-log: %w: %s", err, strings.TrimSpace(errb.String()))
+	}
 }
 
 // CI runs scripts/merge-checks.sh REPO SHA once, with --late NAME for each

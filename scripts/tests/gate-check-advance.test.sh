@@ -212,5 +212,54 @@ entry_refused anchored-value "${G4} { \$0 = \"    gate: &g [test, lint, scan]\" 
 fm="$(awk '$0=="  ae-lexs/ai-software-factory:"{inr=1; next} inr && /^  [^ ]/{inr=0} inr && /^    merge:/{v=$0; sub(/^    merge:[[:space:]]*/, "", v); sub(/[[:space:]]+#.*$/, "", v); print v; exit}' "${HERE}/../factory.yaml")"
 if [[ "${fm}" == pull-request ]]; then ok; else bad "#123: factory.yaml sets the factory's merge to '${fm}', want pull-request"; fi
 
+# #204: `manifest.sh needs-gate-log MANIFEST` is advance's own rule, for the
+# Go callers (factory iteration's gate-pass, factory run's gate): exit 0 when
+# closing execute needs a gate-check log (direct-push, or the entry has a `gate`
+# key), 1 when it doesn't (pull-request with no `gate`: RMP, the fixture), 2
+# when it can't tell (K1: never "not needed" on a read it couldn't make). It
+# reads factory.yaml only and writes nothing.
+needs() { # name factory-dir manifest want-rc [stderr-pattern]
+  cp "$3" "${T}/before.md"
+  FACTORY_CONFIG="${T}/cfg" "$2/scripts/manifest.sh" needs-gate-log "$3" >"${T}/stdout" 2>&1; rc=$?
+  if [[ ${rc} -ne $4 ]]; then bad "#204 $1: exit ${rc}, want $4: $(cat "${T}/stdout")"; return; fi
+  if [[ -n "${5:-}" ]] && ! grep -Eq -- "$5" "${T}/stdout"; then bad "#204 $1: no '$5' in: $(cat "${T}/stdout")"; return; fi
+  if cmp -s "${T}/before.md" "$3"; then ok; else bad "#204 $1: the manifest changed"; fi
+}
+REAL="${HERE}/.."
+NF="${T}/w/ng-factory"; mk_manifest "${NF}" ae-lexs/ai-software-factory work/9
+NR="${T}/w/ng-rmp"; mk_manifest "${NR}" ae-lexs/realtime-messaging-platform work/9
+NX="${T}/w/ng-fixture"; mk_manifest "${NX}" ae-lexs/factory-fixture docs/1-x
+needs "the factory: pull-request with gate targets" "${REAL}" "${NF}/manifest.md" 0
+needs "RMP: pull-request, no gate" "${REAL}" "${NR}/manifest.md" 1
+needs "the fixture: pull-request, no gate (its entry exists)" "${REAL}" "${NX}/manifest.md" 1
+needs "a repo not listed" "${REAL}" "${UL}/manifest.md" 2 "merge mode"
+# A direct-push copy with no gate list still needs the log (#71 D1).
+DPN="${T}/fx-dp-nogate"; mkdir -p "${DPN}"
+cp -R "${HERE}" "${DPN}/scripts"; cp -R "${HERE}/../schemas" "${DPN}/schemas"; fwd "${DPN}"
+awk '$0=="  ae-lexs/ai-software-factory:"{inr=1; print; next} inr && /^  [^ ]/{inr=0} inr && /^    merge:/{print "    merge: direct-push"; next} inr && /^    gate:/{next} {print}' "${HERE}/../factory.yaml" >"${DPN}/factory.yaml"
+if grep -q '^    merge: direct-push$' "${DPN}/factory.yaml"; then ok; else bad "#204: the direct-push fixture factory.yaml has no direct-push line"; fi
+needs "direct-push, no gate" "${DPN}" "${NF}/manifest.md" 0
+NM="${T}/fx-ng-missing"; mkdir -p "${NM}"; cp -R "${HERE}" "${NM}/scripts"; cp -R "${HERE}/../schemas" "${NM}/schemas"; fwd "${NM}"
+needs "factory.yaml missing" "${NM}" "${NR}/manifest.md" 2
+NC="${T}/fx-ng-comment"; mkdir -p "${NC}"; cp -R "${PRG}/scripts" "${NC}/scripts"; cp -R "${PRG}/schemas" "${NC}/schemas"; fwd "${NC}"
+awk "${G4} { print \"    # gate targets\" } { print }" "${PRG}/factory.yaml" >"${NC}/factory.yaml"
+needs "an entry line not in canonical form" "${NC}" "${NF}/manifest.md" 2 'factory\.yaml:[0-9]+: .*# gate targets'
+FACTORY_CONFIG="${T}/cfg" "${HERE}/manifest.sh" needs-gate-log "${NR}/manifest.md" extra >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 2 ]]; then ok; else bad "#204: needs-gate-log with an extra argument exited ${rc}, want 2 (usage)"; fi
+
+# #204 review 1 F1: the evidence `factory run` cites where no gate log is
+# needed, the head's CI, closes execute in such a repo (with the real
+# artifact-check), and never in one that lists gate targets.
+ci_evidence() { # name repo want-rc want-stage
+  local w="${T}/w/ci-$1" ev="https://github.com/$2/commit/${GREEN}/checks"
+  mk_manifest "${w}" "$2" docs/1-x
+  FACTORY_CONFIG="${T}/cfg" "${HERE}/manifest.sh" advance "${w}/manifest.md" "${ev}" review "ci" >"${T}/stdout" 2>&1; rc=$?
+  if [[ ${rc} -ne $3 ]] || ! grep -q "^stage: $4\$" "${w}/manifest.md"; then bad "#204 F1 $1: exit ${rc}, want $3 at $4: $(cat "${T}/stdout")"; return; fi
+  if [[ $3 -ne 0 ]] || grep -qxF "    gate_evidence: ${ev}" "${w}/manifest.md"; then ok; else bad "#204 F1 $1: the evidence isn't ${ev}"; fi
+}
+ci_evidence fixture ae-lexs/factory-fixture 0 review
+ci_evidence rmp ae-lexs/realtime-messaging-platform 0 review
+ci_evidence factory ae-lexs/ai-software-factory 2 execute
+
 echo "gate-check-advance: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -21,6 +21,10 @@ func TestReviewReproGateRunsOnTheTargetRepo(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(clone, "scripts", "gate-check.sh"), []byte(stub), 0o700); err != nil { //nolint:gosec // G306, G703: a test's own stub script in its temp folder
 		t.Fatal(err)
 	}
+	// #204: the gate runs only where a gate log is needed; this repo needs one.
+	if err := os.WriteFile(filepath.Join(clone, "scripts", "manifest.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil { //nolint:gosec // G306, G703: a test's own stub script in its temp folder
+		t.Fatal(err)
+	}
 	e := &Exec{Clone: clone, RepoDir: repo}
 	if err := e.Gate(Item{ID: 7, Path: filepath.Join(work, "manifest.md")}, "abc"); err != nil {
 		t.Fatal(err)
