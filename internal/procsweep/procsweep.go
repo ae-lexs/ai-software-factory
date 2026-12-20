@@ -51,16 +51,21 @@ live leader with that pid that started after the record).
 folder DENIED (/tmp/claude-<uid>) the sandbox denies. Claude Code points
 TMPDIR and TMPPREFIX there and ends each Bash call by writing the current
 folder to DENIED/cwd-<id>, so a command that succeeded returned 1. With them,
-when TMPDIR is in DENIED, those two variables and that last write go to TMP,
-and a failure of that write is not the command's, so the exit code is the
-command's own. COMMAND's own text is never changed, and the sandbox is not
-widened: TMP is a folder it already allows. The folder a cd ends in is not
-carried to the next call, as before. A command wrapped in another way that
-still names DENIED is refused, since its exit code could be false.
+those two variables and that last write go to TMP, and a failure of that write
+is not the command's, so the exit code is the one the command gives in Claude
+Code's wrapping outside a sandbox. (That wrapping makes zsh ignore set -e in
+the command: join steps with &&.) What the child asked to run is never
+changed, only the wrapping, and the sandbox is not widened: TMP is a folder it
+already allows. The folder a cd ends in is not carried to the next call, as
+before. One wrapping is known: a set-up, "&& eval " and the command as one
+shell word, an optional " < /dev/null", and "&& pwd -P >| DENIED/cwd-<id>". Any
+other COMMAND that names DENIED is refused, since its exit code could be false,
+except a hook's, which runs as it is: one with no eval, when TMPDIR is not in
+DENIED.
 
-DIR must be an absolute path to a folder (not a symlink), and so must TMP
-(which may be a symlink); DENIED an absolute path. Exit 2, with COMMAND not
-run, on usage, a DIR or TMP that is not such a folder, a wrapping it doesn't
+DIR must be an absolute path to a folder (not a symlink); TMP and DENIED
+absolute paths (TMP may be gone: the child may delete it). Exit 2, with COMMAND
+not run, on usage, a DIR that is not such a folder, a wrapping it doesn't
 know, a SHELL that is not absolute, a record that can't be written,
 or an exec that fails. Exit 2 also blocks the tool call when COMMAND is a
 PreToolUse hook, so a prefix that can't record fails closed.

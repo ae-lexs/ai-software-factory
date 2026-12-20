@@ -2,7 +2,6 @@ package procsweep
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -38,8 +37,10 @@ func parseTemp(args []string) (*tempFiles, []string, error) {
 	if !filepath.IsAbs(t.denied) || t.denied == "/" {
 		return nil, nil, fmt.Errorf("the denied folder %q is not an absolute path below /", args[3])
 	}
-	if fi, err := os.Stat(t.tmp); !filepath.IsAbs(t.tmp) || err != nil || !fi.IsDir() { //nolint:gosec // G703: the temp folder run-attempt made, named in the wrapper it wrote
-		return nil, nil, fmt.Errorf("the temp folder %q is not an absolute path to a folder", t.tmp)
+	// Not whether it exists: it is the child's own TMPDIR, so the child may
+	// have deleted it, and that must not stop every later command and hook.
+	if !filepath.IsAbs(t.tmp) {
+		return nil, nil, fmt.Errorf("the temp folder %q is not an absolute path", t.tmp)
 	}
 	return t, args[4:], nil
 }
@@ -62,54 +63,77 @@ func (t *tempFiles) spellings() []string {
 	return []string{"/private" + t.denied, t.denied}
 }
 
+// isDenied reports whether p is the denied folder itself.
+func (t *tempFiles) isDenied(p string) bool { return p != "" && t.spelling(p) == p }
+
+// names reports whether s holds the denied folder's path, in either spelling.
 func (t *tempFiles) names(s string) bool {
 	return strings.Contains(s, t.denied) || strings.Contains(s, strings.TrimPrefix(t.denied, "/private"))
 }
 
-// cwdTail is the wrapper's last step: the folder the command ended in, written
-// to a file. Joined by &&, it runs only after a command that succeeded, and
-// its own failure became the call's exit code.
-var cwdTail = regexp.MustCompile(` && pwd -P >\| (/[^\s'"]*)/(cwd-[0-9A-Za-z]+)\s*$`)
+// The one shape of a Bash call's command line this code knows, as Claude Code
+// 2.1.353 writes it: a set-up, "&& eval " and the command as one shell word,
+// an optional " < /dev/null", and the last write, of the folder the command
+// ended in. That write is joined by &&, so it runs only after a command that
+// succeeded, and its own failure became the call's exit code. Quotes are
+// balanced in the set-up and in the word, so text inside the command can't be
+// taken for the wrapper.
+const (
+	quotedText = `'[^']*'|"(?:[^"\\]|\\.)*"|\\.`
+	setUp      = `(?:` + quotedText + `|[^'"\\])*?`
+	evalWord   = `(?:` + quotedText + "|[^\\s'\"\\\\`;&|<>()])+"
+)
+
+var (
+	wrapped  = regexp.MustCompile(`(?s)^(` + setUp + `)(&& eval ` + evalWord + `(?: < /dev/null)?) && pwd -P >\| (/[^\s'"]*)/(cwd-[0-9A-Za-z]+)\s*$`)
+	evalStep = regexp.MustCompile(`(?:^|[\s;&|({])eval\s`)
+)
 
 // apply returns env and cmd with the shell's temp files moved to t.tmp. It
-// changes only the wrapper around the command, never the command. A command
-// whose TMPDIR is not the denied folder (a hook's) is left as it is. A wrapper
-// that still names the denied folder afterwards is one this code doesn't know:
-// it could give a false exit code, so it is an error and nothing is run (K1).
+// changes only the wrapper around the command, never the command.
+//
+// A line of the known shape whose last write is in the denied folder is
+// rewritten, whatever TMPDIR is. Any other line that names the denied folder
+// could give a false exit code, so it is an error and nothing is run (K1),
+// unless it is a hook's command, which is left as it is: one with no eval,
+// when TMPDIR is not the denied folder.
 func (t *tempFiles) apply(env []string, cmd string) ([]string, string, error) {
-	d := ""
-	out := make([]string, 0, len(env))
+	out, denied := t.moveEnv(env)
+	m := wrapped.FindStringSubmatch(cmd)
+	if m == nil || !t.isDenied(m[3]) {
+		if t.names(cmd) && (denied || evalStep.MatchString(cmd)) {
+			return nil, "", t.unknown()
+		}
+		return out, cmd, nil
+	}
+	head := m[1]
+	for _, d := range t.spellings() {
+		head = strings.ReplaceAll(head, "export TMPDIR="+d+" ", "export TMPDIR="+quote(t.tmp)+" ")
+	}
+	if t.names(head) {
+		return nil, "", t.unknown()
+	}
+	// "|| :" so that no failure to write this file is the command's.
+	return out, head + m[2] + " && { pwd -P >| " + quote(filepath.Join(t.tmp, m[4])) + " || :; }", nil
+}
+
+func (t *tempFiles) unknown() error {
+	return fmt.Errorf("the command is wrapped in a way this version doesn't know, naming %s, which the sandbox denies, so its exit code could be false (factory#146)", t.denied)
+}
+
+// moveEnv returns env with a TMPDIR and TMPPREFIX in the denied folder moved
+// to t.tmp, and whether TMPDIR was.
+func (t *tempFiles) moveEnv(env []string) (out []string, denied bool) {
+	out = make([]string, 0, len(env))
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
 		if s := t.spelling(v); s != "" && (k == "TMPDIR" || k == "TMPPREFIX") {
-			if k == "TMPDIR" {
-				d = s
-			}
+			denied = denied || k == "TMPDIR"
 			kv = k + "=" + t.tmp + strings.TrimPrefix(v, s)
 		}
 		out = append(out, kv)
 	}
-	if d == "" {
-		return env, cmd, nil
-	}
-	body, tail := cmd, ""
-	if m := cwdTail.FindStringSubmatchIndex(cmd); m != nil && t.spelling(cmd[m[2]:m[3]]) == cmd[m[2]:m[3]] {
-		body = cmd[:m[0]]
-		// "|| :" so that no failure to write this file is the command's.
-		tail = " && { pwd -P >| " + quote(filepath.Join(t.tmp, cmd[m[4]:m[5]])) + " || :; }"
-	}
-	// The set-up is what comes before the command, which is eval's one word.
-	head, rest := body, ""
-	if i := strings.Index(body, "&& eval "); i >= 0 {
-		head, rest = body[:i], body[i:]
-	}
-	head = strings.Replace(head, "export TMPDIR="+d+" ", "export TMPDIR="+quote(t.tmp)+" ", 1)
-	if t.names(head) || (tail == "" && t.names(lastLine(rest))) {
-		return nil, "", fmt.Errorf("the command is wrapped in a way this version doesn't know, naming %s, which the sandbox denies, so its exit code could be false (factory#146)", d)
-	}
-	return out, head + rest + tail, nil
+	return out, denied
 }
-
-func lastLine(s string) string { return s[strings.LastIndexByte(s, '\n')+1:] }
 
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
