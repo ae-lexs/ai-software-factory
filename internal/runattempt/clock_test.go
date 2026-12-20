@@ -68,7 +68,7 @@ func clockFx(t *testing.T, execMin, itemMin, grace int, minute time.Duration) (*
 	m := filepath.Join(f.dir, "work", "138", "manifest.md")
 	write(t, m, "---\nid: 138\n---\n\n| When (UTC) | Stage | Change |\n|---|---|---|\n"+
 		"| 2026-12-12T10:00:00Z | execute | Claimed by session `coord`. |\n", 0o600)
-	write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"permissions":{"allow":["Bash(ls)"]}}`+"\n", 0o600)
+	userSettings(t, f, `"permissions":{"allow":["Bash(ls)"]}`)
 	rec := &logRec{}
 	now := t0
 	o := Opts{Clone: f.clone, Env: f.env, Claude: f.claude, NewID: func() (string, error) { return fixedID, nil },

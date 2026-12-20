@@ -27,7 +27,7 @@ func sandboxFx(t *testing.T) (*fx, Opts) {
 		}
 	}
 	write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, notes, scratch), 0o600)
-	write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"permissions":{"allow":["Bash(ls)"]}}`+"\n", 0o600)
+	userSettings(t, f, `"permissions":{"allow":["Bash(ls)"]}`)
 	return f, Opts{Clone: f.clone, Env: f.env, Claude: f.claude, UserTemp: userTemp, ClaudeTemp: claudeTemp,
 		NewID: func() (string, error) { return fixedID, nil }}
 }
@@ -300,12 +300,12 @@ func TestSandboxRefusals(t *testing.T) {
 }
 
 // Attempt 2: an Edit rule inside the working folder (#140's out/ allow), no
-// user settings at all, and a Claude Code temp folder that doesn't exist yet
-// are all accepted.
+// user settings at all (the deletion guard is then the overlay's, #212), and a
+// Claude Code temp folder that doesn't exist yet are all accepted.
 func TestSandboxAccepts(t *testing.T) {
 	f, o := sandboxFx(t)
 	wd := resolved(t, f.workdir)
-	write(t, f.overlay, `{"permissions":{"allow":["Read","Edit(/`+wd+`/**)","Write"]}}`, 0o600)
+	write(t, f.overlay, `{"permissions":{"allow":["Read","Edit(/`+wd+`/**)","Write"]},"hooks":{"PreToolUse":[`+hookGroup("Bash", guardPath(f))+`]}}`, 0o600)
 	if err := os.Remove(filepath.Join(f.dir, ".claude", "settings.json")); err != nil {
 		t.Fatal(err)
 	}

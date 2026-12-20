@@ -130,6 +130,7 @@ func newFx(t *testing.T) *fx {
 		"FACTORY_CONFIG": f.cfg, "HOME": d, "PATH": "/usr/bin:/bin", "TMPDIR": d,
 		"SECRET_TOKEN": "s3cret", "ANTHROPIC_API_KEY": "sk-x", "CLAUDE_CODE_SESSION_ID": "parent-session",
 	}
+	userSettings(t, f, "")
 	f.stub(t, `printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s","num_turns":1}' "$sid"`)
 	return f
 }
