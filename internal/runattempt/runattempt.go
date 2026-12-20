@@ -171,7 +171,13 @@ and environment and a canary input. Expected: the prefix runs a command and
 records its session; the clock hook allows a call now and denies an unreadable
 one; the deletion guard (claude-delete-guard) denies a planted delete, naming
 its target (the delete is only text in the input, never run); any other hook
-exits 0 or 2. Anything else is exit 3, naming the command, with no child: a
+exits 0 or 2. First it requires the deletion guard itself (factory#212): in one
+of those two files, under PreToolUse, with a matcher that covers Bash (none,
+"", "*", or Bash by name, alone or in a list split at | or ,). A guard that is
+missing, under another event only, or under another matcher only, a regular
+expression included, which is not evaluated, is exit 3 naming what is missing,
+with no child. So is anything else unexpected, naming the command: a hook
+group with a key other than matcher and hooks, or a matcher that is not text; a
 hook that can't run, takes longer than its timeout (60 s when it sets none),
 is not a command hook, or has a key other than type, command, timeout and
 statusMessage; settings it can't read; disableAllHooks. So a user hook runs

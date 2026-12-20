@@ -113,7 +113,14 @@ type prelaunch struct {
 // hook is one hook command of a settings file.
 type hook struct {
 	file, event, command string
+	matcher              string // its group's; "" when the group has none
 	timeout              time.Duration
+}
+
+// isGuard reports whether h is a deletion guard entry where Claude Code can
+// block on it: the guard's command, under PreToolUse.
+func (h hook) isGuard() bool {
+	return h.event == "PreToolUse" && strings.Contains(h.command, guardName)
 }
 
 // check runs the prefix and then each hook once, as Claude Code would, and
@@ -132,6 +139,9 @@ func (p prelaunch) check(ctx context.Context) error {
 		}
 		hooks = append(hooks, hs...)
 	}
+	if err := requireGuard(hooks, p.settings); err != nil {
+		return refuse("%v", err)
+	}
 	token := "prelaunch-" + p.id
 	r, err := p.run(ctx, "printf %s '"+token+"'", nil, hookTimeout)
 	switch {
@@ -148,6 +158,59 @@ func (p prelaunch) check(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// requireGuard refuses settings under which the child would never run the
+// deletion guard on a Bash call (#212): no guard entry under PreToolUse, or
+// none whose matcher covers Bash. That the guard blocks is checkHook's part:
+// it runs every guard entry.
+func requireGuard(hooks []hook, files []string) error {
+	var elsewhere, matchers []string
+	for _, h := range hooks {
+		switch {
+		case h.isGuard():
+			why, ok := coversBash(h.matcher)
+			if ok {
+				return nil
+			}
+			matchers = append(matchers, fmt.Sprintf("its matcher %q in %s %s", h.matcher, h.file, why))
+		case strings.Contains(h.command, guardName):
+			elsewhere = append(elsewhere, h.event)
+		}
+	}
+	const fix = "make install-claude-hook in the factory clone adds the entry"
+	if len(matchers) > 0 {
+		return fmt.Errorf("the deletion guard (%s) would not run on a Bash call: %s; %s", guardName, strings.Join(matchers, "; "), fix)
+	}
+	found := ""
+	if len(elsewhere) > 0 {
+		found = " (found under " + strings.Join(elsewhere, ", ") + " only, where it can't block a call)"
+	}
+	return fmt.Errorf("the deletion guard (%s) is missing: no PreToolUse hook in %s runs it%s; %s", guardName, strings.Join(files, " or "), found, fix)
+}
+
+// exactMatcher is a matcher Claude Code compares by name; one with any other
+// character is a JavaScript regular expression
+// (https://code.claude.com/docs/en/hooks, "Matcher patterns").
+var exactMatcher = regexp.MustCompile(`^[A-Za-z0-9_, |-]*$`)
+
+// coversBash reports whether a matcher covers the Bash tool, the one tool the
+// deletion guard judges, or says why not. "" and "*" match every tool; a name
+// list is split at "|" and ",". A regular expression is not evaluated, so it
+// doesn't count, even one that would match (K1).
+func coversBash(m string) (why string, ok bool) {
+	if m == "" || m == "*" {
+		return "", true
+	}
+	if !exactMatcher.MatchString(m) {
+		return "is a regular expression, which this check doesn't evaluate; name the tool, Bash", false
+	}
+	for _, n := range strings.FieldsFunc(m, func(r rune) bool { return r == '|' || r == ',' }) {
+		if strings.TrimSpace(n) == "Bash" {
+			return "", true
+		}
+	}
+	return "doesn't match Bash", false
 }
 
 // checkHook runs h with its canary input and judges the answer:
@@ -179,7 +242,7 @@ func (p prelaunch) checkHook(ctx context.Context, h hook) error {
 		if r.exit != 2 || !hasLine(r.stderr, "clock: denied: ", "") {
 			return fmt.Errorf("%s on an unreadable input; want its own deny", r)
 		}
-	case strings.Contains(h.command, guardName) && h.event == "PreToolUse":
+	case h.isGuard():
 		if r.exit != 2 || !hasLine(r.stderr, "delete-guard: denied: ", plantedTarget) {
 			return fmt.Errorf("%s on a planted delete; want a deny that names %s", r, plantedTarget)
 		}
@@ -267,23 +330,20 @@ func readHooks(path string) ([]hook, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the settings %s can't be read: %w", path, err)
 	}
-	var top struct {
-		Off   json.RawMessage `json:"disableAllHooks"`
-		Hooks json.RawMessage `json:"hooks"`
-	}
+	// Keys are read from maps, by their exact names: a struct field would also
+	// take "Hooks" or "Matcher", which Claude Code does not read.
+	var top map[string]json.RawMessage
 	if err = json.Unmarshal(b, &top); err != nil {
 		return nil, fmt.Errorf("the settings %s can't be read: %w", path, err)
 	}
-	if s := string(top.Off); s != "" && s != "false" && s != "null" {
+	if s := string(top["disableAllHooks"]); s != "" && s != "false" && s != "null" {
 		return nil, fmt.Errorf("the settings %s set disableAllHooks, so the child would run no hook", path)
 	}
-	if len(top.Hooks) == 0 {
+	if len(top["hooks"]) == 0 {
 		return nil, nil
 	}
-	var events map[string][]struct {
-		Hooks []map[string]json.RawMessage `json:"hooks"`
-	}
-	if err = json.Unmarshal(top.Hooks, &events); err != nil {
+	var events map[string][]map[string]json.RawMessage
+	if err = json.Unmarshal(top["hooks"], &events); err != nil {
 		return nil, fmt.Errorf("the settings %s: hooks can't be read: %w", path, err)
 	}
 	names := make([]string, 0, len(events))
@@ -294,15 +354,47 @@ func readHooks(path string) ([]hook, error) {
 	var out []hook
 	for _, n := range names {
 		for _, g := range events[n] {
-			for _, raw := range g.Hooks {
-				h, herr := readHook(raw)
-				if herr != nil {
-					return nil, fmt.Errorf("the settings %s: a %s hook: %w", path, n, herr)
-				}
+			hs, gerr := readGroup(g)
+			if gerr != nil {
+				return nil, fmt.Errorf("the settings %s: a %s hook: %w", path, n, gerr)
+			}
+			for _, h := range hs {
 				h.file, h.event = path, n
 				out = append(out, h)
 			}
 		}
+	}
+	return out, nil
+}
+
+// readGroup reads one hook group: its matcher and its hooks. Any other key
+// could keep Claude Code from running them, so it is refused (K1, #212).
+func readGroup(g map[string]json.RawMessage) ([]hook, error) {
+	for _, k := range sortedKeys(g) {
+		if k != "matcher" && k != "hooks" {
+			return nil, fmt.Errorf("the group key %q is not one the check knows", k)
+		}
+	}
+	matcher := ""
+	if raw, ok := g["matcher"]; ok {
+		if err := json.Unmarshal(raw, &matcher); err != nil || string(raw) == "null" {
+			return nil, fmt.Errorf("its matcher is %s, not text", raw)
+		}
+	}
+	var raws []map[string]json.RawMessage
+	if len(g["hooks"]) > 0 {
+		if err := json.Unmarshal(g["hooks"], &raws); err != nil {
+			return nil, fmt.Errorf("its hooks can't be read: %w", err)
+		}
+	}
+	var out []hook
+	for _, raw := range raws {
+		h, err := readHook(raw)
+		if err != nil {
+			return nil, err
+		}
+		h.matcher = matcher
+		out = append(out, h)
 	}
 	return out, nil
 }
