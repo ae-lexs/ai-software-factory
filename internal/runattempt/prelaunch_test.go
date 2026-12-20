@@ -31,7 +31,7 @@ func TestPrelaunchRefuses(t *testing.T) {
 		want  []string
 	}{
 		{"the prefix can't run", bin(`[ "$1" = shell-prefix ] && exit 127`), []string{"bin/shell-prefix", "exit 127"}},
-		{"the prefix runs nothing", bin(`[ "$1" = shell-prefix ] && exit 0`), []string{"bin/shell-prefix", "did not run the command"}},
+		{"the prefix runs nothing", bin(`[ "$1" = shell-prefix ] && set -- "$1" "$2" "$3" true`), []string{"bin/shell-prefix", "did not run the command"}},
 		{"the prefix records nothing", bin(`[ "$1" = shell-prefix ] && exec /bin/sh -c "$4"`), []string{"bin/shell-prefix", "left no record"}},
 		{"the clock hook denies before the deadline", bin(`[ "$1" = hook ] && { echo "clock: denied: no" >&2; exit 2; }`), []string{"bin/clock-hook", "exit 2"}},
 		{"the clock hook can't run", bin(`[ "$1" = hook ] && exit 127`), []string{"bin/clock-hook", "exit 2"}},

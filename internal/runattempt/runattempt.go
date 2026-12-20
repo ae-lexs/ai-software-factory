@@ -106,6 +106,7 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
 OUT/overlay.json, written for every attempt, is one file: the stage overlay,
 plus the sandbox block (--sandbox), plus the clock hook (the clock), plus a
 SessionStart hook that runs true, the canary (factory#192, below).
+Every hook command it writes is one executable path (factory#210).
 The clock (factory#138; the three flags come together or not at all):
   --stage S        execute or review: picks stages.S.clock_minutes
   --manifest FILE  the item's manifest: its log rows give the item's first
@@ -123,7 +124,8 @@ Alexis's override line (for a split item, a third attempt of its current
 planned PR: the attempts after its "split (pr)" row, factory manifest attempt
 --help, #141), a split plan it can't read, and an attempt whose soft deadline has already passed
 (it logs a park row). It adds to OUT/overlay.json a
-PreToolUse hook, ` + "`factory hook clock --deadline SOFT`" + `, that denies every tool
+PreToolUse hook, the snapshot's bin/clock-hook (a wrapper that runs
+` + "`factory hook clock --deadline SOFT`" + `), that denies every tool
 call after SOFT except releasing the claim and writing a checkpoint; and it
 runs the child in its own process group, which gets SIGTERM at HARD and
 SIGKILL 10 s later, as does every process in a session the child's Bash
@@ -138,8 +140,10 @@ process group is stopped. A signal to run-attempt stops the group too.
 The sessions (factory#192, with or without the clock): Claude Code starts
 every Bash and hook command as the leader of a new session, outside the
 child's group, and a process it backgrounds stays in that session after the
-command ends. The child gets CLAUDE_CODE_SHELL_PREFIX, the snapshot's
-` + "`bin/factory shell-prefix --record REC`" + `, which records each command's session
+command ends. The child gets CLAUDE_CODE_SHELL_PREFIX, the path of the
+snapshot's bin/shell-prefix and nothing else, because Claude Code runs the
+prefix as one executable and does not shell-parse it (factory#210). That
+wrapper runs ` + "`bin/factory shell-prefix --record REC`" + `, which records each command's session
 as REC/<sid> before it runs the command (REC is OUT/sessions, or
 OUT/scratch/sessions with --sandbox, a fresh 0700 folder; a record's time is
 its latest command's). A session id is a pid, so once a session's leader has
@@ -157,15 +161,33 @@ child's own outcome. So does a child that exits 0 having left no record: the
 SessionStart canary runs through the prefix in every session, so no record
 means the prefix was not in effect and the child's Bash went unfollowed. User settings whose env sets CLAUDE_CODE_SHELL_PREFIX, or that
 can't be read, are refused (exit 3) before anything is written. A process
-that leaves its session (setsid) is not found. Targets (target_minutes, run.item_target_minutes) are not
+that leaves its session (setsid) is not found.
+The pre-launch check (factory#210): before the prompt is filled, the launch
+row written or any child started, run-attempt runs the prefix, then every hook
+of the user settings (~/.claude/settings.json) and of OUT/overlay.json, once
+(the clock hook twice), as Claude Code would: /bin/sh -c with the prefix path
+and the command as two quoted words, in a new session, with the child's folder
+and environment and a canary input. Expected: the prefix runs a command and
+records its session; the clock hook allows a call now and denies an unreadable
+one; the deletion guard (claude-delete-guard) denies a planted delete, naming
+its target (the delete is only text in the input, never run); any other hook
+exits 0 or 2. Anything else is exit 3, naming the command, with no child: a
+hook that can't run, takes longer than its timeout (60 s when it sets none),
+is not a command hook, or has a key other than type, command, timeout and
+statusMessage; settings it can't read; disableAllHooks. So a user hook runs
+once more per attempt than the child runs it. Not covered: hooks of plugins
+and managed settings, and the sandbox, which the check runs outside of. OUT's
+path can't hold " -", where Claude Code splits the prefix (exit 2).
+Targets (target_minutes, run.item_target_minutes) are not
 enforced: they are flow.csv's over_target columns.
 
 Steps: check the inputs; read PUBLIC_ARTIFACT_DENY_FILE from the local config
 file only (never the caller's environment) and check it is a readable regular
 file; check the clone is on main, clean, level
 with origin/main after a fetch, and has bin/factory; add a detached worktree
-of main at OUT/snapshot with the clone's bin/factory, read-only; pick a
-session id U and write it into the prompt; run, in DIR, with the prompt on stdin:
+of main at OUT/snapshot with the clone's bin/factory and the attempt's two
+wrappers, read-only; pick a session id U; run the pre-launch check; write U
+into the prompt; run, in DIR, with the prompt on stdin:
   claude -p --session-id U (--resume U to continue) --output-format json --settings OVERLAY
     --permission-mode dontAsk --permission-prompts none
     --setting-sources user --strict-mcp-config --tools TOOLS
@@ -184,7 +206,7 @@ not start, exited non-zero, printed no or unreadable JSON (one object, no
 duplicate key), a session_id other than U, or is_error true; or result.json
 appeared during the attempt; nothing is recorded. Exit 2: usage or a bad
 input. Exit 3: not ready (the clone, a failed fetch, the config, the deny
-file, the snapshot, the user settings, the session sweep), or (factory) the
+file, the snapshot, the user settings, the pre-launch check, the session sweep), or (factory) the
 clone's pin differs from this binary's.
 `
 
@@ -419,7 +441,15 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 		return "", "", fail(Refused, "can't pick a session id: %v", err)
 	}
 	snap := filepath.Join(f.out, "snapshot")
-	if err = snapshot(ctx, o.Clone, sha, snap); err != nil {
+	var soft *time.Time
+	if ck != nil {
+		soft = &ck.d.Soft
+	}
+	wraps, err := wrappers(f, o, snap, soft)
+	if err != nil {
+		return "", "", err
+	}
+	if err = snapshot(ctx, o.Clone, sha, snap, wraps); err != nil {
 		return "", "", err
 	}
 	set := map[string]string{
@@ -431,11 +461,7 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 			return "", "", err
 		}
 	}
-	rec, err := shellPrefix(f, o, snap, set)
-	if err != nil {
-		return "", "", err
-	}
-	filled, err := fillPrompt(f.prompt, prompt, id)
+	rec, err := shellPrefix(f, snap, set)
 	if err != nil {
 		return "", "", err
 	}
@@ -455,8 +481,12 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	// block (#51), plus the clock hook (#138), plus the SessionStart canary
 	// (#192 review 1 F2), written once to OUT/overlay.json.
 	b := sandboxed
+	clockCmd := ""
 	if ck != nil {
-		if b, err = withClockHook(f, b, snap, ck.d.Soft); err != nil {
+		if clockCmd, err = hookCommand(filepath.Join(snap, "bin", clockName)); err != nil {
+			return "", "", fail(Usage, "the clock hook: %v", err)
+		}
+		if b, err = withClockHook(f, b, clockCmd); err != nil {
 			return "", "", err
 		}
 	}
@@ -469,6 +499,19 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 		return "", "", err
 	}
 	settings, err := writeOverlay(f.out, b)
+	if err != nil {
+		return "", "", err
+	}
+	// Before the prompt is filled and the launch row written: a refusal here
+	// is not an attempt (#210).
+	pre := prelaunch{
+		prefix: set["CLAUDE_CODE_SHELL_PREFIX"], rec: rec, workdir: f.workdir, id: id, clockCmd: clockCmd, env: env,
+		settings: []string{filepath.Join(o.Env.Getenv("HOME"), ".claude", "settings.json"), settings},
+	}
+	if err = pre.check(ctx); err != nil {
+		return "", "", err
+	}
+	filled, err := fillPrompt(f.prompt, prompt, id)
 	if err != nil {
 		return "", "", err
 	}
@@ -492,29 +535,15 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	return id, f.out, nil
 }
 
-// shellPrefix makes the folder the child's Bash records its sessions in,
-// OUT/sessions (OUT/scratch/sessions under --sandbox, the only place a
-// sandboxed prefix may write), and sets CLAUDE_CODE_SHELL_PREFIX to the
-// snapshot's `bin/factory shell-prefix --record` it (#192). It returns the
-// folder.
-func shellPrefix(f flags, o Opts, snap string, set map[string]string) (string, error) {
-	dir := filepath.Join(f.out, "sessions")
-	if f.sandbox != "" {
-		dir = filepath.Join(f.out, "scratch", "sessions")
-	}
-	bin := o.PrefixBin
-	if bin == "" {
-		bin = filepath.Join(snap, "bin", "factory")
-	}
-	b, e1 := shellWord(bin)
-	d, e2 := shellWord(dir)
-	if err := errors.Join(e1, e2); err != nil {
-		return "", fail(Usage, "the shell prefix: %v", err)
-	}
+// shellPrefix makes the folder the child's Bash records its sessions in and
+// sets CLAUDE_CODE_SHELL_PREFIX to the path of the snapshot's prefix wrapper,
+// which records into it (#192, #210). It returns the folder.
+func shellPrefix(f flags, snap string, set map[string]string) (string, error) {
+	dir := recordDir(f)
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return "", fail(NotReady, "can't make the folder the child's Bash records its sessions in: %v", err)
 	}
-	set["CLAUDE_CODE_SHELL_PREFIX"] = b + " shell-prefix --record " + d
+	set["CLAUDE_CODE_SHELL_PREFIX"] = filepath.Join(snap, "bin", prefixName)
 	return dir, nil
 }
 
@@ -949,8 +978,9 @@ func notLevel(ctx context.Context, clone string) error {
 
 // snapshot adds a detached worktree of sha at dir, copies the clone's
 // bin/factory into it (the wrappers run <clone>/bin/factory, and bin/ is not
-// tracked), and takes the write bit off every file and folder in it.
-func snapshot(ctx context.Context, clone, sha, dir string) error {
+// tracked), writes the attempt's own wrappers next to it (#210), and takes the
+// write bit off every file and folder in it.
+func snapshot(ctx context.Context, clone, sha, dir string, wraps map[string]string) error {
 	if _, err := git(ctx, clone, "worktree", "add", "--detach", "--quiet", dir, sha); err != nil {
 		return fail(NotReady, "can't add the snapshot worktree at %s: %v", dir, err)
 	}
@@ -970,6 +1000,11 @@ func snapshot(ctx context.Context, clone, sha, dir string) error {
 	}
 	if err = root.WriteFile("bin/factory", b, 0o500); err != nil {
 		return fail(NotReady, "can't copy bin/factory into the snapshot: %v", err)
+	}
+	for name, text := range wraps {
+		if err = root.WriteFile("bin/"+name, []byte(text), 0o500); err != nil {
+			return fail(NotReady, "can't write the wrapper bin/%s into the snapshot: %v", name, err)
+		}
 	}
 	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, werr error) error {
 		if werr != nil {
@@ -1498,9 +1533,10 @@ func shellWord(p string) (string, error) {
 
 // withClockHook returns the overlay with the clock hook (D1: the entry with
 // --deadline is the flag; user settings never get it) appended to its own
-// PreToolUse hooks. base is the overlay with the sandbox block (#51), or nil
-// for the stage overlay alone.
-func withClockHook(f flags, base []byte, snap string, soft time.Time) ([]byte, error) {
+// PreToolUse hooks; command is the wrapper that holds its flags (#210). base
+// is the overlay with the sandbox block (#51), or nil for the stage overlay
+// alone.
+func withClockHook(f flags, base []byte, command string) ([]byte, error) {
 	top, err := clockHooks(f.overlay)
 	if err != nil {
 		return nil, err
@@ -1512,15 +1548,8 @@ func withClockHook(f flags, base []byte, snap string, soft time.Time) ([]byte, e
 			return nil, fail(Refused, "can't read the sandbox overlay: %v", err)
 		}
 	}
-	bin, e1 := shellWord(filepath.Join(snap, "bin", "factory"))
-	man, e2 := shellWord(f.manifest)
-	home, e3 := shellWord(snap)
-	if err = errors.Join(e1, e2, e3); err != nil {
-		return nil, fail(Usage, "the clock hook: %v", err)
-	}
 	entry := map[string]any{"matcher": "*", "hooks": []any{map[string]any{
-		"type": "command", "timeout": 10,
-		"command": bin + " hook clock --deadline " + soft.Format(rfc) + " --manifest " + man + " --factory-home " + home,
+		"type": "command", "timeout": 10, "command": command,
 	}}}
 	hooks, _ := top["hooks"].(map[string]any)
 	if hooks == nil {
