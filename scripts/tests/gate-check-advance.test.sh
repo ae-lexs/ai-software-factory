@@ -247,5 +247,19 @@ needs "an entry line not in canonical form" "${NC}" "${NF}/manifest.md" 2 'facto
 FACTORY_CONFIG="${T}/cfg" "${HERE}/manifest.sh" needs-gate-log "${NR}/manifest.md" extra >/dev/null 2>&1; rc=$?
 if [[ ${rc} -eq 2 ]]; then ok; else bad "#204: needs-gate-log with an extra argument exited ${rc}, want 2 (usage)"; fi
 
+# #204 review 1 F1: the evidence `factory run` cites where no gate log is
+# needed, the head's CI, closes execute in such a repo (with the real
+# artifact-check), and never in one that lists gate targets.
+ci_evidence() { # name repo want-rc want-stage
+  local w="${T}/w/ci-$1" ev="https://github.com/$2/commit/${GREEN}/checks"
+  mk_manifest "${w}" "$2" docs/1-x
+  FACTORY_CONFIG="${T}/cfg" "${HERE}/manifest.sh" advance "${w}/manifest.md" "${ev}" review "ci" >"${T}/stdout" 2>&1; rc=$?
+  if [[ ${rc} -ne $3 ]] || ! grep -q "^stage: $4\$" "${w}/manifest.md"; then bad "#204 F1 $1: exit ${rc}, want $3 at $4: $(cat "${T}/stdout")"; return; fi
+  if [[ $3 -ne 0 ]] || grep -qxF "    gate_evidence: ${ev}" "${w}/manifest.md"; then ok; else bad "#204 F1 $1: the evidence isn't ${ev}"; fi
+}
+ci_evidence fixture ae-lexs/factory-fixture 0 review
+ci_evidence rmp ae-lexs/realtime-messaging-platform 0 review
+ci_evidence factory ae-lexs/ai-software-factory 2 execute
+
 echo "gate-check-advance: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
