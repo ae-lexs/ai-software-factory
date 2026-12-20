@@ -12,15 +12,6 @@ import (
 	"time"
 )
 
-// bashLine is a stub line that runs cmd as Claude Code runs a Bash command
-// (factory#192 probe, 2026-12-14): in a new session, through
-// CLAUDE_CODE_SHELL_PREFIX when it is set (the prefix string is shell-parsed,
-// the command its one argument). Perl's POSIX::setsid stands in for Claude
-// Code's detached spawn; the go image has no setsid(1).
-func bashLine(cmd string) string {
-	return `perl -MPOSIX -e 'defined POSIX::setsid() or die "setsid: $!"; exec @ARGV or die "exec: $!"' sh -c "${CLAUDE_CODE_SHELL_PREFIX:-sh -c}"' "$0"' '` + cmd + `'`
-}
-
 // testPrefix is the test binary, which TestMain runs as `factory shell-prefix`.
 func testPrefix(t *testing.T) string {
 	t.Helper()
@@ -172,17 +163,20 @@ func TestLeftoverBashSessionStopped(t *testing.T) {
 	})
 }
 
-// The child's environment names the shell prefix: the snapshot's own
-// bin/factory, recording into OUT/sessions, a fresh 0700 folder.
+// The child's environment names the shell prefix: one plain executable path
+// in the snapshot (#210), recording into OUT/sessions, a fresh 0700 folder.
 func TestShellPrefixEnv(t *testing.T) {
 	f := newFx(t)
 	if code, _, errs := f.run(t); code != OK {
 		t.Fatalf("exit %d; %s", code, errs)
 	}
 	recDir := filepath.Join(f.out, "sessions")
-	want := "'" + filepath.Join(f.out, "snapshot", "bin", "factory") + "' shell-prefix --record '" + recDir + "'"
-	if got := childEnvOf(t, f)["CLAUDE_CODE_SHELL_PREFIX"]; got != want {
+	got := childEnvOf(t, f)["CLAUDE_CODE_SHELL_PREFIX"]
+	if want := filepath.Join(f.out, "snapshot", "bin", "shell-prefix"); got != want {
 		t.Errorf("CLAUDE_CODE_SHELL_PREFIX = %q, want %q", got, want)
+	}
+	if fi, err := os.Stat(got); err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o500 {
+		t.Errorf("the prefix %s: %v %v, want a 0500 file", got, fi, err)
 	}
 	if fi, err := os.Lstat(recDir); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
 		t.Errorf("record folder %s: %v %v, want a 0700 folder", recDir, fi, err)

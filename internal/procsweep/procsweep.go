@@ -34,7 +34,10 @@ import (
 const Help = `factory shell-prefix --record DIR COMMAND (factory#192)
 
 The prefix a run-attempt child's Bash runs every command through
-(CLAUDE_CODE_SHELL_PREFIX, which Claude Code also applies to hook commands).
+(CLAUDE_CODE_SHELL_PREFIX, which Claude Code also applies to hook commands),
+by way of the wrapper run-attempt writes into the attempt's snapshot: Claude
+Code runs the prefix as one executable path, so it can't be this command line
+itself (factory#210).
 It records its own session id as an empty file DIR/<sid>, its time now (an
 existing record's time is refreshed), then replaces itself with $SHELL -c COMMAND (/bin/sh when
 SHELL is unset), so COMMAND runs as the same process, the session's leader.

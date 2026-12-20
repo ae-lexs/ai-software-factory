@@ -357,7 +357,7 @@ func TestSandboxWithClock(t *testing.T) {
 		t.Error("sandbox block missing from the overlay")
 	}
 	if len(ov.Hooks.PreToolUse) != 1 || len(ov.Hooks.PreToolUse[0].Hooks) != 1 ||
-		!strings.Contains(ov.Hooks.PreToolUse[0].Hooks[0].Command, " hook clock --deadline 2026-12-12T11:30:00Z ") {
+		!strings.Contains(ov.Hooks.PreToolUse[0].Hooks[0].Command, "/snapshot/bin/clock-hook") {
 		t.Errorf("clock hook missing: %+v", ov.Hooks)
 	}
 	var perms bytes.Buffer
@@ -370,7 +370,7 @@ func TestSandboxWithClock(t *testing.T) {
 	// #192: the sandboxed shell prefix can write only OUT/scratch, so its
 	// record folder is there.
 	recDir := filepath.Join(f.out, "scratch", "sessions")
-	if want := "CLAUDE_CODE_SHELL_PREFIX='" + filepath.Join(f.out, "snapshot", "bin", "factory") + "' shell-prefix --record '" + recDir + "'\n"; !strings.Contains(readFile(t, filepath.Join(f.childLog, "env")), want) {
+	if want := "CLAUDE_CODE_SHELL_PREFIX=" + filepath.Join(f.out, "snapshot", "bin", "shell-prefix") + "\n"; !strings.Contains(readFile(t, filepath.Join(f.childLog, "env")), want) {
 		t.Errorf("child env has no %q", want)
 	}
 	if fi, err := os.Lstat(recDir); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
