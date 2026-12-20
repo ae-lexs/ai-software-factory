@@ -41,7 +41,10 @@ func TestPrelaunchRefuses(t *testing.T) {
 		{"the deletion guard is missing", guard("claude-delete-guard", ""), []string{"claude-delete-guard", "exit 127"}},
 		{"the deletion guard allows a planted delete", guard("claude-delete-guard", "#!/bin/sh\nexit 0\n"), []string{"claude-delete-guard", "planted delete"}},
 		{"the deletion guard denies for another reason", guard("claude-delete-guard", "#!/bin/sh\necho 'delete-guard: denied: run make install' >&2\nexit 2\n"), []string{"claude-delete-guard", "planted delete"}},
-		{"a hook is too slow", settings(`{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"sleep 30","timeout":1}]}]}}`), []string{"sleep 30", "1s"}},
+		{"a hook is too slow", func(t *testing.T, f *fx) {
+			t.Helper()
+			settings(`{"hooks":{"PreToolUse":[`+hookGroup("Bash", guardPath(f))+`,{"hooks":[{"type":"command","command":"sleep 30","timeout":1}]}]}}`)(t, f)
+		}, []string{"sleep 30", "1s"}},
 		{"a hook kind it can't run", settings(`{"hooks":{"PreToolUse":[{"hooks":[{"type":"prompt","prompt":"x"}]}]}}`), []string{"settings.json", "PreToolUse"}},
 		{"a hook key it doesn't know", settings(`{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"true","args":["x"]}]}]}}`), []string{"settings.json", "args"}},
 		{"hooks not an object", settings(`{"hooks":[]}`), []string{"settings.json", "hooks"}},

@@ -205,6 +205,9 @@ func TestUserSettingsShellPrefixRefused(t *testing.T) {
 			f := newFx(t)
 			p := filepath.Join(f.dir, ".claude", "settings.json")
 			if c.settings == "" {
+				if err := os.Remove(p); err != nil {
+					t.Fatal(err)
+				}
 				if err := os.MkdirAll(p, 0o700); err != nil {
 					t.Fatal(err)
 				}
@@ -222,7 +225,7 @@ func TestUserSettingsShellPrefixRefused(t *testing.T) {
 	}
 	// Other env keys are fine.
 	f := newFx(t)
-	write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"env":{"FOO":"bar"}}`, 0o600)
+	userSettings(t, f, `"env":{"FOO":"bar"}`)
 	if code, _, errs := f.run(t); code != OK {
 		t.Errorf("env without the prefix: exit %d; %s", code, errs)
 	}

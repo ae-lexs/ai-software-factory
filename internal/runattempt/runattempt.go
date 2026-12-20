@@ -165,18 +165,32 @@ that leaves its session (setsid) is not found.
 The pre-launch check (factory#210): before the prompt is filled, the launch
 row written or any child started, run-attempt runs the prefix, then every hook
 of the user settings (~/.claude/settings.json) and of OUT/overlay.json, once
-(the clock hook twice), as Claude Code would: /bin/sh -c with the prefix path
-and the command as two quoted words, in a new session, with the child's folder
-and environment and a canary input. Expected: the prefix runs a command and
+(the clock hook twice, the guard three times), as Claude Code would: /bin/sh -c
+with the prefix path and the command as two quoted words, in a new session,
+with the child's folder and environment, the user settings' env included, and a
+canary input. Expected: the prefix runs a command and
 records its session; the clock hook allows a call now and denies an unreadable
 one; the deletion guard (claude-delete-guard) denies a planted delete, naming
 its target (the delete is only text in the input, never run); any other hook
-exits 0 or 2. Anything else is exit 3, naming the command, with no child: a
-hook that can't run, takes longer than its timeout (60 s when it sets none),
+exits 0 or 2. First it requires the deletion guard itself (factory#212): in one
+of those two files, under PreToolUse, with a matcher that covers Bash (none,
+"", "*", or Bash by name, alone or in a list split at | or ,). A guard that is
+missing, under another event only, or under another matcher only, a regular
+expression included, which is not evaluated, is exit 3 naming what is missing,
+with no child. The guard must also give its deny when run from another folder
+(a hook runs wherever the child's last cd left it, so its path must be
+absolute) and without the settings' env. A guard found in the user settings is
+copied into OUT/overlay.json: Claude Code drops every hook of a settings file
+that holds one value it finds invalid, without an error, and the copy is in a
+file of its own. Anything else unexpected is exit 3 too, naming the command: a
+hook group that is null, has no hooks list, a key other than matcher and hooks,
+or a matcher that is not text; an env value or a statusMessage that is not
+text; a hook that can't run, takes longer than its timeout (60 s when it sets none),
 is not a command hook, or has a key other than type, command, timeout and
 statusMessage; settings it can't read; disableAllHooks. So a user hook runs
-once more per attempt than the child runs it. Not covered: hooks of plugins
-and managed settings, and the sandbox, which the check runs outside of. OUT's
+more times per attempt than the child runs it. Not covered: another user hook
+that such an invalid value drops (only the guard is copied); hooks of plugins
+and managed settings; and the sandbox, which the check runs outside of. OUT's
 path can't hold " -", where Claude Code splits the prefix (exit 2).
 Targets (target_minutes, run.item_target_minutes) are not
 enforced: they are flow.csv's over_target columns.
@@ -479,7 +493,8 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	}
 	// One settings file for the child: the stage overlay, plus the sandbox
 	// block (#51), plus the clock hook (#138), plus the SessionStart canary
-	// (#192 review 1 F2), written once to OUT/overlay.json.
+	// (#192 review 1 F2), plus the user settings' deletion guard (#212),
+	// written once to OUT/overlay.json.
 	b := sandboxed
 	clockCmd := ""
 	if ck != nil {
@@ -498,6 +513,10 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if b, err = withCanaryHook(b); err != nil {
 		return "", "", err
 	}
+	user := filepath.Join(o.Env.Getenv("HOME"), ".claude", "settings.json")
+	if b, err = withGuardHook(b, user); err != nil {
+		return "", "", err
+	}
 	settings, err := writeOverlay(f.out, b)
 	if err != nil {
 		return "", "", err
@@ -506,7 +525,7 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	// is not an attempt (#210).
 	pre := prelaunch{
 		prefix: set["CLAUDE_CODE_SHELL_PREFIX"], rec: rec, workdir: f.workdir, id: id, clockCmd: clockCmd, env: env,
-		settings: []string{filepath.Join(o.Env.Getenv("HOME"), ".claude", "settings.json"), settings},
+		settings: []string{user, settings},
 	}
 	if err = pre.check(ctx); err != nil {
 		return "", "", err
@@ -1571,18 +1590,23 @@ func withClockHook(f flags, base []byte, command string) ([]byte, error) {
 // 2026-12-14: a headless claude -p ran its SessionStart hook through the
 // prefix), and an attempt that leaves none had no prefix in effect.
 func withCanaryHook(base []byte) ([]byte, error) {
+	return addHook(base, "SessionStart", map[string]any{"hooks": []any{map[string]any{
+		"type": "command", "command": "true", "timeout": 10,
+	}}})
+}
+
+// addHook returns the overlay with one more hook group under event.
+func addHook(base []byte, event string, group map[string]any) ([]byte, error) {
 	var top map[string]any
 	if err := json.Unmarshal(base, &top); err != nil {
-		return nil, fail(Refused, "can't read the overlay for the canary hook: %v", err)
+		return nil, fail(Refused, "can't read the overlay to add a %s hook: %v", event, err)
 	}
 	hooks, _ := top["hooks"].(map[string]any)
 	if hooks == nil {
 		hooks = map[string]any{}
 	}
-	ss, _ := hooks["SessionStart"].([]any)
-	hooks["SessionStart"] = append(ss, map[string]any{"hooks": []any{map[string]any{
-		"type": "command", "command": "true", "timeout": 10,
-	}}})
+	groups, _ := hooks[event].([]any)
+	hooks[event] = append(groups, group)
 	top["hooks"] = hooks
 	out, err := json.MarshalIndent(top, "", "  ")
 	if err != nil {

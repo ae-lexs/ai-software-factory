@@ -174,14 +174,43 @@ case "$in" in *"rm -rf"*) echo "delete-guard: denied: $in" >&2; exit 2;; esac
 exit 0
 `
 
-// userHook writes a user settings file with one PreToolUse hook on Bash.
+// guardPath is the fixture's deletion guard.
+func guardPath(f *fx) string { return filepath.Join(f.dir, "hooks", guardName) }
+
+// hookGroup is one hook group as the guard's installer writes it.
+func hookGroup(matcher, cmd string) string {
+	return `{"matcher":"` + matcher + `","hooks":[{"type":"command","command":"` + cmd + `"}]}`
+}
+
+// userSettings writes the normal user settings: the deletion guard under
+// PreToolUse on Bash (factory#212), plus extra, more top-level members.
+func userSettings(t *testing.T, f *fx, extra string) {
+	t.Helper()
+	write(t, guardPath(f), guardScript, 0o700)
+	if extra != "" {
+		extra = "," + extra
+	}
+	write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"hooks":{"PreToolUse":[`+hookGroup("Bash", guardPath(f))+`]}`+extra+"}\n", 0o600)
+}
+
+// userHook writes user settings with the PreToolUse hook name on Bash, next
+// to the deletion guard unless it is the guard itself.
 func userHook(t *testing.T, f *fx, name, script string) string {
 	t.Helper()
+	userSettings(t, f, "")
 	p := filepath.Join(f.dir, "hooks", name)
+	groups := hookGroup("Bash", p)
+	if name == guardName {
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		groups = hookGroup("Bash", guardPath(f)) + "," + groups
+	}
 	if script != "" {
 		write(t, p, script, 0o700)
 	}
-	write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"`+p+`"}]}]}}`, 0o600)
+	write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"hooks":{"PreToolUse":[`+groups+`]}}`, 0o600)
 	return p
 }
 

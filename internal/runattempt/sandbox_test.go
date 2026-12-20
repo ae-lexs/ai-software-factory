@@ -27,7 +27,7 @@ func sandboxFx(t *testing.T) (*fx, Opts) {
 		}
 	}
 	write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, notes, scratch), 0o600)
-	write(t, filepath.Join(f.dir, ".claude", "settings.json"), `{"permissions":{"allow":["Bash(ls)"]}}`+"\n", 0o600)
+	userSettings(t, f, `"permissions":{"allow":["Bash(ls)"]}`)
 	return f, Opts{Clone: f.clone, Env: f.env, Claude: f.claude, UserTemp: userTemp, ClaudeTemp: claudeTemp,
 		NewID: func() (string, error) { return fixedID, nil }}
 }
@@ -109,9 +109,10 @@ func TestSandboxReviewer(t *testing.T) {
 	}
 }
 
-// Without --sandbox nothing changes but the SessionStart canary (#192 review
-// 1 F2): the child's settings are the stage overlay, every key as it was,
-// plus that one hook; no sandbox block, no scratch.
+// Without --sandbox nothing changes but two hooks: the SessionStart canary
+// (#192 review 1 F2) and the copy of the user's deletion guard (#212). The
+// child's settings are the stage overlay, every key as it was, plus those; no
+// sandbox block, no scratch.
 func TestNoSandboxUnchanged(t *testing.T) {
 	f, o := sandboxFx(t)
 	if code, errs := f.runOpts(t, o, f.args()...); code != OK {
@@ -136,11 +137,17 @@ func TestNoSandboxUnchanged(t *testing.T) {
 	if hooks["SessionStart"] = ss[:len(ss)-1]; len(ss) == 1 {
 		delete(hooks, "SessionStart")
 	}
-	if len(hooks) == 0 {
+	guard := []any{map[string]any{"matcher": "Bash", "hooks": []any{
+		map[string]any{"type": "command", "command": guardPath(f), "timeout": 60.0},
+	}}}
+	if !reflect.DeepEqual(hooks["PreToolUse"], guard) {
+		t.Errorf("PreToolUse = %v, want only the guard's copy %v", hooks["PreToolUse"], guard)
+	}
+	if delete(hooks, "PreToolUse"); len(hooks) == 0 {
 		delete(got, "hooks")
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("without --sandbox the settings are not the stage overlay plus the canary:\n got %v\nwant %v", got, want)
+		t.Errorf("without --sandbox the settings are not the stage overlay plus the canary and the guard:\n got %v\nwant %v", got, want)
 	}
 	if _, err := os.Lstat(filepath.Join(f.out, "scratch")); err == nil {
 		t.Error("OUT/scratch written without --sandbox")
@@ -300,12 +307,12 @@ func TestSandboxRefusals(t *testing.T) {
 }
 
 // Attempt 2: an Edit rule inside the working folder (#140's out/ allow), no
-// user settings at all, and a Claude Code temp folder that doesn't exist yet
-// are all accepted.
+// user settings at all (the deletion guard is then the overlay's, #212), and a
+// Claude Code temp folder that doesn't exist yet are all accepted.
 func TestSandboxAccepts(t *testing.T) {
 	f, o := sandboxFx(t)
 	wd := resolved(t, f.workdir)
-	write(t, f.overlay, `{"permissions":{"allow":["Read","Edit(/`+wd+`/**)","Write"]}}`, 0o600)
+	write(t, f.overlay, `{"permissions":{"allow":["Read","Edit(/`+wd+`/**)","Write"]},"hooks":{"PreToolUse":[`+hookGroup("Bash", guardPath(f))+`]}}`, 0o600)
 	if err := os.Remove(filepath.Join(f.dir, ".claude", "settings.json")); err != nil {
 		t.Fatal(err)
 	}
@@ -356,9 +363,9 @@ func TestSandboxWithClock(t *testing.T) {
 	if !ov.Sandbox.Enabled {
 		t.Error("sandbox block missing from the overlay")
 	}
-	if len(ov.Hooks.PreToolUse) != 1 || len(ov.Hooks.PreToolUse[0].Hooks) != 1 ||
-		!strings.Contains(ov.Hooks.PreToolUse[0].Hooks[0].Command, "/snapshot/bin/clock-hook") {
-		t.Errorf("clock hook missing: %+v", ov.Hooks)
+	if p := ov.Hooks.PreToolUse; len(p) != 2 || len(p[0].Hooks) != 1 || len(p[1].Hooks) != 1 ||
+		!strings.Contains(p[0].Hooks[0].Command, "/snapshot/bin/clock-hook") || p[1].Hooks[0].Command != guardPath(f) {
+		t.Errorf("want the clock hook and the guard's copy: %+v", ov.Hooks)
 	}
 	var perms bytes.Buffer
 	if err := json.Compact(&perms, ov.Permissions); err != nil || !strings.Contains(perms.String(), `"allow"`) {
