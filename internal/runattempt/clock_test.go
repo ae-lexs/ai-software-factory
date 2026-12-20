@@ -117,9 +117,13 @@ func TestClockOverlayAndRows(t *testing.T) {
 	}
 	h := ov.Hooks.PreToolUse[0]
 	snap := filepath.Join(f.out, "snapshot")
-	want := "'" + snap + "/bin/factory' hook clock --deadline 2026-12-12T11:30:00Z --manifest '" + m + "' --factory-home '" + snap + "'"
+	want := snap + "/bin/clock-hook"
 	if h.Matcher != "*" || h.Hooks[0].Type != "command" || h.Hooks[0].Command != want || h.Hooks[0].Timeout != 10 {
 		t.Errorf("hook = %+v\nwant command %s", h, want)
+	}
+	line := "'" + snap + "/bin/factory' hook clock --deadline 2026-12-12T11:30:00Z --manifest '" + m + "' --factory-home '" + snap + "'\n"
+	if b := readFile(t, want); !strings.Contains(b, line) {
+		t.Errorf("%s does not run %s:\n%s", want, line, b)
 	}
 	if len(rec.rows) != 2 ||
 		rec.rows[0] != "run (attempt) | attempt_started=2026-12-12T10:00:00Z stage=execute session="+fixedID+" soft=2026-12-12T11:30:00Z hard=2026-12-12T11:33:00Z" ||
@@ -134,12 +138,14 @@ func TestClockOverlayAndRows(t *testing.T) {
 // The stage overlay's own PreToolUse hooks are kept; the clock is added.
 func TestClockKeepsOverlayHooks(t *testing.T) {
 	f, o, _, m := clockFx(t, 90, 240, 3, time.Minute)
-	write(t, f.overlay, `{"permissions":{"allow":["Read"]},"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/x"}]}]}}`, 0o600)
+	x := filepath.Join(f.dir, "x")
+	write(t, x, "#!/bin/sh\nexit 0\n", 0o700) // a hook that runs: the pre-launch check refuses one that can't (#210)
+	write(t, f.overlay, `{"permissions":{"allow":["Read"]},"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"`+x+`"}]}]}}`, 0o600)
 	if code, errs := f.runOpts(t, o, clockArgs(f, m)...); code != OK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
 	s := readFile(t, filepath.Join(f.out, "overlay.json"))
-	if !strings.Contains(s, `"command": "/x"`) || !strings.Contains(s, "hook clock --deadline") {
+	if !strings.Contains(s, `"command": "`+x+`"`) || !strings.Contains(s, "/bin/clock-hook") {
 		t.Errorf("merged hooks lost one:\n%s", s)
 	}
 }

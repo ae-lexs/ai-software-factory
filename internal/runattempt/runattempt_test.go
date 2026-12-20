@@ -14,7 +14,6 @@ import (
 
 	"go.uber.org/goleak"
 
-	"github.com/ae-lexs/ai-software-factory/internal/procsweep"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 )
 
@@ -22,11 +21,12 @@ import (
 // copies its stdin and output on goroutines of os/exec (decided by Alexis 2026-12-11:
 // goleak in tests only).
 //
-// Run as `runattempt.test shell-prefix ...`, the test binary is the shell
-// prefix a child's Bash runs through (factory#192), as bin/factory would be.
+// Run with one of helperMain's names first, the test binary is the factory
+// binary's shell-prefix or clock hook (factory#192), or the part of the fake
+// child that runs commands as Claude Code does (factory#210).
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == "shell-prefix" {
-		os.Exit(procsweep.Prefix(os.Args[2:], os.Getenv, os.Stderr))
+	if code, ok := helperMain(os.Args[1:]); ok {
+		os.Exit(code)
 	}
 	goleak.VerifyTestMain(m)
 }
@@ -103,9 +103,9 @@ func newFx(t *testing.T) *fx {
 	tgit(t, f.clone, "commit", "-q", "-m", "init")
 	tgit(t, f.clone, "remote", "add", "origin", f.origin)
 	tgit(t, f.clone, "push", "-q", "-u", "origin", "main")
-	// The snapshot's bin/factory is the child's shell prefix (#192): its
-	// shell-prefix is the test binary's, which records as the real one does.
-	write(t, filepath.Join(f.clone, "bin", "factory"), "#!/bin/sh\n[ \"$1\" = shell-prefix ] && exec '"+testPrefix(t)+"' \"$@\"\necho 9.9.9\n", 0o700)
+	// The snapshot's bin/factory is the child's shell prefix (#192) and its
+	// clock hook: both are the test binary's, which run the real code.
+	f.factoryBin(t, "")
 	f.sha = tgit(t, f.clone, "rev-parse", "HEAD")
 
 	f.deny = filepath.Join(d, "deny.txt")
@@ -134,14 +134,22 @@ func newFx(t *testing.T) *fx {
 	return f
 }
 
+// factoryBin writes the clone's bin/factory: first runs before the test
+// binary's shell-prefix and hook, and may answer in their place.
+func (f *fx) factoryBin(t *testing.T, first string) {
+	t.Helper()
+	write(t, filepath.Join(f.clone, "bin", "factory"), "#!/bin/sh\n"+first+"\ncase \"$1\" in shell-prefix|hook) exec '"+testPrefix(t)+"' \"$@\";; esac\necho 9.9.9\n", 0o700)
+}
+
 // stub writes the fake claude: it records its arguments, environment, working
-// directory and stdin under childLog, runs the SessionStart hook through the
-// shell prefix as Claude Code does (#192 review 1 F2, unless noCanary), then
-// runs body with $sid set to the --session-id it was given.
+// directory and stdin under childLog, runs the SessionStart hooks as Claude
+// Code 2.1.353 does (#210; #192 review 1 F2; not with noCanary), then runs
+// body with $sid set to the --session-id it was given. bashLine's lines use
+// $self, $log and $settings.
 func (f *fx) stub(t *testing.T, body string) {
 	t.Helper()
 	f.claude = filepath.Join(f.dir, "claude-stub")
-	canary := bashLine("true")
+	canary := `"$self" claude-hooks "$log" "$settings" SessionStart`
 	if f.noCanary {
 		canary = ":"
 	}
@@ -153,10 +161,13 @@ pwd > %[1]q/pwd
 cat > %[1]q/stdin
 sid=""
 prev=""
-for a in "$@"; do { [ "$prev" = "--session-id" ] || [ "$prev" = "--resume" ]; } && sid="$a"; prev="$a"; done
+self=%[4]q
+log=%[1]q
+settings=""
+for a in "$@"; do { [ "$prev" = "--session-id" ] || [ "$prev" = "--resume" ]; } && sid="$a"; [ "$prev" = "--settings" ] && settings="$a"; prev="$a"; done
 %[3]s
 %[2]s
-`, f.childLog, body, canary)
+`, f.childLog, body, canary, testPrefix(t))
 	write(t, f.claude, script, 0o700)
 }
 
