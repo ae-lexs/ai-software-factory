@@ -153,7 +153,7 @@ func TestGuardCopiedIntoTheOverlay(t *testing.T) {
 	if code, _, errs := f.run(t); code != OK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
-	hs, err := readHooks(filepath.Join(f.out, "overlay.json"))
+	hs, _, err := readSettings(filepath.Join(f.out, "overlay.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

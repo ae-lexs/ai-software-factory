@@ -112,7 +112,9 @@ func TestClockOverlayAndRows(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, merged)), &ov); err != nil {
 		t.Fatal(err)
 	}
-	if len(ov.Hooks.PreToolUse) != 1 || len(ov.Hooks.PreToolUse[0].Hooks) != 1 {
+	// The clock's entry, then the copy of the user's deletion guard (#212).
+	if p := ov.Hooks.PreToolUse; len(p) != 2 || len(p[0].Hooks) != 1 || len(p[1].Hooks) != 1 ||
+		p[1].Matcher != "Bash" || p[1].Hooks[0].Command != guardPath(f) {
 		t.Fatalf("hooks = %+v", ov.Hooks)
 	}
 	h := ov.Hooks.PreToolUse[0]

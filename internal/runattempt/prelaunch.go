@@ -108,6 +108,7 @@ type prelaunch struct {
 	clockCmd                 string   // the clock hook's command, or ""
 	settings                 []string // the settings files the child loads
 	env                      []string // the child's environment
+	dir                      string   // where the commands run; "" for workdir
 }
 
 // hook is one hook command of a settings file.
@@ -132,12 +133,16 @@ func (p prelaunch) check(ctx context.Context) error {
 		return fail(NotReady, "the pre-launch check failed: "+format+"; no child was started (#210)", a...)
 	}
 	var hooks []hook
+	base := p.env
 	for _, s := range p.settings {
-		hs, err := readHooks(s)
+		hs, env, err := readSettings(s)
 		if err != nil {
 			return refuse("%v", err)
 		}
 		hooks = append(hooks, hs...)
+		// Claude Code puts a settings file's env into its own, so every hook
+		// and Bash command of the child gets it (#212 review 1 F1).
+		p.env = append(slices.Clone(p.env), env...)
 	}
 	if err := requireGuard(hooks, p.settings); err != nil {
 		return refuse("%v", err)
@@ -156,8 +161,45 @@ func (p prelaunch) check(ctx context.Context) error {
 		if err := p.checkHook(ctx, h); err != nil {
 			return refuse("the %s hook %s (%s): %v", h.event, h.command, h.file, err)
 		}
+		if !h.isGuard() {
+			continue
+		}
+		// Claude Code runs a hook in the session's current folder, which a cd
+		// changes; and it ignores a user settings file it finds invalid, env
+		// included, so the overlay's copy of the guard can run without it.
+		anywhere, bare := p, p
+		anywhere.dir, bare.env = "/", base
+		if err := anywhere.checkHook(ctx, h); err != nil {
+			return refuse("the %s hook %s (%s), run from another folder: %v", h.event, h.command, h.file, err)
+		}
+		if err := bare.checkHook(ctx, h); err != nil {
+			return refuse("the %s hook %s (%s), run without the settings' env: %v", h.event, h.command, h.file, err)
+		}
 	}
 	return nil
+}
+
+// withGuardHook returns the overlay with the user settings' deletion guard
+// added. Claude Code drops every hook of a settings file that holds one value
+// it finds invalid, with no error (live probes of 2026-12-20: a null group, a
+// cleanupPeriodDays that is text), and drops them file by file. The check
+// can't know every such rule, so the guard is in both files. Settings with no
+// usable guard are left for the check to refuse.
+func withGuardHook(base []byte, user string) ([]byte, error) {
+	hooks, _, err := readSettings(user)
+	if err != nil {
+		return nil, fail(NotReady, "the pre-launch check failed: %v; no child was started (#212)", err)
+	}
+	i := slices.IndexFunc(hooks, func(h hook) bool {
+		_, ok := coversBash(h.matcher)
+		return ok && h.isGuard()
+	})
+	if i < 0 {
+		return base, nil
+	}
+	return addHook(base, "PreToolUse", map[string]any{"matcher": "Bash", "hooks": []any{map[string]any{
+		"type": "command", "command": hooks[i].command, "timeout": hooks[i].timeout.Seconds(),
+	}}})
 }
 
 // requireGuard refuses settings under which the child would never run the
@@ -274,7 +316,7 @@ func (a answer) String() string {
 
 // run runs cmd the way Claude Code runs a hook or a Bash command: /bin/sh -c
 // with the prefix path and cmd as two quoted words, as the leader of a new
-// session, in the child's folder and environment. The command must have left
+// session, in the child's folder (or p.dir) and environment. The command must have left
 // its session record; that record is removed, and whatever is left of the
 // command's process group is stopped.
 func (p prelaunch) run(ctx context.Context, cmd string, stdin []byte, limit time.Duration) (answer, error) {
@@ -282,6 +324,9 @@ func (p prelaunch) run(ctx context.Context, cmd string, stdin []byte, limit time
 	defer cancel()
 	c := exec.CommandContext(tctx, "/bin/sh", "-c", quoteWord(p.prefix)+" "+quoteWord(cmd)) //nolint:gosec // G204: the prefix this attempt wrote, and the hooks the child would run
 	c.Dir = p.workdir
+	if p.dir != "" {
+		c.Dir = p.dir
+	}
 	c.Env = append(slices.Clone(p.env), "CLAUDE_PROJECT_DIR="+p.workdir)
 	c.Stdin = bytes.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
@@ -320,30 +365,71 @@ func quoteWord(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`
 // another way than the check did, so it is refused (K1).
 var hookKeys = map[string]bool{"type": true, "command": true, "timeout": true, "statusMessage": true}
 
-// readHooks lists the hooks of a settings file, by event name; a file that
-// does not exist has none. Anything it can't read or run is an error.
-func readHooks(path string) ([]hook, error) {
+// readSettings lists the hooks of a settings file, by event name, and its env
+// as KEY=value; a file that does not exist has none. Anything it can't read
+// or run is an error.
+func readSettings(path string) ([]hook, []string, error) {
 	b, err := os.ReadFile(path) //nolint:gosec // G304: a settings file the child loads
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("the settings %s can't be read: %w", path, err)
+		return nil, nil, fmt.Errorf("the settings %s can't be read: %w", path, err)
 	}
 	// Keys are read from maps, by their exact names: a struct field would also
 	// take "Hooks" or "Matcher", which Claude Code does not read.
 	var top map[string]json.RawMessage
 	if err = json.Unmarshal(b, &top); err != nil {
-		return nil, fmt.Errorf("the settings %s can't be read: %w", path, err)
+		return nil, nil, fmt.Errorf("the settings %s can't be read: %w", path, err)
 	}
 	if s := string(top["disableAllHooks"]); s != "" && s != "false" && s != "null" {
-		return nil, fmt.Errorf("the settings %s set disableAllHooks, so the child would run no hook", path)
+		return nil, nil, fmt.Errorf("the settings %s set disableAllHooks, so the child would run no hook", path)
 	}
-	if len(top["hooks"]) == 0 {
+	env, err := readEnv(top["env"])
+	if err != nil {
+		return nil, nil, fmt.Errorf("the settings %s: %w", path, err)
+	}
+	hooks, err := readHooks(path, top["hooks"])
+	return hooks, env, err
+}
+
+// readEnv reads the env of a settings file as KEY=value, sorted by key. A
+// value that is not text is refused: Claude Code turns it into some text of
+// its own choice (an object into "[object Object]").
+func readEnv(raw json.RawMessage) ([]string, error) {
+	var vals map[string]json.RawMessage
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &vals); err != nil {
+			return nil, fmt.Errorf("env can't be read: %w", err)
+		}
+	}
+	var out []string
+	for _, k := range sortedKeys(vals) {
+		v, ok := jsonText(vals[k])
+		if !ok {
+			return nil, fmt.Errorf("env.%s is %s, not text", k, vals[k])
+		}
+		out = append(out, k+"="+v)
+	}
+	return out, nil
+}
+
+// jsonText is raw's value when it is a JSON string.
+func jsonText(raw json.RawMessage) (string, bool) {
+	var s *string
+	if err := json.Unmarshal(raw, &s); err != nil || s == nil {
+		return "", false
+	}
+	return *s, true
+}
+
+// readHooks lists the hooks of a settings file's hooks value.
+func readHooks(path string, raw json.RawMessage) ([]hook, error) {
+	if len(raw) == 0 {
 		return nil, nil
 	}
 	var events map[string][]map[string]json.RawMessage
-	if err = json.Unmarshal(top["hooks"], &events); err != nil {
+	if err := json.Unmarshal(raw, &events); err != nil {
 		return nil, fmt.Errorf("the settings %s: hooks can't be read: %w", path, err)
 	}
 	names := make([]string, 0, len(events))
@@ -368,8 +454,13 @@ func readHooks(path string) ([]hook, error) {
 }
 
 // readGroup reads one hook group: its matcher and its hooks. Any other key
-// could keep Claude Code from running them, so it is refused (K1, #212).
+// could keep Claude Code from running them, so it is refused (K1, #212). So is
+// a null group or one without a list of hooks: live, either made Claude Code
+// drop every hook of the file (review 1 F3).
 func readGroup(g map[string]json.RawMessage) ([]hook, error) {
+	if g == nil {
+		return nil, errors.New("a group is null")
+	}
 	for _, k := range sortedKeys(g) {
 		if k != "matcher" && k != "hooks" {
 			return nil, fmt.Errorf("the group key %q is not one the check knows", k)
@@ -377,15 +468,16 @@ func readGroup(g map[string]json.RawMessage) ([]hook, error) {
 	}
 	matcher := ""
 	if raw, ok := g["matcher"]; ok {
-		if err := json.Unmarshal(raw, &matcher); err != nil || string(raw) == "null" {
+		if matcher, ok = jsonText(raw); !ok {
 			return nil, fmt.Errorf("its matcher is %s, not text", raw)
 		}
 	}
 	var raws []map[string]json.RawMessage
-	if len(g["hooks"]) > 0 {
-		if err := json.Unmarshal(g["hooks"], &raws); err != nil {
-			return nil, fmt.Errorf("its hooks can't be read: %w", err)
-		}
+	if len(g["hooks"]) == 0 {
+		return nil, errors.New("a group has no hooks list")
+	}
+	if err := json.Unmarshal(g["hooks"], &raws); err != nil || raws == nil {
+		return nil, fmt.Errorf("a group's hooks are %s, not a list", g["hooks"])
 	}
 	var out []hook
 	for _, raw := range raws {
@@ -407,6 +499,11 @@ func readHook(raw map[string]json.RawMessage) (hook, error) {
 	for _, k := range sortedKeys(raw) {
 		if !hookKeys[k] {
 			return hook{}, fmt.Errorf("the key %q is not one the check knows", k)
+		}
+	}
+	if m, ok := raw["statusMessage"]; ok {
+		if _, ok = jsonText(m); !ok {
+			return hook{}, fmt.Errorf("its statusMessage is %s, not text", m)
 		}
 	}
 	h := hook{timeout: hookTimeout}
