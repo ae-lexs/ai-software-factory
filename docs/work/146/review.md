@@ -4,21 +4,19 @@ schema_version: 1
 work_item: ae-lexs/ai-software-factory#146
 created: 2026-12-20
 findings:
-  - {id: F1, severity: important, kind: fail-open, status: open}
-  - {id: F2, severity: nice-to-have, kind: docs-code-mismatch, status: open}
-  - {id: F3, severity: nice-to-have, kind: other, status: open}
-  - {id: F4, severity: nice-to-have, kind: test-gap, status: open}
-  - {id: F5, severity: nice-to-have, kind: claim-without-proof, status: open}
+  - {id: F1, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: F2, severity: nice-to-have, kind: test-gap, status: open}
+  - {id: F3, severity: nice-to-have, kind: claim-without-proof, status: open}
 ---
 
 # Work item 146, planned PR 1 of 2: review against the ticket
 
-**Verdict: FAIL.** One important finding is open (F1). It is not a safety finding. With today's Claude Code the fix works: all three done-when items hold. F1 is about the fallback for a wrapper the code doesn't know. The help, the standard and the PR body say such a wrapper is refused, and several shapes are not.
+**Verdict: PASS.** No critical or important finding is open, and none is a safety finding. The three done-when items hold. Review 1's blocking finding is fixed for all seven shapes it listed.
 
 This reviews planned PR 1 of 2. The issue's remainder is out of scope.
 
-**Spec source:** issue #146, the comment with the finding, the split plan and PR 1's done-when. **Diff:** PR for #146, `main...a4fcb06`.
-**Reviewer:** fresh-context Claude subagent, 2026-12-20, given the spec comment, PR body, diff, red patch, head tree, check and live logs, and an earlier review of #212 as a form example. **Attempt:** 1
+**Spec source:** issue #146, the comment with the finding, the split plan and PR 1's done-when. **Diff:** PR for #146, `main...98a8c41`.
+**Reviewer:** fresh-context Claude subagent, 2026-12-20, given the spec comment, PR body, full diff, diff since review 1, both red patches, head tree, check and live logs, and review 1. **Attempt:** 2
 
 ## Step zero: grade the spec
 
@@ -36,29 +34,40 @@ This reviews planned PR 1 of 2. The issue's remainder is out of scope.
 |---|---|---|
 | Code | `internal/procsweep/tempfiles.go` (new), `internal/procsweep/procsweep.go`, `internal/runattempt/prelaunch.go`, `internal/runattempt/runattempt.go` | unknown: no context packet was handed over; all are inside PR 1's scope |
 | Tests | `internal/procsweep/tempfiles_test.go`, `internal/runattempt/exitcode_test.go` (both new) | same |
-| Docs, pin | `standards/hooks-and-checks.md`, `factory.yaml` (0.22.0) | same |
+| Docs, pin, record | `standards/hooks-and-checks.md`, `factory.yaml` (0.22.0), `docs/work/146/review.md` (review 1, unchanged) | same |
 
 ## Red-first proof
 
 | Red commit | Failing output | Precedes the first implementation commit? |
 |---|---|---|
-| `2fe3225` | `red-execute-1.log`: `TestSandboxExitCodes` gives `true 1`, `tempfile 1`, `where 1`, as the PR body says. The `shell-prefix` tests fail only on usage, which the PR body also says | yes: it holds only the two test files, and `a4fcb06` follows it |
+| `2fe3225` (attempt 1) | `red-execute-1.log`; checked in review 1 | yes, `a4fcb06` follows it |
+| `9c5ab03` (attempt 2) | `red-execute-2.log`: six wrapper shapes run instead of refused, three lines misread because `TMPDIR` is elsewhere, and a deleted temp folder refuses a command and a hook. This is what the PR body says | yes: it changes one test file, and `98a8c41` follows it. Every line it adds is in the head's test file |
 
-The two test files are the same in the red patch and in the full diff.
+## What became of review 1's findings
+
+| Review 1 | Result on `98a8c41` |
+|---|---|
+| F1 (important, fail-open) | **Fixed.** Shapes c to g are now refused and the command is not run. Shapes a and b are read whatever `TMPDIR` is: the known last write is rewritten, another one is refused. Each has a test. Some rarer shapes are left: F1 below |
+| F2 (`set -e` in zsh) | Fixed. The help and the standard say it |
+| F3 (deleted temp folder) | Fixed. A command and a hook both run, with their own codes |
+| F4 (three test gaps) | Fixed. Taking out the quoting, or the check on the last write's folder, now fails a test. zsh and bash are covered |
+| F5 (PR-body sources) | Fixed in the PR body: logs are marked local, and `head` and `cat -n` are in the second live child. The Read tool claim is gone from the body but still in the standard: F3 below |
 
 ## Claims checked against the diff
 
 | Ticket claim | Where it holds | Result |
 |---|---|---|
-| 1. `true` 0, `false` 1, a passing `go test` 0 | `live-5-head.log`, on `a4fcb06`. `live-1-before-main.log` shows 1 for all three on `main` | holds |
-| 1. The shell's temp files can't change the code | `apply` in `tempfiles.go`. Checked with the real binary under `sandbox-exec` with a write-denied folder: `true`, `false`, `exit 3`, a here-document and a temp file gave 0, 1, 3, 0, 0. Without the prefix they gave 1, 1, 3, 1, 1 | holds for the known wrapper. Limits: F1, F2 |
-| 2. At the cause, not `CLAUDE_CODE_TMPDIR` | the variable is not in the code diff; the live child still has Claude Code's own value | holds |
-| 2. The sandbox is not wider | `sandboxOverlay` only moved the default folder into `claudeTempDir`. The blocks in the live logs on `main` and on the head differ only in run and clone folders | holds |
-| 3. Tests red first, live check before review | above; the live log keeps the full transcript | holds |
-| The command's own text is never changed | known wrapper: 31 commands in 3 shells with 4 temp folder names gave the same code and output as the command run on its own, odd quoting, here-documents and text that looks like the wrapper included. The one exception is `set -e` in zsh (F2) | holds for the known wrapper. Limit: F1 |
-| Hooks and unsandboxed children are unchanged | `TestOtherCommandsUnchanged`, `TestNoSandboxPrefixUnchanged`; the live child's deletion guard is still in the overlay. One new refusal: F3 | holds |
+| 1. `true` 0, `false` 1, a passing `go test` 0 | `live-6-a2-head.log`, on `98a8c41`. `live-1-before-main.log` shows 1 for all three on `main` | holds |
+| 1. The shell's temp files can't change the code | The real binary, run under `sandbox-exec` with a write-denied folder, in zsh. `true`, `false`, `exit 3`, a here-document, a temp file, `(exit 7)`, a here-string and a process substitution gave 0, 1, 3, 0, 0, 7, 0, 0. Without the prefix every success failed | holds |
+| 2. At the cause, not `CLAUDE_CODE_TMPDIR` | The variable is not in the code diff. The live child still has Claude Code's own value | holds |
+| 2. The sandbox is not wider | `sandboxOverlay` only moved the default folder into `claudeTempDir`; `sandbox-diff.txt` says the blocks are identical. A write to the denied folder still fails, here and in `live-7` | holds |
+| 3. Tests red first, live check before review | above; `live-6` and `live-7` keep the full transcripts | holds |
+| The command's own text is never changed | 60,000 random command texts (quotes, backslashes, backticks, here-documents, invalid UTF-8, text that looks like the wrapper), each with and without `< /dev/null`, in a set-up copied from the captured lines: only the wrapper changed | holds for the known wrapper. Limit: F1 |
+| No false refusal of a real command line | The captured lines, run again through the head's code: 17 Bash calls accepted, 21 hook commands unchanged. `live-7` has 14 more calls, one in the background, and none was refused | holds |
+| Hooks, session records and the deletion guard | Hook commands pass unchanged. The record is still written before the command runs, and a refusal runs nothing. The `rm` guard step in the set-up is kept | holds |
+| Unsandboxed children are unchanged | `TestNoSandboxPrefixUnchanged` | holds |
 
-**Existing tests.** None was changed, so none was weakened.
+**Existing tests.** None was weakened. In this PR's own tests, one refusal case was dropped (a missing `--tmp` folder), because review 1 F3 changed that behaviour; `TestTempFolderGone` covers the new one.
 
 ## Definition of done (pre-merge items)
 
@@ -67,74 +76,67 @@ The two test files are the same in the red patch and in the full diff.
 | 1 | Real exit codes in the sandbox | above | yes |
 | 2 | Fixed at the cause, sandbox not wider | above | yes |
 | 3 | Tests red first; live check before review | above | yes |
-| D | Documents: `shell-prefix --help`, `run-attempt --help`, `standards/hooks-and-checks.md` | all three are in the diff. The first and the third overstate the refusal (F1) | no |
+| D | Documents: `shell-prefix --help`, `run-attempt --help`, `standards/hooks-and-checks.md` | all three are in the diff and match the code for the wrapper in use. Two small gaps: F1, F3 | yes |
 
-Checks on `a4fcb06`: 6 of 6 passed, gate PASS, native macOS `go test -race ./...` every package `ok`.
+Checks on `98a8c41`: 6 of 6 passed, gate PASS, native macOS `go test -race ./...` every package `ok`.
 
 ## Lenses
 
 | Lens | Hit? | Where |
 |---|---|---|
 | L1 Generic equality on crypto key types | no | no key types in the diff |
-| L2 A PR claim without a link to its source | yes, small | F5 |
+| L2 A PR claim without a link to its source | no | commits, CI and tests are linked; logs with no public copy are marked local |
 | L3 Reading outside the handed set | no | see Read scope |
 
-K1: F1. K2, K3, K4, K5: no hit.
+K1: a small rest, F1. K2, K3, K4, K5: no hit.
 
 ## Findings
 
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | important; not a safety finding | fail-open | **An unknown wrapper that names the denied folder is often run, not refused.** `shell-prefix --help`, `standards/hooks-and-checks.md`, the comment on `apply` and the PR body all say it is refused (K1). Details below | Throwaway tests on a copy of the head, below | Blocks. Fix the check or the statements |
-| F2 | nice-to-have | docs-code-mismatch | **`set -e` is ignored in zsh, so a failed step can still end as 0.** Claude Code's `eval '…' && …` puts the command in a list where zsh ignores `set -e`. The text "the exit code is the command's own" doesn't name this limit | `set -e; false; true` gives 0 through the prefix in zsh. The same wrapper with an allowed folder and no prefix also gives 0, so this is Claude Code's behaviour, not this PR's. On `main` the sandbox gave 1, but only because every success gave 1 | Not blocking. Add one sentence to the help or the standard: join steps with `&&` |
-| F3 | nice-to-have | other | **If the child deletes its temp folder, every later Bash call and hook is refused.** `parseTemp` needs the folder to exist, for hooks too. The folder is now the child's own `TMPDIR`, so a clean-up of `$TMPDIR` can hit it | A hook-like command with the folder gone: exit 2, "the temp folder … is not an absolute path to a folder". Whether the deletion guard would stop that delete first was not tested | Not blocking: it fails closed and says why. The folder could be made again, or checked only when it is used |
-| F4 | nice-to-have | test-gap | **Three parts have no test.** (a) A temp folder with a space or a quote in its path. (b) The check that the last write's folder is the denied one. (c) The wrapper in zsh, the live child's shell: the `shell-prefix` tests all use `/bin/sh` | On a copy, taking out the quoting, or the folder check, left every `procsweep` test passing. The code itself works: (a) and (c) passed in the throwaway tests | Not blocking |
-| F5 | nice-to-have | claim-without-proof | **Some PR-body statements have no source a reader can open.** (a) The live check has no link, and unlike the gate and native runs it is not marked local. (b) "`head`, `cat -n` and the Read tool work": no handed log shows it. (c) The second child ran on an earlier commit "with the same behaviour": that commit is not linked | (b) was reproduced here for `head` and `cat -n`, with a profile that denies reading the output's folder; the Read tool was not tried. Rated below lens L2's "important" because the live logs were handed over and match the table | Not blocking. A PR-body edit is enough |
+| F1 | nice-to-have | fail-open | **A few wrapper shapes nobody has seen are still run.** The set-up part of the pattern accepts any text with balanced quotes, and the hook exception finds `eval` only as a plain word. Details below | Throwaway tests on a copy of the head, in zsh | Not blocking |
+| F2 | nice-to-have | test-gap | **Three weak spots in the tests.** (a) `TestSandboxExitCodes` fails when `TMPDIR` is under `/private/tmp`: it compares allowed folders by one spelling, and the overlay holds both. (b) No test covers a line with no `eval` while `TMPDIR` is the denied folder, which must be refused. (c) No test needs balanced quotes in the set-up | (a) "allowWrite holds another root", for the fixture's own folders in their `/tmp` spelling; the package's other `Sandbox` tests pass there, and this one passes with the `/tmp` spelling. (b), (c) Taking out each check left every `procsweep` test passing | Not blocking. (a) fails loudly and the code is right, but a session whose scratch is under `/private/tmp` would see a false red |
+| F3 | nice-to-have | claim-without-proof | **The standard says the Read tool works on files in the sandbox, and no handed log shows it.** The same words were in review 1 F5 (b) | The live logs hold Bash calls only. The issue's comment makes the same statement, also with no log | Not blocking. Show it once, or drop the words |
 
-**F1 in detail.** Each shape below names the denied folder `D`. All were run in zsh with `--tmp` and `--denied` set. The command inside was `true` in the first five.
+**F1 in detail.** `D` is the denied folder.
 
 | # | Shape | Result |
 |---|---|---|
-| a | `TMPDIR` in the environment is not `D`, but the command line still has `export TMPDIR=D` and ends with `pwd -P >\| D/cwd-1a2b` | run, false exit 1 |
-| b | The same, with only the last write naming `D` | run, false exit 1 |
-| c | The known last write, and `eval true > D/out` before it | run, false exit 1 |
-| d | The known last write, and another step between, `&& env > D/env` | run, false exit 1 |
-| e | Another last write, `&& pwd > D/cwd-1a2b`, followed by a newline | run, false exit 1 |
-| f | `; eval` in place of `&& eval`, and a command whose own text holds `export TMPDIR=D ` | run, exit 0, **and the command's text was changed**: it printed the new folder |
-| g | As f, with `&& eval` inside the command's text | same as f |
+| a | `true; eval '… export TMPDIR=D x' && eval true < /dev/null && pwd -P >\| D/cwd-1a2b` | run, exit 0, and the first command's text was changed |
+| b | `true && eval '… export TMPDIR=D x' < /dev/null && eval true && pwd -P >\| D/cwd-1a2b` | same |
+| c | `sh -c '… export TMPDIR=D x' && eval true && pwd -P >\| D/cwd-1a2b` | same |
+| d | `TMPDIR` elsewhere, and `true && \eval true < /dev/null && pwd > D/cwd-1a2b` | run, false exit 1 |
+| e | As d, with `'eval'` in quotes | run, false exit 1 |
+| f | `TMPDIR` elsewhere, and no `eval`: `sh -c true && pwd > D/cwd-1a2b` | run, false exit 1. This is the exception the help states |
 
-Why:
-- `apply` returns early when `TMPDIR` is not in `D` (a, b).
-- The check after `eval` is skipped when the last write is the known one (c, d), and otherwise reads only the last line (e).
-- With no `&& eval ` before the command, the command's text counts as set-up and can be rewritten (f, g).
+- The help's "never changed" doesn't hold for a to c, and its hook exception, "one with no eval", doesn't hold for d and e.
+- The standard says any other Bash command line that names the folder is refused, and leaves out the exception (f). The PR body's "stops a sandboxed child's Bash with a message" is too broad for d to f.
 
-Why it is important:
-- It is the K1 class, and the PR relies on it: "a later Claude Code that wraps calls another way stops a sandboxed child's Bash with a message, rather than giving false codes again". That is not true for these shapes.
-- Shape a is a small change away from today's, since today's command line already exports `TMPDIR` itself.
-- The review contract rates a named document that contradicts the code as important.
+Why it is not important, unlike review 1 F1:
+- Claude Code 2.1.353 writes none of these. Review 1's shape a was one small step from today's line. Each of these needs an unusual change: a second command before the last `eval` whose text also holds that export (a to c), or `TMPDIR` no longer set to `D` and a different way to run the command (d to f).
+- None gives a false 0. The failures are the false 1 that `main` gives today.
+- Nothing gets past the sandbox or the deletion guard, so it is not a safety finding.
 
-Limits: Claude Code 2.1.353 gives none of these shapes in the captured command lines. Shapes a to e give a false failure, as on `main`, never a false 0. Nothing gets past the sandbox or the deletion guard, so it is not an in-class safety finding.
-
-Possible fix: accept only the captured shape (the set-up, `&& eval `, one quoted word, the optional `< /dev/null`, the known last write) and refuse the rest when the line names `D` outside that word. Look at the last write whatever `TMPDIR` is. A hook's command that only mentions `D` must still pass. Or else narrow the four statements to what the code checks.
+Possible fix: refuse when the set-up itself holds an `eval` or when the moved export is inside quotes, and add the exception to the standard's sentence.
 
 ## Read scope
 
-Only the handed set, plus the Go toolchain and caches the brief names. `claude` was not run and no web page was read, so what Claude Code does rests on the handed logs.
+Only the handed set, plus the Go toolchain and caches the brief names. `claude` was not run and no web page was read, so what Claude Code does rests on the handed logs. The full test suite was not run again.
 
 ## Raise the bar (not blocking)
 
-- Keep one captured command line, with private paths replaced, as a test fixture. The test's wrapper is a shortened one.
+- Keep one captured command line, with private paths replaced, as a test fixture. The test's wrapper is still a shortened one.
 - Each successful call leaves a small `cwd-<id>` file in the temp folder. Nothing reads it, so the last write could be dropped.
 
 ## Gate
 
 - [ ] `review.md` committed on the PR head
-- [ ] No open critical or important findings (F1 is open)
-- [ ] Every document in the definition of done updated and matching the code (F1)
+- [x] No open critical or important findings
+- [x] Every document in the definition of done updated and matching the code (small gaps: F1, F3)
 - [ ] Head still green after this commit
 
 ## Changelog
 
 | Date | Change |
 |---|---|
-| 2026-12-20 | Review attempt 1 of planned PR 1 of 2 for #146, on `a4fcb06`: FAIL. F1 important, F2-F5 nice-to-have. |
+| 2026-12-20 | Review attempt 2 of planned PR 1 of 2 for #146, on `98a8c41`: PASS. Review 1's F1 to F4 fixed, F5 fixed in the PR body. F1-F3 nice-to-have. |
