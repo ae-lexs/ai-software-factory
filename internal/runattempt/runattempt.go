@@ -162,6 +162,11 @@ SessionStart canary runs through the prefix in every session, so no record
 means the prefix was not in effect and the child's Bash went unfollowed. User settings whose env sets CLAUDE_CODE_SHELL_PREFIX, or that
 can't be read, are refused (exit 3) before anything is written. A process
 that leaves its session (setsid) is not found.
+With --sandbox the prefix also keeps the shell's own temp files out of
+/tmp/claude-<uid>, which the sandbox denies (factory#146): TMPDIR, TMPPREFIX
+and the write that ends each Bash call go to OUT/scratch/tmp, so a command's
+exit code is its own (true 0, false 1). The sandbox is no wider for it. See
+factory shell-prefix --help.
 The pre-launch check (factory#210): before the prompt is filled, the launch
 row written or any child started, run-attempt runs the prefix, then every hook
 of the user settings (~/.claude/settings.json) and of OUT/overlay.json, once
@@ -1673,18 +1678,25 @@ func overlayWithoutSandbox(path string) (map[string]json.RawMessage, error) {
 	return top, nil
 }
 
+// claudeTempDir is Claude Code's temp folder for sandboxed commands, which the
+// sandbox denies (#51) and the shell prefix keeps the shell's files out of
+// (#146).
+func claudeTempDir(o Opts) string {
+	if o.ClaudeTemp != "" {
+		return o.ClaudeTemp
+	}
+	return filepath.Join("/tmp", "claude-"+strconv.Itoa(os.Getuid()))
+}
+
 // sandboxOverlay builds the role's sandbox block from the config file's roots
 // and returns the overlay with it added. It writes nothing.
 func sandboxOverlay(f flags, o Opts, cfg *config.Config, top map[string]json.RawMessage) ([]byte, error) {
-	userTemp, claudeTemp := o.UserTemp, o.ClaudeTemp
+	userTemp, claudeTemp := o.UserTemp, claudeTempDir(o)
 	if userTemp == "" {
 		var err error
 		if userTemp, err = perUserTemp(); err != nil {
 			return nil, fail(NotReady, "sandbox: can't read the per-user temp folder: %v", err)
 		}
-	}
-	if claudeTemp == "" {
-		claudeTemp = filepath.Join("/tmp", "claude-"+strconv.Itoa(os.Getuid()))
 	}
 	accountHome := o.AccountHome
 	if accountHome == "" {

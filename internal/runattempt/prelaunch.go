@@ -67,11 +67,23 @@ func wrappers(f flags, o Opts, snap string, soft *time.Time) (map[string]string,
 	if err := errors.Join(e1, e2); err != nil {
 		return nil, fail(Usage, "the shell prefix: %v", err)
 	}
+	temp := ""
+	if f.sandbox != "" {
+		// The shell's temp files go to the attempt's own temp folder: the
+		// sandbox denies Claude Code's, and a denied write there made every
+		// command that succeeded return 1 (#146).
+		t, terr := shellWord(filepath.Join(f.out, "scratch", "tmp"))
+		c, cerr := shellWord(claudeTempDir(o))
+		if err := errors.Join(terr, cerr); err != nil {
+			return nil, fail(Usage, "the shell prefix: %v", err)
+		}
+		temp = " --tmp " + t + " --denied " + c
+	}
 	out := map[string]string{prefixName: `#!/bin/sh
 # Written by factory run-attempt (factory#210): CLAUDE_CODE_SHELL_PREFIX is
 # this file's path alone. Exit 2 blocks the tool call when this runs a hook.
 [ -x ` + b + ` ] || { echo "shell-prefix: refused: the factory binary can't be run; the command was not run (factory#210)" >&2; exit 2; }
-exec ` + b + ` shell-prefix --record ` + d + ` "$@"
+exec ` + b + ` shell-prefix --record ` + d + temp + ` "$@"
 `}
 	if soft == nil {
 		return out, nil
