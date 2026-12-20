@@ -20,7 +20,7 @@ context → spec → split → execute → review → merge → verify → done
 "Read-only" is toward code and infrastructure. Every stage may write its own artifacts (`docs/work/<id>/`, the tracker issue, the manifest).
 
 **Order rules:**
-- Execute owns green checks; review starts only on a green head.
+- Execute owns green checks; review starts on a head green except the late checks (`stages.execute.late_checks`), and the merge waits for every check (#207).
 - Review completes, with `review.md` committed, before the merge. Alexis merges, or the agent does in a run whose prompt from Alexis allows it, under the agent-merge policy (`review.md`, Agent merge; #125). Merges are squash merges; the red-commit proof stays on the PR.
 - Verify happens after the merge.
 - A stage is left through its gate, with `gate_evidence` recorded in the manifest, or sent back by `scripts/manifest.sh reopen`, with `reopened` (the reason, never gate evidence) recorded instead. An item that ends without finishing leaves through `scripts/manifest.sh close-unfinished`, whose evidence is the superseding item or Alexis's recorded decision (#64).
@@ -34,4 +34,5 @@ context → spec → split → execute → review → merge → verify → done
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Order rules: review starts on a head green except the late checks; the merge waits for every check (#207). |
 | 2026-12-11 | Order rules: a pointer to the standing rules in `review.md` (#177). |

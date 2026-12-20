@@ -40,7 +40,9 @@ It evaluates stages.<stage>.exit from factory.yaml, a list of names from a
 fixed set (nothing in the file runs):
   gate-pass         gate-<SHA>.log in the work folder passes gate_log_check
                     (scripts/lib/gate-log.sh, the rule advance and pre-push use)
-  ci-green          scripts/merge-checks.sh REPO SHA exits 0 (one read, no --wait)
+  ci-green          scripts/merge-checks.sh REPO SHA exits 0 (one read, no --wait);
+                    at execute, with --late NAME for each name in
+                    stages.execute.late_checks: those may finish later (#207)
   review-on-head    docs/work/<id>/review.md is in the head commit and its
                     work_item is this item
   no-open-blocking  that review's findings list holds no critical or important
@@ -333,12 +335,16 @@ func strictSubset(a, b []string) bool {
 type Config struct {
 	Exit        map[string][]string // stages.<stage>.exit
 	RetryBudget int                 // stages.execute.retry_budget
+	Late        []string            // stages.execute.late_checks (#207)
 }
 
-// ReadConfig reads stages.execute.exit, stages.review.exit and
-// stages.execute.retry_budget. A missing, empty or non-list exit, an item
-// that is not a known name, a name twice, and a budget that is not a
-// positive integer are errors naming the key (exit 3).
+// ReadConfig reads stages.execute.exit, stages.review.exit,
+// stages.execute.retry_budget and stages.execute.late_checks. A missing,
+// empty or non-list exit, an item that is not a known name, a name twice, and
+// a budget that is not a positive integer are errors naming the key (exit 3).
+// late_checks is optional (absent: none); when set it is a list of check
+// names, each non-empty, not starting with "-", with no tab or line break,
+// none twice, and it is refused on any other stage (#207).
 func ReadConfig(path string) (Config, error) {
 	b, err := os.ReadFile(path) //nolint:gosec // G304: the clone's factory.yaml
 	if err != nil {
@@ -379,6 +385,9 @@ func ReadConfig(path string) (Config, error) {
 	n, ok := v.(int)
 	if !ok || n <= 0 {
 		return Config{}, fmt.Errorf("%s: stages.execute.retry_budget is %v, not a positive whole number", path, v)
+	}
+	if c.Late, err = readLate(path, f.Stages); err != nil {
+		return Config{}, err
 	}
 	c.RetryBudget = n
 	return c, nil
@@ -459,7 +468,7 @@ type Checks interface {
 	// Gate: pass, or the failing name (gate:<target>, gate:no-log, gate:invalid-log).
 	Gate(workDir, sha, repoDir, slug string) (bool, string, error)
 	// CI: pass, or the failing names (ci:<check>, ci-pending:<check>).
-	CI(repo, sha string) (bool, []string, error)
+	CI(repo, sha string, late []string) (bool, []string, error)
 	// Show: the file at sha, and whether it is in that commit.
 	Show(repoDir, sha, path string) ([]byte, bool, error)
 	// HasCommit: nil when sha is a commit in repoDir.
@@ -618,7 +627,12 @@ func run(f flags, o Opts) (string, error) {
 	if err = o.Checks.HasCommit(f.repoDir, f.head); err != nil {
 		return "", fmt.Errorf("--head %s is not a commit in %s: %w", f.head, f.repoDir, err)
 	}
-	obs, err := observe(f, o.Checks, c.Exit[f.stage], head.Repo, item, id)
+	// Only execute's ci-green lets a late check finish later (#207).
+	var late []string
+	if f.stage == "execute" {
+		late = c.Late
+	}
+	obs, err := observe(f, o.Checks, c.Exit[f.stage], late, head.Repo, item, id)
 	if err != nil {
 		return "", err
 	}
@@ -634,7 +648,7 @@ func run(f flags, o Opts) (string, error) {
 
 // observe evaluates the stage's predicates, in factory.yaml's order. A check
 // that can't be read is an error (refused), never a pass.
-func observe(f flags, ch Checks, names []string, repo, item string, id int) (Observation, error) {
+func observe(f flags, ch Checks, names, late []string, repo, item string, id int) (Observation, error) {
 	obs := Observation{Pass: true, Blocking: -1}
 	failed := func(names ...string) {
 		obs.Pass = false
@@ -665,7 +679,7 @@ func observe(f flags, ch Checks, names []string, repo, item string, id int) (Obs
 				failed(cmpOr(name, "gate:invalid-log"))
 			}
 		case "ci-green":
-			ok, failing, err := ch.CI(repo, f.head)
+			ok, failing, err := ch.CI(repo, f.head, late)
 			if err != nil {
 				return obs, fmt.Errorf("CI on the head can't be read: %w", err)
 			}
@@ -761,10 +775,15 @@ func (e Exec) Gate(workDir, sha, repoDir, slug string) (bool, string, error) {
 	return false, "gate:invalid-log", nil
 }
 
-// CI runs scripts/merge-checks.sh REPO SHA once: exit 0 passes; 1 and 3 give
-// the failing and pending checks from its lines; anything else is an error.
-func (e Exec) CI(repo, sha string) (bool, []string, error) {
-	cmd := exec.Command(filepath.Join(e.Clone, "scripts", "merge-checks.sh"), repo, sha) //nolint:gosec,noctx // G204: the clone's own script
+// CI runs scripts/merge-checks.sh REPO SHA once, with --late NAME for each
+// late check (#207): exit 0 passes; 1 and 3 give the failing and pending
+// checks from its lines; anything else is an error.
+func (e Exec) CI(repo, sha string, late []string) (bool, []string, error) {
+	args := []string{repo, sha}
+	for _, n := range late {
+		args = append(args, "--late", n)
+	}
+	cmd := exec.Command(filepath.Join(e.Clone, "scripts", "merge-checks.sh"), args...) //nolint:gosec,noctx // G204: the clone's own script
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -784,8 +803,8 @@ func (e Exec) CI(repo, sha string) (bool, []string, error) {
 
 // CIFailing reads merge-checks.sh's lines (name, verdict, completed_at,
 // latest, tab-separated): FAILED and FAILED-THEN-PASSED are ci:<name>,
-// pending is ci-pending:<name>, and a summary saying no check runs yet is
-// ci-pending:no-check-runs.
+// pending is ci-pending:<name>, "pending (late)" is none (#207), and a summary
+// saying no check runs yet is ci-pending:no-check-runs.
 func CIFailing(out string) []string {
 	var names []string
 	for _, l := range strings.Split(out, "\n") {
@@ -836,4 +855,38 @@ func script(clone, name string, args ...string) error {
 		return fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(stderr.String()))
 	}
 	return nil
+}
+
+// readLate reads stages.execute.late_checks (#207): the checks execute's CI
+// wait doesn't hold for. Absent is none; anything not a list of names is
+// refused, and so is the key on any other stage, where nothing reads it.
+func readLate(path string, st map[string]map[string]any) ([]string, error) {
+	for s, m := range st {
+		if _, ok := m["late_checks"]; ok && s != "execute" {
+			return nil, fmt.Errorf("%s: stages.%s.late_checks is set; only stages.execute.late_checks is read", path, s)
+		}
+	}
+	v, ok := st["execute"]["late_checks"]
+	if !ok {
+		return nil, nil
+	}
+	const key = "stages.execute.late_checks"
+	items, ok := v.([]any)
+	if !ok {
+		return nil, fmt.Errorf("%s: %s is %v, not a list of check names", path, key, v)
+	}
+	var late []string
+	for _, it := range items {
+		name, ok := it.(string)
+		switch {
+		case !ok || name == "":
+			return nil, fmt.Errorf("%s: %s holds %v, not a check name", path, key, it)
+		case strings.HasPrefix(name, "-") || strings.ContainsAny(name, "\t\r\n"):
+			return nil, fmt.Errorf("%s: %s holds %q: a check name doesn't start with - or hold a tab or line break", path, key, name)
+		case slices.Contains(late, name):
+			return nil, fmt.Errorf("%s: %s names %s twice", path, key, name)
+		}
+		late = append(late, name)
+	}
+	return late, nil
 }

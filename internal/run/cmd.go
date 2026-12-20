@@ -42,7 +42,8 @@ and releases it after the child exits. Execute: a new child for the first attemp
 run; after a review FAIL, continuation.Decide picks a continued child
 (run-attempt --resume U) or a fresh one (D5, rule 7 b). After it, the
 coordinator runs the D9 check, gate-check.sh --repo, waits for the head's
-checks (merge-checks.sh --wait), then factory iteration itself (D7); a pass
+checks (merge-checks.sh --wait --late NAME for each of
+stages.execute.late_checks, so test-macos may still be pending), then factory iteration itself (D7); a pass
 advances the manifest to review. Review: the D9 check, the handed set
 (factory review-folder, with the PR body's link check in checks/), a new
 reviewer child with --no-session-persistence, its review.md committed on the

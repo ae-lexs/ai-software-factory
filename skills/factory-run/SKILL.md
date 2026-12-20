@@ -41,7 +41,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 |---|---|---|
 | context | an item is marked `needs-human-approval` | the checks pass |
 | spec | the spec raises a decision nobody has made | every decision is cited: to an ADR, the plan, or an answer Alexis recorded on the issue (attributed and dated) |
-| execute | a fix would weaken a check, change scope, or attempt 2's review found an in-class safety finding (park the item; `stages/review.md`, Standing rules) | the checks are green on the head |
+| execute | a fix would weaken a check, change scope, or attempt 2's review found an in-class safety finding (park the item; `stages/review.md`, Standing rules) | the checks are green on the head, except the late checks (`stages.execute.late_checks`), which may still be pending but not failed; the merge waits for them (#207) |
 | review | **always**: Alexis merges, unless Alexis's prompt for the run allows an agent merge (`stages/review.md`, Agent merge; #125) | never |
 | verify | a paid or live action is needed, a check failed, or a flaky check needs accepting (`scripts/merge-checks.sh` exit 1 with `FAILED-THEN-PASSED`: Alexis names the issue that tracks it) | the verify report needs no deploy and `scripts/merge-checks.sh <repo> <merge sha> --wait` exits 0 (a job cancelled in the runner queue whose re-run passed exits 0 with a `capacity:` note, recorded in the verify report, #200) |
 
@@ -73,6 +73,7 @@ Run them in order. Any step that fails: stop, print the status view (end of this
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Execute row: green on the head except the late checks (#207). |
 | 2026-12-14 | Verify row: a job cancelled in the runner queue whose re-run passed exits 0 with a capacity note (factory#200). |
 | 2026-12-13 | Hand sessions keep rule 7 (a); the queue loop is `factory run` (factory#141 D13). |
 | 2026-12-12 | Step 1: `scripts/queue.sh --leaf` refuses a parent, naming its children; only leaf items run (factory#141). |

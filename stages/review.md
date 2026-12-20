@@ -5,7 +5,7 @@
 **Order rule.** Review completes, with `docs/work/<id>/review.md` committed to the PR branch, **before the merge**. A merge without a committed review artifact is a process failure; it happened once, in RMP #34.
 
 ## Inputs
-- The pull request, **on a green head**: review starts only after execute's gate (Alexis, 2026-11-29). The diff, the ticket and the manifest.
+- The pull request, **on a head green except the late checks**: review starts only after execute's gate (Alexis, 2026-11-29), whose wait lets the late checks (`test-macos`) finish later; the merge waits for every check (#207). The diff, the ticket and the manifest.
 
 ## Outputs
 - **`docs/work/<id>/review.md`**, committed to the PR branch:
@@ -47,7 +47,7 @@
 
 **Agent merge** (Alexis, 2026-12-05, #125; replaces the 2026-11-29 "planned change, not active"). Only in a run whose prompt from Alexis allows it, as the agent identity (write access, no admin, no bypass; #105). Otherwise Alexis merges.
 - **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold:
-  - all required checks are green on the head;
+  - all required checks are green on the head, the late checks included: execute's wait lets `stages.execute.late_checks` (`test-macos`) finish later, the merge doesn't (`merge-checks.sh` with no `--late`; branch protection's required checks also hold the merge on GitHub's side; #207);
   - the branch is up to date with `main`;
   - a fresh-context review is committed as `review.md`, and its findings meet the landing condition below (Standing rules): it passes at attempt 1; from review attempt 2 on, nothing critical and no in-class safety finding;
   - the PR description passes the link check: the public-artifact check, and every claim links its source (lens L2);
@@ -97,6 +97,8 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Inputs: the pull request on a head green except the late checks (#207 review 1 F2). |
+| 2026-12-14 | Agent merge: every check green, the late checks included; execute's wait may pass with `test-macos` still pending, the merge waits for it (orchestrator, 2026-12-14, #207). |
 | 2026-12-14 | Permissions: inside `factory run` the review commit sits on the reviewed head, and the agent merge refuses a head that moved after the review (factory#201, #141 review 2 N1). |
 | 2026-12-13 | Permissions: inside `factory run` the reviewer is a new child with no session persistence, and the coordinator commits its review.md (factory#141 D13). |
 | 2026-12-12 | Context loaded: the handed set (`factory review-folder`, `stages.review.scope`); Permissions: the review overlay and the sandboxed launch (factory#140, #82 D7). |
