@@ -32,7 +32,11 @@ type Exec struct {
 	Phase   string
 	Started time.Time
 	Reports string // FACTORY_REPORTS, for the prompts' run report field
-	Deny    string // PUBLIC_ARTIFACT_DENY_FILE, for the merge's link check
+	// Deny is PUBLIC_ARTIFACT_DENY_FILE, resolved once from the local config
+	// (Main checks it is a readable file). Every command that checks or posts
+	// a comment gets it through denyEnv, never from the coordinator's own
+	// environment (#215 b).
+	Deny string
 	// AgentMerge is the run's --agent-merge, carried in every row and
 	// comment the loop writes itself (D8).
 	AgentMerge bool
@@ -68,7 +72,12 @@ func shEnv(dir string, extra []string, name string, args ...string) (string, str
 
 // must runs a command that has to exit 0; anything else is an error naming it.
 func must(dir, name string, args ...string) (string, error) {
-	out, errs, code, err := sh(dir, name, args...)
+	return mustEnv(dir, nil, name, args...)
+}
+
+// mustEnv is must with extra environment entries.
+func mustEnv(dir string, extra []string, name string, args ...string) (string, error) {
+	out, errs, code, err := shEnv(dir, extra, name, args...)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", filepath.Base(name), err)
 	}
@@ -86,6 +95,12 @@ func first(a []string) string {
 }
 
 func (e *Exec) script(name string) string { return filepath.Join(e.Clone, "scripts", name) }
+
+// denyEnv is the environment entry for public-artifact-check.sh, run on its
+// own or through tracker-gh.sh comment: the config's deny file. A process
+// environment that sets PUBLIC_ARTIFACT_DENY_FILE too doesn't change it
+// (exec.Cmd uses the last of duplicate keys).
+func (e *Exec) denyEnv() []string { return []string{"PUBLIC_ARTIFACT_DENY_FILE=" + e.Deny} }
 
 // Now is the wall clock, in UTC.
 func (e *Exec) Now() time.Time { return time.Now().UTC() }
@@ -456,7 +471,7 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 	// The checks the reviewer can't run (#51 D-B a): the gate log of the head
 	// when there is one, and the PR body's link check (review 1 F7).
 	link := filepath.Join(base, "link-check-"+head[:7]+".txt")
-	lo, le, _, lerr := shEnv(e.Clone, []string{"PUBLIC_ARTIFACT_DENY_FILE=" + e.Deny}, e.script("public-artifact-check.sh"), body)
+	lo, le, _, lerr := shEnv(e.Clone, e.denyEnv(), e.script("public-artifact-check.sh"), body)
 	if lerr != nil {
 		return head, Launch{}, lerr
 	}
@@ -620,7 +635,7 @@ func (e *Exec) Merge(it Item, reviewed, head string) error {
 	if werr := os.WriteFile(f, []byte(body), 0o600); werr != nil {
 		return werr
 	}
-	_, errs, code, lerr := shEnv(e.Clone, []string{"PUBLIC_ARTIFACT_DENY_FILE=" + e.Deny}, e.script("public-artifact-check.sh"), f)
+	_, errs, code, lerr := shEnv(e.Clone, e.denyEnv(), e.script("public-artifact-check.sh"), f)
 	if lerr != nil {
 		return fmt.Errorf("the PR body's link check can't run: %w", lerr)
 	}
@@ -675,18 +690,38 @@ func (e *Exec) reviewCommitOnly(it Item, reviewed, head string) error {
 	return nil
 }
 
+// localPathRE is a local path in a park reason: an absolute path ("/" then a
+// name, then at least one more "/"), or one under ~/, at the start or after
+// any character that is not part of a name or a path (review 1 F3: "[",
+// "{", "<", ",", ":", non-ASCII, as the check's own patterns allow). It ends
+// at a space, a quote, a backtick, "|", ",", ";" or a closing bracket. A
+// URL's "//" is not one (its second "/" follows a "/"), nor is origin/main
+// (its "/" follows a name).
+var localPathRE = regexp.MustCompile("(^|[^A-Za-z0-9_./~])(/[A-Za-z0-9._-]+(?:/[^\\s`'\"|,;)\\]}>»]*)+|~/[^\\s`'\"|,;)\\]}>»]*)")
+
+// publicWhy is why with each local path replaced by <local path>, for the
+// park comment, a public artifact (#215: a run-attempt refusal names the
+// clone, a git error a worktree, and the public-artifact check refused the
+// whole comment, which stopped the line). The run (park) row keeps why as
+// it is. The check still runs on the comment: a private name from the deny
+// file is not replaced, and still refuses it.
+func publicWhy(why string) string { return localPathRE.ReplaceAllString(why, "${1}<local path>") }
+
 // Park posts why on the issue (tracker-gh.sh comment, which runs the public
-// check first) and writes the run (park) log row.
+// check first, with the config's deny file; local paths in why replaced,
+// publicWhy) and writes the run (park) log row, with why as it is. A deny
+// file that can't be read fails the check closed: nothing is posted and no
+// row is written.
 func (e *Exec) Park(it Item, why string) error {
 	f := filepath.Join(e.Scratch, strconv.Itoa(it.ID), "park.md")
 	if err := os.MkdirAll(filepath.Dir(f), 0o750); err != nil {
 		return err
 	}
-	text := parkText(e.Phase, e.Started.Format(time.RFC3339), e.AgentMerge, why)
+	text := parkText(e.Phase, e.Started.Format(time.RFC3339), e.AgentMerge, publicWhy(why))
 	if err := os.WriteFile(f, []byte(text), 0o600); err != nil {
 		return err
 	}
-	if _, err := must(e.Clone, e.script("tracker-gh.sh"), "comment", e.Repo, strconv.Itoa(it.ID), f); err != nil {
+	if _, err := mustEnv(e.Clone, e.denyEnv(), e.script("tracker-gh.sh"), "comment", e.Repo, strconv.Itoa(it.ID), f); err != nil {
 		return err
 	}
 	_, err := must(e.Clone, e.script("manifest.sh"), "log", it.Path, "run (park)", e.flag()+" "+why)
