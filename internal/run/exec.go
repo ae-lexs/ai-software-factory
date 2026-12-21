@@ -402,6 +402,11 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 		return head, Launch{}, err
 	}
 	base := filepath.Join(e.Scratch, strconv.Itoa(it.ID))
+	// A run can start at review (the item parked there in an earlier run):
+	// then no execute in this run has made the item's folder.
+	if merr := os.MkdirAll(base, 0o750); merr != nil {
+		return head, Launch{}, merr
+	}
 	body := filepath.Join(base, "pr-body-"+head[:7]+".md")
 	b, err := must(e.RepoDir, "gh", "pr", "view", pr, "--json", "body", "-q", ".body")
 	if err != nil {
