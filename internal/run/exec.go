@@ -29,9 +29,10 @@ type Exec struct {
 	Repo    string // OWNER/REPO
 	RepoDir string // the target repo's clone
 	Scratch string // this run's folder, under FACTORY_SCRATCH_ROOT
-	// ReviewRoot is where review-folder makes the handed sets: a folder of its
-	// own outside FACTORY_SCRATCH_ROOT, which review-folder refuses as a root
-	// and the reviewer's overlay denies (newReviewRoot). Empty: no review.
+	// ReviewRoot is where review-folder makes the handed sets and the
+	// reviewer's run-attempt OUT: a folder of its own under the account's home,
+	// outside every root the reviewer sandbox denies (newReviewRoot). Empty:
+	// no review.
 	ReviewRoot string
 	Phase      string
 	Started    time.Time
@@ -274,8 +275,18 @@ func (e *Exec) outDir(it Item, stage string) (string, error) {
 	}
 }
 
-// reviewOut (red: a stub).
-func (e *Exec) reviewOut(it Item) (string, error) { return e.outDir(it, "review") }
+// reviewOut is a new OUT for the reviewer's run-attempt, in the review root:
+// it holds the child's scratch, a sandbox write root, which may not sit in
+// the coordinator scratch.
+func (e *Exec) reviewOut(it Item) (string, error) {
+	base := filepath.Join(e.ReviewRoot, strconv.Itoa(it.ID))
+	for k := 1; ; k++ {
+		d := filepath.Join(base, fmt.Sprintf("out-review-%d", k))
+		if _, err := os.Lstat(d); errors.Is(err, os.ErrNotExist) {
+			return d, os.MkdirAll(d, 0o750)
+		}
+	}
+}
 
 // Execute launches the executor child.
 func (e *Exec) Execute(it Item, prompt, s string, resume bool) (Launch, error) {
@@ -455,7 +466,7 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 	if err != nil {
 		return head, Launch{}, err
 	}
-	out, err := e.outDir(it, "review")
+	out, err := e.reviewOut(it)
 	if err != nil {
 		return head, Launch{}, err
 	}

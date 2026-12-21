@@ -69,9 +69,10 @@ placeholder) is removed and its number used again. run-attempt checks the
 prompt before the launch. After a child, the run records the manifest: its pr,
 when null, from the open pull request whose head is the branch, and a run
 (record) row with the head and the commits since main. Review: the D9 check, the handed set
-(factory review-folder, with the PR body's link check in checks/; made in
-the run's review root, a new folder in the system temp folder: one inside
-FACTORY_SCRATCH_ROOT is refused at start, as review-folder refuses it), a new
+(factory review-folder, with the PR body's link check in checks/; it and
+the reviewer's run-attempt OUT are made in the run's review root, a new
+folder in ~/.cache/ai-software-factory/review/, outside every root the
+reviewer sandbox denies; one in FACTORY_SCRATCH_ROOT is refused at start), a new
 reviewer child with --no-session-persistence, its review.md committed on the
 reviewed head and pushed without force (a branch that moved during the review
 parks the item, nothing committed), then factory iteration; a FAIL reopens to
@@ -357,21 +358,31 @@ func readableFile(path string) string {
 	return ""
 }
 
-// newReviewRoot makes the run's review root, a new folder in the system's
-// temp folder (os.TempDir). review-folder refuses a root in
-// FACTORY_SCRATCH_ROOT (its overlay denies that to the reviewer), so a temp
-// folder there (TMPDIR set to a session's scratch) is refused here, before
-// anything is claimed, and the folder is removed again.
+// newReviewRoot makes the run's review root, a new folder in
+// ~/.cache/ai-software-factory/review/. The reviewer sandbox denies the
+// coordinator scratch, the notes repo, the factory clone, the per-user temp
+// folder (on Linux, /tmp) and Claude Code's /tmp/claude*, and refuses a
+// handed set or a write root in any of them; the home folder is none of
+// those. A root that still lands in FACTORY_SCRATCH_ROOT (a home there) is
+// refused here, before anything is claimed, and removed again.
 func newReviewRoot(scratchRoot string, started time.Time) (string, error) {
-	root, err := os.MkdirTemp("", "factory-review-"+started.Format("20060102T150405Z")+"-")
+	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("the review root can't be made: %w", err)
+	}
+	base := filepath.Join(home, ".cache", "ai-software-factory", "review")
+	if err = os.MkdirAll(base, 0o700); err != nil {
+		return "", fmt.Errorf("the review root can't be made: %w", err)
+	}
+	root, err := os.MkdirTemp(base, "run-"+started.Format("20060102T150405Z")+"-")
+	if err != nil {
+		return "", fmt.Errorf("the review root can't be made: %w", err)
 	}
 	for _, s := range []string{scratchRoot, resolved(scratchRoot)} {
 		for _, r := range []string{root, resolved(root)} {
 			if rel, rerr := filepath.Rel(s, r); rerr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				_ = os.Remove(root)
-				return "", fmt.Errorf("the review root %s is in FACTORY_SCRATCH_ROOT %s (the temp folder is TMPDIR=%s): review-folder would refuse every review", root, scratchRoot, os.TempDir())
+				return "", fmt.Errorf("the review root %s is in FACTORY_SCRATCH_ROOT %s (HOME=%s): review-folder would refuse every review", root, scratchRoot, home)
 			}
 		}
 	}
