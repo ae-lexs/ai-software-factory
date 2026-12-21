@@ -284,11 +284,11 @@ func (e *Exec) reviewPrompt(it Item, n int, folder string) (string, error) {
 	}
 	var parts []string
 	for _, p := range []string{"spec.md", "pr-body.md", "diff.patch", "head/", "earlier/", "checks/"} {
-		if _, serr := os.Stat(filepath.Join(folder, p)); serr == nil {
+		if _, serr := os.Stat(filepath.Join(folder, p)); serr == nil { //nolint:gosec // G703: the handed set factory review-folder just built
 			parts = append(parts, p)
 		}
 	}
-	_, lerr := os.Stat(filepath.Join(folder, "head", "standards", "review-lenses.md"))
+	_, lerr := os.Stat(filepath.Join(folder, "head", "standards", "review-lenses.md")) //nolint:gosec // G703: as above
 	in := prompt.Review{
 		Frontmatter: st.frontmatter, Repo: e.Repo, ID: it.ID, Title: title, Attempt: n, PromptID: st.id,
 		Previous: st.previous, Entered: st.entered, Created: st.created, Folder: folder, Parts: parts,

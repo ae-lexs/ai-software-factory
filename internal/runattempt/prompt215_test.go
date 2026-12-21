@@ -121,9 +121,11 @@ func TestSessionCheckNeedsAStoredPrompt(t *testing.T) {
 func TestRefusedLaunchIsNotAnAttempt(t *testing.T) {
 	for name, setup := range map[string]func(t *testing.T, f *fx){
 		"prompt check": func(t *testing.T, f *fx) {
+			t.Helper()
 			write(t, f.prompt, promptTmpl+"\n## Steps\n\n1. \n", 0o600)
 		},
 		"session check": func(t *testing.T, f *fx) {
+			t.Helper()
 			m := filepath.Join(filepath.Dir(f.prompt), "manifest.md")
 			write(t, m, strings.Replace(readFile(t, m), "entered: 2026-12-12T00:00:00Z", "entered: 2026-12-12T00:00:01Z", 1), 0o600)
 		},

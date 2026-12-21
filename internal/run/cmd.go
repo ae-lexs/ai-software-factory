@@ -119,11 +119,14 @@ func parse(a []string) (args, error) {
 		seen[k] = true
 		switch k {
 		case "--render", "--manifest", "--out":
-			if i+1 >= len(a) || a[i+1] == "" {
+			if i+1 >= len(a) {
 				return r, fmt.Errorf("%s needs a value", k)
 			}
 			i++
 			v := a[i] //nolint:gosec // G602: i < len(a), checked above
+			if v == "" {
+				return r, fmt.Errorf("%s needs a value", k)
+			}
 			switch k {
 			case "--manifest":
 				r.manifest = v
