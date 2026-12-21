@@ -31,7 +31,7 @@ type Exec struct {
 	Scratch string // this run's folder, under FACTORY_SCRATCH_ROOT
 	Phase   string
 	Started time.Time
-	Reports string // FACTORY_REPORTS, for the prompts' run report field
+	Reports string // FACTORY_REPORTS, where the run report goes
 	// Deny is PUBLIC_ARTIFACT_DENY_FILE, resolved once from the local config
 	// (Main checks it is a readable file). Every command that checks or posts
 	// a comment gets it through denyEnv, never from the coordinator's own
@@ -207,68 +207,6 @@ func prompts(dir, stage string) ([]string, error) {
 	return out, nil
 }
 
-// fill sets the compiled prompt's fields; Ran in session stays the
-// placeholder, which run-attempt fills with the child's id.
-func fill(path, stage, prev, continues, report, goal string) error {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: the prompt factory-new just wrote
-	if err != nil {
-		return err
-	}
-	if prev == "" {
-		prev = "none"
-	}
-	if continues == "" {
-		continues = "none"
-	}
-	s := string(b)
-	for _, r := range [][2]string{
-		{"**Issued by:** <who>,", "**Issued by:** factory run (the coordinator),"},
-		{"`<path where the run report must be written>`", "`" + report + "`"},
-		{"`<previous prompt, or none>`", "`" + prev + "`"},
-		{"`<continued prompt, or none>`", "`" + continues + "`"},
-		{"<One paragraph: the outcome, and where the run stops (for example \"stop before merge\").>", goal},
-		{"- Where commits go (direct to `main`, or a PR branch from `main`).", "- Commits go to the item's PR branch (the manifest's `branch`): push HEAD to it; never to `main`."},
-		{"<status view on screen; full report to the named path>", "status view; the coordinator writes the run report"},
-	} {
-		if strings.Count(s, r[0]) != 1 {
-			return fmt.Errorf("%s: the template field %q is not there exactly once", path, r[0])
-		}
-		s = strings.Replace(s, r[0], r[1], 1)
-	}
-	return os.WriteFile(path, []byte(s), 0o600) //nolint:gosec // G703: the prompt factory-new wrote
-}
-
-// Prompt writes the next prompt-<stage>-<n>.md with factory-new and fills it.
-func (e *Exec) prompt(it Item, stage, continues, goal string) (string, error) {
-	dir := filepath.Dir(it.Path)
-	before, err := prompts(dir, stage)
-	if err != nil {
-		return "", err
-	}
-	out, err := must(e.Clone, e.script("factory-new.sh"), "compiled-prompt", fmt.Sprintf("%s#%d", e.Repo, it.ID), "stage="+stage)
-	if err != nil {
-		return "", err
-	}
-	path := strings.TrimSpace(out)
-	prev := ""
-	if len(before) > 0 {
-		prev = before[len(before)-1]
-	}
-	// Continues names the prompt as prompt-execute-<n>, the form
-	// session-check reads (review 1 F3).
-	if continues != "" {
-		continues = strings.TrimSuffix(filepath.Base(continues), ".md")
-	}
-	report := filepath.Join(e.Reports, (Report{Phase: e.Phase, Started: e.Started}).Name())
-	return path, fill(path, stage, prev, continues, report, goal)
-}
-
-// Prompt is the executor's compiled prompt.
-func (e *Exec) Prompt(it Item, s, continues string) (string, error) {
-	goal := fmt.Sprintf("Execute attempt for #%d inside factory run (phase %s): implement the spec on the issue, test first; if docs/work/%d/review.md on the branch has open findings, fix them. Commit red, then green, push HEAD to the branch, open the PR if there is none, and stop. The coordinator runs the gate, the checks and the review.", it.ID, e.Phase, it.ID)
-	return e.prompt(it, "execute", continues, goal)
-}
-
 func (e *Exec) worktree(it Item) (string, error) {
 	if w := e.worktrees[it.ID]; w != "" {
 		return w, nil
@@ -351,7 +289,8 @@ func (e *Exec) Execute(it Item, prompt, s string, resume bool) (Launch, error) {
 		"--run-started", e.Started.Format(time.RFC3339), who, s, out)
 }
 
-// Head is origin/<branch> after a fetch.
+// Head is origin/<branch> after a fetch; it records the manifest from git
+// and GitHub (record).
 func (e *Exec) Head(it Item) (string, error) {
 	br, err := e.get(it, "branch")
 	if err != nil {
@@ -361,7 +300,15 @@ func (e *Exec) Head(it Item) (string, error) {
 		return "", ferr
 	}
 	out, err := must(e.RepoDir, "git", "rev-parse", "--verify", "origin/"+br+"^{commit}")
-	return strings.TrimSpace(out), err
+	if err != nil {
+		return "", err
+	}
+	head := strings.TrimSpace(out)
+	// The child never writes the manifest: the parent records it (#215).
+	if rerr := e.record(it, br, head); rerr != nil {
+		return "", fmt.Errorf("the manifest can't be recorded from git and GitHub: %w", rerr)
+	}
+	return head, nil
 }
 
 // needsGateLog is scripts/manifest.sh needs-gate-log on the item's manifest:
@@ -485,8 +432,7 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 		return head, Launch{}, err
 	}
 	folder = strings.TrimSpace(folder)
-	goal := fmt.Sprintf("Review attempt %d of #%d inside factory run: review the handed set in this folder (spec.md, pr-body.md, diff.patch, head/, earlier/, checks/) against stages/review.md, and write out/review.md from the review template, with the findings list. Read nothing outside the handed set.", n, it.ID)
-	p, err := e.prompt(it, "review", "", goal)
+	p, err := e.reviewPrompt(it, n, folder)
 	if err != nil {
 		return head, Launch{}, err
 	}

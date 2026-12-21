@@ -121,6 +121,15 @@ type prelaunch struct {
 	settings                 []string // the settings files the child loads
 	env                      []string // the child's environment
 	dir                      string   // where the commands run; "" for workdir
+	// note writes one line to the attempt's pre-launch log (#215 done-when
+	// 7); nil writes nothing.
+	note func(format string, a ...any)
+}
+
+func (p prelaunch) notef(format string, a ...any) {
+	if p.note != nil {
+		p.note(format, a...)
+	}
 }
 
 // hook is one hook command of a settings file.
@@ -159,6 +168,7 @@ func (p prelaunch) check(ctx context.Context) error {
 	if err := requireGuard(hooks, p.settings); err != nil {
 		return refuse("%v", err)
 	}
+	p.notef("deletion guard: %s is in a PreToolUse group that covers Bash", guardName)
 	token := "prelaunch-" + p.id
 	r, err := p.run(ctx, "printf %s '"+token+"'", nil, hookTimeout)
 	switch {
@@ -169,10 +179,12 @@ func (p prelaunch) check(ctx context.Context) error {
 	case r.stdout != token:
 		return refuse("the shell prefix %s did not run the command it was given (%s)", p.prefix, r)
 	}
+	p.notef("prefix: %s ran a command and recorded its session (%s)", p.prefix, r)
 	for _, h := range hooks {
 		if err := p.checkHook(ctx, h); err != nil {
 			return refuse("the %s hook %s (%s): %v", h.event, h.command, h.file, err)
 		}
+		p.notef("hook: %s %s (%s): gave its expected answer", h.event, h.command, h.file)
 		if !h.isGuard() {
 			continue
 		}
@@ -187,6 +199,7 @@ func (p prelaunch) check(ctx context.Context) error {
 		if err := bare.checkHook(ctx, h); err != nil {
 			return refuse("the %s hook %s (%s), run without the settings' env: %v", h.event, h.command, h.file, err)
 		}
+		p.notef("deletion guard: %s (%s) denied the planted delete from / and without the settings' env too", h.command, h.file)
 	}
 	return nil
 }

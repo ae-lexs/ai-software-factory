@@ -64,8 +64,9 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
                    non-empty list of rules; no permissions.ask; defaultMode
                    absent or dontAsk
   --workdir DIR    the child's own worktree (not the clone, nor inside it)
-  --out DIR        the attempt's folder: gets snapshot/, sessions/ and, if
-                   accepted, result.json; refused if it already holds any
+  --out DIR        the attempt's folder: gets snapshot/, sessions/,
+                   prelaunch.log and, if accepted, result.json; refused if it
+                   already holds any
   --deny-file FILE the child's PUBLIC_ARTIFACT_DENY_FILE: a copy the child can
                    read (factory#140: a review folder's deny.txt, since a
                    sandboxed reviewer can't read the notes repo). Refused
@@ -197,6 +198,25 @@ more times per attempt than the child runs it. Not covered: another user hook
 that such an invalid value drops (only the guard is copied); hooks of plugins
 and managed settings; and the sandbox, which the check runs outside of. OUT's
 path can't hold " -", where Claude Code splits the prefix (exit 2).
+The prompt check and the session check (factory#215), after the pre-launch
+check and before the launch row, whoever called run-attempt: the prompt
+check (internal/prompt) refuses, exit 3 naming each problem, a prompt with an
+empty section or list item, a template comment, a placeholder (<text>, other
+than the one Ran in session placeholder), an absolute or home path outside
+the child's roots (DIR; with --sandbox reviewer also DIR's parent, the
+handed set), a relative path that leaves DIR, or a backticked command of two
+or more words that no Bash allow rule of the overlay gives. A quoted spec (the
+"> " lines of the ## Spec section) is the issue's own text and is not
+checked. Then run-attempt writes U into the prompt and runs factory
+session-check: for prompt-execute-<n>.md, --attempt MANIFEST U, MANIFEST the
+prompt folder's manifest.md (--manifest must name that file); for
+prompt-review-<n>.md, the next lower review prompt (or none) and U. A prompt
+of any other name is refused. A session check that fails puts the prompt back
+as it was, exit 3. Neither refusal writes a launch row, so a refused launch is
+not an attempt: the cap and the next attempt's number don't move.
+OUT/prelaunch.log keeps every check's line, the prefix, each hook, the
+deletion guard, the prompt check and the session check, and the outcome last
+(refused, or passed with U); a log that can't be written is exit 3.
 Targets (target_minutes, run.item_target_minutes) are not
 enforced: they are flow.csv's over_target columns.
 
@@ -205,8 +225,8 @@ file only (never the caller's environment) and check it is a readable regular
 file; check the clone is on main, clean, level
 with origin/main after a fetch, and has bin/factory; add a detached worktree
 of main at OUT/snapshot with the clone's bin/factory and the attempt's two
-wrappers, read-only; pick a session id U; run the pre-launch check; write U
-into the prompt; run, in DIR, with the prompt on stdin:
+wrappers, read-only; pick a session id U; run the pre-launch check and the
+prompt check; write U into the prompt; run the session check; run, in DIR, with the prompt on stdin:
   claude -p --session-id U (--resume U to continue) --output-format json --settings OVERLAY
     --permission-mode dontAsk --permission-prompts none
     --setting-sources user --strict-mcp-config --tools TOOLS
@@ -225,7 +245,8 @@ not start, exited non-zero, printed no or unreadable JSON (one object, no
 duplicate key), a session_id other than U, or is_error true; or result.json
 appeared during the attempt; nothing is recorded. Exit 2: usage or a bad
 input. Exit 3: not ready (the clone, a failed fetch, the config, the deny
-file, the snapshot, the user settings, the pre-launch check, the session sweep), or (factory) the
+file, the snapshot, the user settings, the pre-launch check, the prompt check,
+the session check, the session sweep), or (factory) the
 clone's pin differs from this binary's.
 `
 
@@ -526,16 +547,18 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if err != nil {
 		return "", "", err
 	}
-	// Before the prompt is filled and the launch row written: a refusal here
-	// is not an attempt (#210).
-	pre := prelaunch{
-		prefix: set["CLAUDE_CODE_SHELL_PREFIX"], rec: rec, workdir: f.workdir, id: id, clockCmd: clockCmd, env: env,
-		settings: []string{user, settings},
-	}
-	if err = pre.check(ctx); err != nil {
+	// Before the launch row is written: a refusal here is not an attempt
+	// (#210), and every check's result goes to OUT/prelaunch.log (#215).
+	lf, err := openPreLog(f.out)
+	if err != nil {
 		return "", "", err
 	}
-	filled, err := fillPrompt(f.prompt, prompt, id)
+	defer func() { _ = lf.Close() }()
+	n := &noter{w: lf}
+	filled, err := prelaunchChecks(ctx, f, n, prelaunch{
+		prefix: set["CLAUDE_CODE_SHELL_PREFIX"], rec: rec, workdir: f.workdir, id: id, clockCmd: clockCmd, env: env,
+		settings: []string{user, settings}, note: n.notef,
+	}, prompt, id)
 	if err != nil {
 		return "", "", err
 	}
@@ -557,6 +580,53 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 		return "", "", err
 	}
 	return id, f.out, nil
+}
+
+// prelaunchChecks runs, in order, the prefix and hook check (#210, #212),
+// the prompt check, the fill, and the session check (#215), each line to the
+// pre-launch log, and the outcome last. A session check that refuses puts the
+// prompt back as it was. It returns the filled prompt.
+func prelaunchChecks(ctx context.Context, f flags, n *noter, pre prelaunch, prompt, id string) (string, error) {
+	filled, err := func() (string, error) {
+		if err := pre.check(ctx); err != nil {
+			return "", err
+		}
+		if err := checkPromptText(f, prompt, n); err != nil {
+			return "", err
+		}
+		filled, err := fillPrompt(f.prompt, prompt, id)
+		if err != nil {
+			return "", err
+		}
+		if err := sessionCheck(ctx, f, id, n); err != nil {
+			if rerr := restorePrompt(f.prompt, prompt); rerr != nil {
+				return "", errors.Join(err, rerr)
+			}
+			return "", err
+		}
+		return filled, nil
+	}()
+	if err != nil {
+		n.notef("prelaunch: refused: %v", err)
+	} else {
+		n.notef("prelaunch: passed; launching session %s", id)
+	}
+	if n.err != nil {
+		return "", errors.Join(err, fail(NotReady, "the pre-launch log can't be written: %v; no child was started", n.err))
+	}
+	return filled, err
+}
+
+// restorePrompt puts the prompt back as it was before the fill.
+func restorePrompt(path, s string) error {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fail(NotReady, "the prompt %s can't be put back: %v", path, err)
+	}
+	if err := writeAtomic(path, []byte(s), fi.Mode().Perm()); err != nil {
+		return fail(NotReady, "the prompt %s can't be put back: %v", path, err)
+	}
+	return nil
 }
 
 // shellPrefix makes the folder the child's Bash records its sessions in and
@@ -621,7 +691,7 @@ func checkDirs(f flags, clone string) error {
 		}
 		return fail(Usage, "--workdir %s is inside the factory clone %s; a child works in its own worktree (review 1 F1)", f.workdir, clone)
 	}
-	names := []string{"result.json", "snapshot", "sessions"}
+	names := []string{"result.json", "snapshot", "sessions", preLog}
 	if f.clockOn() || f.sandbox != "" {
 		names = append(names, "overlay.json")
 	}

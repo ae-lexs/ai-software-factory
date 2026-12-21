@@ -25,6 +25,7 @@ const (
 const Help = `factory run: the serial loop over one phase's queue (factory#141, #82 D8).
   factory run --phase N --minutes M [--agent-merge] OWNER/REPO
   factory run --phase N --dry-run OWNER/REPO
+  factory run --render N --manifest FILE --out FILE [--phase N] OWNER/REPO
 --phase N      the Project Phase to run; the queue is factory queue --phase N
 --minutes M    the run clock, required, no default (D10): no attempt launches
                when the time left is below its stage's clock_minutes plus
@@ -34,6 +35,13 @@ const Help = `factory run: the serial loop over one phase's queue (factory#141, 
 --dry-run      list, in order, the items the run would pick, then those it
                skips and those it doesn't run; claims, launches and writes
                nothing
+--render N     the dry render (#215): write to FILE the execute prompt the
+               run would hand item N's child, rendered from the manifest
+               FILE (anywhere; a branch it lacks is named and set there), the
+               issue and the repo's standards, in a fresh worktree under
+               FACTORY_SCRATCH_ROOT, and run the prompt check on it as
+               run-attempt would; exit 0 when it passes, 3 when it doesn't.
+               It launches, claims and stores nothing
 The loop (spec steps 1-7): origin/main must be green (merge-checks.sh
 --wait, at most 10 minutes), at the start and between items. Each queued item runs execute and
 review only (D1). Before each child the coordinator runs sync-check.sh and
@@ -46,7 +54,21 @@ needs-gate-log says a log is needed, #204; elsewhere the link
 to the head's checks is execute's evidence), waits for the head's
 checks (merge-checks.sh --wait --late NAME for each of
 stages.execute.late_checks, so test-macos may still be pending), then factory iteration itself (D7); a pass
-advances the manifest to review. Review: the D9 check, the handed set
+advances the manifest to review.
+The prompt (#215): each child's prompt is rendered self-contained
+(internal/prompt). factory-new writes the stored prompt, for its number,
+frontmatter and Stage entered; the run replaces the rest with the spec quoted
+from the issue, the branch (the manifest's; when null, repo-standards.sh
+branch-name from the title's type, set in the manifest; a title with no type
+is a refusal), the commands the stage overlay allows, the repo's rule files and
+pull request template that are in the worktree, the steps, and the stage
+rules inline, so the child reads only its worktree and its prompt. An
+execute prompt's attempt is the launches so far plus one, from the manifest; a
+newest prompt that was never launched (its Ran in session still the
+placeholder) is removed and its number used again. run-attempt checks the
+prompt before the launch. After a child, the run records the manifest: its pr,
+when null, from the open pull request whose head is the branch, and a run
+(record) row with the head and the commits since main. Review: the D9 check, the handed set
 (factory review-folder, with the PR body's link check in checks/), a new
 reviewer child with --no-session-persistence, its review.md committed on the
 reviewed head and pushed without force (a branch that moved during the review
@@ -81,8 +103,7 @@ type args struct {
 	phase, repo        string
 	minutes            int
 	agentMerge, dryRun bool
-	// --render N --manifest FILE --out FILE: the dry render (#215; red: not
-	// parsed yet).
+	// --render N --manifest FILE --out FILE: the dry render (#215).
 	render        int
 	manifest, out string
 }
@@ -97,6 +118,24 @@ func parse(a []string) (args, error) {
 		}
 		seen[k] = true
 		switch k {
+		case "--render", "--manifest", "--out":
+			if i+1 >= len(a) || a[i+1] == "" {
+				return r, fmt.Errorf("%s needs a value", k)
+			}
+			i++
+			v := a[i] //nolint:gosec // G602: i < len(a), checked above
+			switch k {
+			case "--manifest":
+				r.manifest = v
+			case "--out":
+				r.out = v
+			default:
+				n, err := strconv.Atoi(v)
+				if err != nil || n <= 0 {
+					return r, fmt.Errorf("--render %q is not an issue number", v)
+				}
+				r.render = n
+			}
 		case "--phase", "--minutes":
 			if i+1 >= len(a) {
 				return r, fmt.Errorf("%s needs a value", k)
@@ -125,6 +164,15 @@ func parse(a []string) (args, error) {
 			}
 			r.repo = k
 		}
+	}
+	if r.render != 0 || r.manifest != "" || r.out != "" {
+		switch {
+		case r.render == 0 || r.manifest == "" || r.out == "" || r.repo == "":
+			return r, fmt.Errorf("--render N needs --manifest FILE, --out FILE and OWNER/REPO")
+		case r.dryRun || r.agentMerge || r.minutes != 0:
+			return r, fmt.Errorf("--render takes no --dry-run, --minutes or --agent-merge")
+		}
+		return r, nil
 	}
 	switch {
 	case r.phase == "" || r.repo == "":
@@ -196,6 +244,10 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 		return Refused
 	}
 	started := time.Now().UTC().Truncate(time.Second)
+	if r.render != 0 {
+		return render(r, &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: cmpOr(r.phase, "none: a dry render"), Started: started,
+			Scratch: filepath.Join(scratch, "render-"+started.Format("20060102T150405Z"))}, stdout, stderr)
+	}
 	e := &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
 		Deny: deny, AgentMerge: r.agentMerge,
 		Scratch: filepath.Join(scratch, "run-"+started.Format("20060102T150405Z")),
@@ -239,6 +291,40 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 	case strings.HasPrefix(rep.Stop, errQueue):
 		return Refused
 	}
+	return OK
+}
+
+func cmpOr(s, d string) string {
+	if s == "" {
+		return d
+	}
+	return s
+}
+
+// render is --render: the prompt the run would hand item N's execute child,
+// from the manifest named (it need not be in the work root), checked as
+// run-attempt checks it before a launch. It launches nothing, claims nothing
+// and writes no stored prompt; the branch it names, when the manifest has
+// none, is set in that manifest.
+func render(r args, e *Exec, stdout, stderr io.Writer) int {
+	if err := os.MkdirAll(e.Scratch, 0o750); err != nil {
+		fmt.Fprintf(stderr, "run: REFUSED the render folder can't be made: %v\n", err)
+		return Refused
+	}
+	ps, err := e.RenderDry(r.render, r.manifest, r.out)
+	if err != nil {
+		fmt.Fprintf(stderr, "run: REFUSED the prompt of #%d can't be rendered: %v\n", r.render, err)
+		return Refused
+	}
+	fmt.Fprintf(stdout, "render: #%d's execute prompt written to %s; worktree %s\n", r.render, r.out, e.worktrees[r.render])
+	if len(ps) > 0 {
+		for _, p := range ps {
+			fmt.Fprintf(stdout, "render: prompt check: %s\n", p)
+		}
+		fmt.Fprintf(stderr, "run: REFUSED the prompt check found %d problems; run-attempt would not launch it\n", len(ps))
+		return Refused
+	}
+	fmt.Fprintln(stdout, "render: prompt check: passed")
 	return OK
 }
 
