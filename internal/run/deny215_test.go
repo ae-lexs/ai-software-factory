@@ -50,8 +50,8 @@ func fixture215(t *testing.T) (*Exec, Item, string) {
 	realScript(t, e.Clone, "public-artifact-check.sh")
 	realScript(t, e.Clone, "lib/tmp.sh")
 	stubs := map[string]string{
-		"tracker-gh.sh": "#!/bin/sh\nH=\"$(dirname \"$0\")\"\n[ \"$1\" = comment ] || exit 9\n\"$H/public-artifact-check.sh\" \"$4\" >&2 || { rc=$?; echo \"tracker-gh: $4 did not pass the public-artifact check (exit $rc); nothing sent\" >&2; exit $rc; }\necho \"comment $2 $3\" >>" + rec + "\n",
-		"manifest.sh":   "#!/bin/sh\necho \"manifest $1 $3\" >>" + rec + "\n",
+		"tracker-gh.sh": "#!/bin/sh\nH=\"$(dirname \"$0\")\"\n[ \"$1\" = comment ] || exit 9\n\"$H/public-artifact-check.sh\" \"$4\" >&2 || { rc=$?; echo \"tracker-gh: $4 did not pass the public-artifact check (exit $rc); nothing sent\" >&2; exit $rc; }\necho \"comment $2 $3\" >>" + rec + "\ncat \"$4\" >>" + rec + "\n",
+		"manifest.sh":   "#!/bin/sh\necho \"manifest $1 $3 $4\" >>" + rec + "\n",
 	}
 	for n, s := range stubs {
 		if err := os.WriteFile(filepath.Join(e.Clone, "scripts", n), []byte(s), 0o700); err != nil { //nolint:gosec // G306, G703: a test's own stub
@@ -132,5 +132,35 @@ func TestRunRefusesAMissingDenyFile(t *testing.T) {
 		if ents, _ := os.ReadDir(filepath.Join(root, "scratch")); len(ents) != 0 {
 			t.Fatalf("deny %s: the run folder was made", deny)
 		}
+	}
+}
+
+// A park whose reason names a local path (a run-attempt refusal names the
+// clone; a git error names a worktree) is still posted: the comment says
+// <local path> in its place, and the public check passes on that text. The
+// run (park) row, which stays local, keeps the reason as it was. Found by
+// PR 1's first live check: the park stopped the line on its own text.
+func TestParkPostsAReasonThatNamesALocalPath(t *testing.T) {
+	e, it, rec := fixture215(t)
+	why := "execute launch: run-attempt exit 3: run-attempt: not ready: the clone /private/tmp/claude-501/s/x/wt-1 is on fix/215-x, not main; " +
+		"also /Users/someone/notes/work/1/manifest.md, '/var/folders/ab/T/y', (~/notes/z) and =/home/u/q; see https://github.com/o/r/pull/9 and origin/main"
+	if err := e.Park(it, why); err != nil {
+		t.Fatalf("Park: %v", err)
+	}
+	b, _ := os.ReadFile(rec) //nolint:gosec // G304: the test's own record
+	got := string(b)
+	posted := got[strings.Index(got, "comment o/r 7"):strings.Index(got, "manifest log")]
+	for _, leak := range []string{"/private/tmp", "/Users/", "/var/folders", "~/notes", "/home/u"} {
+		if strings.Contains(posted, leak) {
+			t.Fatalf("the comment names %q:\n%s", leak, posted)
+		}
+	}
+	for _, keep := range []string{"the clone <local path> is on fix/215-x, not main", "https://github.com/o/r/pull/9", "origin/main", "'<local path>'", "(<local path>)", "=<local path>"} {
+		if !strings.Contains(posted, keep) {
+			t.Fatalf("the comment lacks %q:\n%s", keep, posted)
+		}
+	}
+	if !strings.Contains(got, "manifest log run (park) agent_merge=no "+why) {
+		t.Fatalf("the run (park) row should keep the reason as it was; record:\n%s", got)
 	}
 }
