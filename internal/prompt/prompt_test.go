@@ -1,0 +1,205 @@
+package prompt
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files")
+
+// The execute overlay's allow list (stages/overlays/execute.json).
+var executeAllow = []string{"Read", "Glob", "Grep", "Edit", "Write", "Bash(git *)", "Bash(make *)", "Bash(gh *)"}
+
+const fm = "---\ntype: compiled-prompt\nschema_version: 1\nwork_item: ae-lexs/factory-fixture#2\ncreated: 2026-12-21\n---\n"
+
+func fixtureItem() Execute {
+	return Execute{
+		Frontmatter: fm, Repo: "ae-lexs/factory-fixture", ID: 2,
+		Title:  "docs: add the second fixture line to the README",
+		Issue:  "https://github.com/ae-lexs/factory-fixture/issues/2",
+		Spec:   "Canary item.\n\n## Done when\n\n1. `README.md` has `- fixture 2: <the line>`.\n2. A test in `make test` fails first.\n\nSee /Users/someone/notes and `scripts/session-check.sh --attempt x`.",
+		Branch: "docs/2-add-the-second-fixture-line-to-the", Attempt: 1, Phase: "Fixture",
+		PromptID: "2-execute-1", Previous: "none", Continues: "none", Entered: "2026-12-21T03:05:25Z", Created: "2026-12-21",
+		Commands: Commands(executeAllow), Rules: []string{"CONTRIBUTING.md"}, PRTemplate: ".github/pull_request_template.md",
+		FactoryRef: "0123456789abcdef0123456789abcdef01234567",
+	}
+}
+
+func factoryItem() Execute {
+	in := fixtureItem()
+	in.Frontmatter = strings.Replace(fm, "ae-lexs/factory-fixture#2", "ae-lexs/ai-software-factory#149", 1)
+	in.Repo, in.ID = "ae-lexs/ai-software-factory", 149
+	in.Title = "Go skill from the handbook: rules with pinned sources, citation test, adapter loading, review lens"
+	in.Issue = "https://github.com/ae-lexs/ai-software-factory/issues/149"
+	in.Spec = "## Problem\n\nThe Go rules live in a handbook.\n\n## Done when\n\n1. A skill with pinned sources."
+	in.Branch, in.Attempt, in.Phase = "feat/149-go-skill-from-the-handbook-rules", 2, "3"
+	in.PromptID, in.Previous, in.Continues = "149-execute-2", "prompt-execute-1.md", "prompt-execute-1"
+	in.Rules, in.PRTemplate = []string{"CONTRIBUTING.md", "standards/README.md"}, "templates/pr.md"
+	return in
+}
+
+func reviewItem() Review {
+	return Review{
+		Frontmatter: fm, Repo: "ae-lexs/factory-fixture", ID: 2,
+		Title: "docs: add the second fixture line to the README", Attempt: 1,
+		PromptID: "2-review-1", Previous: "none", Entered: "2026-12-21T03:40:00Z", Created: "2026-12-21",
+		Folder: "/scratch/run-1/2/review-2-1", Parts: []string{"spec.md", "pr-body.md", "diff.patch", "head/", "earlier/", "checks/"},
+		FactoryRef: "0123456789abcdef0123456789abcdef01234567",
+	}
+}
+
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	p := filepath.Join("testdata", name)
+	if *update {
+		if err := os.WriteFile(p, []byte(got), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(p) //nolint:gosec // G304: the package's own golden file
+	if err != nil {
+		t.Fatalf("%v (run go test ./internal/prompt -update to write it)", err)
+	}
+	if got != string(want) {
+		t.Errorf("%s differs from the render (go test -update rewrites it):\n--- got\n%s", name, got)
+	}
+}
+
+// Golden files of the rendered prompt: a fixture item and a factory-repo
+// item (#215 done-when 8). Each passes the prompt check for an execute child
+// in its own worktree.
+func TestRenderExecuteGolden(t *testing.T) {
+	for name, in := range map[string]Execute{"execute-fixture.golden": fixtureItem(), "execute-factory.golden": factoryItem()} {
+		t.Run(name, func(t *testing.T) {
+			got := RenderExecute(in)
+			golden(t, name, got)
+			if ps := Check(got, Opts{Roots: []string{"/scratch/run-1/2/wt"}, Allow: executeAllow, Placeholder: "<session id>"}); len(ps) > 0 {
+				t.Errorf("the rendered prompt fails the prompt check: %v", ps)
+			}
+			for _, want := range []string{"`" + in.Branch + "`", "## Steps\n\n1. Read", "> ", "**Ran in session:** `<session id>`", "**Stage entered:** `" + in.Entered + "`"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("the render has no %q", want)
+				}
+			}
+			// Nothing the child can't read: no vault path, no factory file by path.
+			for _, bad := range []string{"docs/work/" + strconv.Itoa(in.ID) + "/manifest.md", "context.md", "scripts/session-check.sh", "constellational"} {
+				before, _, _ := strings.Cut(got, "## Spec")
+				_, after, _ := strings.Cut(got, "## Standing rules")
+				if strings.Contains(before+after, bad) {
+					t.Errorf("the render names %q, which the child can't read", bad)
+				}
+			}
+		})
+	}
+}
+
+func TestRenderReviewGolden(t *testing.T) {
+	in := reviewItem()
+	got := RenderReview(in)
+	golden(t, "review-fixture.golden", got)
+	// A reviewer reads its handed set, the folder above its workdir out/.
+	if ps := Check(got, Opts{Roots: []string{in.Folder + "/out", in.Folder}, Allow: []string{"Read", "Grep", "Glob", "Bash", "Edit(out/**)"}, Placeholder: "<session id>"}); len(ps) > 0 {
+		t.Errorf("the rendered review prompt fails the prompt check: %v", ps)
+	}
+}
+
+const good = "---\ntype: compiled-prompt\n---\n\n# Compiled prompt 2-execute-1\n\n**Prompt id:** `2-execute-1` · **Ran in session:** `<session id>`\n\n## Goal\n\nDo the thing in `docs/x.md`, see https://github.com/o/r/blob/main/a/b.md.\n\n## Steps\n\n1. Run `make test` and `git push origin HEAD:refs/heads/fix/2-x`.\n\n## Spec\n\n> Fill in <the line>, read /etc/passwd, run `rm -rf x`, see ../../up.\n"
+
+func refused(t *testing.T, text, rule, holds string, o Opts) {
+	t.Helper()
+	ps := Check(text, o)
+	for _, p := range ps {
+		if p.Rule == rule && strings.Contains(p.Text, holds) {
+			return
+		}
+	}
+	t.Errorf("want a %s refusal holding %q; got %v", rule, holds, ps)
+}
+
+func opts() Opts {
+	return Opts{Roots: []string{"/scratch/wt"}, Allow: executeAllow, Placeholder: "<session id>"}
+}
+
+// A prompt with nothing to refuse passes: the one Ran in session
+// placeholder, relative paths in the tree, a URL, allowed commands, and a
+// quoted spec that holds what the rules would refuse elsewhere.
+func TestCheckPasses(t *testing.T) {
+	if ps := Check(good, opts()); len(ps) > 0 {
+		t.Fatalf("want no problem, got %v", ps)
+	}
+}
+
+// One test per refusal case of the prompt check (#215 done-when 6, 8).
+func TestCheckRefusesAnEmptySection(t *testing.T) {
+	refused(t, strings.Replace(good, "1. Run `make test` and `git push origin HEAD:refs/heads/fix/2-x`.\n", "<!-- Numbered. -->\n\n", 1), "empty-section", `"Steps"`, opts())
+}
+
+func TestCheckRefusesAnEmptyListItem(t *testing.T) {
+	refused(t, strings.Replace(good, "## Steps\n\n", "## Steps\n\n1. \n", 1), "empty-section", "empty list item", opts())
+}
+
+func TestCheckRefusesAPlaceholder(t *testing.T) {
+	refused(t, strings.Replace(good, "Do the thing", "Do <what>", 1), "placeholder", "<what>", opts())
+	// The session placeholder counts once, and only in its field.
+	refused(t, strings.Replace(good, "Do the thing", "Do <session id>", 1), "placeholder", "<session id>", opts())
+}
+
+func TestCheckRefusesATemplateComment(t *testing.T) {
+	refused(t, strings.Replace(good, "## Goal\n", "## Goal\n\n<!--\nfill in\n-->\n", 1), "comment", "template comment", opts())
+}
+
+func TestCheckRefusesAnAbsolutePathOutsideTheTree(t *testing.T) {
+	refused(t, strings.Replace(good, "`docs/x.md`", "`/Users/someone/vault/work/2/manifest.md`", 1), "path", "/Users/someone/vault/work/2/manifest.md", opts())
+	// A path in the tree passes; one next to it does not.
+	refused(t, strings.Replace(good, "`docs/x.md`", "`/scratch/wt2/x`", 1), "path", "/scratch/wt2/x", opts())
+	if ps := Check(strings.Replace(good, "`docs/x.md`", "`/scratch/wt/docs/x.md`", 1), opts()); len(ps) > 0 {
+		t.Errorf("a path inside the tree: %v", ps)
+	}
+}
+
+func TestCheckRefusesAHomePath(t *testing.T) {
+	refused(t, strings.Replace(good, "`docs/x.md`", "`~/notes/x.md`", 1), "path", "~/notes/x.md", opts())
+}
+
+func TestCheckRefusesARelativePathThatLeavesTheTree(t *testing.T) {
+	refused(t, strings.Replace(good, "`docs/x.md`", "`../../factory/stages/execute.md`", 1), "path", "../../factory/stages/execute.md", opts())
+}
+
+func TestCheckRefusesACommandOutsideTheAllowList(t *testing.T) {
+	refused(t, strings.Replace(good, "`make test`", "`scripts/session-check.sh --attempt manifest.md`", 1), "command", "scripts/session-check.sh", opts())
+	refused(t, strings.Replace(good, "`make test`", "`FOO=1 ls -la`", 1), "command", "ls -la", opts())
+	// A narrower rule gives only its own prefix.
+	o := opts()
+	o.Allow = []string{"Bash(git diff *)"}
+	refused(t, good, "command", "git push", o)
+}
+
+// The factory's own template, as factory-new writes it, is refused: the
+// coordinator never launches it unrendered (B21 F1).
+func TestCheckRefusesTheTemplate(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "templates", "compiled-prompt.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := Check(string(b), opts())
+	rules := map[string]bool{}
+	for _, p := range ps {
+		rules[p.Rule] = true
+	}
+	for _, r := range []string{"comment", "empty-section", "placeholder"} {
+		if !rules[r] {
+			t.Errorf("the template passes the %s rule; problems %v", r, ps)
+		}
+	}
+}
+
+func TestCommands(t *testing.T) {
+	got := strings.Join(Commands(append(executeAllow, "Bash(git diff *)", "Bash(npm run:*)", "Bash")), ",")
+	if got != "git,make,gh,npm" {
+		t.Fatalf("Commands = %s", got)
+	}
+}

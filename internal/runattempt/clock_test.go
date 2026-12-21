@@ -65,9 +65,7 @@ func clockFx(t *testing.T, execMin, itemMin, grace int, minute time.Duration) (*
 	write(t, filepath.Join(f.clone, "factory.yaml"), fmt.Sprintf(budgetsYAML, execMin, itemMin, grace), 0o600)
 	tgit(t, f.clone, "commit", "-q", "-am", "budgets")
 	tgit(t, f.clone, "push", "-q", "origin", "main")
-	m := filepath.Join(f.dir, "work", "138", "manifest.md")
-	write(t, m, "---\nid: 138\n---\n\n| When (UTC) | Stage | Change |\n|---|---|---|\n"+
-		"| 2026-12-12T10:00:00Z | execute | Claimed by session `coord`. |\n", 0o600)
+	m := itemManifest(t, f, "| 2026-12-12T10:00:00Z | execute | Claimed by session `coord`. |\n")
 	userSettings(t, f, `"permissions":{"allow":["Bash(ls)"]}`)
 	rec := &logRec{}
 	now := t0
@@ -184,7 +182,7 @@ func procState(pid int) string {
 func TestWatchdogKillsGroup(t *testing.T) {
 	f, o, rec, m := clockFx(t, 1, 240, 1, 100*time.Millisecond)
 	o.Now = time.Now
-	write(t, filepath.Join(f.dir, "work", "138", "manifest.md"), "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n", 0o600)
+	itemManifest(t, f, "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n")
 	gpid := filepath.Join(f.dir, "grandchild.pid")
 	f.stub(t, `sleep 30 & `+pidTo(gpid)+`
 printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s"}' "$sid"
@@ -229,7 +227,7 @@ sleep 30`)
 func TestItemLimitParks(t *testing.T) {
 	f, o, rec, m := clockFx(t, 5, 2, 1, time.Second)
 	o.Now = time.Now
-	write(t, m, "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n", 0o600)
+	itemManifest(t, f, "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n")
 	f.stub(t, `sleep 30`)
 	args := append(f.args(), "--stage", "execute", "--manifest", m, "--run-started", time.Now().UTC().Add(-time.Minute).Format(time.RFC3339))
 	if code, errs := f.runOpts(t, o, args...); code != Refused || !strings.Contains(errs, "killed") {

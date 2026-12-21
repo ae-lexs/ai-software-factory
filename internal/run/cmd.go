@@ -81,6 +81,10 @@ type args struct {
 	phase, repo        string
 	minutes            int
 	agentMerge, dryRun bool
+	// --render N --manifest FILE --out FILE: the dry render (#215; red: not
+	// parsed yet).
+	render        int
+	manifest, out string
 }
 
 func parse(a []string) (args, error) {
