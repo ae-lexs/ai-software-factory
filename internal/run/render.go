@@ -175,8 +175,21 @@ func (e *Exec) executeInputs(it Item) (prompt.Execute, error) {
 	return prompt.Execute{
 		Repo: e.Repo, ID: it.ID, Title: title, Issue: issue, Spec: spec, Branch: br, Attempt: n, Phase: e.Phase,
 		Commands: prompt.Commands(al), Rules: inTree(w, strings.Split(strings.Trim(src, "[]"), ",")), PRTemplate: pr,
-		FactoryRef: strings.TrimSpace(ref),
+		FactoryRef: strings.TrimSpace(ref), StopPaths: stopNames(),
 	}, nil
+}
+
+// stopNames are D9's paths (checkPaths) as the child is told them; the
+// prompt adds the gate: line of factory.yaml.
+func stopNames() []string {
+	out := make([]string, 0, len(checkPaths))
+	for _, p := range checkPaths {
+		if p == ".gitleaks" {
+			p = ".gitleaks*"
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // stored is what factory-new wrote of a prompt: its path and the fields the

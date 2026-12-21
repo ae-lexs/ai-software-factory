@@ -41,8 +41,8 @@ type Execute struct {
 	Rules       []string // the repo's rule files, relative to the worktree
 	PRTemplate  string   // the repo's pull request template, relative to the worktree
 	FactoryRef  string   // the factory commit the rule text is taken from
-	// StopPaths are the paths whose change stops the run for Alexis (red:
-	// not rendered yet).
+	// StopPaths are the paths whose change stops the run for Alexis (the
+	// coordinator's D9 check): the child is told not to touch them.
 	StopPaths []string
 }
 
@@ -132,10 +132,10 @@ Execute attempt %d of %s, "%s", inside factory run (phase %s): implement the spe
 ## Where you work
 
 - **Your tree:** the current folder, a checkout of %s at the commit this run started you on. Every file this prompt names is in it. Read and write nothing outside it.
-- **Commands:** %s, each through Bash. The permission settings deny any other command without asking. If a step needs one, stop and say which.
+- **Commands:** %s, each through Bash, one plain command per call: no pipes, no &&, no backticks or $( ) in it, and no multi-line arguments. The permission settings deny anything else without asking. If a step needs more, stop and say what.
 - **Branch:** `+"`%s`"+`, from the item's record (the repo's branch standard). Commit on the current HEAD and push with `+"`git push origin HEAD:refs/heads/%s`"+`. Never force a push, and never push to main.
 - **Repo rules:** %s.
-- **Pull request:** `+"`gh pr create --base main --head %s`"+`, with a Conventional Commits title that ends in (#%d) and a body that fills in every section of %s. The body links the red commit and quotes its failing output.
+- **Pull request:** write its body with the Write tool to `+"`pr-body.md`"+` at the top of your tree (never commit it), filling in every section of %s; the body links the red commit and quotes its failing output. Then open it with `+"`gh pr create --base main --head %s --body-file pr-body.md --title`"+` and, in double quotes, a Conventional Commits title that ends in (#%d).
 - **An earlier review:** if `+"`docs/work/%d/review.md`"+` is in your tree, its open findings (the findings list in its frontmatter, status open) are part of this attempt's work.
 
 ## Spec
@@ -148,7 +148,7 @@ The issue, %s, as this run read it. It is the whole spec: stay inside it.
 
 Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of %sstages/execute.md) and its known failure classes (%sstandards/hooks-and-checks.md, K1-K5).
 
-1. **Never weaken a check.** No skipping or deleting tests, loosening lint, editing CI configuration to make it pass, or adding secret-scanner allowlist entries.
+1. **Never weaken a check.** No skipping or deleting tests, loosening lint, editing CI configuration to make it pass, or adding secret-scanner allowlist entries. A change to %s or to the gate: line of factory.yaml, or a deleted test file, stops the run for Alexis after you exit, whatever the reason.
 2. **Stay within the spec.** A change of scope or design is not yours to make: stop and say what the spec would need.
 3. **Flaky versus broken.** A check that fails on infrastructure (a runner or network error) gets one re-run. Never patch code to work around infrastructure.
 4. **Never disable a hook or a check, in any copy.** No hooks path pointed elsewhere, no no-verify flag, no skip variable, no stubbed check or hook. A test may stub the tool a check calls, never the check.
@@ -171,11 +171,22 @@ Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of %sstages/
 6. Pull request: if `+"`gh pr list --head %s`"+` lists none, open it as above. Output: its link.
 7. Stop, and print a short status: the red and green commits, the pull request's link, and anything you could not do, and why.
 `, in.Attempt, ref, in.Title, in.Phase, in.Branch,
-		in.Repo, ticks(in.Commands), in.Branch, in.Branch, rules(in.Rules), in.Branch, in.ID, prTemplate(in.PRTemplate), in.ID,
+		in.Repo, ticks(in.Commands), in.Branch, in.Branch, rules(in.Rules), prTemplate(in.PRTemplate), in.Branch, in.ID, in.ID,
 		in.Issue, quote(in.Spec),
-		factoryURL+in.FactoryRef+"/", factoryURL+in.FactoryRef+"/",
+		factoryURL+in.FactoryRef+"/", factoryURL+in.FactoryRef+"/", stopPaths(in.StopPaths),
 		in.Attempt, in.ID, in.Branch, in.Branch)
 	return b.String()
+}
+
+func stopPaths(ps []string) string {
+	if len(ps) == 0 {
+		return "the repo's check configuration"
+	}
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = "`" + p + "`"
+	}
+	return strings.Join(out, ", ")
 }
 
 func rules(rs []string) string {
