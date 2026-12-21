@@ -67,7 +67,10 @@ parks its item and turns continuation off for the rest of the run (D6).
 The run report (D11) is FACTORY_REPORTS/<date>-run-phase-<N>.md, written at
 every stop from the loop's own record of each child; it is never posted.
 Needs FACTORY_SCRATCH_ROOT and FACTORY_REPORTS in the local config, and the
-repo's clone in FACTORY_REPOS.
+repo's clone in FACTORY_REPOS. PUBLIC_ARTIFACT_DENY_FILE is read once from
+the local config and must be a regular file (refused otherwise, naming it);
+every public-artifact check the run makes, the park comment's included, gets
+that path, whatever the run's own environment holds (#215).
 Exit 0 the queue ran out or the clock stopped the run; 1 stop-the-line; 2
 usage; 3 refused (config, queue read, report write).
 `
@@ -178,9 +181,17 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 			return Refused
 		}
 	}
+	// The deny file, resolved once here, is what every comment's check reads
+	// (#215 b). One that is missing, or isn't a regular file, would fail the
+	// first park closed and stop the line; refuse before anything is claimed.
+	deny := cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"]
+	if why := readableFile(deny); why != "" {
+		fmt.Fprintf(stderr, "run: REFUSED PUBLIC_ARTIFACT_DENY_FILE=%s from the local config %s; the public-artifact check would fail every comment closed\n", deny, why)
+		return Refused
+	}
 	started := time.Now().UTC().Truncate(time.Second)
 	e := &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
-		Deny: cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"], AgentMerge: r.agentMerge,
+		Deny: deny, AgentMerge: r.agentMerge,
 		Scratch: filepath.Join(scratch, "run-"+started.Format("20060102T150405Z")),
 		Load: func() (queue.Result, error) {
 			q, _, qerr := queue.Load(r.phase, r.repo, qo)
@@ -223,4 +234,22 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 		return Refused
 	}
 	return OK
+}
+
+// readableFile is "" when path is a regular file this process can open, else
+// why not.
+func readableFile(path string) string {
+	f, err := os.Open(path) //nolint:gosec // G304: PUBLIC_ARTIFACT_DENY_FILE from the local config
+	if err != nil {
+		return "can't be read: " + err.Error()
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return "can't be read: " + err.Error()
+	}
+	if !fi.Mode().IsRegular() {
+		return "is not a regular file"
+	}
+	return ""
 }
