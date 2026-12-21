@@ -690,11 +690,14 @@ func (e *Exec) reviewCommitOnly(it Item, reviewed, head string) error {
 	return nil
 }
 
-// localPathRE is a local path in a park reason: an absolute path of two or
-// more parts, or one under ~/, after the start, a space, a quote, a
-// backtick, "(" or "=". A URL's "//" follows ":" and is not one; nor is
-// origin/main.
-var localPathRE = regexp.MustCompile("(^|[\\s(=`'\"])(/[A-Za-z0-9._-]+(?:/[^\\s`'\"|,;)]*)+|~/[^\\s`'\"|,;)]*)")
+// localPathRE is a local path in a park reason: an absolute path ("/" then a
+// name, then at least one more "/"), or one under ~/, at the start or after
+// any character that is not part of a name or a path (review 1 F3: "[",
+// "{", "<", ",", ":", non-ASCII, as the check's own patterns allow). It ends
+// at a space, a quote, a backtick, "|", ",", ";" or a closing bracket. A
+// URL's "//" is not one (its second "/" follows a "/"), nor is origin/main
+// (its "/" follows a name).
+var localPathRE = regexp.MustCompile("(^|[^A-Za-z0-9_./~])(/[A-Za-z0-9._-]+(?:/[^\\s`'\"|,;)\\]}>»]*)+|~/[^\\s`'\"|,;)\\]}>»]*)")
 
 // publicWhy is why with each local path replaced by <local path>, for the
 // park comment, a public artifact (#215: a run-attempt refusal names the
@@ -706,8 +709,9 @@ func publicWhy(why string) string { return localPathRE.ReplaceAllString(why, "${
 
 // Park posts why on the issue (tracker-gh.sh comment, which runs the public
 // check first, with the config's deny file; local paths in why replaced,
-// publicWhy) and writes the run (park) log row, with why as it is. A deny file that can't be read fails the check closed: nothing is
-// posted and no row is written.
+// publicWhy) and writes the run (park) log row, with why as it is. A deny
+// file that can't be read fails the check closed: nothing is posted and no
+// row is written.
 func (e *Exec) Park(it Item, why string) error {
 	f := filepath.Join(e.Scratch, strconv.Itoa(it.ID), "park.md")
 	if err := os.MkdirAll(filepath.Dir(f), 0o750); err != nil {

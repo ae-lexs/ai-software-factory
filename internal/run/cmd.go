@@ -70,7 +70,9 @@ Needs FACTORY_SCRATCH_ROOT and FACTORY_REPORTS in the local config, and the
 repo's clone in FACTORY_REPOS. PUBLIC_ARTIFACT_DENY_FILE is read once from
 the local config and must be a regular file (refused otherwise, naming it);
 every public-artifact check the run makes, the park comment's included, gets
-that path, whatever the run's own environment holds (#215).
+that path, whatever the run's own environment holds (#215). A park comment
+says <local path> in place of each local path in its reason; the run (park)
+row keeps the reason as it is.
 Exit 0 the queue ran out or the clock stopped the run; 1 stop-the-line; 2
 usage; 3 refused (config, queue read, report write).
 `
