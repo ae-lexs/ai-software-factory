@@ -164,3 +164,69 @@ func TestParkPostsAReasonThatNamesALocalPath(t *testing.T) {
 		t.Fatalf("the run (park) row should keep the reason as it was; record:\n%s", got)
 	}
 }
+
+// Review 1 F3: a path after any character that isn't part of a name or a
+// path ("[", "{", "<", ",", ":", non-ASCII; Go's %v of a []string) is
+// replaced too, as the check's own patterns would find it there.
+func TestParkReplacesALocalPathAfterAnyBoundary(t *testing.T) {
+	e, it, rec := fixture215(t)
+	why := "failing=[/private/tmp/a/b /Users/x/y] {/var/folders/q/T/r} </home/u/v> a,/Users/k/l b:/private/var/m/n «/Users/o/p» see https://github.com/o/r/blob/main/x.go, refs/heads/main"
+	if err := e.Park(it, why); err != nil {
+		t.Fatalf("Park: %v", err)
+	}
+	b, _ := os.ReadFile(rec) //nolint:gosec // G304: the test's own record
+	got := string(b)
+	posted := got[strings.Index(got, "comment o/r 7"):strings.Index(got, "manifest log")]
+	for _, keep := range []string{"failing=[<local path> <local path>]", "{<local path>}", "<<local path>>", "a,<local path>", "b:<local path>", "«<local path>»", "https://github.com/o/r/blob/main/x.go", "refs/heads/main"} {
+		if !strings.Contains(posted, keep) {
+			t.Fatalf("the comment lacks %q:\n%s", keep, posted)
+		}
+	}
+}
+
+// Review 1 F2: a PUBLIC_ARTIFACT_DENY_FILE in the run's own environment
+// doesn't replace the config's: here it names a file that doesn't exist, and
+// the park is still posted with the config's file.
+func TestParkUsesTheConfigsDenyFileOverTheEnvironments(t *testing.T) {
+	e, it, rec := fixture215(t)
+	t.Setenv("PUBLIC_ARTIFACT_DENY_FILE", filepath.Join(t.TempDir(), "no-such-file"))
+	if err := e.Park(it, "x"); err != nil {
+		t.Fatalf("Park: %v", err)
+	}
+	if b, _ := os.ReadFile(rec); !bytes.Contains(b, []byte("comment o/r 7")) { //nolint:gosec // G304: as above
+		t.Fatalf("want the comment posted; record:\n%s", b)
+	}
+}
+
+// Review 1, raise the bar (K1): a deny file this process can't read is
+// refused at the start, naming it.
+func TestRunRefusesAnUnreadableDenyFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a mode 000 file")
+	}
+	root := t.TempDir()
+	clone := filepath.Join(root, "repo")
+	for _, d := range []string{clone, filepath.Join(root, "scratch"), filepath.Join(root, "reports")} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deny := filepath.Join(root, "deny.txt")
+	if err := os.WriteFile(deny, []byte("x\n"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(root, "config")
+	text := "FACTORY_REPOS=(\n  \"o/r|" + filepath.Join(root, "work") + "|" + clone + "\"\n)\n" +
+		"PUBLIC_ARTIFACT_DENY_FILE=\"" + deny + "\"\n" +
+		"FACTORY_SCRATCH_ROOT=\"" + filepath.Join(root, "scratch") + "\"\n" +
+		"FACTORY_REPORTS=\"" + filepath.Join(root, "reports") + "\"\n"
+	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	code := Main([]string{"--phase", "Fixture", "--minutes", "5", "o/r"},
+		CmdOpts{Clone: root, Env: env215{"FACTORY_CONFIG": cfg}, NewEnv: func(e *Exec) Env { t.Fatal("the loop started"); return e }}, &out, &errb)
+	if code != Refused || !strings.Contains(errb.String(), deny) {
+		t.Fatalf("want exit %d naming %s, got %d: %s", Refused, deny, code, errb.String())
+	}
+}
