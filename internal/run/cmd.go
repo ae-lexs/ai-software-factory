@@ -69,7 +69,9 @@ placeholder) is removed and its number used again. run-attempt checks the
 prompt before the launch. After a child, the run records the manifest: its pr,
 when null, from the open pull request whose head is the branch, and a run
 (record) row with the head and the commits since main. Review: the D9 check, the handed set
-(factory review-folder, with the PR body's link check in checks/), a new
+(factory review-folder, with the PR body's link check in checks/; made in
+the run's review root, a new folder in the system temp folder: one inside
+FACTORY_SCRATCH_ROOT is refused at start, as review-folder refuses it), a new
 reviewer child with --no-session-persistence, its review.md committed on the
 reviewed head and pushed without force (a branch that moved during the review
 parks the item, nothing committed), then factory iteration; a FAIL reopens to
@@ -258,6 +260,12 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 			q, _, qerr := queue.Load(r.phase, r.repo, qo)
 			return q, qerr
 		}}
+	rr, rerr := newReviewRoot(scratch, started)
+	if rerr != nil {
+		fmt.Fprintf(stderr, "run: REFUSED %v\n", rerr)
+		return Refused
+	}
+	e.ReviewRoot = rr
 	if merr := os.MkdirAll(e.Scratch, 0o750); merr != nil {
 		fmt.Fprintf(stderr, "run: REFUSED the run folder can't be made: %v\n", merr)
 		return Refused
@@ -349,7 +357,30 @@ func readableFile(path string) string {
 	return ""
 }
 
-// newReviewRoot (red: a stub).
+// newReviewRoot makes the run's review root, a new folder in the system's
+// temp folder (os.TempDir). review-folder refuses a root in
+// FACTORY_SCRATCH_ROOT (its overlay denies that to the reviewer), so a temp
+// folder there (TMPDIR set to a session's scratch) is refused here, before
+// anything is claimed, and the folder is removed again.
 func newReviewRoot(scratchRoot string, started time.Time) (string, error) {
-	return "", nil
+	root, err := os.MkdirTemp("", "factory-review-"+started.Format("20060102T150405Z")+"-")
+	if err != nil {
+		return "", err
+	}
+	for _, s := range []string{scratchRoot, resolved(scratchRoot)} {
+		for _, r := range []string{root, resolved(root)} {
+			if rel, rerr := filepath.Rel(s, r); rerr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				_ = os.Remove(root)
+				return "", fmt.Errorf("the review root %s is in FACTORY_SCRATCH_ROOT %s (the temp folder is TMPDIR=%s): review-folder would refuse every review", root, scratchRoot, os.TempDir())
+			}
+		}
+	}
+	return root, nil
+}
+
+func resolved(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return p
 }

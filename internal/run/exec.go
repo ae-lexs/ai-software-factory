@@ -29,8 +29,9 @@ type Exec struct {
 	Repo    string // OWNER/REPO
 	RepoDir string // the target repo's clone
 	Scratch string // this run's folder, under FACTORY_SCRATCH_ROOT
-	// ReviewRoot is where review-folder makes the handed sets: outside
-	// FACTORY_SCRATCH_ROOT, which the reviewer's overlay denies (red: unused).
+	// ReviewRoot is where review-folder makes the handed sets: a folder of its
+	// own outside FACTORY_SCRATCH_ROOT, which review-folder refuses as a root
+	// and the reviewer's overlay denies (newReviewRoot). Empty: no review.
 	ReviewRoot string
 	Phase      string
 	Started    time.Time
@@ -428,8 +429,15 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 	if werr := os.WriteFile(link, []byte(lo+le), 0o600); werr != nil {
 		return head, Launch{}, werr
 	}
+	if e.ReviewRoot == "" {
+		return head, Launch{}, errors.New("the run has no review root (newReviewRoot): no review folder can be made")
+	}
+	root := filepath.Join(e.ReviewRoot, strconv.Itoa(it.ID))
+	if merr := os.MkdirAll(root, 0o750); merr != nil {
+		return head, Launch{}, merr
+	}
 	fargs := []string{"review-folder", it.Path, "--attempt", strconv.Itoa(n),
-		"--head", head, "--repo-dir", e.RepoDir, "--root", base, "--pr-body", body, "--check", link}
+		"--head", head, "--repo-dir", e.RepoDir, "--root", root, "--pr-body", body, "--check", link}
 	folder, err := must(e.Clone, filepath.Join(e.Clone, "bin", "factory"), fargs...)
 	if err != nil {
 		return head, Launch{}, err
