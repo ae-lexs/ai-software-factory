@@ -58,14 +58,16 @@ func rootArg(t *testing.T, rec string) string {
 	return ""
 }
 
+// The third live check (factory-fixture#5 on dd93929): a run that starts at
+// review (the item parked there in an earlier run) has no <run scratch>/<id>/
+// yet, which only an execute in the same run made, and Review's write of the
+// PR body there failed: "open .../5/pr-body-6862bef.md: no such file or
+// directory". These tests start Review on a run with no such folder.
 func TestReviewFolderRootIsOutsideTheRunScratch(t *testing.T) {
 	e, it, rec := fixture215b(t, "docs: add a line", br201)
 	e.ReviewRoot = t.TempDir()
 	reviewFolderStub(t, e, rec)
 	withPR(t, it)
-	if err := os.MkdirAll(filepath.Join(e.Scratch, "7"), 0o750); err != nil {
-		t.Fatal(err)
-	}
 	_, _, _ = e.Review(it, strings.Repeat("a", 40), "u")
 	root := rootArg(t, rec)
 	if root == "" {
@@ -83,9 +85,6 @@ func TestReviewWithNoReviewRootFailsClosed(t *testing.T) {
 	e, it, rec := fixture215b(t, "docs: add a line", br201)
 	reviewFolderStub(t, e, rec)
 	withPR(t, it)
-	if err := os.MkdirAll(filepath.Join(e.Scratch, "7"), 0o750); err != nil {
-		t.Fatal(err)
-	}
 	_, _, err := e.Review(it, strings.Repeat("a", 40), "u")
 	if err == nil || !strings.Contains(err.Error(), "review root") {
 		t.Fatalf("Review with no review root: err %v, want a refusal naming the review root", err)
