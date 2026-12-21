@@ -348,3 +348,8 @@ func readableFile(path string) string {
 	}
 	return ""
 }
+
+// newReviewRoot (red: a stub).
+func newReviewRoot(scratchRoot string, started time.Time) (string, error) {
+	return "", nil
+}

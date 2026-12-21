@@ -29,9 +29,12 @@ type Exec struct {
 	Repo    string // OWNER/REPO
 	RepoDir string // the target repo's clone
 	Scratch string // this run's folder, under FACTORY_SCRATCH_ROOT
-	Phase   string
-	Started time.Time
-	Reports string // FACTORY_REPORTS, where the run report goes
+	// ReviewRoot is where review-folder makes the handed sets: outside
+	// FACTORY_SCRATCH_ROOT, which the reviewer's overlay denies (red: unused).
+	ReviewRoot string
+	Phase      string
+	Started    time.Time
+	Reports    string // FACTORY_REPORTS, where the run report goes
 	// Deny is PUBLIC_ARTIFACT_DENY_FILE, resolved once from the local config
 	// (Main checks it is a readable file). Every command that checks or posts
 	// a comment gets it through denyEnv, never from the coordinator's own

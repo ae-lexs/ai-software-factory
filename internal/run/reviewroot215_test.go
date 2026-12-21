@@ -1,0 +1,122 @@
+package run
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The second live check of #215 PR 2 (factory-fixture#5, 2026-12-21): the
+// first factory run to reach review parked there. Review passed
+// --root <run scratch>/<id> to factory review-folder, and review-folder
+// refuses a root in the coordinator scratch (FACTORY_SCRATCH_ROOT), which its
+// overlay denies to the reviewer: "REFUSED the review folder ... overlaps the
+// coordinator scratch".
+
+// reviewFolderStub makes bin/factory record its arguments and refuse, so
+// Review stops right after the review-folder call.
+func reviewFolderStub(t *testing.T, e *Exec, rec string) {
+	t.Helper()
+	stubs := map[string]string{
+		filepath.Join(e.Clone, "bin", "factory"):                      "#!/bin/sh\necho factory \"$@\" >> " + rec + "\nexit 3\n",
+		filepath.Join(e.Clone, "scripts", "public-artifact-check.sh"): "#!/bin/sh\necho clean\n",
+	}
+	for p, s := range stubs {
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(s), 0o700); err != nil { //nolint:gosec // G306, G703: a test's own stubs
+			t.Fatal(err)
+		}
+	}
+}
+
+// withPR gives the item a pull request, as Head records after execute.
+func withPR(t *testing.T, it Item) {
+	t.Helper()
+	k := filepath.Join(filepath.Dir(it.Path), "keys")
+	if err := os.WriteFile(k, []byte(strings.Replace(read(t, k), "pr=null", "pr=https://github.com/o/r/pull/42", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func rootArg(t *testing.T, rec string) string {
+	t.Helper()
+	for _, l := range strings.Split(read(t, rec), "\n") {
+		if !strings.HasPrefix(l, "factory review-folder ") {
+			continue
+		}
+		f := strings.Fields(l)
+		for i, a := range f {
+			if a == "--root" && i+1 < len(f) {
+				return f[i+1]
+			}
+		}
+	}
+	return ""
+}
+
+func TestReviewFolderRootIsOutsideTheRunScratch(t *testing.T) {
+	e, it, rec := fixture215b(t, "docs: add a line", br201)
+	e.ReviewRoot = t.TempDir()
+	reviewFolderStub(t, e, rec)
+	withPR(t, it)
+	if err := os.MkdirAll(filepath.Join(e.Scratch, "7"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _ = e.Review(it, strings.Repeat("a", 40), "u")
+	root := rootArg(t, rec)
+	if root == "" {
+		t.Fatalf("review-folder was not called with --root; calls:\n%s", read(t, rec))
+	}
+	if want := filepath.Join(e.ReviewRoot, "7"); root != want {
+		t.Fatalf("--root %s, want %s (the run's review root, not its scratch %s)", root, want, e.Scratch)
+	}
+	if rel, err := filepath.Rel(e.Scratch, root); err == nil && !strings.HasPrefix(rel, "..") {
+		t.Fatalf("--root %s is inside the run scratch %s", root, e.Scratch)
+	}
+}
+
+func TestReviewWithNoReviewRootFailsClosed(t *testing.T) {
+	e, it, rec := fixture215b(t, "docs: add a line", br201)
+	reviewFolderStub(t, e, rec)
+	withPR(t, it)
+	if err := os.MkdirAll(filepath.Join(e.Scratch, "7"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := e.Review(it, strings.Repeat("a", 40), "u")
+	if err == nil || !strings.Contains(err.Error(), "review root") {
+		t.Fatalf("Review with no review root: err %v, want a refusal naming the review root", err)
+	}
+	if root := rootArg(t, rec); root != "" {
+		t.Fatalf("review-folder ran with --root %s and no review root", root)
+	}
+}
+
+func TestReviewRootIsMadeOutsideTheScratchRoot(t *testing.T) {
+	started := time.Date(2026, 12, 21, 4, 24, 25, 0, time.UTC)
+	scratch := t.TempDir()
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	root, err := newReviewRoot(scratch, started)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(root) != tmp || !strings.HasPrefix(filepath.Base(root), "factory-review-20261221T042425Z") {
+		t.Fatalf("review root %s, want a new factory-review-20261221T042425Z* folder in %s", root, tmp)
+	}
+	if fi, serr := os.Stat(root); serr != nil || !fi.IsDir() {
+		t.Fatalf("review root %s was not made: %v", root, serr)
+	}
+	// A temp folder inside the scratch root (TMPDIR set to a session's
+	// scratch) is refused: review-folder would refuse every review.
+	t.Setenv("TMPDIR", filepath.Join(scratch, "session"))
+	if err = os.MkdirAll(filepath.Join(scratch, "session"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if got, rerr := newReviewRoot(scratch, started); rerr == nil || !strings.Contains(rerr.Error(), "FACTORY_SCRATCH_ROOT") {
+		t.Fatalf("a temp folder in the scratch root: got %q, err %v, want a refusal naming FACTORY_SCRATCH_ROOT", got, rerr)
+	}
+}
