@@ -121,7 +121,7 @@ func TestPromptIsSelfContained(t *testing.T) {
 	if ps := prompt.Check(s, prompt.Opts{Roots: []string{w}, Allow: []string{"Bash(git *)", "Bash(make *)", "Bash(gh *)"}, Placeholder: "<session id>"}); len(ps) > 0 {
 		t.Fatalf("the prompt check refuses the rendered prompt: %v\n%s", ps, s)
 	}
-	for _, want := range []string{"`" + br201 + "`", "## Steps\n\n1. Read", "> The spec.", "`CONTRIBUTING.md`", "**Prompt id:** `7-execute-1`", "**Stage entered:** `2026-12-21T00:00:00Z`", "**Ran in session:** `<session id>`", "work_item: o/r#7"} {
+	for _, want := range []string{"`" + br201 + "`", "--body-file pr-body.md", "`.github/workflows/`, `.gitleaks*`, `Makefile` or to the gate: line of factory.yaml", "## Steps\n\n1. Read", "> The spec.", "`CONTRIBUTING.md`", "**Prompt id:** `7-execute-1`", "**Stage entered:** `2026-12-21T00:00:00Z`", "**Ran in session:** `<session id>`", "work_item: o/r#7"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the prompt has no %q:\n%s", want, s)
 		}

@@ -20,10 +20,10 @@ Execute attempt 2 of ae-lexs/ai-software-factory#149, "Go skill from the handboo
 ## Where you work
 
 - **Your tree:** the current folder, a checkout of ae-lexs/ai-software-factory at the commit this run started you on. Every file this prompt names is in it. Read and write nothing outside it.
-- **Commands:** `git`, `make` and `gh`, each through Bash. The permission settings deny any other command without asking. If a step needs one, stop and say which.
+- **Commands:** `git`, `make` and `gh`, each through Bash, one plain command per call: no pipes, no &&, no backticks or $( ) in it, and no multi-line arguments. The permission settings deny anything else without asking. If a step needs more, stop and say what.
 - **Branch:** `feat/149-go-skill-from-the-handbook-rules`, from the item's record (the repo's branch standard). Commit on the current HEAD and push with `git push origin HEAD:refs/heads/feat/149-go-skill-from-the-handbook-rules`. Never force a push, and never push to main.
 - **Repo rules:** `CONTRIBUTING.md` and `standards/README.md`, read before step 2.
-- **Pull request:** `gh pr create --base main --head feat/149-go-skill-from-the-handbook-rules`, with a Conventional Commits title that ends in (#149) and a body that fills in every section of `templates/pr.md`. The body links the red commit and quotes its failing output.
+- **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of `templates/pr.md`; the body links the red commit and quotes its failing output. Then open it with `gh pr create --base main --head feat/149-go-skill-from-the-handbook-rules --body-file pr-body.md --title` and, in double quotes, a Conventional Commits title that ends in (#149).
 - **An earlier review:** if `docs/work/149/review.md` is in your tree, its open findings (the findings list in its frontmatter, status open) are part of this attempt's work.
 
 ## Spec
@@ -42,7 +42,7 @@ The issue, https://github.com/ae-lexs/ai-software-factory/issues/149, as this ru
 
 Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of https://github.com/ae-lexs/ai-software-factory/blob/0123456789abcdef0123456789abcdef01234567/stages/execute.md) and its known failure classes (https://github.com/ae-lexs/ai-software-factory/blob/0123456789abcdef0123456789abcdef01234567/standards/hooks-and-checks.md, K1-K5).
 
-1. **Never weaken a check.** No skipping or deleting tests, loosening lint, editing CI configuration to make it pass, or adding secret-scanner allowlist entries.
+1. **Never weaken a check.** No skipping or deleting tests, loosening lint, editing CI configuration to make it pass, or adding secret-scanner allowlist entries. A change to `.github/workflows/`, `.gitleaks*`, `Makefile` or to the gate: line of factory.yaml, or a deleted test file, stops the run for Alexis after you exit, whatever the reason.
 2. **Stay within the spec.** A change of scope or design is not yours to make: stop and say what the spec would need.
 3. **Flaky versus broken.** A check that fails on infrastructure (a runner or network error) gets one re-run. Never patch code to work around infrastructure.
 4. **Never disable a hook or a check, in any copy.** No hooks path pointed elsewhere, no no-verify flag, no skip variable, no stubbed check or hook. A test may stub the tool a check calls, never the check.

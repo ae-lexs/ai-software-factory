@@ -26,6 +26,7 @@ func fixtureItem() Execute {
 		PromptID: "2-execute-1", Previous: "none", Continues: "none", Entered: "2026-12-21T03:05:25Z", Created: "2026-12-21",
 		Commands: Commands(executeAllow), Rules: []string{"CONTRIBUTING.md"}, PRTemplate: ".github/pull_request_template.md",
 		FactoryRef: "0123456789abcdef0123456789abcdef01234567",
+		StopPaths:  []string{".github/workflows/", ".gitleaks*", "Makefile"},
 	}
 }
 
@@ -80,7 +81,10 @@ func TestRenderExecuteGolden(t *testing.T) {
 			if ps := Check(got, Opts{Roots: []string{"/scratch/run-1/2/wt"}, Allow: executeAllow, Placeholder: "<session id>"}); len(ps) > 0 {
 				t.Errorf("the rendered prompt fails the prompt check: %v", ps)
 			}
-			for _, want := range []string{"`" + in.Branch + "`", "## Steps\n\n1. Read", "> ", "**Ran in session:** `<session id>`", "**Stage entered:** `" + in.Entered + "`"} {
+			// The live check of 2026-12-21: an inline multi-line --body was
+			// denied, and a Makefile change stopped the line (D9).
+			for _, want := range []string{"`" + in.Branch + "`", "## Steps\n\n1. Read", "> ", "**Ran in session:** `<session id>`", "**Stage entered:** `" + in.Entered + "`",
+				"--body-file pr-body.md", "one plain command per call", "`Makefile`", "stops the run for Alexis"} {
 				if !strings.Contains(got, want) {
 					t.Errorf("the render has no %q", want)
 				}

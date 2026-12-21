@@ -41,6 +41,9 @@ type Execute struct {
 	Rules       []string // the repo's rule files, relative to the worktree
 	PRTemplate  string   // the repo's pull request template, relative to the worktree
 	FactoryRef  string   // the factory commit the rule text is taken from
+	// StopPaths are the paths whose change stops the run for Alexis (red:
+	// not rendered yet).
+	StopPaths []string
 }
 
 // Review is what a review prompt is rendered from.
