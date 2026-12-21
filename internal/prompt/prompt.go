@@ -43,7 +43,8 @@ type Execute struct {
 	FactoryRef  string   // the factory commit the rule text is taken from
 	// StopPaths are the paths whose change stops the run for Alexis (the
 	// coordinator's D9 check): the child is told not to touch them.
-	StopPaths []string
+	StopPaths     []string
+	EarlierReview bool // red: unused
 }
 
 // Review is what a review prompt is rendered from.
@@ -298,6 +299,8 @@ type Opts struct {
 	// Placeholder is the one placeholder allowed, brackets included, once, in
 	// the Ran in session field before run-attempt fills it: <session id>.
 	Placeholder string
+	Writes      []string          // red: unused
+	Exists      func(string) bool // red: unused
 }
 
 var (

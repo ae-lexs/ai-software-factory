@@ -34,6 +34,7 @@ type Exec struct {
 	// outside every root the reviewer sandbox denies (newReviewRoot). Empty:
 	// no review.
 	ReviewRoot string
+	NotesRepo  string // red: unused
 	Phase      string
 	Started    time.Time
 	Reports    string // FACTORY_REPORTS, where the run report goes
@@ -273,6 +274,11 @@ func (e *Exec) outDir(it Item, stage string) (string, error) {
 			return d, os.MkdirAll(d, 0o750)
 		}
 	}
+}
+
+// executeOverlay (red: the stage overlay as is).
+func (e *Exec) executeOverlay(it Item) (string, error) {
+	return filepath.Join(e.Clone, "stages", "overlays", "execute.json"), nil
 }
 
 // reviewOut is a new OUT for the reviewer's run-attempt, in the review root:

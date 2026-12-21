@@ -1,0 +1,29 @@
+# go test -count=1 ./internal/prompt and -run 'ExecuteOverlay|ReviewOutRefuses' ./internal/run on the red state of attempt 2 (tests plus fields and an executeOverlay stub; code as a65c4c8); go version go1.26.11 darwin/arm64
+--- FAIL: TestEarlierReviewIsNamedOnlyWhenThere (0.00s)
+    prompt_test.go:38: no earlier review, but the prompt names one
+--- FAIL: TestCheckRefusesARelativePathNotInTheTree (0.00s)
+    prompt_test.go:172: want a path refusal holding "stages/execute.md"; got []
+    prompt_test.go:172: want a path refusal holding "standards/hooks-and-checks.md"; got []
+    prompt_test.go:172: want a path refusal holding "docs/work/1/manifest.md"; got []
+    prompt_test.go:175: want a path refusal holding "/scratch/wt/docs/gone.md"; got []
+    prompt_test.go:177: want a path refusal holding "templates/"; got []
+--- FAIL: TestCheckAllowsAFileTheChildWrites (0.00s)
+    prompt_test.go:184: want a path refusal holding "pr-body.md"; got []
+    prompt_test.go:190: want a path refusal holding "docs/pr-body.md"; got []
+--- FAIL: TestCheckRefusesTheReviewsOtherShapes (0.00s)
+    prompt_test.go:195: want a path refusal holding "$HOME/notes/x.md"; got []
+    prompt_test.go:196: want a path refusal holding "${HOME}/notes/x.md"; got [line 11: path: /notes/x.md is outside the child's tree (/scratch/wt)]
+    prompt_test.go:197: want a path refusal holding "../x.md"; got []
+    prompt_test.go:198: want a path refusal holding "../x.md"; got []
+    prompt_test.go:199: want a command refusal holding "rm -rf x"; got []
+    prompt_test.go:200: want a command refusal holding "curl x"; got []
+    prompt_test.go:201: want a command refusal holding "sh"; got []
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/prompt	0.287s
+FAIL
+--- FAIL: TestExecuteOverlayDeniesTheNotesAndTheClone (0.43s)
+--- FAIL: TestReviewOutRefusesAnUnreadableFolder (5.40s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	6.060s
+FAIL
+exit

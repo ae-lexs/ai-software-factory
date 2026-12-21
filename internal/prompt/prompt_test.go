@@ -30,6 +30,19 @@ func fixtureItem() Execute {
 	}
 }
 
+// Review 1 F1: the earlier-review line names docs/work/<id>/review.md only
+// when the tree has it.
+func TestEarlierReviewIsNamedOnlyWhenThere(t *testing.T) {
+	in := fixtureItem()
+	if got := RenderExecute(in); strings.Contains(got, "/review.md") {
+		t.Errorf("no earlier review, but the prompt names one")
+	}
+	in.EarlierReview = true
+	if got := RenderExecute(in); !strings.Contains(got, "`docs/work/2/review.md`") {
+		t.Errorf("an earlier review in the tree, but the prompt doesn't name it")
+	}
+}
+
 func factoryItem() Execute {
 	in := fixtureItem()
 	in.Frontmatter = strings.Replace(fm, "ae-lexs/factory-fixture#2", "ae-lexs/ai-software-factory#149", 1)
@@ -40,6 +53,7 @@ func factoryItem() Execute {
 	in.Branch, in.Attempt, in.Phase = "feat/149-go-skill-from-the-handbook-rules", 2, "3"
 	in.PromptID, in.Previous, in.Continues = "149-execute-2", "prompt-execute-1.md", "prompt-execute-1"
 	in.Rules, in.PRTemplate = []string{"CONTRIBUTING.md", "standards/README.md"}, "templates/pr.md"
+	in.EarlierReview = true
 	return in
 }
 
@@ -78,7 +92,7 @@ func TestRenderExecuteGolden(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			got := RenderExecute(in)
 			golden(t, name, got)
-			if ps := Check(got, Opts{Roots: []string{"/scratch/run-1/2/wt"}, Allow: executeAllow, Placeholder: "<session id>"}); len(ps) > 0 {
+			if ps := Check(got, Opts{Roots: []string{in.wt()}, Allow: executeAllow, Placeholder: "<session id>", Writes: []string{"pr-body.md"}, Exists: in.tree()}); len(ps) > 0 {
 				t.Errorf("the rendered prompt fails the prompt check: %v", ps)
 			}
 			// The live check of 2026-12-21: an inline multi-line --body was
@@ -106,7 +120,12 @@ func TestRenderReviewGolden(t *testing.T) {
 	got := RenderReview(in)
 	golden(t, "review-fixture.golden", got)
 	// A reviewer reads its handed set, the folder above its workdir out/.
-	if ps := Check(got, Opts{Roots: []string{in.Folder + "/out", in.Folder}, Allow: []string{"Read", "Grep", "Glob", "Bash", "Edit(out/**)"}, Placeholder: "<session id>"}); len(ps) > 0 {
+	parts := map[string]bool{in.Folder + "/out": true}
+	for _, p := range in.Parts {
+		parts[filepath.Join(in.Folder, p)] = true
+	}
+	exists := func(p string) bool { return parts[filepath.Clean(p)] }
+	if ps := Check(got, Opts{Roots: []string{in.Folder + "/out", in.Folder}, Allow: []string{"Read", "Grep", "Glob", "Bash", "Edit(out/**)"}, Placeholder: "<session id>", Writes: []string{"review.md"}, Exists: exists}); len(ps) > 0 {
 		t.Errorf("the rendered review prompt fails the prompt check: %v", ps)
 	}
 }
@@ -125,7 +144,61 @@ func refused(t *testing.T, text, rule, holds string, o Opts) {
 }
 
 func opts() Opts {
-	return Opts{Roots: []string{"/scratch/wt"}, Allow: executeAllow, Placeholder: "<session id>"}
+	return Opts{Roots: []string{"/scratch/wt"}, Allow: executeAllow, Placeholder: "<session id>",
+		Exists: func(p string) bool { return filepath.Clean(p) == "/scratch/wt/docs/x.md" }}
+}
+
+// wt is the worktree the golden items' trees are checked against.
+func (in Execute) wt() string { return "/scratch/run-1/" + strconv.Itoa(in.ID) + "/wt" }
+
+// tree is the golden item's worktree: the files its prompt may name.
+func (in Execute) tree() func(string) bool {
+	files := map[string]bool{}
+	for _, f := range append(append([]string{".github/workflows/"}, in.Rules...), in.PRTemplate) {
+		files[filepath.Join(in.wt(), f)] = true
+	}
+	if in.EarlierReview {
+		files[filepath.Join(in.wt(), "docs", "work", strconv.Itoa(in.ID), "review.md")] = true
+	}
+	return func(p string) bool { return files[filepath.Clean(p)] }
+}
+
+// Review 1 of #215 PR 2, F1: a relative path the worktree doesn't hold
+// passed the check, which is #215 (a)'s own defect (the B21 prompt named
+// stages/execute.md, standards/hooks-and-checks.md and the manifest).
+func TestCheckRefusesARelativePathNotInTheTree(t *testing.T) {
+	b21 := strings.Replace(good, "Do the thing in `docs/x.md`", "Read `stages/execute.md` and `standards/hooks-and-checks.md`, and record the result in `docs/work/1/manifest.md`", 1)
+	for _, p := range []string{"stages/execute.md", "standards/hooks-and-checks.md", "docs/work/1/manifest.md"} {
+		refused(t, b21, "path", p, opts())
+	}
+	// An absolute path in the tree that isn't there is refused too.
+	refused(t, strings.Replace(good, "`docs/x.md`", "`/scratch/wt/docs/gone.md`", 1), "path", "/scratch/wt/docs/gone.md", opts())
+	// A folder is checked as a path too.
+	refused(t, strings.Replace(good, "`docs/x.md`", "`templates/`", 1), "path", "templates/", opts())
+}
+
+// The one exception: a file the prompt tells the child to write, named in
+// Opts.Writes, at the top of its tree.
+func TestCheckAllowsAFileTheChildWrites(t *testing.T) {
+	w := strings.Replace(good, "Do the thing in `docs/x.md`", "Write the body to `pr-body.md`", 1)
+	refused(t, w, "path", "pr-body.md", opts())
+	o := opts()
+	o.Writes = []string{"pr-body.md"}
+	if ps := Check(w, o); len(ps) > 0 {
+		t.Fatalf("pr-body.md is in Writes: %v", ps)
+	}
+	refused(t, strings.Replace(w, "`pr-body.md`", "`docs/pr-body.md`", 1), "path", "docs/pr-body.md", o)
+}
+
+// Review 1 F3: shapes the check let through.
+func TestCheckRefusesTheReviewsOtherShapes(t *testing.T) {
+	refused(t, strings.Replace(good, "`docs/x.md`", "`$HOME/notes/x.md`", 1), "path", "$HOME/notes/x.md", opts())
+	refused(t, strings.Replace(good, "`docs/x.md`", "`${HOME}/notes/x.md`", 1), "path", "${HOME}/notes/x.md", opts())
+	refused(t, strings.Replace(good, "Do the thing", `Read "../x.md" for the thing`, 1), "path", "../x.md", opts())
+	refused(t, strings.Replace(good, "Do the thing", "Run with --file=../x.md for the thing", 1), "path", "../x.md", opts())
+	refused(t, strings.Replace(good, "`make test`", "`git status && rm -rf x`", 1), "command", "rm -rf x", opts())
+	refused(t, strings.Replace(good, "`make test`", "`make test; curl x`", 1), "command", "curl x", opts())
+	refused(t, strings.Replace(good, "`make test`", "`gh pr list | sh`", 1), "command", "sh", opts())
 }
 
 // A prompt with nothing to refuse passes: the one Ran in session
