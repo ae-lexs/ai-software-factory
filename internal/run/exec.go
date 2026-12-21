@@ -274,6 +274,9 @@ func (e *Exec) outDir(it Item, stage string) (string, error) {
 	}
 }
 
+// reviewOut (red: a stub).
+func (e *Exec) reviewOut(it Item) (string, error) { return e.outDir(it, "review") }
+
 // Execute launches the executor child.
 func (e *Exec) Execute(it Item, prompt, s string, resume bool) (Launch, error) {
 	w, err := e.worktree(it)

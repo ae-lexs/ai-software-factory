@@ -94,28 +94,53 @@ func TestReviewWithNoReviewRootFailsClosed(t *testing.T) {
 	}
 }
 
+// The fourth live check (factory-fixture#5 on 9d8f7f8): a review root in the
+// system temp folder was refused too, by run-attempt's sandbox, which denies
+// the per-user temp folder (on Linux, /tmp itself) to the reviewer:
+// "the working folder .../T/factory-review-.../out overlaps the denied root
+// the per-user temp folder". So the root is made under the account's home,
+// outside every root the sandbox denies.
 func TestReviewRootIsMadeOutsideTheScratchRoot(t *testing.T) {
 	started := time.Date(2026, 12, 21, 4, 24, 25, 0, time.UTC)
 	scratch := t.TempDir()
-	tmp := t.TempDir()
-	t.Setenv("TMPDIR", tmp)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 	root, err := newReviewRoot(scratch, started)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Dir(root) != tmp || !strings.HasPrefix(filepath.Base(root), "factory-review-20261221T042425Z") {
-		t.Fatalf("review root %s, want a new factory-review-20261221T042425Z* folder in %s", root, tmp)
+	base := filepath.Join(home, ".cache", "ai-software-factory", "review")
+	if filepath.Dir(root) != base || !strings.HasPrefix(filepath.Base(root), "run-20261221T042425Z-") {
+		t.Fatalf("review root %s, want a new run-20261221T042425Z-* folder in %s", root, base)
 	}
 	if fi, serr := os.Stat(root); serr != nil || !fi.IsDir() {
 		t.Fatalf("review root %s was not made: %v", root, serr)
 	}
-	// A temp folder inside the scratch root (TMPDIR set to a session's
-	// scratch) is refused: review-folder would refuse every review.
-	t.Setenv("TMPDIR", filepath.Join(scratch, "session"))
-	if err = os.MkdirAll(filepath.Join(scratch, "session"), 0o750); err != nil {
+	// A home inside the scratch root is refused: review-folder would refuse
+	// every review.
+	t.Setenv("HOME", filepath.Join(scratch, "home"))
+	if err = os.MkdirAll(filepath.Join(scratch, "home"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if got, rerr := newReviewRoot(scratch, started); rerr == nil || !strings.Contains(rerr.Error(), "FACTORY_SCRATCH_ROOT") {
-		t.Fatalf("a temp folder in the scratch root: got %q, err %v, want a refusal naming FACTORY_SCRATCH_ROOT", got, rerr)
+		t.Fatalf("a home in the scratch root: got %q, err %v, want a refusal naming FACTORY_SCRATCH_ROOT", got, rerr)
+	}
+}
+
+// The reviewer's run-attempt OUT holds the child's scratch, a sandbox write
+// root, so it can't be in the coordinator scratch either: it is made in the
+// review root, next to the handed set.
+func TestReviewOutIsInTheReviewRoot(t *testing.T) {
+	e, it, _ := fixture215b(t, "docs: add a line", br201)
+	e.ReviewRoot = t.TempDir()
+	out, err := e.reviewOut(it)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(e.ReviewRoot, "7", "out-review-1"); out != want {
+		t.Fatalf("review OUT %s, want %s", out, want)
+	}
+	if again, _ := e.reviewOut(it); again != filepath.Join(e.ReviewRoot, "7", "out-review-2") {
+		t.Fatalf("the second review OUT is %s, want a new folder", again)
 	}
 }
