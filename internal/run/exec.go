@@ -690,16 +690,30 @@ func (e *Exec) reviewCommitOnly(it Item, reviewed, head string) error {
 	return nil
 }
 
+// localPathRE is a local path in a park reason: an absolute path of two or
+// more parts, or one under ~/, after the start, a space, a quote, a
+// backtick, "(" or "=". A URL's "//" follows ":" and is not one; nor is
+// origin/main.
+var localPathRE = regexp.MustCompile("(^|[\\s(=`'\"])(/[A-Za-z0-9._-]+(?:/[^\\s`'\"|,;)]*)+|~/[^\\s`'\"|,;)]*)")
+
+// publicWhy is why with each local path replaced by <local path>, for the
+// park comment, a public artifact (#215: a run-attempt refusal names the
+// clone, a git error a worktree, and the public-artifact check refused the
+// whole comment, which stopped the line). The run (park) row keeps why as
+// it is. The check still runs on the comment: a private name from the deny
+// file is not replaced, and still refuses it.
+func publicWhy(why string) string { return localPathRE.ReplaceAllString(why, "${1}<local path>") }
+
 // Park posts why on the issue (tracker-gh.sh comment, which runs the public
-// check first, with the config's deny file) and writes the run (park) log
-// row. A deny file that can't be read fails the check closed: nothing is
+// check first, with the config's deny file; local paths in why replaced,
+// publicWhy) and writes the run (park) log row, with why as it is. A deny file that can't be read fails the check closed: nothing is
 // posted and no row is written.
 func (e *Exec) Park(it Item, why string) error {
 	f := filepath.Join(e.Scratch, strconv.Itoa(it.ID), "park.md")
 	if err := os.MkdirAll(filepath.Dir(f), 0o750); err != nil {
 		return err
 	}
-	text := parkText(e.Phase, e.Started.Format(time.RFC3339), e.AgentMerge, why)
+	text := parkText(e.Phase, e.Started.Format(time.RFC3339), e.AgentMerge, publicWhy(why))
 	if err := os.WriteFile(f, []byte(text), 0o600); err != nil {
 		return err
 	}
