@@ -98,7 +98,7 @@ func TestRenderExecuteGolden(t *testing.T) {
 			// The live check of 2026-12-21: an inline multi-line --body was
 			// denied, and a Makefile change stopped the line (D9).
 			for _, want := range []string{"`" + in.Branch + "`", "## Steps\n\n1. Read", "> ", "**Ran in session:** `<session id>`", "**Stage entered:** `" + in.Entered + "`",
-				"--body-file pr-body.md", "one plain command per call", "`Makefile`", "stops the run for Alexis"} {
+				"--body-file pr-body.md", "one plain command per call", ".gitleaks*, Makefile or", "stops the run for Alexis"} {
 				if !strings.Contains(got, want) {
 					t.Errorf("the render has no %q", want)
 				}

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,7 +35,7 @@ type Exec struct {
 	// outside every root the reviewer sandbox denies (newReviewRoot). Empty:
 	// no review.
 	ReviewRoot string
-	NotesRepo  string // red: unused
+	NotesRepo  string // FACTORY_NOTES_REPO: the execute child's overlay denies it (executeOverlay)
 	Phase      string
 	Started    time.Time
 	Reports    string // FACTORY_REPORTS, where the run report goes
@@ -270,15 +271,84 @@ func (e *Exec) outDir(it Item, stage string) (string, error) {
 	base := filepath.Join(e.Scratch, strconv.Itoa(it.ID))
 	for k := 1; ; k++ {
 		d := filepath.Join(base, fmt.Sprintf("%s-%d", stage, k))
-		if _, err := os.Lstat(d); errors.Is(err, os.ErrNotExist) {
+		_, err := os.Lstat(d)
+		if errors.Is(err, os.ErrNotExist) {
 			return d, os.MkdirAll(d, 0o750)
+		}
+		if err != nil {
+			return "", fmt.Errorf("the run folder %s can't be read: %w", d, err)
 		}
 	}
 }
 
-// executeOverlay (red: the stage overlay as is).
+// executeOverlay writes this launch's copy of the execute overlay into the
+// item's run folder and returns its path: the stage overlay with
+// permissions.deny rules for Read and Edit on the notes repo and the factory
+// clone, each as given and resolved, as review-folder writes them for the
+// reviewer (review 1 F2). The coordinator scratch is not denied: the child's
+// worktree is in it, and a deny rule beats an allow. With no notes repo it
+// refuses: the child would be free to read the manifests.
 func (e *Exec) executeOverlay(it Item) (string, error) {
-	return filepath.Join(e.Clone, "stages", "overlays", "execute.json"), nil
+	if e.NotesRepo == "" {
+		return "", errors.New("the run has no notes repo (FACTORY_NOTES_REPO): the execute overlay can't deny it")
+	}
+	b, err := os.ReadFile(filepath.Join(e.Clone, "stages", "overlays", "execute.json"))
+	if err != nil {
+		return "", err
+	}
+	var o map[string]any
+	if err = json.Unmarshal(b, &o); err != nil {
+		return "", fmt.Errorf("stages/overlays/execute.json: %w", err)
+	}
+	perms, ok := o["permissions"].(map[string]any)
+	if !ok {
+		return "", errors.New("stages/overlays/execute.json has no permissions object")
+	}
+	var deny []string
+	if d, isList := perms["deny"].([]any); isList {
+		for _, x := range d {
+			if r, isStr := x.(string); isStr {
+				deny = append(deny, r)
+			}
+		}
+	}
+	for _, root := range []string{e.NotesRepo, e.Clone} {
+		ps := []string{filepath.Clean(root)}
+		if r, rerr := filepath.EvalSymlinks(root); rerr == nil && r != ps[0] {
+			ps = append(ps, r)
+		}
+		for _, p := range ps {
+			for _, tool := range []string{"Read", "Edit"} {
+				if rule := tool + "(/" + p + "/**)"; !slices.Contains(deny, rule) {
+					deny = append(deny, rule)
+				}
+			}
+		}
+	}
+	perms["deny"] = deny
+	out, err := json.MarshalIndent(o, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	base := filepath.Join(e.Scratch, strconv.Itoa(it.ID))
+	if err = os.MkdirAll(base, 0o750); err != nil {
+		return "", err
+	}
+	for k := 1; ; k++ {
+		p := filepath.Join(base, fmt.Sprintf("overlay-execute-%d.json", k))
+		f, ferr := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: the run's own folder
+		if errors.Is(ferr, os.ErrExist) {
+			continue
+		}
+		if ferr != nil {
+			return "", ferr
+		}
+		_, werr := f.Write(append(out, '\n'))
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		return p, werr
+	}
 }
 
 // reviewOut is a new OUT for the reviewer's run-attempt, in the review root:
@@ -288,8 +358,12 @@ func (e *Exec) reviewOut(it Item) (string, error) {
 	base := filepath.Join(e.ReviewRoot, strconv.Itoa(it.ID))
 	for k := 1; ; k++ {
 		d := filepath.Join(base, fmt.Sprintf("out-review-%d", k))
-		if _, err := os.Lstat(d); errors.Is(err, os.ErrNotExist) {
+		_, err := os.Lstat(d)
+		if errors.Is(err, os.ErrNotExist) {
 			return d, os.MkdirAll(d, 0o750)
+		}
+		if err != nil {
+			return "", fmt.Errorf("the review OUT %s can't be read: %w", d, err)
 		}
 	}
 }
@@ -308,7 +382,11 @@ func (e *Exec) Execute(it Item, prompt, s string, resume bool) (Launch, error) {
 	if resume {
 		who = "--resume"
 	}
-	return e.launch("--prompt", prompt, "--overlay", filepath.Join(e.Clone, "stages", "overlays", "execute.json"),
+	ov, err := e.executeOverlay(it)
+	if err != nil {
+		return Launch{}, err
+	}
+	return e.launch("--prompt", prompt, "--overlay", ov,
 		"--workdir", w, "--out", out, "--stage", "execute", "--manifest", it.Path,
 		"--run-started", e.Started.Format(time.RFC3339), who, s, out)
 }

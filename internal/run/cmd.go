@@ -65,7 +65,10 @@ pull request template that are in the worktree, the steps, and the stage
 rules inline, so the child reads only its worktree and its prompt. An
 execute prompt's attempt is the launches so far plus one, from the manifest; a
 newest prompt that was never launched (its Ran in session still the
-placeholder) is removed and its number used again. run-attempt checks the
+placeholder) is removed and its number used again. The execute child is
+launched with a copy of stages/overlays/execute.json that denies Read and Edit
+on the notes repo (FACTORY_NOTES_REPO, required) and the factory clone.
+run-attempt checks the
 prompt before the launch. After a child, the run records the manifest: its pr,
 when null, from the open pull request whose head is the branch, and a run
 (record) row with the head and the commits since main. Review: the D9 check, the handed set
@@ -235,7 +238,7 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 			repoDir = x.Clone
 		}
 	}
-	for k, v := range map[string]string{"FACTORY_SCRATCH_ROOT": scratch, "FACTORY_REPORTS": reports, "the repo's clone (FACTORY_REPOS)": repoDir, "PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"]} {
+	for k, v := range map[string]string{"FACTORY_NOTES_REPO": cfg.Values["FACTORY_NOTES_REPO"], "FACTORY_SCRATCH_ROOT": scratch, "FACTORY_REPORTS": reports, "the repo's clone (FACTORY_REPOS)": repoDir, "PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"]} {
 		if !filepath.IsAbs(v) {
 			fmt.Fprintf(stderr, "run: REFUSED %s is not set to an absolute path in the local config\n", k)
 			return Refused
@@ -255,7 +258,7 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 			Scratch: filepath.Join(scratch, "render-"+started.Format("20060102T150405Z"))}, stdout, stderr)
 	}
 	e := &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
-		Deny: deny, AgentMerge: r.agentMerge,
+		Deny: deny, AgentMerge: r.agentMerge, NotesRepo: cfg.Values["FACTORY_NOTES_REPO"],
 		Scratch: filepath.Join(scratch, "run-"+started.Format("20060102T150405Z")),
 		Load: func() (queue.Result, error) {
 			q, _, qerr := queue.Load(r.phase, r.repo, qo)

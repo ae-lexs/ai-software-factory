@@ -16,8 +16,10 @@ package prompt
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -43,8 +45,10 @@ type Execute struct {
 	FactoryRef  string   // the factory commit the rule text is taken from
 	// StopPaths are the paths whose change stops the run for Alexis (the
 	// coordinator's D9 check): the child is told not to touch them.
-	StopPaths     []string
-	EarlierReview bool // red: unused
+	StopPaths []string
+	// EarlierReview: the tree holds docs/work/<id>/review.md, and only then
+	// does the prompt name it (review 1 F1: every path named is in the tree).
+	EarlierReview bool
 }
 
 // Review is what a review prompt is rendered from.
@@ -137,8 +141,7 @@ Execute attempt %d of %s, "%s", inside factory run (phase %s): implement the spe
 - **Branch:** `+"`%s`"+`, from the item's record (the repo's branch standard). Commit on the current HEAD and push with `+"`git push origin HEAD:refs/heads/%s`"+`. Never force a push, and never push to main.
 - **Repo rules:** %s.
 - **Pull request:** write its body with the Write tool to `+"`pr-body.md`"+` at the top of your tree (never commit it), filling in every section of %s; the body links the red commit and quotes its failing output. Then open it with `+"`gh pr create --base main --head %s --body-file pr-body.md --title`"+` and, in double quotes, a Conventional Commits title that ends in (#%d).
-- **An earlier review:** if `+"`docs/work/%d/review.md`"+` is in your tree, its open findings (the findings list in its frontmatter, status open) are part of this attempt's work.
-
+%s
 ## Spec
 
 The issue, %s, as this run read it. It is the whole spec: stay inside it.
@@ -172,22 +175,28 @@ Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of %sstages/
 6. Pull request: if `+"`gh pr list --head %s`"+` lists none, open it as above. Output: its link.
 7. Stop, and print a short status: the red and green commits, the pull request's link, and anything you could not do, and why.
 `, in.Attempt, ref, in.Title, in.Phase, in.Branch,
-		in.Repo, ticks(in.Commands), in.Branch, in.Branch, rules(in.Rules), prTemplate(in.PRTemplate), in.Branch, in.ID, in.ID,
+		in.Repo, ticks(in.Commands), in.Branch, in.Branch, rules(in.Rules), prTemplate(in.PRTemplate), in.Branch, in.ID, earlier(in),
 		in.Issue, quote(in.Spec),
 		factoryURL+in.FactoryRef+"/", factoryURL+in.FactoryRef+"/", stopPaths(in.StopPaths),
 		in.Attempt, in.ID, in.Branch, in.Branch)
 	return b.String()
 }
 
+func earlier(in Execute) string {
+	if !in.EarlierReview {
+		return ""
+	}
+	return fmt.Sprintf("- **An earlier review:** `docs/work/%d/review.md` in your tree; its open findings (the findings list in its frontmatter, status open) are part of this attempt's work.\n", in.ID)
+}
+
 func stopPaths(ps []string) string {
 	if len(ps) == 0 {
 		return "the repo's check configuration"
 	}
-	out := make([]string, len(ps))
-	for i, p := range ps {
-		out[i] = "`" + p + "`"
-	}
-	return strings.Join(out, ", ")
+	// Plain text, not backticks: these are paths not to change, which the
+	// tree need not hold, and the check holds every backticked path to the
+	// tree (review 1 F1).
+	return strings.Join(ps, ", ")
 }
 
 func rules(rs []string) string {
@@ -299,8 +308,13 @@ type Opts struct {
 	// Placeholder is the one placeholder allowed, brackets included, once, in
 	// the Ran in session field before run-attempt fills it: <session id>.
 	Placeholder string
-	Writes      []string          // red: unused
-	Exists      func(string) bool // red: unused
+	// Writes are the files the prompt tells the child to write, relative to
+	// its workdir (pr-body.md, review.md): the only paths named that need
+	// not exist yet.
+	Writes []string
+	// Exists reports whether an absolute path exists; nil is os.Stat. Every
+	// path the prompt names in backticks must exist in the child's tree.
+	Exists func(string) bool
 }
 
 var (
@@ -314,11 +328,21 @@ var (
 	// that is not part of a name, a path, a URL's scheme or a home path.
 	absRE  = regexp.MustCompile("(?:^|[^A-Za-z0-9_./~:@-])(/[A-Za-z0-9._-]+(?:/[^\\s`'\"|,;)\\]}>]*)*)")
 	homeRE = regexp.MustCompile("(?:^|[^A-Za-z0-9_./~:-])(~[A-Za-z0-9._-]*/[^\\s`'\"|,;)\\]}>]*)")
+	// $HOME/... and ${HOME}/... (review 1 F3).
+	homeVarRE = regexp.MustCompile(`(\$\{?HOME\}?/[^\s` + "`" + `'"|,;)\]}>]*)`)
+	// A path-shaped span: no space, and a file name with an extension, or a
+	// folder (a trailing slash).
+	pathSpanRE = regexp.MustCompile(`^/?(?:[^\s/*]+/)*(?:[^\s/*]*[A-Za-z0-9_-]\.[A-Za-z][A-Za-z0-9]{0,7}|[^\s/*]+/)$`)
+	chainRE    = regexp.MustCompile(`\s*(?:&&|\|\||;|\|)\s*`)
 	// A command-shaped word: a name in lower case, or a path to one.
 	cmdRE  = regexp.MustCompile(`^(?:\.{0,2}/)?(?:[A-Za-z0-9_.-]+/)*[a-z][a-z0-9_.+-]*$`)
 	envRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 	bashRE = regexp.MustCompile(`^Bash(?:\((.*)\))?$`)
 )
+
+// Writes are the files the rendered prompts tell a child to write, relative
+// to its workdir: the execute child's PR body and the reviewer's review.
+var Writes = []string{"pr-body.md", "review.md"}
 
 // Check is the pre-launch prompt check over the prompt's text. It returns
 // every problem, in line order; none means the prompt may launch.
@@ -398,7 +422,21 @@ func Check(text string, o Opts) []Problem {
 		for _, m := range homeRE.FindAllStringSubmatch(l, -1) {
 			add(i, "path", "%s is a home path, outside the child's tree", m[1])
 		}
-		for _, w := range strings.FieldsFunc(l, func(r rune) bool { return r == ' ' || r == '\t' || r == '`' || r == '(' || r == ')' }) {
+		for _, m := range homeVarRE.FindAllStringSubmatch(l, -1) {
+			add(i, "path", "%s is a home path, outside the child's tree", m[1])
+		}
+		// Every path named in backticks is in the tree (review 1 F1), but
+		// for the header's own fields and the files the child is told to write.
+		if section != "" {
+			for _, m := range spanRE.FindAllStringSubmatch(l, -1) {
+				if why := missing(m[1], o); why != "" {
+					add(i, "path", "%s", why)
+				}
+			}
+		}
+		for _, w := range strings.FieldsFunc(l, func(r rune) bool {
+			return r == ' ' || r == '\t' || r == '`' || r == '(' || r == ')' || r == '"' || r == '\'' || r == '='
+		}) {
 			if w == ".." || strings.HasPrefix(w, "../") || strings.Contains(w, "/../") || strings.HasSuffix(w, "/..") {
 				if len(o.Roots) == 0 || !inside(filepath.Join(o.Roots[0], w), o.Roots) {
 					add(i, "path", "%s leaves the child's tree", w)
@@ -413,6 +451,33 @@ func Check(text string, o Opts) []Problem {
 	}
 	closeSection()
 	return ps
+}
+
+// missing is why the backticked span s names a path the child's tree
+// doesn't hold, or "": s is path-shaped, not a URL, and neither exists
+// (relative to the workdir, Roots[0]) nor is one of Writes.
+func missing(s string, o Opts) string {
+	if strings.Contains(s, "://") || !pathSpanRE.MatchString(s) {
+		return ""
+	}
+	if slices.Contains(o.Writes, s) {
+		return ""
+	}
+	if len(o.Roots) == 0 {
+		return fmt.Sprintf("%s is named, and the child has no tree", s)
+	}
+	p := s
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(o.Roots[0], p)
+	}
+	exists := o.Exists
+	if exists == nil {
+		exists = func(p string) bool { _, err := os.Stat(p); return err == nil }
+	}
+	if exists(p) {
+		return ""
+	}
+	return fmt.Sprintf("%s is not in the child's tree (%s)", s, o.Roots[0])
 }
 
 // inside reports whether the absolute path p is one of roots or under one.
@@ -431,11 +496,25 @@ func inside(p string, roots []string) bool {
 // doesn't give, or "": a span of two or more words whose first word (after
 // any VAR=value) is command-shaped.
 func command(s string, allow []string) string {
+	// A chain is checked link by link, and every link after the first is a
+	// command however short (review 1 F3: git status && rm -rf x).
+	if segs := chainRE.Split(strings.TrimSpace(s), -1); len(segs) > 1 {
+		for k, seg := range segs {
+			if why := link(seg, allow, k > 0); why != "" {
+				return why
+			}
+		}
+		return ""
+	}
+	return link(s, allow, false)
+}
+
+func link(s string, allow []string, always bool) string {
 	ws := strings.Fields(s)
 	for len(ws) > 0 && envRE.MatchString(ws[0]) {
 		ws = ws[1:]
 	}
-	if len(ws) < 2 || !cmdRE.MatchString(ws[0]) {
+	if len(ws) == 0 || (len(ws) < 2 && !always) || !cmdRE.MatchString(ws[0]) {
 		return ""
 	}
 	line := strings.Join(ws, " ")

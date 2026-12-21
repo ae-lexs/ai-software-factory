@@ -176,6 +176,7 @@ func (e *Exec) executeInputs(it Item) (prompt.Execute, error) {
 		Repo: e.Repo, ID: it.ID, Title: title, Issue: issue, Spec: spec, Branch: br, Attempt: n, Phase: e.Phase,
 		Commands: prompt.Commands(al), Rules: inTree(w, strings.Split(strings.Trim(src, "[]"), ",")), PRTemplate: pr,
 		FactoryRef: strings.TrimSpace(ref), StopPaths: stopNames(),
+		EarlierReview: len(inTree(w, []string{"docs/work/" + strconv.Itoa(it.ID) + "/review.md"})) > 0,
 	}, nil
 }
 
@@ -375,7 +376,7 @@ func (e *Exec) RenderDry(n int, manifest, out string) ([]prompt.Problem, error) 
 	if err != nil {
 		return nil, err
 	}
-	return prompt.Check(text, prompt.Opts{Roots: []string{e.worktrees[n]}, Allow: al, Placeholder: "<session id>"}), nil
+	return prompt.Check(text, prompt.Opts{Roots: []string{e.worktrees[n]}, Allow: al, Placeholder: "<session id>", Writes: prompt.Writes}), nil
 }
 
 var enteredRE = regexp.MustCompile(`(?m)^  - name: execute\n    entered: ([0-9TZ:-]+)$`)

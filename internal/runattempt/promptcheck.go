@@ -88,7 +88,7 @@ func checkPromptText(f flags, text string, n *noter) error {
 		return fail(Usage, "%v", err)
 	}
 	roots := promptRoots(f)
-	ps := prompt.Check(text, prompt.Opts{Roots: roots, Allow: allow, Placeholder: placeholder})
+	ps := prompt.Check(text, prompt.Opts{Roots: roots, Allow: allow, Placeholder: placeholder, Writes: prompt.Writes})
 	if len(ps) == 0 {
 		n.notef("prompt check: %s passed (roots %s; allow %s)", f.prompt, strings.Join(roots, ", "), strings.Join(allow, ", "))
 		return nil

@@ -612,7 +612,15 @@ func prelaunchChecks(ctx context.Context, f flags, n *noter, pre prelaunch, prom
 		n.notef("prelaunch: passed; launching session %s", id)
 	}
 	if n.err != nil {
-		return "", errors.Join(err, fail(NotReady, "the pre-launch log can't be written: %v; no child was started", n.err))
+		lerr := fail(NotReady, "the pre-launch log can't be written: %v; no child was started", n.err)
+		// The fill is undone on this refusal too (review 1 F6): an unlaunched
+		// prompt keeps its placeholder, so its number is used again.
+		if err == nil {
+			if rerr := restorePrompt(f.prompt, prompt); rerr != nil {
+				return "", errors.Join(lerr, rerr)
+			}
+		}
+		return "", errors.Join(err, lerr)
 	}
 	return filled, err
 }

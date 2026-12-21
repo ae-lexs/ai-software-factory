@@ -75,7 +75,7 @@ Within that definition (Alexis, 2026-12-10, #166): a safety finding means the it
 
 **Security bumps** (Alexis, 2026-12-10, recorded on RMP#136 at https://github.com/ae-lexs/realtime-messaging-platform/issues/136#issuecomment-7608095324, #161; extended 2026-12-11). When govulncheck flags an existing dependency with a published fixed version, an agent may bump it to that version and merge under the merge rules. Existing dependencies, and patch-level Go toolchain bumps, that fix a published advisory may be merged by agents. **Stop, these go to Alexis:** new dependencies, major versions, and minor or major toolchain upgrades.
 
-**Stored prompts and reports are never edited** (Alexis, 2026-12-11).
+**Stored prompts and reports are never edited** (Alexis, 2026-12-11). One exception, for a prompt no child has run (#215 PR 2, review 1 F9): inside `factory run`, a stored prompt whose `Ran in session` is still the placeholder is not yet a record. `run-attempt` puts it back as it was when a check refuses its launch after the fill, and the run removes the newest such prompt it issued and writes the attempt's prompt under the same number, so the prompt numbers count launches.
 
 **Finish line** (Alexis, 2026-12-10, #166). Supervised coordinator runs start once S1-S5 (#137, #138, #139, #140, #141) land. Unattended runs need only H-1 (#163, split from #158). The coordinator's first supervised job is #149 (updated on #166, 2026-12-11, Q2: #164 and #156 are closed).
 
@@ -102,6 +102,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 | 2026-12-14 | Permissions: inside `factory run` the review commit sits on the reviewed head, and the agent merge refuses a head that moved after the review (factory#201, #141 review 2 N1). |
 | 2026-12-13 | Permissions: inside `factory run` the reviewer is a new child with no session persistence, and the coordinator commits its review.md (factory#141 D13). |
 | 2026-12-12 | Context loaded: the handed set (`factory review-folder`, `stages.review.scope`); Permissions: the review overlay and the sandboxed launch (factory#140, #82 D7). |
+| 2026-12-21 | Standing rules: a stored prompt no child has run may be put back or replaced (#215 PR 2, review 1 F9). |
 | 2026-12-12 | Outputs: the findings list in the review frontmatter and the fixed **Finding kinds** list (Alexis, 2026-12-10, factory#139 D1, D8); Gate: the exit predicate in `factory.yaml`, evaluated by `factory iteration`, with N = 2 (factory#139). |
 | 2026-12-12 | What a safety finding is: lose data, leak a secret, destructive change, or a guard got around; cost and quality gaps never safety (Alexis, 2026-12-12). Agent merge: the review condition points to the landing condition (#188). |
 | 2026-12-11 | Standing rules: threat model and `threat_class`, what a safety finding is, landing condition, two execute attempts then merge or park, follow-ups, ADR versions at merge, security bumps, stored prompts and reports never edited, finish line with #149 as the first supervised job (Alexis, 2026-12-10 and 2026-12-11; #161, #166, #177). |
