@@ -472,7 +472,7 @@ func missing(s string, o Opts) string {
 	}
 	exists := o.Exists
 	if exists == nil {
-		exists = func(p string) bool { _, err := os.Stat(p); return err == nil }
+		exists = func(p string) bool { _, err := os.Stat(p); return err == nil } //nolint:gosec // G703: a stat, to refuse a path the child's tree lacks
 	}
 	if exists(p) {
 		return ""
