@@ -735,6 +735,11 @@ func (e *Exec) Merge(it Item, reviewed, head string) error {
 	if code != 0 {
 		return fmt.Errorf("the PR body's link check failed (exit %d): %s", code, strings.TrimSpace(errs))
 	}
+	// The one required check (#104), last, right before the merge: anything but
+	// exit 0, a script that isn't there included, is no merge.
+	if _, merr := must(e.Clone, e.script("merge-eligible.sh"), e.Repo+"#"+strconv.Itoa(it.ID), pr[strings.LastIndex(pr, "/")+1:], head); merr != nil {
+		return merr
+	}
 	_, err = must(e.RepoDir, "gh", "pr", "merge", pr, "--squash", "--match-head-commit", head)
 	return err
 }

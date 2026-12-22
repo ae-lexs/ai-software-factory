@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Tests for scripts/merge-eligible.sh (#104) end to end: the wrapper, the
+# binary and the real merge-checks.sh, with `gh` stubbed on PATH. The rules
+# themselves are tested in internal/mergeeligible.
+# Usage: scripts/tests/merge-eligible.test.sh
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
+mkdir -p "${T}/bin" "${T}/fix"
+SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+cat >"${T}/bin/gh" <<'SH'
+#!/usr/bin/env bash
+[[ "$1" == api ]] || { echo "stub: unexpected gh $*" >&2; exit 9; }
+shift; raw=0; path=""
+for a in "$@"; do case "${a}" in *raw+json) raw=1 ;; -*) ;; *) path="${a}" ;; esac; done
+case "${path}" in
+  */pulls/9) f=pr ;; */rules/branches/main*) f=rules ;; */branches/main) f=branch ;;
+  */check-runs*) f=runs ;; */statuses*) f=statuses ;; */compare/main...*) f=compare ;;
+  */contents/docs/work/7/review.md\?ref=*) [[ ${raw} -eq 1 ]] || { echo "stub: contents not asked raw" >&2; exit 9; }; f=review ;;
+  */commits/*) f=commit ;;
+  *) echo "stub: unexpected path ${path}" >&2; exit 9 ;;
+esac
+[[ "${f}" != "${GONE:-}" ]] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+cat "${FIX}/${f}"
+SH
+chmod +x "${T}/bin/gh"
+printf 'FACTORY_REPOS=()\nFACTORY_AGENT_ACCOUNT=acme-bot\nFACTORY_COMMIT_IDENTITIES="12+acme-bot@users.noreply.github.com"\n' >"${T}/config"
+export FACTORY_CONFIG="${T}/config" PATH="${T}/bin:${PATH}" FIX="${T}/fix" GONE=""
+fixtures() {
+  echo '{"state":"open","draft":false,"base":{"ref":"main"},"head":{"sha":"'"${SHA}"'","repo":{"full_name":"o/r"}}}' >"${FIX}/pr"
+  echo '{"protected":true,"protection":{"required_status_checks":{"contexts":["test"]}}}' >"${FIX}/branch"
+  echo '[]' >"${FIX}/rules"; echo '[]' >"${FIX}/statuses"
+  echo '{"check_runs":[{"id":1,"name":"test","status":"completed","conclusion":"success","completed_at":"2026-12-22T00:00:00Z","check_suite":{"id":1}}]}' >"${FIX}/runs"
+  echo '{"status":"ahead","ahead_by":1,"behind_by":0,"total_commits":0,"commits":[]}' >"${FIX}/compare"
+  echo '{"sha":"'"${SHA}"'","parents":[{"sha":"b"}],"files":[{"filename":"docs/work/7/review.md","status":"added"}]}' >"${FIX}/commit"
+  printf -- '---\ntype: review\nwork_item: o/r#7\nfindings: []\n---\n' >"${FIX}/review"
+}
+pass=0; fail=0
+check() { # NAME WANT_EXIT WANT_TEXT [ARG...]
+  local name="$1" want="$2" text="$3" out rc=0; shift 3
+  out="$("${HERE}/merge-eligible.sh" "$@" 2>&1)" || rc=$?
+  if [[ ${rc} -eq ${want} && "${out}" == *"${text}"* ]]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL ${name}: exit ${rc}, want ${want} with '${text}': ${out}"; fi
+}
+change() { local s; s="$(sed "$2" "${FIX}/$1")"; printf '%s\n' "${s}" >"${FIX}/$1"; }
+ask=("o/r#7" 9 "${SHA}")
+fixtures; check "eligible" 0 "merge-eligible: yes" "${ask[@]}"
+change runs 's/"success"/"failure"/'; check "a red check" 1 "ci:test" "${ask[@]}"
+fixtures; echo '{"check_runs":[]}' >"${FIX}/runs"; check "no check ran" 1 "no-check-runs" "${ask[@]}"
+fixtures; change branch 's/"test"/"test","go"/'; check "a required check never ran" 1 "not green on the head: go" "${ask[@]}"
+fixtures; change compare 's/"ahead","ahead_by":1,"behind_by":0/"diverged","ahead_by":1,"behind_by":2/'; check "behind main" 1 "2 commits behind main" "${ask[@]}"
+fixtures; change commit 's/review.md/review-1.md/'; check "no review.md on the head" 1 "doesn't write docs/work/7/review.md" "${ask[@]}"
+fixtures
+for f in pr branch rules runs statuses compare commit review; do
+  GONE="${f}"; check "${f} can't be read" 2 "merge-eligible: no" "${ask[@]}"
+done
+GONE=""; check "usage" 2 "usage:" "o/r#7" 9; check "help" 0 "Four conditions" --help
+echo "merge-eligible: ${pass} passed, ${fail} failed"
+[[ ${fail} -eq 0 ]]

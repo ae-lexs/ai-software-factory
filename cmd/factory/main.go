@@ -11,6 +11,7 @@
 // factory#140: `factory review-folder`, behind scripts/review-folder.sh.
 // factory#141: `factory queue`, behind scripts/queue.sh.
 // factory#192: `factory shell-prefix`, the prefix run-attempt gives a child's Bash.
+// factory#104: `factory merge-eligible`, behind scripts/merge-eligible.sh.
 // factory#149: `factory skills`, behind scripts/repo-standards.sh OWNER/REPO skills.
 package main
 
@@ -28,6 +29,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/deleteguard"
 	"github.com/ae-lexs/ai-software-factory/internal/iteration"
 	"github.com/ae-lexs/ai-software-factory/internal/manifest"
+	"github.com/ae-lexs/ai-software-factory/internal/mergeeligible"
 	"github.com/ae-lexs/ai-software-factory/internal/netcall"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
@@ -50,6 +52,7 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
        factory run-attempt ... | factory iteration ... | factory review-folder ... | factory queue ...
        factory run ... | factory shell-prefix --record DIR COMMAND
        factory skills FACTORY_YAML OWNER/REPO SKILLS_DIR | factory timeout COMMAND [ARG...]
+       factory merge-eligible OWNER/REPO#ITEM PR SHA
 
   factory version            print this binary's version (no pin check)
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
@@ -66,6 +69,7 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
   factory run ...            the serial loop over a phase's queue; factory run --help
   factory shell-prefix ...   the prefix of a run-attempt child's Bash commands: records
                              the command's session, then runs it; factory shell-prefix --help
+  factory merge-eligible ... may the agent merge this pull request; factory merge-eligible --help
   factory timeout ...        one network command with a limit, for the scripts; factory timeout --help
   factory skills ...         the skills in the repo's standards: block, one a line; exit 3
                              if the value is missing, empty or malformed, or a name has
@@ -75,7 +79,7 @@ With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
 version, pin, shell-prefix and timeout first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
 versions, when its pin differs from this binary's or can't be read (ADR-001 D5).
 preflight runs that check itself, as its fourth check, and needs FACTORY_CLONE;
-run-attempt, iteration, review-folder and queue need FACTORY_CLONE too.
+run-attempt, iteration, review-folder, queue and merge-eligible need FACTORY_CLONE too.
 `
 
 type osEnv struct{}
@@ -256,6 +260,22 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			return config.Refused
 		}
 		return queue.Run(args[1:], queue.Opts{Clone: clone, Env: env}, stdout, stderr)
+	case "merge-eligible":
+		// The pin first: exit 3 means only "refused pin" (ADR-001 D5).
+		if config.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, mergeeligible.Help)
+			return config.OK
+		}
+		clone := env.Getenv("FACTORY_CLONE")
+		if clone == "" {
+			fmt.Fprintln(stderr, "merge-eligible: usage: run it through scripts/merge-eligible.sh, which sets FACTORY_CLONE")
+			return config.Usage
+		}
+		if err := pin.Check(ctx, clone, version); err != nil {
+			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+			return config.Refused
+		}
+		return mergeeligible.Run(args[1:], mergeeligible.New(ctx, clone), stdout, stderr)
 	case "run":
 		// The pin first: exit 3 is also run's refusal (ADR-001 D5).
 		if config.IsHelp(args[1:]) {
