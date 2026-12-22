@@ -206,16 +206,16 @@ is    "one page, warm: exactly 3 GraphQL calls"  "$(calls 'api graphql')" 3
 mkdir -p "${B}/hang"
 cat >"${B}/hang/gh" <<SH
 #!/usr/bin/env bash
-case "\$*" in *updateProjectV2ItemFieldValue*) echo hung >>"\${STUB}/hung"; sleep 12 & echo "\$\$ \$!" >"\${STUB}/pids"; wait; echo "dead connection" >&2; exit 1 ;; esac
+case "\$*" in *updateProjectV2ItemFieldValue*) echo hung >>"\${STUB}/hung"; sleep 30 & echo "\$\$ \$!" >"\${STUB}/pids"; wait; echo "dead connection" >&2; exit 1 ;; esac
 exec "${B}/bin/gh" "\$@"
 SH
 chmod +x "${B}/hang/gh"
 fresh 18; t0="$(date +%s)"
-o="$(PATH="${B}/hang:${PATH}" FACTORY_NET_TIMEOUT=1 "${G}" set-stage acme/app 5 spec 2>"${STUB}/err")"; rc=$?
+o="$(PATH="${B}/hang:${PATH}" FACTORY_NET_TIMEOUT=4 "${G}" set-stage acme/app 5 spec 2>"${STUB}/err")"; rc=$?
 took=$(( $(date +%s) - t0 ))
 is    "hung board write: refused, 1"             "${rc}/${o}" "1/"
-is    "hung board write: ends at its limit"      "$([[ ${took} -lt 10 ]] && echo yes || echo "no, ${took} s")" yes
-is    "the reason names the call and its limit"  "$(grep -c 'gh api graphql: no answer in 1s' "${STUB}/err")" 1
+is    "hung board write: ends at its limit"      "$([[ ${took} -lt 25 ]] && echo yes || echo "no, ${took} s")" yes
+is    "the reason names the call and its limit"  "$(grep -c 'gh api graphql: no answer in 4s' "${STUB}/err")" 1
 is    "the hung write isn't sent again"          "$(grep -c . "${STUB}/hung")" 1
 left=0; read -r p1 p2 <"${STUB}/pids"; for p in "${p1}" "${p2}"; do kill -0 "${p}" 2>/dev/null && left=$((left+1)); done
 is    "hung board write: no process left"        "${left}" 0

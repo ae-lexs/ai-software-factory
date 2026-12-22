@@ -13,9 +13,12 @@ import (
 	"time"
 )
 
+// The limit is 4 s, not 1: a healthy local call must end inside it on a loaded
+// machine, and the hung one is told apart by the 30 s it would take.
+
 // hang puts a stub of tool first on PATH: a call whose arguments match pat
 // (a shell pattern) records its own pid and a child's in the returned file and
-// doesn't answer for 12 s; every other call runs the real tool.
+// doesn't answer for 30 s; every other call runs the real tool.
 func hang(t *testing.T, tool, pat string) string {
 	t.Helper()
 	other, err := exec.LookPath(tool)
@@ -24,7 +27,7 @@ func hang(t *testing.T, tool, pat string) string {
 	}
 	dir := t.TempDir()
 	pids := filepath.Join(dir, "pids")
-	s := "#!/bin/sh\ncase \"$*\" in\n" + pat + ") sleep 12 & echo $$ $! >'" + pids + "'; wait; echo 'the connection is dead' >&2; exit 1;;\nesac\nexec '" + other + "' \"$@\"\n"
+	s := "#!/bin/sh\ncase \"$*\" in\n" + pat + ") sleep 30 & echo $$ $! >'" + pids + "'; wait; echo 'the connection is dead' >&2; exit 1;;\nesac\nexec '" + other + "' \"$@\"\n"
 	if err = os.WriteFile(filepath.Join(dir, tool), []byte(s), 0o700); err != nil { //nolint:gosec // G306: a test's own stub
 		t.Fatal(err)
 	}
@@ -36,10 +39,10 @@ func hang(t *testing.T, tool, pat string) string {
 // names the call and the limit, and with none of its processes left.
 func ended(t *testing.T, call string, start time.Time, pids string, err error) {
 	t.Helper()
-	if took := time.Since(start); took > 8*time.Second {
-		t.Errorf("%s held the run for %s; its limit is 1 s", call, took.Round(time.Second))
+	if took := time.Since(start); took > 20*time.Second {
+		t.Errorf("%s held the run for %s; its limit is 4 s", call, took.Round(time.Second))
 	}
-	if err == nil || !strings.Contains(err.Error(), call) || !strings.Contains(err.Error(), "no answer in 1s") {
+	if err == nil || !strings.Contains(err.Error(), call) || !strings.Contains(err.Error(), "no answer in 4s") {
 		t.Errorf("the reason doesn't name %q and its limit: %v", call, err)
 	}
 	b, rerr := os.ReadFile(pids) //nolint:gosec // G304: the stub's own record
@@ -68,7 +71,7 @@ func ended(t *testing.T, call string, start time.Time, pids string, err error) {
 // Done-when 5: B23's first case, a git fetch on a dead connection.
 func TestAHungFetchEndsAtItsLimit(t *testing.T) {
 	e, _, _, _ := fixture201(t)
-	t.Setenv("FACTORY_NET_TIMEOUT", "1")
+	t.Setenv("FACTORY_NET_TIMEOUT", "4")
 	pids := hang(t, "git", "'fetch '*")
 	start := time.Now()
 	ended(t, "git fetch", start, pids, e.MainGreen())
@@ -88,7 +91,7 @@ func TestAHungBranchFetchGivesNoWorktree(t *testing.T) {
 		t.Errorf("no such branch on origin: %s %v", w, err)
 	}
 	e, it, _, _ = fixture201(t)
-	t.Setenv("FACTORY_NET_TIMEOUT", "1")
+	t.Setenv("FACTORY_NET_TIMEOUT", "4")
 	pids := hang(t, "git", "'fetch '*")
 	start := time.Now()
 	w, err := e.worktree(it)
@@ -101,7 +104,7 @@ func TestAHungBranchFetchGivesNoWorktree(t *testing.T) {
 // The run's own gh calls too.
 func TestAHungGHCallEndsAtItsLimit(t *testing.T) {
 	e, _, _, _ := fixture201(t)
-	t.Setenv("FACTORY_NET_TIMEOUT", "1")
+	t.Setenv("FACTORY_NET_TIMEOUT", "4")
 	pids := hang(t, "gh", "'pr view '*")
 	start := time.Now()
 	_, err := must(e.RepoDir, "gh", "pr", "view", "9", "--json", "body")
