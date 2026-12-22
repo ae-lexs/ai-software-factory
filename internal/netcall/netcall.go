@@ -175,17 +175,18 @@ func bounded(stop <-chan struct{}, cmd *exec.Cmd) error {
 	if err = cmd.Start(); err != nil {
 		return err
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	var ended error // cmd.Wait's, once done is closed
+	done := make(chan struct{})
+	go func() { ended = cmd.Wait(); close(done) }()
 	t := time.NewTimer(limit)
 	defer t.Stop()
 	grace := limitGrace
 	select {
-	case err = <-done:
-		if errors.Is(err, exec.ErrWaitDelay) { // it exited 0
+	case <-done:
+		if errors.Is(ended, exec.ErrWaitDelay) { // it exited 0
 			return nil
 		}
-		return err
+		return ended
 	case <-t.C:
 		err = fmt.Errorf("%s: %w in %s; stopped. If it was a write, whether it took effect isn't known", Name(cmd.Path, args), ErrExpired, short(limit))
 	case <-stop:
@@ -199,11 +200,10 @@ func bounded(stop <-chan struct{}, cmd *exec.Cmd) error {
 	defer g.Stop()
 	select {
 	case <-done:
-		done <- nil
 	case <-g.C:
 	}
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // whatever of the group is left
-	<-done
+	<-done                                              // reaped
 	return err
 }
 
