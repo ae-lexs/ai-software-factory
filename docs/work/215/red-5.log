@@ -1,0 +1,9 @@
+# go test -count=1 -run 'ReviewRootIsMade|ReviewOutIsIn' ./internal/run on the red state (tests and a reviewOut stub; code as 9d8f7f8); go version go1.26.11 darwin/arm64
+--- FAIL: TestReviewRootIsMadeOutsideTheScratchRoot (0.00s)
+    reviewroot215_test.go:114: review root /var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory-review-20261221T042425Z-1514363441, want a new run-20261221T042425Z-* folder in /var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/TestReviewRootIsMadeOutsideTheScratchRoot649766996/002/.cache/ai-software-factory/review
+--- FAIL: TestReviewOutIsInTheReviewRoot (0.41s)
+    reviewroot215_test.go:141: review OUT /var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/TestReviewOutIsInTheReviewRoot1495658064/001/scratch/7/review-1, want /var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/TestReviewOutIsInTheReviewRoot1495658064/004/7/out-review-1
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	0.639s
+FAIL
+exit 1

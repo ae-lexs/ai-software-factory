@@ -1,0 +1,11 @@
+# go test -count=1 -run 'ReviewFolderRoot|ReviewWithNoReviewRoot|ReviewRootIsMade' ./internal/run on the red state (tests, the ReviewRoot field and a newReviewRoot stub; code as 3eec8df); go version go1.26.11 darwin/arm64
+--- FAIL: TestReviewFolderRootIsOutsideTheRunScratch (1.16s)
+    reviewroot215_test.go:75: --root /var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/TestReviewFolderRootIsOutsideTheRunScratch1897732774/001/scratch/7, want /var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/TestReviewFolderRootIsOutsideTheRunScratch1897732774/004/7 (the run's review root, not its scratch /var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/TestReviewFolderRootIsOutsideTheRunScratch1897732774/001/scratch)
+--- FAIL: TestReviewWithNoReviewRootFailsClosed (1.09s)
+    reviewroot215_test.go:91: Review with no review root: err factory review-folder: exit 3: , want a refusal naming the review root
+--- FAIL: TestReviewRootIsMadeOutsideTheScratchRoot (0.00s)
+    reviewroot215_test.go:108: review root , want a new factory-review-20261221T042425Z* folder in /var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/TestReviewRootIsMadeOutsideTheScratchRoot2347419693/002
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	2.484s
+FAIL
+exit 1

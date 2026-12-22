@@ -1,0 +1,66 @@
+---
+type: compiled-prompt
+schema_version: 1
+work_item: ae-lexs/factory-fixture#2
+created: 2026-12-21
+---
+
+# Compiled prompt 2-execute-1: ae-lexs/factory-fixture#2, execute
+
+**Prompt id:** `2-execute-1` · **Work item:** ae-lexs/factory-fixture#2 · **Stage:** execute
+**Issued by:** factory run (the coordinator), 2026-12-21 · **Attempt:** 1
+**Previous:** `none` · **Ran in session:** `<session id>`
+**Stage entered:** `2026-12-21T03:05:25Z`
+**Continues:** `none`
+
+## Goal
+
+Execute attempt 1 of ae-lexs/factory-fixture#2, "docs: add the second fixture line to the README", inside factory run (phase Fixture): implement the spec below, test first, on the branch `docs/2-add-the-second-fixture-line-to-the`, then stop. Commit the failing test first, then the change; push the branch; open its pull request if there is none. The coordinator does the rest. It ran the session checks before this launch. After you exit, it reads your commits and the pull request from git and GitHub, runs the gate and the checks, launches the review, and keeps the item's records. You never read or write those records.
+
+## Where you work
+
+- **Your tree:** the current folder, a checkout of ae-lexs/factory-fixture at the commit this run started you on. Every file this prompt names is in it. Read and write nothing outside it.
+- **Commands:** `git`, `make` and `gh`, each through Bash, one plain command per call: no pipes, no &&, no backticks or $( ) in it, and no multi-line arguments. The permission settings deny anything else without asking. If a step needs more, stop and say what.
+- **Branch:** `docs/2-add-the-second-fixture-line-to-the`, from the item's record (the repo's branch standard). Commit on the current HEAD and push with `git push origin HEAD:refs/heads/docs/2-add-the-second-fixture-line-to-the`. Never force a push, and never push to main.
+- **Repo rules:** `CONTRIBUTING.md`, read before step 2.
+- **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of `.github/pull_request_template.md`; the body links the red commit and quotes its failing output. Then open it with `gh pr create --base main --head docs/2-add-the-second-fixture-line-to-the --body-file pr-body.md --title` and, in double quotes, a Conventional Commits title that ends in (#2).
+
+## Spec
+
+The issue, https://github.com/ae-lexs/factory-fixture/issues/2, as this run read it. It is the whole spec: stay inside it.
+
+> Canary item.
+>
+> ## Done when
+>
+> 1. `README.md` has `- fixture 2: <the line>`.
+> 2. A test in `make test` fails first.
+>
+> See /Users/someone/notes and `scripts/session-check.sh --attempt x`.
+
+## Standing rules
+
+Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of https://github.com/ae-lexs/ai-software-factory/blob/0123456789abcdef0123456789abcdef01234567/stages/execute.md) and its known failure classes (https://github.com/ae-lexs/ai-software-factory/blob/0123456789abcdef0123456789abcdef01234567/standards/hooks-and-checks.md, K1-K5).
+
+1. **Never weaken a check.** No skipping or deleting tests, loosening lint, editing CI configuration to make it pass, or adding secret-scanner allowlist entries. A change to .github/workflows/, .gitleaks*, Makefile or to the gate: line of factory.yaml, or a deleted test file, stops the run for Alexis after you exit, whatever the reason.
+2. **Stay within the spec.** A change of scope or design is not yours to make: stop and say what the spec would need.
+3. **Flaky versus broken.** A check that fails on infrastructure (a runner or network error) gets one re-run. Never patch code to work around infrastructure.
+4. **Never disable a hook or a check, in any copy.** No hooks path pointed elsewhere, no no-verify flag, no skip variable, no stubbed check or hook. A test may stub the tool a check calls, never the check.
+5. **Known failure classes.** Write the code, and its tests, so that:
+   - **K1, fail closed.** A config, file, field or value that is missing, unreadable or not in the expected shape is a refusal with its own message, never "nothing to check". Test each: missing, unreadable, empty, unexpected.
+   - **K2, make inherits MAKEFLAGS.** Code you write that runs make clears MAKEFLAGS, MFLAGS and GNUMAKEFLAGS first. Test it with MAKEFLAGS set to n and to i against a target that fails: both still fail.
+   - **K3, a failed step stops what follows.** Check each step's status yourself, writes and moves included; don't rely on errexit. Test that nothing after a failing step ran.
+   - **K4, check after the thing exists.** A check on an artifact runs right after the step that writes it.
+   - **K5, dollar signs in values passed to make.** Pass data to make through the environment and read it in the recipe as a quoted shell variable, never as a make variable.
+6. **Two execute attempts per item.** This is attempt 1. Report what failed, what you tried and what you suspect when you can't finish.
+7. **Stop rather than work around.** A file this prompt names that is missing, a denied command, a check you can't run: stop and say what. A denial is never a reason to try another route.
+
+## Steps
+
+1. Read the spec above and the repo rules. Output: nothing yet.
+2. Red: write the test the spec's done-when asks for, run `make test`, and see it fail for the reason the spec predicts. Commit the test alone, with a Conventional Commits test subject that ends in (#2). Output: the red commit.
+3. Green: make the change, run `make test` until it passes, and commit it. Output: the green commit.
+4. Checks: run, through make, every other check the repo rules name, and fix what fails inside the spec. Output: the checks pass here.
+5. Push: `git push origin HEAD:refs/heads/docs/2-add-the-second-fixture-line-to-the`. Output: the branch on origin.
+6. Pull request: if `gh pr list --head docs/2-add-the-second-fixture-line-to-the` lists none, open it as above. Output: its link.
+7. Stop, and print a short status: the red and green commits, the pull request's link, and anything you could not do, and why.

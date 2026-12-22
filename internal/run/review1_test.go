@@ -57,25 +57,15 @@ func TestReviewReproReviewStageSkipsD9(t *testing.T) {
 // base name, no .md; templates/compiled-prompt.md), so every real
 // continuation is refused.
 func TestReviewReproContinuesIsTheBaseName(t *testing.T) {
-	clone, work := t.TempDir(), t.TempDir()
-	if err := os.MkdirAll(filepath.Join(clone, "scripts"), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	tpl, err := os.ReadFile(filepath.Join("..", "..", "templates", "compiled-prompt.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(filepath.Join(work, "tpl.md"), tpl, 0o600); err != nil { //nolint:gosec // G703: a test's own temp folder
-		t.Fatal(err)
-	}
-	stub := "#!/bin/sh\nn=$(ls " + work + " | grep -c '^prompt-execute-')\nn=$((n+1))\ncp " + work + "/tpl.md " + work + "/prompt-execute-$n.md\necho " + work + "/prompt-execute-$n.md\n"
-	if err = os.WriteFile(filepath.Join(clone, "scripts", "factory-new.sh"), []byte(stub), 0o700); err != nil { //nolint:gosec // G306, G703: a test's own stub script in its temp folder
-		t.Fatal(err)
-	}
-	e := &Exec{Clone: clone, Repo: "o/r", Reports: t.TempDir(), Phase: "2"}
-	it := Item{ID: 7, Path: filepath.Join(work, "manifest.md")}
+	// The prompt step's inputs since #215 PR 2 (the issue, the standards, the
+	// manifest's keys): fixture215b's stubs.
+	e, it, _ := fixture215b(t, "docs: add a line", br201)
 	p1, err := e.Prompt(it, "u", "")
 	if err != nil {
+		t.Fatal(err)
+	}
+	// The first child ran it (so the next prompt is a new number).
+	if err = os.WriteFile(p1, []byte(strings.Replace(read(t, p1), "`<session id>`", "`u`", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// What item() does after a review FAIL with Decide = continue.
@@ -84,7 +74,7 @@ func TestReviewReproContinuesIsTheBaseName(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(p2)
-	got := sessioncheck.Field(string(b), "Continues", "<continued prompt, or none>")
+	got := sessioncheck.Field(string(b), "Continues", "none")
 	if got != "prompt-execute-1" {
 		t.Fatalf("Continues is %q; session-check --attempt wants %q", got, "prompt-execute-1")
 	}

@@ -4,127 +4,146 @@ schema_version: 1
 work_item: ae-lexs/ai-software-factory#215
 created: 2026-12-21
 findings:
-  - {id: F1, severity: nice-to-have, kind: other, status: open}
-  - {id: F2, severity: nice-to-have, kind: other, status: open}
-  - {id: F3, severity: nice-to-have, kind: test-gap, status: open}
-  - {id: F4, severity: nice-to-have, kind: docs-code-mismatch, status: open}
+  - {id: F1, severity: important, kind: fail-open, status: fixed}
+  - {id: F2, severity: important, kind: claim-without-proof, status: fixed}
+  - {id: F3, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: F4, severity: nice-to-have, kind: claim-without-proof, status: fixed}
+  - {id: F5, severity: nice-to-have, kind: claim-without-proof, status: fixed}
+  - {id: F6, severity: nice-to-have, kind: fail-open, status: fixed}
+  - {id: F7, severity: nice-to-have, kind: other, status: fixed}
+  - {id: F8, severity: nice-to-have, kind: other, status: open}
+  - {id: F9, severity: nice-to-have, kind: other, status: fixed}
+  - {id: N1, severity: important, kind: docs-code-mismatch, status: open}
+  - {id: N2, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: N3, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: N4, severity: nice-to-have, kind: docs-code-mismatch, status: open}
+  - {id: N5, severity: nice-to-have, kind: test-gap, status: open}
 ---
 
-# Work item 215: review against the ticket
+# Work item #215: review against the ticket
 
-**Spec source:** issue #215, done-when items 1-3 (planned PR 1 of 2, part (b)); items 4-10 are PR 2 and not judged here. **Diff:** PR #216, `main...0a29f37` (attempt 1: 447b5e5 red, a55b282 green, d4c2d2b red, d34517d green; 2c6fca1 review 1; attempt 2: bac03b5 red, 0a29f37 green).
-**Reviewer:** fresh-context subagent, 2026-12-21, context given: the spec, the diff, the PR body, the head tree, review 1 and the named evidence logs; nothing from the session that wrote it. **Attempt:** 2
+**Spec source:** issue #215 and its split-plan comment (https://github.com/ae-lexs/ai-software-factory/issues/215#issuecomment-7897810558); this PR covers done-when 4-10. **Diff:** PR #217, `main...7a61e7267f39f741d7ad93e32c58de7e2043678e`.
+**Reviewer:** independent reviewer (Claude), 2026-12-21, new context: spec, diff, PR body (with its Attempt 2 section), review 1 at `a65c4c8`, plus the operator's live-check evidence (see Read scope). **Attempt:** 2
 
 ## Step zero: grade the spec
 
 | Check | Result |
 |---|---|
-| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Problem (a) and (b) with the observed failure; Done when split per planned PR; Scope and class. The live check (item 3) is the measurement. |
-| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | The split and PR 2's design are recorded as orchestrator decisions (2026-12-20); nothing open. |
-| Definition of done: each item tagged and naming an artifact; Documents row present | Items 1-3 name the behaviour, the tests and the live output. No explicit Documents row; `run --help` is the document and the PR updates it. |
+| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Problem, Done when, Scope and class present; the design is the orchestrator's (2026-12-20), cited in the split-plan comment. The live check (done-when 10) stands in for a measurement plan. |
+| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | The split plan is cited; no open needs-human-approval. |
+| Definition of done: each item tagged and naming an artifact; Documents row present | Items 4-10 name artifacts. No Documents row in the issue; the PR body's Documents table is used as row D. |
 
-**Grade:** usable as is for PR 1.
+**Grade:** usable as is (done-when 6's "a path outside the child's worktree" read, as in review 1, to include a path the worktree doesn't hold).
 
 ## Diff stat
 
+`git diff --stat origin/main...7a61e72`: 31 files, +3033 / -212. Attempt 2 (`a65c4c8..7a61e72`): 15 files, +398 / -32.
+
 | Area | Files | Inside the predicted set? |
 |---|---|---|
-| run coordinator | `internal/run/exec.go`, `internal/run/cmd.go` | yes |
-| tests | `internal/run/deny215_test.go` (new) | yes |
-| pin | `factory.yaml` (0.22.0 to 0.23.0) | yes |
-| review 1 | `docs/work/215/review.md` | yes |
-
-Attempt 2 (`git diff 2c6fca1 0a29f37 --stat`): `exec.go` (regex and comments), `cmd.go` (one `--help` sentence), `deny215_test.go` (three tests). `scripts/tracker-gh.sh` and `scripts/public-artifact-check.sh` are unchanged.
+| `internal/prompt` (renderer, check, goldens, tests) | `prompt.go`, `prompt_test.go`, 3 goldens | yes (done-when 4, 6, 8) |
+| `internal/run` (render step, record, `--render`, review root; attempt 2: `executeOverlay`, `NotesRepo`, Lstat errors) | `cmd.go`, `exec.go`, `render.go`, 6 test files | yes; the review-path changes are the recorded exception |
+| `internal/runattempt` (prompt check, session check, `prelaunch.log`; attempt 2: the F6 restore) | `promptcheck.go`, `prelaunch.go`, `runattempt.go`, 4 test files | yes |
+| Docs | `stages/execute.md`, `stages/review.md`, `templates/compiled-prompt.md` | yes (`stages/review.md` is F9's fix) |
+| Pin, red logs, review 1 | `factory.yaml`, `docs/work/215/red-2..6.log`, `docs/work/215/review.md` | yes |
 
 ## Red-first proof
 
 | Red commit | Failing output | Precedes the first implementation commit? |
 |---|---|---|
-| `447b5e5`, `d4c2d2b` (attempt 1, tests only) | red-execute-1.log, red-execute-1b.log; checked by review 1 | yes |
-| `bac03b5` (attempt 2, tests only) | red-execute-2.log; re-run by this review on `git archive bac03b5`: only `TestParkReplacesALocalPathAfterAnyBoundary` fails, with the check's own `(Users\|home)` and macOS temp path refusals, the predicted reason. `TestParkUsesTheConfigsDenyFileOverTheEnvironments` and `TestRunRefusesAnUnreadableDenyFile` pass on attempt 1's code, as the log and the PR body say (they close a test gap, not a defect). | yes (before `0a29f37`) |
-
-On `0a29f37` the package passes (`go test -count=1 ./internal/run/`, re-run by this review). Native `go test -race` ok per native-macos-0a29f37….log; gate-check PASS per gate-0a29f37….log; CI 6/6 on `0a29f37` (`gh pr checks 216`: gitleaks, go, lint, pin-bump, test-linux, test-macos all pass, run 50709959837).
-
-## Review 1's findings
-
-| # | Review 1 severity | Fixed? | How this review verified it |
-|---|---|---|---|
-| F1 | important (claim-without-proof) | yes | PR body, Summary bullet 2 now links the `os/exec` `Cmd` documentation and names `TestParkUsesTheConfigsDenyFileOverTheEnvironments`; Verification bullet 3 says `(no link: the manifest is in the operator's local notes, not in this repo)`. Mutation `append(extra, os.Environ()...)` in `shEnv` (a copy) is now killed by that test. |
-| F2 | nice-to-have (test-gap) | in part | The environment-order mutation is now killed (above), and a mode-000 deny file is refused at start (`TestRunRefusesAnUnreadableDenyFile`, passes). Review's and Merge's link checks still have no real-script test: `nil` env at `exec.go:474` and `exec.go:638` (copies) still pass the package. Carried as F3 below. |
-| F3 | nice-to-have (other) | yes | The start class is now `(^\|[^A-Za-z0-9_./~])` (`exec.go:700`). `bac03b5` red and `0a29f37` green re-run; a 44-input probe of the regex, with the real check run on its output, shows `[`, `{`, `<`, `,`, `:`, `-`, `@`, `*`, `!`, `=`, a tab, `«`, an em dash all replaced. Two residual shapes remain (F1 below), both fail closed. |
-| F4 | nice-to-have (docs-code-mismatch) | yes | `run --help` (`cmd.go:74-75`) says the comment says `<local path>` and the row keeps the reason; the `localPathRE` comment now says "then at least one more /" (matches `/Users/`); the Park doc comment is wrapped. |
-| F5 | nice-to-have (scope-drift) | yes | PR body, **Recorded exceptions**: `publicWhy` is outside the Scope list, with the reason (done-when 3). |
+| `a71b47f` | PR body (26 failing tests); checked in review 1 | yes (before `a64568c`) |
+| `4661b4f`, `6507944`, `851d651`, `6e07651` | `docs/work/215/red-2..5.log`; checked in review 1 | yes |
+| `46f4a27` | `docs/work/215/red-6.log`: `TestEarlierReviewIsNamedOnlyWhenThere`, `TestCheckRefusesARelativePathNotInTheTree` (the B21 shapes `stages/execute.md`, `standards/hooks-and-checks.md`, `docs/work/1/manifest.md` got `[]`), `TestCheckAllowsAFileTheChildWrites`, `TestCheckRefusesTheReviewsOtherShapes`, `TestExecuteOverlayDeniesTheNotesAndTheClone`, `TestReviewOutRefusesAnUnreadableFolder` (5 s timeout) | yes (before `59d7ba6`) |
 
 ## Claims checked against the diff
 
-| Ticket claim | Where it holds | Result |
+| Ticket or body claim | Where it holds | Result |
 |---|---|---|
-| 1. The deny-list path is resolved once, from the local config | `internal/run/cmd.go` (`deny := cfg.Values[...]`, `Exec.Deny: deny`) | holds |
-| 1. It is passed to every command that checks or posts a comment | `Exec.denyEnv` used by Review's link check (`exec.go:474`), Merge's link check (`exec.go:638`) and Park's `tracker-gh.sh comment` (`exec.go:724`); no other caller of either script in `internal/run` (`grep -n 'public-artifact-check\|tracker-gh' internal/run/*.go`) | holds |
-| 1. Still fails closed, with a clear error, when the file is missing | `readableFile` refuses at start (exit 3, naming key and path); at park time the real check exits 2 naming the path and no row is written (`TestParkFailsClosedWhenTheDenyFileIsGone`) | holds |
-| 2. Tests, red first | `TestParkPostsWithTheDenyFileFromTheConfig`, `TestParkFailsClosedWhenTheDenyFileIsGone`, `TestRunRefusesAMissingDenyFile`, all red at `447b5e5`; mutation `mustEnv(e.Clone, nil, …)` in Park is killed | holds |
-| 3. Live check: re-run on factory-fixture#1, child refuses, item parks, comment posted, row written, output kept | live-pr1-run-2.log (exit 0, "the queue is empty"), live-pr1-park.md, the posted [factory-fixture#1 comment](https://github.com/ae-lexs/factory-fixture/issues/1#issuecomment-7898289521); checked by review 1. The run was on `d34517d`; attempt 2 changed only `publicWhy`'s start class, comments and tests, and the live park reason named no path, so the live result carries to `0a29f37` | holds |
-| PR body: URLs and `origin/main` are left alone | Probe: `https://…`, `http://…`, `origin/main`, `refs/heads/x`, `refs/remotes/origin/main`, `docs/work/1/manifest.md`, `./scripts/x.sh`, `../a/b` unchanged; `\| a \| /Users/<u>/y \| b \|` and `\|/Users/<u>/y\|` with a macOS temp path in the next cell keep every `\|` | holds |
-| PR body: the check is not weakened | `publicWhy` only removes text before the check; the check still runs on `park.md`; neither script changed | holds |
-| PR body: the row keeps the reason | `exec.go:727` writes the raw `why`; asserted in `TestParkPostsAReasonThatNamesALocalPath` | holds |
+| F1: every backticked path must exist in the child's tree, but for `prompt.Writes` | `prompt.Check` (`missing`, `pathSpanRE`, `section != ""`), `TestCheckRefusesARelativePathNotInTheTree`; probe on a copy of `prompt.go` | holds for the B21 shapes (a backticked, extension-bearing path inside a section); header lines, prose, extensionless names and multi-word spans are not checked (N2) |
+| F1: the earlier-review line only when the tree has it; D9 paths as plain text | `render.go` (`EarlierReview` via `inTree`), `prompt.go` (`earlier`, `stopPaths`); the review is committed into the same worktree (`commitReview`), so a retry sees it | holds |
+| F2: the execute launch's overlay copy denies Read and Edit on the notes repo and the clone, as given and resolved; `FACTORY_NOTES_REPO` required | `exec.go` (`executeOverlay`, `Execute`), `cmd.go` (`Main` loop); the live run's copy holds four `Read(//…/**)`/`Edit(//…/**)` rules, same format as `reviewscope.go`, and they survive into run-attempt's `OUT/overlay.json` | holds; work roots outside the notes repo are not denied (N3); the wiring has no test (N5) |
+| F2: rule 6 and the body claim only what is enforced | `stages/execute.md` rule 6 names the overlay deny and the unenforced scratch and Bash | holds for rule 6's enforcement sentence; `factory run --help` keeps the old claim (N1) |
+| F3: `$HOME`, `${HOME}`, quoted and `--opt=` `..`, each chain link | `homeVarRE`, the `FieldsFunc` split, `chainRE`/`link`; `TestCheckRefusesTheReviewsOtherShapes` | holds; fenced/prose commands, `file:`/`@` paths, non-ASCII names still pass, as the body says (F3 open) |
+| F4: #149 dry render re-run on the head | operator log: `--render 149` on `7a61e72`, `render: prompt check: passed`, exit 0; body now says a null branch is set in the given manifest | holds |
+| F5: why not factory-fixture#1 | body: #1 used both attempts; the run reports show its launch refused at "execute attempt 3" | holds |
+| F6: restore on a pre-launch-log failure after the fill | `runattempt.go` (`prelaunchChecks`: `n.err != nil && err == nil` → `restorePrompt`) | holds; no test, said so |
+| F7: Lstat errors returned | `exec.go` (`outDir`, `reviewOut`), `TestReviewOutRefusesAnUnreadableFolder` | holds |
+| F9: the unlaunched-prompt exception written down | `stages/review.md`, Standing rules | holds |
+| Live check on `7a61e72`: PASS | operator logs of three runs on `7a61e72`; [factory-fixture#8](https://github.com/ae-lexs/factory-fixture/pull/8); run reports: #7 parked on a github.com connect timeout, then on a failed tracker set-stage, then "review PASS: Alexis merges (the run has no --agent-merge)"; every pre-launch log has the prompt check and session check passed | holds |
+| CI on the head | `gh pr checks 217` on `7a61e72`: gitleaks, go, lint, pin-bump, test-macos pass; test-linux pending at review time | pending (one check) |
 
 ## Definition of done (pre-merge items)
 
 | # | Item | Evidence | Met? |
 |---|---|---|---|
-| 1 | Resolve once from the config, pass to every comment check, fail closed with a clear error | see claims above | yes |
-| 2 | Tests, red first | `447b5e5`, `d4c2d2b`, `bac03b5`, re-run by reviews 1 and 2 | yes |
-| 3 | Live check on factory-fixture#1, full output kept | live-pr1-run.log, live-pr1-run-2.log, live-pr1-park.md, live-pr1-execute-result.json, the posted comment | yes |
-| D | Documents: `factory run --help` | `internal/run/cmd.go:70-75` matches the code (deny file rule and the comment's path replacement) | yes |
+| 4 | Parent reads manifest and rules, runs the session check, names the branch, renders everything inline | `render.go`, `promptcheck.go`, goldens; unchanged since review 1 | yes |
+| 5 | Child reads only worktree and prompt, never the vault; parent records the manifest | record: `Exec.Head`; vault: `executeOverlay` denies the notes repo for file tools (Bash unsandboxed, stated in rule 6) | yes, within what rule 6 states |
+| 6 | Prompt check refuses empty section, placeholder, path outside the tree, command outside the allow list (exit 3) | `prompt.Check`, `checkPromptText`; the B21 prompt shape is now refused | yes (residual shapes: N2, F3) |
+| 7 | Attempt log keeps prefix, hooks, deletion guard, prompt check | live pre-launch logs of the `7a61e72` runs (two execute, one review) | yes |
+| 8 | Golden files and one test per refusal | goldens re-recorded; new refusal tests above | yes |
+| 9 | Dry render of #149 passes the prompt check | on `7a61e72` | yes |
+| 10 | Live run reaches the configured stop, review passed, every gate cited | factory-fixture#7 on `7a61e72` (#1 is at its cap, F5) | yes |
+| D | Documents: `run-attempt --help`, `factory run --help`, `stages/execute.md`, `templates/compiled-prompt.md`, `factory.yaml` | `run-attempt --help` not updated for attempt 2's check; `factory run --help` and rule 6 overstate (N1); the rest match | no (N1) |
 
 ## Lenses
 
 | Lens | Hit? | Where |
 |---|---|---|
 | L1 Generic equality on crypto key types | no | no key types in the diff |
-| L2 A PR claim without a link to its source | no | Review 1's two hits now link or give a reason. The closest remaining sentence, "Both passed on attempt 1's code" (Attempt 2, F2), is checkable at `bac03b5`, linked in the next bullet. The gate, native and CI lines each name the commit. |
-| L3 Reading outside the handed set | no finding rests on an unlisted source | see Read scope |
-
-Known failure classes (`standards/hooks-and-checks.md`): K1, missing, folder and mode-000 deny files each refused at start, with a test each; K3, the row is written only after the comment succeeded; K4, the check runs on `park.md` after it is written. K2 and K5 not touched.
+| L2 A PR claim without a link to its source | no | the attempt-2 claims link commits, the red log and factory-fixture#8; the live runs are operator records |
+| L3 Reading outside the handed set | n/a for the verdict; see Read scope | F8 (sibling folders in the review root) still stands |
 
 ## Findings
 
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | nice-to-have (not a safety finding: each miss is refused by the check, nothing is posted) | other | Two path shapes the check catches are still not replaced: a home path right after `/` (`//Users/<u>/y`, and so a `file:` URL of a home path, which the check's file-URL pattern refuses anyway) and right after `~` that follows a name (`x~/Users/<u>/b`). The check's start class `[^A-Za-z0-9_.]` lets `/` and `~` precede a path; `localPathRE`'s `[^A-Za-z0-9_./~]` does not, by design (so a URL's `//` is left alone). A park whose reason has one of these shapes still stops the line. The comment's "as the check's own patterns allow" reads broader than this. Also: a path with a space in it is replaced only up to the space, and the rest goes to the check (with the operator's deny file, a vault-shaped path left a clean residue in this review's probe). | this review's 44-input probe of `localPathRE`, with `public-artifact-check.sh` run on its output: lines `//Users/<u>/y`, `x~/Users/<u>/b`, a `file:` URL of a home path are the only path refusals | Optional: name the two shapes in the comment; replacing them would need URL-aware matching, not worth it for shapes no known park reason has |
-| F2 | nice-to-have (not safety: the comment loses text, it never gains any) | other | The tail stops only at a space, a quote, a backtick, `\|`, `,`, `;`, `)`, `]`, `}`, `>` and `»`, so it eats what follows a path with no space: `/Users/<u>/b: exit 2` posts `<local path> exit 2` (the colon is gone), `/tmp/a/b(exit 2) tail` posts `<local path> 2) tail`, `/tmp/a/b[0] tail` posts `<local path>] tail`, `/Users/<u>/b—/Users/<v>/d` is one `<local path>`. It also replaces slash-words that are not paths: `PASS /FAIL/` and `1 /2/3` become `<local path>`, and the trailing tilde-slash of the check's own home-relative pattern, when a park reason quotes the check's refusal, becomes `<local path>`. The comment documents the stop set, so the code matches its doc; the cost is a less readable park reason. | the same probe | Optional: stop the tail at `:` followed by a space, and at `(`/`[` |
-| F3 | nice-to-have (not safety) | test-gap | Mutations of the regex and the env wiring that survive the whole package (each in a copy, `go test -count=1 ./internal/run/`): `.` allowed as a start (relative `./x/y` paths would be replaced); `~` allowed as a start; `,` dropped from the tail stops; `\|` dropped from the tail stops (the PR body's table-cell claim is untested); `(?:/…)+` relaxed to `(?:/…)*` (one-part slash-words like `/FAIL` replaced); Review's and Merge's link checks given `nil` env (review 1 F2's remainder). Killed: `/` allowed as a start, the old start class, `:` excluded, `»` and `]` dropped from the stops, `\s` dropped, `${1}` dropped, `publicWhy` removed, Park's `nil` env, the env order reversed. | this review's 17 mutation runs | Add `./scripts/x.sh`, `\|/Users/<u>/b\|c\|`, `/Users/<u>/b,/Users/<v>/d` and `PASS /FAIL/` to the keep/replace lists; a real-script test for Review's and Merge's link checks |
-| F4 | nice-to-have (not safety) | docs-code-mismatch | PR body: the Documents row for `run --help` lists only the deny-file rule, not the path-replacement sentence added for review 1 F4; the Verification "Tests" bullet lists only attempt 1's four tests (`TestRunRefusesAnUnreadableDenyFile` is named nowhere in the body); "CI: 6/6 on `d34517d`" is not updated for `0a29f37` (also 6/6); and the live check line says "this PR's head", which was `d34517d` then (live-pr1-run-2.log), not the current head. | PR #216 body; `gh pr checks 216` | Edit the PR body; no commit needed |
+| F1 | important | fail-open | Review 1: a relative path the tree lacks passed the check. | `prompt.Check` now calls `missing` on each backticked span in a section; red `46f4a27`, green `59d7ba6` | fixed (what is still not checked: N2) |
+| F2 | important | claim-without-proof | Review 1: "never reads or writes the vault" was unenforced. | `executeOverlay` deny rules, `FACTORY_NOTES_REPO` required, rule 6's "Not enforced" sentence | fixed (`factory run --help`'s leftover claim: N1) |
+| F3 | nice-to-have | fail-open | Review 1's other shapes. `$HOME`, quotes, `--opt=` and chains fixed; fenced and prose commands, `file:` and `@` paths, non-ASCII names still pass, as the body says. | `TestCheckRefusesTheReviewsOtherShapes` | open (partly fixed; not blocking) |
+| F4 | nice-to-have | claim-without-proof | Dry render on an older renderer. | re-run on `7a61e72`, passed; body aligned with `--help` | fixed |
+| F5 | nice-to-have | claim-without-proof | Live check item not #1, unexplained. | body explains the cap | fixed |
+| F6 | nice-to-have | fail-open | No restore on a log-write failure after the fill. | `prelaunchChecks` | fixed (untested, stated) |
+| F7 | nice-to-have | other | `reviewOut` looped on an Lstat error. | `outDir`, `reviewOut`, new test | fixed |
+| F8 | nice-to-have | other | Review roots never removed; siblings readable. | body: left for Alexis | open (not blocking) |
+| F9 | nice-to-have | other | The never-edited rule had no unlaunched-prompt exception. | `stages/review.md` | fixed |
+| N1 | important | docs-code-mismatch | Three Documents-row documents no longer match the code after attempt 2. (1) `run-attempt --help` (`internal/runattempt/runattempt.go`, the "prompt check and the session check" paragraph) still lists the refusals as of attempt 1: it has no "a backticked path the tree doesn't hold, but the files the child writes (`pr-body.md`, `review.md`)", and it says a command is refused only as "a backticked command of two or more words", while `command`/`link` now refuse a one-word link after `&&`, `\|\|`, `;` or `\|` (`gh pr list \| sh` refuses `sh`). (2) `factory run --help` (`internal/run/cmd.go`) still says the rendering is "so the child reads only its worktree and its prompt", the claim F2 narrowed elsewhere (the scratch isn't denied, Bash is unsandboxed). (3) `stages/execute.md` rule 6 says "Every path it names in backticks is in the child's worktree", but the check exempts every line before the first `##` heading, and the renderer's own header names `prompt-execute-1.md` in `**Previous:**` on every second attempt, which the tree doesn't hold (`execute-factory.golden`; the live factory-fixture#7 `prompt-execute-2.md`); extensionless names and paths inside multi-word spans are not checked either (N2). stages/review.md: a Documents-row document that contradicts the code is an important finding. | `runattempt.go` help; `cmd.go` help; `stages/execute.md` rule 6; `prompt.go` (`Check`, `pathSpanRE`, `chainRE`); `internal/prompt/testdata/execute-factory.golden` | open: update the run-attempt help with the in-tree rule, its `Writes` exception and the header exemption, and the chain-link rule; narrow the run help's sentence; word rule 6 as "every path the prompt's sections name in backticks, with a file extension or a trailing slash" (or check the header's fields too and drop `Previous` from it) |
+| N2 | nice-to-have | fail-open | Shapes the in-tree check still passes (probe on a copy of `prompt.go`, checked against a temp tree holding only `docs/x.md`): any line before the first `##` (`Read \`stages/execute.md\` first.` passes, not only the `Previous` field); unbackticked paths in prose and Markdown link targets (`[the rules](stages/execute.md)`); names with no extension and no trailing slash (`docs/work/1/manifest`, `scripts/session-check`, `docs/work/1`); paths inside a multi-word span (`make -f stages/x.mk test`, `git diff -- docs/work/1/manifest.md`); a symlink in the tree to a file or folder outside it (`os.Stat` follows it); and `review.md` and `pr-body.md` pass in every prompt, whatever its stage. The other way (fails closed): a dotted identifier or a host in backticks (`prompt.Check`, `github.com`, `stages.review.scope`) is refused as a missing path. The renderer writes none of these today, and the live prompts and the #149 render pass. The rendered Goal tells the child "Every file this prompt names is in it", and prompt rule 7 makes a missing named file a stop, so the `Previous` field could stop a careful child. | `prompt.go` (`Check`: `section != ""`; `pathSpanRE`; `missing`: `os.Stat`, `slices.Contains(o.Writes, s)`) | open |
+| N3 | nice-to-have | fail-open | `executeOverlay` denies `FACTORY_NOTES_REPO` and the clone, not the item's work root (`FACTORY_REPOS`), `FACTORY_PROMPTS` or `FACTORY_REPORTS`. `docs/ADOPTING.md` §6 allows work roots outside a notes repo ("When the work roots live in a notes repo, …"); there the manifest and the stored prompts stay readable and editable by the execute child's file tools. Here they are inside the notes repo, so the live run was covered. | `internal/run/exec.go` (`executeOverlay`); `docs/ADOPTING.md` §6 | open: add `filepath.Dir(filepath.Dir(it.Path))` (the work root), and the prompts and reports folders when set, to the denied roots |
+| N4 | nice-to-have | docs-code-mismatch | `factory run` (and so `--render`) now refuses without `FACTORY_NOTES_REPO`, while the config help (`internal/config/config.go`, "optional: the notes repo that holds the work roots") and `docs/ADOPTING.md` §6 (`# optional: make install-notes-hook`) still call it optional. Neither file is in the Documents row; an adopter with no notes repo learns it from the refusal. | `cmd.go` (`Main` loop); `config.go` help; `docs/ADOPTING.md` §6 | open |
+| N5 | nice-to-have | test-gap | No test drives `Exec.Execute`, so going back to the stage overlay (`--overlay` the clone's `stages/overlays/execute.json` in place of `ov`) leaves every test green; `TestExecuteOverlayDeniesTheNotesAndTheClone` covers only `executeOverlay`. The wiring's evidence is the live run's overlay copy. Same for the F6 restore (stated in the body). | `internal/run/exec.go` (`Execute`); `internal/run/attempt2_215_test.go` | open |
 
-No critical or important findings. No safety finding (threat class `mistakes`; every gap above fails closed or only shortens the posted text).
+Every instance found of each kind: docs-code-mismatch in N1 (the three Documents-row files) and N4 (two files outside the row); the check's fail-open shapes in F3 and N2; the overlay's coverage in N3.
 
 ## Read scope
 
 | Source | Why read | Relied on (finding or verdict) |
 |---|---|---|
-| issue #215 (body) | the spec | yes (all) |
-| PR #216 body, diff, checks | the change, its claims, CI on the head | yes (all; F4) |
-| the head tree at `0a29f37`, `git archive` of `bac03b5` | code, tests, contracts, the red re-run, the probe, mutations | yes |
-| review 1 (`docs/work/215/review.md` at `2c6fca1`) | the findings to check | yes |
-| red-execute-2.log, gate-0a29f37….log, native-macos-0a29f37….log, live-pr1-run-2.log, live-pr1-park.md | attempt 2's red, gate and native evidence; the live run's commit | yes (red-first, DoD 3, F4) |
-| the operator's deny file | one probe of a vault-shaped path's residue against the real private names | yes (F1's last sentence only; no name from it is quoted here) |
+| Issue #215 and its split-plan comment (GitHub) | the spec | yes, the verdict |
+| PR #217 body (GitHub), with its Attempt 2 section | claims to check | yes (N1, F4, F5) |
+| Review 1 (`docs/work/215/review.md` at `a65c4c8`) | the findings to re-check | yes |
+| The tree at `7a61e72`, `git diff origin/main...7a61e72` and `a65c4c8..7a61e72`; `docs/ADOPTING.md`, `internal/config/config.go`, `internal/reviewscope/reviewscope.go`, `schemas/review.schema.yaml` | the change and the docs it touches | yes (N1-N5) |
+| `go vet` and `go test -count=1` on `internal/prompt`, `internal/run`, `internal/runattempt` at `7a61e72` (all ok, go1.26.11 darwin/arm64); a probe test calling `prompt.Check` on a copy of `prompt.go` | test status; N2 | yes (N2) |
+| `gh pr checks 217` | CI on the head | yes |
+| Operator evidence (not public): the three run logs and the run reports on `7a61e72`, the pre-launch logs of those launches, the execute overlay copy and run-attempt's `OUT/overlay.json` from the first run, factory-fixture#7's `prompt-execute-2.md`, the #149 dry-render log and prompt, the gate log for `7a61e72` (PASS) | the live-check, dry-render and overlay claims | yes (F2, F4, F5, N1; DoD 7, 9, 10) |
 
 ## Raise the bar (not blocking)
 
-- PR 2's live run is the first chance to see `publicWhy` on a real path-bearing park reason; keep its park comment beside the run log.
-- `readableFile` opens before it stats, so a FIFO would block the start (review 1's note, still open; out of the threat model).
+- `stages/review.md`'s new changelog row (2026-12-21) sits between two 2026-12-12 rows; the table reads newest first.
+- `prompt_test.go`'s `tree()` still adds `.github/workflows/` to the golden trees, which the prompt no longer names in backticks.
+- The overlay copy and run-attempt's OUT sit beside the worktree in the run scratch, which the file tools may edit (rule 6 says the scratch is not denied); a copy outside the scratch, or a `Read`/`Edit` deny on the item's run folder minus `wt/`, would close that.
+- `executeOverlay` could refuse when a denied root holds the worktree (a scratch root inside the notes repo would deny the child its own tree).
 
 ## Gate
 
 - [ ] `review.md` committed on the PR head
-- [x] No open critical or important findings
-- [x] Every document in the definition of done updated and matching the code
-- [ ] Head still green after this commit: <check run link>
+- [ ] No open critical or important findings (N1 open)
+- [ ] Every document in the definition of done updated and matching the code (N1)
+- [ ] Head green: `gh pr checks 217` on `7a61e72`, five pass, test-linux pending at review time
 
-**Verdict: PASS.** Review 1's F1 is fixed, F3-F5 are fixed, F2 is fixed in part (the rest is F3 here, nice-to-have). Nothing critical, no safety finding: the landing condition (review attempt 2) is met.
+**Verdict: FAIL** (N1 important, open). F1 and F2 are fixed.
 
 ## Changelog
 
 | Date | Change |
 |---|---|
-| 2026-12-21 | Review attempt 2 of PR #216 against #215 (planned PR 1 of 2). |
+| 2026-12-21 | Review attempt 2 of PR #217 against #215 (planned PR 2 of 2). |

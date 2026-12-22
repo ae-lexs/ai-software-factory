@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,9 +30,15 @@ type Exec struct {
 	Repo    string // OWNER/REPO
 	RepoDir string // the target repo's clone
 	Scratch string // this run's folder, under FACTORY_SCRATCH_ROOT
-	Phase   string
-	Started time.Time
-	Reports string // FACTORY_REPORTS, for the prompts' run report field
+	// ReviewRoot is where review-folder makes the handed sets and the
+	// reviewer's run-attempt OUT: a folder of its own under the account's home,
+	// outside every root the reviewer sandbox denies (newReviewRoot). Empty:
+	// no review.
+	ReviewRoot string
+	NotesRepo  string // FACTORY_NOTES_REPO: the execute child's overlay denies it (executeOverlay)
+	Phase      string
+	Started    time.Time
+	Reports    string // FACTORY_REPORTS, where the run report goes
 	// Deny is PUBLIC_ARTIFACT_DENY_FILE, resolved once from the local config
 	// (Main checks it is a readable file). Every command that checks or posts
 	// a comment gets it through denyEnv, never from the coordinator's own
@@ -207,68 +214,6 @@ func prompts(dir, stage string) ([]string, error) {
 	return out, nil
 }
 
-// fill sets the compiled prompt's fields; Ran in session stays the
-// placeholder, which run-attempt fills with the child's id.
-func fill(path, stage, prev, continues, report, goal string) error {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: the prompt factory-new just wrote
-	if err != nil {
-		return err
-	}
-	if prev == "" {
-		prev = "none"
-	}
-	if continues == "" {
-		continues = "none"
-	}
-	s := string(b)
-	for _, r := range [][2]string{
-		{"**Issued by:** <who>,", "**Issued by:** factory run (the coordinator),"},
-		{"`<path where the run report must be written>`", "`" + report + "`"},
-		{"`<previous prompt, or none>`", "`" + prev + "`"},
-		{"`<continued prompt, or none>`", "`" + continues + "`"},
-		{"<One paragraph: the outcome, and where the run stops (for example \"stop before merge\").>", goal},
-		{"- Where commits go (direct to `main`, or a PR branch from `main`).", "- Commits go to the item's PR branch (the manifest's `branch`): push HEAD to it; never to `main`."},
-		{"<status view on screen; full report to the named path>", "status view; the coordinator writes the run report"},
-	} {
-		if strings.Count(s, r[0]) != 1 {
-			return fmt.Errorf("%s: the template field %q is not there exactly once", path, r[0])
-		}
-		s = strings.Replace(s, r[0], r[1], 1)
-	}
-	return os.WriteFile(path, []byte(s), 0o600) //nolint:gosec // G703: the prompt factory-new wrote
-}
-
-// Prompt writes the next prompt-<stage>-<n>.md with factory-new and fills it.
-func (e *Exec) prompt(it Item, stage, continues, goal string) (string, error) {
-	dir := filepath.Dir(it.Path)
-	before, err := prompts(dir, stage)
-	if err != nil {
-		return "", err
-	}
-	out, err := must(e.Clone, e.script("factory-new.sh"), "compiled-prompt", fmt.Sprintf("%s#%d", e.Repo, it.ID), "stage="+stage)
-	if err != nil {
-		return "", err
-	}
-	path := strings.TrimSpace(out)
-	prev := ""
-	if len(before) > 0 {
-		prev = before[len(before)-1]
-	}
-	// Continues names the prompt as prompt-execute-<n>, the form
-	// session-check reads (review 1 F3).
-	if continues != "" {
-		continues = strings.TrimSuffix(filepath.Base(continues), ".md")
-	}
-	report := filepath.Join(e.Reports, (Report{Phase: e.Phase, Started: e.Started}).Name())
-	return path, fill(path, stage, prev, continues, report, goal)
-}
-
-// Prompt is the executor's compiled prompt.
-func (e *Exec) Prompt(it Item, s, continues string) (string, error) {
-	goal := fmt.Sprintf("Execute attempt for #%d inside factory run (phase %s): implement the spec on the issue, test first; if docs/work/%d/review.md on the branch has open findings, fix them. Commit red, then green, push HEAD to the branch, open the PR if there is none, and stop. The coordinator runs the gate, the checks and the review.", it.ID, e.Phase, it.ID)
-	return e.prompt(it, "execute", continues, goal)
-}
-
 func (e *Exec) worktree(it Item) (string, error) {
 	if w := e.worktrees[it.ID]; w != "" {
 		return w, nil
@@ -326,8 +271,99 @@ func (e *Exec) outDir(it Item, stage string) (string, error) {
 	base := filepath.Join(e.Scratch, strconv.Itoa(it.ID))
 	for k := 1; ; k++ {
 		d := filepath.Join(base, fmt.Sprintf("%s-%d", stage, k))
-		if _, err := os.Lstat(d); errors.Is(err, os.ErrNotExist) {
+		_, err := os.Lstat(d)
+		if errors.Is(err, os.ErrNotExist) {
 			return d, os.MkdirAll(d, 0o750)
+		}
+		if err != nil {
+			return "", fmt.Errorf("the run folder %s can't be read: %w", d, err)
+		}
+	}
+}
+
+// executeOverlay writes this launch's copy of the execute overlay into the
+// item's run folder and returns its path: the stage overlay with
+// permissions.deny rules for Read and Edit on the notes repo and the factory
+// clone, each as given and resolved, as review-folder writes them for the
+// reviewer (review 1 F2). The coordinator scratch is not denied: the child's
+// worktree is in it, and a deny rule beats an allow. With no notes repo it
+// refuses: the child would be free to read the manifests.
+func (e *Exec) executeOverlay(it Item) (string, error) {
+	if e.NotesRepo == "" {
+		return "", errors.New("the run has no notes repo (FACTORY_NOTES_REPO): the execute overlay can't deny it")
+	}
+	b, err := os.ReadFile(filepath.Join(e.Clone, "stages", "overlays", "execute.json"))
+	if err != nil {
+		return "", err
+	}
+	var o map[string]any
+	if err = json.Unmarshal(b, &o); err != nil {
+		return "", fmt.Errorf("stages/overlays/execute.json: %w", err)
+	}
+	perms, ok := o["permissions"].(map[string]any)
+	if !ok {
+		return "", errors.New("stages/overlays/execute.json has no permissions object")
+	}
+	var deny []string
+	if d, isList := perms["deny"].([]any); isList {
+		for _, x := range d {
+			if r, isStr := x.(string); isStr {
+				deny = append(deny, r)
+			}
+		}
+	}
+	for _, root := range []string{e.NotesRepo, e.Clone} {
+		ps := []string{filepath.Clean(root)}
+		if r, rerr := filepath.EvalSymlinks(root); rerr == nil && r != ps[0] {
+			ps = append(ps, r)
+		}
+		for _, p := range ps {
+			for _, tool := range []string{"Read", "Edit"} {
+				if rule := tool + "(/" + p + "/**)"; !slices.Contains(deny, rule) {
+					deny = append(deny, rule)
+				}
+			}
+		}
+	}
+	perms["deny"] = deny
+	out, err := json.MarshalIndent(o, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	base := filepath.Join(e.Scratch, strconv.Itoa(it.ID))
+	if err = os.MkdirAll(base, 0o750); err != nil {
+		return "", err
+	}
+	for k := 1; ; k++ {
+		p := filepath.Join(base, fmt.Sprintf("overlay-execute-%d.json", k))
+		f, ferr := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: the run's own folder
+		if errors.Is(ferr, os.ErrExist) {
+			continue
+		}
+		if ferr != nil {
+			return "", ferr
+		}
+		_, werr := f.Write(append(out, '\n'))
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		return p, werr
+	}
+}
+
+// reviewOut is a new OUT for the reviewer's run-attempt, in the review root:
+// it holds the child's scratch, a sandbox write root, which may not sit in
+// the coordinator scratch.
+func (e *Exec) reviewOut(it Item) (string, error) {
+	base := filepath.Join(e.ReviewRoot, strconv.Itoa(it.ID))
+	for k := 1; ; k++ {
+		d := filepath.Join(base, fmt.Sprintf("out-review-%d", k))
+		_, err := os.Lstat(d)
+		if errors.Is(err, os.ErrNotExist) {
+			return d, os.MkdirAll(d, 0o750)
+		}
+		if err != nil {
+			return "", fmt.Errorf("the review OUT %s can't be read: %w", d, err)
 		}
 	}
 }
@@ -346,12 +382,17 @@ func (e *Exec) Execute(it Item, prompt, s string, resume bool) (Launch, error) {
 	if resume {
 		who = "--resume"
 	}
-	return e.launch("--prompt", prompt, "--overlay", filepath.Join(e.Clone, "stages", "overlays", "execute.json"),
+	ov, err := e.executeOverlay(it)
+	if err != nil {
+		return Launch{}, err
+	}
+	return e.launch("--prompt", prompt, "--overlay", ov,
 		"--workdir", w, "--out", out, "--stage", "execute", "--manifest", it.Path,
 		"--run-started", e.Started.Format(time.RFC3339), who, s, out)
 }
 
-// Head is origin/<branch> after a fetch.
+// Head is origin/<branch> after a fetch; it records the manifest from git
+// and GitHub (record).
 func (e *Exec) Head(it Item) (string, error) {
 	br, err := e.get(it, "branch")
 	if err != nil {
@@ -361,7 +402,15 @@ func (e *Exec) Head(it Item) (string, error) {
 		return "", ferr
 	}
 	out, err := must(e.RepoDir, "git", "rev-parse", "--verify", "origin/"+br+"^{commit}")
-	return strings.TrimSpace(out), err
+	if err != nil {
+		return "", err
+	}
+	head := strings.TrimSpace(out)
+	// The child never writes the manifest: the parent records it (#215).
+	if rerr := e.record(it, br, head); rerr != nil {
+		return "", fmt.Errorf("the manifest can't be recorded from git and GitHub: %w", rerr)
+	}
+	return head, nil
 }
 
 // needsGateLog is scripts/manifest.sh needs-gate-log on the item's manifest:
@@ -451,6 +500,11 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 		return head, Launch{}, err
 	}
 	base := filepath.Join(e.Scratch, strconv.Itoa(it.ID))
+	// A run can start at review (the item parked there in an earlier run):
+	// then no execute in this run has made the item's folder.
+	if merr := os.MkdirAll(base, 0o750); merr != nil {
+		return head, Launch{}, merr
+	}
 	body := filepath.Join(base, "pr-body-"+head[:7]+".md")
 	b, err := must(e.RepoDir, "gh", "pr", "view", pr, "--json", "body", "-q", ".body")
 	if err != nil {
@@ -478,19 +532,25 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 	if werr := os.WriteFile(link, []byte(lo+le), 0o600); werr != nil {
 		return head, Launch{}, werr
 	}
+	if e.ReviewRoot == "" {
+		return head, Launch{}, errors.New("the run has no review root (newReviewRoot): no review folder can be made")
+	}
+	root := filepath.Join(e.ReviewRoot, strconv.Itoa(it.ID))
+	if merr := os.MkdirAll(root, 0o750); merr != nil {
+		return head, Launch{}, merr
+	}
 	fargs := []string{"review-folder", it.Path, "--attempt", strconv.Itoa(n),
-		"--head", head, "--repo-dir", e.RepoDir, "--root", base, "--pr-body", body, "--check", link}
+		"--head", head, "--repo-dir", e.RepoDir, "--root", root, "--pr-body", body, "--check", link}
 	folder, err := must(e.Clone, filepath.Join(e.Clone, "bin", "factory"), fargs...)
 	if err != nil {
 		return head, Launch{}, err
 	}
 	folder = strings.TrimSpace(folder)
-	goal := fmt.Sprintf("Review attempt %d of #%d inside factory run: review the handed set in this folder (spec.md, pr-body.md, diff.patch, head/, earlier/, checks/) against stages/review.md, and write out/review.md from the review template, with the findings list. Read nothing outside the handed set.", n, it.ID)
-	p, err := e.prompt(it, "review", "", goal)
+	p, err := e.reviewPrompt(it, n, folder)
 	if err != nil {
 		return head, Launch{}, err
 	}
-	out, err := e.outDir(it, "review")
+	out, err := e.reviewOut(it)
 	if err != nil {
 		return head, Launch{}, err
 	}

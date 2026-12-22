@@ -115,7 +115,7 @@ func TestWatchdogKillsBashSession(t *testing.T) {
 	f, o, _, m := clockFx(t, 1, 240, 1, 100*time.Millisecond)
 	o.Now = time.Now
 	o.PrefixBin = testPrefix(t)
-	write(t, m, "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n", 0o600)
+	itemManifest(t, f, "| "+time.Now().UTC().Format(time.RFC3339)+" | execute | Claimed by session `coord`. |\n")
 	gp := bgStub(t, f, "sleep 30")
 	// The deadline fires once the backgrounded sleep is running (its pid
 	// file is written after the prefix recorded its session), not 200 ms

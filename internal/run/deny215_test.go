@@ -115,6 +115,7 @@ func TestRunRefusesAMissingDenyFile(t *testing.T) {
 		text := "FACTORY_REPOS=(\n  \"o/r|" + filepath.Join(root, "work") + "|" + clone + "\"\n)\n" +
 			"PUBLIC_ARTIFACT_DENY_FILE=\"" + deny + "\"\n" +
 			"FACTORY_SCRATCH_ROOT=\"" + filepath.Join(root, "scratch") + "\"\n" +
+			"FACTORY_NOTES_REPO=\"" + filepath.Join(root, "notes") + "\"\n" +
 			"FACTORY_REPORTS=\"" + filepath.Join(root, "reports") + "\"\n"
 		if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
@@ -219,6 +220,7 @@ func TestRunRefusesAnUnreadableDenyFile(t *testing.T) {
 	text := "FACTORY_REPOS=(\n  \"o/r|" + filepath.Join(root, "work") + "|" + clone + "\"\n)\n" +
 		"PUBLIC_ARTIFACT_DENY_FILE=\"" + deny + "\"\n" +
 		"FACTORY_SCRATCH_ROOT=\"" + filepath.Join(root, "scratch") + "\"\n" +
+		"FACTORY_NOTES_REPO=\"" + filepath.Join(root, "notes") + "\"\n" +
 		"FACTORY_REPORTS=\"" + filepath.Join(root, "reports") + "\"\n"
 	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
 		t.Fatal(err)

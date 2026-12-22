@@ -114,6 +114,8 @@ func newFx(t *testing.T) *fx {
 	write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\n", f.deny), 0o600)
 	f.prompt = filepath.Join(d, "work", "137", "prompt-execute-1.md")
 	write(t, f.prompt, promptTmpl, 0o600)
+	// The session check reads the item's manifest beside the prompt (#215).
+	itemManifest(t, f, "")
 	f.overlay = filepath.Join(d, "overlay.json")
 	write(t, f.overlay, goodOverlay, 0o600)
 	f.workdir = filepath.Join(d, "wt")
@@ -133,6 +135,16 @@ func newFx(t *testing.T) *fx {
 	userSettings(t, f, "")
 	f.stub(t, `printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s","num_turns":1}' "$sid"`)
 	return f
+}
+
+// itemManifest writes the manifest of the prompt's folder: its execute entry
+// is the prompt's Stage entered, and rows are its log rows (#215: run-attempt
+// runs session-check --attempt on it).
+func itemManifest(t *testing.T, f *fx, rows string) string {
+	t.Helper()
+	m := filepath.Join(filepath.Dir(f.prompt), "manifest.md")
+	write(t, m, "---\nid: 137\nstage: execute\nstages:\n  - name: execute\n    entered: 2026-12-12T00:00:00Z\n---\n\n| When (UTC) | Stage | Change |\n|---|---|---|\n"+rows, 0o600)
+	return m
 }
 
 // factoryBin writes the clone's bin/factory: first runs before the test

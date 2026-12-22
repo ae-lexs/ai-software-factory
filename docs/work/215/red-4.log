@@ -1,0 +1,10 @@
+# go test -count=1 -run 'ReviewFolderRoot|ReviewWithNoReviewRoot|ReviewRootIsMade' ./internal/run on the red state (tests only: Review starts on a run with no <run scratch>/<id>/; code as dd93929); go version go1.26.11 darwin/arm64
+--- FAIL: TestReviewFolderRootIsOutsideTheRunScratch (0.83s)
+    reviewroot215_test.go:74: review-folder was not called with --root; calls:
+        gh pr view https://github.com/o/r/pull/42 --json body -q .body
+--- FAIL: TestReviewWithNoReviewRootFailsClosed (0.80s)
+    reviewroot215_test.go:90: Review with no review root: err open /var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/TestReviewWithNoReviewRootFailsClosed1387257479/001/scratch/7/pr-body-aaaaaaa.md: no such file or directory, want a refusal naming the review root
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	1.916s
+FAIL
+exit 1
