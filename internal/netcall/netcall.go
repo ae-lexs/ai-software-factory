@@ -160,7 +160,9 @@ func bounded(stop <-chan struct{}, cmd *exec.Cmd) error {
 		err = fmt.Errorf("%s: %w", Name(cmd.Path, args), errStopped)
 	}
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // the group; ESRCH: it just ended
-	_ = <-done                                          // reaped; its own error is the kill
+	if werr := <-done; werr == nil {
+		return nil // it had just ended by itself, exit 0
+	}
 	return err
 }
 
