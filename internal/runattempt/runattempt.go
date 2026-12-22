@@ -211,16 +211,18 @@ check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
     neither a path nor the text (factory#222). A spec names a skill by path,
     skills/NAME (in the factory's own URLs too), or by names in backticks, one
     or a list, beside the word skill or skills; the names in backticks that
-    open a line "New skill:" are ones the item creates;
+    open a line "New skill:", and stand on that line, are ones the item creates;
   - a URL its spec sends the child to, which it can't open (factory#218): any
-    in a paragraph, list item or table row labelled Source or Sources, or that
-    is the object of a reading instruction to the reader ("Read [x](URL)",
-    "then open URL"), or in the list right under a bare one of either. Any
+    in a paragraph, list item or table row after a label Source or Sources, or
+    that is the object of a reading instruction to the reader ("Read [x](URL)",
+    "then open URL"), or in the list right under a bare one of either. The
+    label or the instruction opens the paragraph, a line of it or a sentence. Any
     other link is a reference and passes. So does one under a heading that
-    only lists references (References, Links, Related, See also, Changelog) or
-    in a code fence, one whose copy in the tree the same sentence names (URL,
-    copied to PATH in backticks), and one to a file of the item's repo that
-    the tree holds;
+    only lists references (References, Links, Related, See also, Changelog), in
+    the list right under a bold line that says the same, or in a code fence;
+    one whose copy in the tree the same sentence names as the copy (URL, copied
+    to PATH in backticks; not a folder the work goes in); and one to a file of
+    the item's repo that the tree holds;
   - a placeholder (<text>, other than the one Ran in session placeholder);
   - an absolute path outside the child's roots (DIR; with --sandbox reviewer
     also DIR's parent, the handed set), a relative path that leaves them, or a
@@ -238,11 +240,12 @@ check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
 Not checked: the frontmatter; a heading line outside a code fence; a code
 fence's opening and closing lines; and a quoted spec (the "> " lines of the
 ## Spec section), which is the issue's own text, but for the skills it names
-and the URLs it sends the child to. Not seen, among others: a
+and the URLs it sends the child to; and the quoted text of a skill the prompt
+carries (the "> " lines of the ## Skills section). Not seen, among others: a
 missing path written in plain text, one with no extension and no trailing
 slash, or one inside a command; a command outside backticks; and a source
-named with another verb (use, see, implement), by a [text][1] link, or in a
-sentence with another subject.
+named with another verb (use, see, implement), by a [text][1] link, in
+brackets inside a sentence (source: URL), or in a sentence with another subject.
 Then run-attempt writes U into the prompt and runs factory session-check:
 for prompt-execute-<n>.md, --attempt MANIFEST U, MANIFEST the
 prompt folder's manifest.md (--manifest must name that file); for

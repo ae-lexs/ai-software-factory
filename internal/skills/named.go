@@ -25,8 +25,10 @@ var (
 	// The names beside the word skill or skills.
 	beforeRE = regexp.MustCompile("(?i)(" + nameList + ")" + gap + `skills?\b`)
 	afterRE  = regexp.MustCompile(`(?i)\bskills?\b(?:\s+(?:named|called)\b)?[\s,:(*+-]*(` + nameList + ")")
-	// The names that open a "New skill:" line, in a list, a quote or a table too.
-	newRE  = regexp.MustCompile(`(?im)^[ \t]*(?:(?:[-*+>|]|[0-9]+[.)])[ \t]*)*New skills?:[ \t*]*(` + nameList + ")")
+	// The names that open a "New skill:" line, in a list, a quote or a table too;
+	// they end at the line's end (factory#228).
+	newRE = regexp.MustCompile(`(?im)^[ \t]*(?:(?:[-*+>|]|[0-9]+[.)])[ \t]*)*New skills?:[ \t*]*(` +
+		nameTick + "(?:[ \t,;&/+*-]*(?:(?:and|or|then|plus)[ \t]+)?(?:the[ \t]+)?" + nameTick + ")*)")
 	tickRE = regexp.MustCompile("`/?([^`\n]+)`")
 )
 
@@ -35,7 +37,7 @@ var (
 // names in backticks, one or a list, beside the word skill or skills. Another
 // URL names none. A skill the item itself creates is declared on a line
 // "New skill: `<name>`", and isn't returned; only the names that open that
-// line are declared.
+// line, and stand on it, are declared.
 func Named(spec string) []string {
 	made := map[string]bool{}
 	for _, m := range newRE.FindAllStringSubmatch(spec, -1) {
@@ -43,6 +45,9 @@ func Named(spec string) []string {
 			made[n] = true
 		}
 	}
+	// Without the declarations, so that no list of names starts in one and runs
+	// on into the next paragraph.
+	spec = newRE.ReplaceAllString(spec, "New:")
 	var found []string
 	for _, re := range []*regexp.Regexp{pathRE, urlRE} {
 		for _, m := range re.FindAllStringSubmatch(spec, -1) {

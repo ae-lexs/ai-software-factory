@@ -366,8 +366,8 @@ type Opts struct {
 	Writes []string
 	// Exists reports whether an absolute path exists; nil is os.Stat. Every
 	// path-shaped name the prompt's sections hold in backticks must exist in
-	// the child's tree; the header, heading lines and the quoted spec aren't
-	// held to it.
+	// the child's tree; the header, heading lines, the quoted spec and the
+	// quoted text of a skill aren't held to it.
 	Exists func(string) bool
 }
 

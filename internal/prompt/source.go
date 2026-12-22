@@ -16,7 +16,9 @@ var (
 	// A block labelled as what the work is built from: "**Source:** ...", or a
 	// table row whose first cell is Source.
 	sourceLabelRE = regexp.MustCompile(`(?i)^_*sources?(?:\s*\([^)]*\))?_*\s*[:|]`)
-	bareLabelRE   = regexp.MustCompile(`(?i)^_*sources?(?:\s*\([^)]*\))?_*\s*:[\s_]*$`)
+	// A line labelled as something else: it ends what a Source label covers.
+	otherLabelRE = regexp.MustCompile(`(?i)^_*(?:parent|part\s+of|related|see\s+also|references?|decisions?|decided|owner|appetite|blocked\s+by|follow-?ups?)\b[^:\n]{0,20}:`)
+	bareLabelRE  = regexp.MustCompile(`(?i)^_*sources?(?:\s*\([^)]*\))?_*\s*:[\s_]*$`)
 	// A reading instruction, up to its verb: at the start of a sentence or a
 	// clause, after the words that may come before an order to the reader.
 	readRE = regexp.MustCompile(`(?i)(^|[,:]\s+|\bthen\s+|\band\s+)` +
@@ -32,13 +34,21 @@ var (
 	citeRE = regexp.MustCompile(`(?i)\b(?:as|decided|per|see|seen|by|which|that|because|since|before|after|when|while|so|if|until|unless|like|is|are|was|were|has|have|parent)\b`)
 	textRE = regexp.MustCompile(`\[[^\]\n]*\]`) // a link's own text
 	// Between a link and the path of its copy in the tree, and the reverse.
-	copyRE     = regexp.MustCompile(`(?i)\b(?:cop(?:y|ied)|vendored|at|in|under)\b`)
-	notCopyRE  = regexp.MustCompile(`(?i)\b(?:and|then|goes)\b`)
-	copyOfRE   = regexp.MustCompile(`(?i)\b(?:cop(?:y|ied)|vendored)\b`)
+	// Only words that say the path is the copy count (factory#228): "copied to",
+	// "a copy is in", "vendored at", or a plain "at" right after the link; and
+	// "`path/`, a copy of" or "`path/` (copied from".
+	copyRE = regexp.MustCompile(`(?i)(?:\b(?:copied|vendored)\s+(?:to|at|in|into|under)|` +
+		`\b(?:an?|the|its|our|whose|local|vendored)\s+copy(?:\s+(?:is|lives))?\s+(?:at|in|under)|\bcopy(?:\s+(?:at|in)|:)|` +
+		`^[\s)\],(*]*\bat)\s*[\[(*]*$`)
+	copyOfRE = regexp.MustCompile(`(?i)^\*{0,2}(?:\s*[,(:]\s*|\s+(?:is|holds|has)\s+)(?:(?:an?|the|our)\s+)?(?:(?:local|full|vendored|pinned)\s+)?(?:cop(?:y\s+of|ied\s+from)|vendored\s+from)\b`)
+	// The copy isn't made yet, or isn't what the path is.
+	notCopyRE = regexp.MustCompile(`(?i)(?:\b(?:and|then|goes|be|not|never|no|will|must|should)\b|n't\b)`)
+	// A second step after the reading: the list may be that step's.
+	nextRE     = regexp.MustCompile(`(?i)\b(?:and|then|goes)\b`)
 	sentenceRE = regexp.MustCompile(`[.;!?][)"']*\s+|\s\|\s`)
 	// A heading (or a bold line) that is only a list of references.
 	referenceRE = regexp.MustCompile(`(?i)^(#{1,6}\s+(?:[0-9.]+\s+)?|\*\*)(?:references?|links?|related(?:\s+(?:links?|work|issues?))?|changelog|see\s+also|further\s+reading):?(?:\*\*)?:?\s*$`)
-	fenceRE     = regexp.MustCompile("^\\s*[>\\s]*(```+[^`]*|~~~+.*)$")
+	fenceRE     = regexp.MustCompile("^\\s*[>\\s]*(?:(```+)[^`]*|(~~~+).*)$")
 	ownRE       = regexp.MustCompile(`(?i)^https?://github\.com/([^/]+/[^/]+)/(?:blob|tree)/[^/]+/([^?#]+)`)
 )
 
@@ -56,16 +66,18 @@ type block struct {
 	text  string
 }
 
-// blocks splits a spec, leaving out code fences and what is under a heading
-// that only lists references, its subheadings included.
+// blocks splits a spec, leaving out code fences, what is under a heading that
+// only lists references, its subheadings included, and the list right under a
+// bold line that says the same.
 func blocks(spec string) []block {
 	var out []block
-	fence, open := "", false // open: the next plain line continues the last block
-	refs := 0                // the references heading's level, 0 outside one
+	fence, open := "", false                   // open: the next plain line continues the last block
+	refs := 0                                  // the references heading's level, 0 outside one
+	bold, inItem, after := false, false, false // under a bold references label; in an item of its list; after a blank line
 	for i, l := range strings.Split(spec, "\n") {
-		if m := fenceRE.FindStringSubmatch(l); m != nil && (fence == "" || strings.HasPrefix(m[1], fence)) {
+		if m := fenceRE.FindStringSubmatch(l); m != nil && (fence == "" || strings.HasPrefix(m[1]+m[2], fence)) {
 			if fence == "" {
-				fence = m[1][:3]
+				fence = m[1] + m[2] // the whole marker: a shorter one doesn't close it
 			} else {
 				fence = ""
 			}
@@ -79,17 +91,28 @@ func blocks(spec string) []block {
 		if level := len(l) - len(strings.TrimLeft(l, "#")); head && refs > 0 && level <= refs {
 			refs = 0
 		}
+		text := strings.ReplaceAll(openerRE.ReplaceAllString(l, ""), "**", "")
+		blank := strings.TrimSpace(text) == ""
+		item, row := itemRE.MatchString(l), strings.HasPrefix(strings.TrimLeft(l, "> \t"), "|")
 		if m := referenceRE.FindStringSubmatch(l); m != nil && refs == 0 {
 			if refs = strings.Count(m[1], "#"); refs == 0 {
-				refs = 6 // a bold line: up to the next heading
+				bold, inItem, open = true, false, false
+				continue
 			}
 		}
-		text := strings.ReplaceAll(openerRE.ReplaceAllString(l, ""), "**", "")
-		if refs > 0 || strings.TrimSpace(text) == "" {
+		if bold {
+			// Its list: the items, and the lines that go on one of them.
+			inItem = item || inItem && (blank || !after || strings.TrimLeft(l, " \t") != l)
+			after = blank
+			if inItem || blank {
+				continue
+			}
+			bold = false
+		}
+		if refs > 0 || blank {
 			open = false
 			continue
 		}
-		item, row := itemRE.MatchString(l), strings.HasPrefix(strings.TrimLeft(l, "> \t"), "|")
 		if open && !item && !row && !head {
 			out[len(out)-1].text += "\n" + text
 			continue
@@ -101,38 +124,79 @@ func blocks(spec string) []block {
 }
 
 // sources returns the URLs the spec tells the child to work from (#218 (c)):
-// every URL of a block (a paragraph, a list item, a table row) labelled Source
-// or Sources, or of the list under a label or a reading instruction that ends
-// in a colon, and every URL that is the object of a reading instruction. Any
-// other link is a reference. A URL whose copy the same sentence names, and a
-// file of repo, the item's own (OWNER/REPO), that the tree holds are read in
-// the tree.
+// every URL of a block (a paragraph, a list item, a table row) from a Source or
+// Sources label on, or of the list under a label or a reading instruction that
+// ends in a colon, and every URL that is the object of a reading instruction.
+// The label or the instruction may open the block, a later line of it or a
+// sentence (#228). Any other link is a reference. A URL whose copy the same
+// sentence names, and a file of repo, the item's own (OWNER/REPO), that the
+// tree holds are read in the tree.
 func sources(spec, repo string, o Opts) []source {
 	var out []source
 	list := false // the items under a bare label or instruction
 	for _, b := range blocks(spec) {
 		list = list && b.item
-		all := list || sourceLabelRE.MatchString(b.text)
-		at := 0
-		ends := append(sentenceRE.FindAllStringIndex(b.text, -1), []int{len(b.text), len(b.text)})
-		for _, e := range ends {
-			s := b.text[at:e[0]]
+		labelled, last := false, ""
+		for i, p := range sentences(b.text) {
+			s := b.text[p[0]:p[1]]
+			if last = s; otherLabelRE.MatchString(s) {
+				labelled = false
+			} else if m := sourceLabelRE.FindString(b.text[p[0]:]); strings.HasSuffix(m, ":") || i == 0 && m != "" { // a table row's first cell
+				labelled = true
+			}
 			urls := urlRE.FindAllStringIndex(s, -1)
 			read := objects(s, urls)
 			for k, u := range urls {
 				url := strings.TrimRight(s[u[0]:u[1]], ".,;:")
-				if (all || slices.Contains(read, k)) && !ownFile(url, repo, o) && !hasCopy(s, urls, k, o) {
-					src := source{b.start + strings.Count(b.text[:at+u[0]], "\n"), url}
+				if (list || labelled || slices.Contains(read, k)) && !ownFile(url, repo, o) && !hasCopy(s, urls, k, o) {
+					src := source{b.start + strings.Count(b.text[:p[0]+u[0]], "\n"), url}
 					if !slices.Contains(out, src) {
 						out = append(out, src)
 					}
 				}
 			}
-			at = e[1]
 		}
-		list = list || bareLabelRE.MatchString(b.text) || bareRead(b.text)
+		list = list || bareLabelRE.MatchString(last) || bareRead(last)
 	}
 	return out
+}
+
+// sentences returns where each sentence of a block starts and ends. A line that
+// opens with a label, or with a reading instruction in a capital, starts one
+// too; a verb in lower case goes on the line above ("The CLI must\nfetch URL").
+func sentences(text string) [][2]int {
+	var out [][2]int
+	at := 0
+	end := func(to, next int) {
+		out = append(out, [2]int{at, to})
+		at = next
+	}
+	lines := func(to int) {
+		for p := at; p < to; p++ {
+			if text[p] == '\n' && opensLine(text[p+1:]) {
+				end(p, p+1)
+			}
+		}
+	}
+	for _, e := range sentenceRE.FindAllStringIndex(text, -1) {
+		lines(e[0])
+		end(e[0], e[1])
+	}
+	lines(len(text))
+	end(len(text), len(text))
+	return out
+}
+
+// opensLine reports whether a line starts a sentence of its own.
+func opensLine(l string) bool {
+	if n := strings.IndexByte(l, '\n'); n >= 0 {
+		l = l[:n+1] // its end is the space after a verb
+	}
+	if sourceLabelRE.MatchString(l) || otherLabelRE.MatchString(l) {
+		return true
+	}
+	m := readRE.FindStringIndex(l)
+	return m != nil && m[0] == 0 && l[0] >= 'A' && l[0] <= 'Z' && !notReadRE.MatchString(l[m[1]:])
 }
 
 // verbs returns where each reading instruction's object starts in a sentence.
@@ -173,7 +237,7 @@ func bareRead(text string) bool {
 		return false
 	}
 	at := verbs(text)
-	return len(at) > 0 && !citeRE.MatchString(text[at[0]:]) && !notCopyRE.MatchString(text[at[0]:])
+	return len(at) > 0 && !citeRE.MatchString(text[at[0]:]) && !nextRE.MatchString(text[at[0]:])
 }
 
 // hasCopy reports whether a sentence names, in backticks, the copy of its URL
@@ -195,7 +259,7 @@ func hasCopy(s string, urls [][]int, k int, o Opts) bool {
 			if gap := s[urls[k][1]:m[0]]; copyRE.MatchString(gap) && !notCopyRE.MatchString(gap) {
 				return true
 			}
-		} else if copyOfRE.MatchString(s[m[1]:urls[k][0]]) {
+		} else if gap := s[m[1]:urls[k][0]]; copyOfRE.MatchString(gap) && !notCopyRE.MatchString(gap) {
 			return true
 		}
 	}
