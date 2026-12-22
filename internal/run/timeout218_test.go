@@ -112,6 +112,7 @@ func TestEveryScriptNetworkCallHasALimit(t *testing.T) {
 			if s := strings.TrimSpace(l); strings.HasPrefix(s, "#") || strings.HasPrefix(s, "echo ") || strings.HasPrefix(s, "warn ") {
 				continue
 			}
+			l, _, _ = strings.Cut(l, `die "`) // a message, not a call
 			if bare.MatchString(l) {
 				t.Errorf("%s:%d calls the network with no limit: %s", filepath.Base(f), i+1, strings.TrimSpace(l))
 			}

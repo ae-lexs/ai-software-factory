@@ -98,7 +98,7 @@ done
 # and committer.
 branch_commits() {
   local j
-  j="$(gh api --paginate "repos/${repo}/compare/main...${sha}?per_page=100")" || return 1
+  j="$(net gh api --paginate "repos/${repo}/compare/main...${sha}?per_page=100")" || return 1
   jq -rs '
     def clean: gsub("[\u0000-\u001f]"; " ");
     if length > 0 and all(.[]; type == "object" and (.total_commits | type) == "number" and (.commits | type) == "array") then . else error("not a compare answer") end
