@@ -138,5 +138,29 @@ for c in cfg-noaccount cfg-missing; do
   if [[ ${rc} -eq 2 && ! -e "${OUT}/gate-${A1}.log" ]] && grep -q "agent account" "${T}/stdout"; then ok; else bad "222: ${c} (rc=${rc}): $(cat "${T}/stdout")"; fi
 done
 
+# Review 1 F1: the identity comes from the config file, never the environment.
+printf 'FACTORY_REPOS=()\nFACTORY_COMMIT_IDENTITIES="%s 9+person@users.noreply.github.com"\n' "${AE}" >"${T}/cfg-envaccount"
+g -C "${R}" checkout -q -B id4 "${A1}"
+PE="$(as 9+person@users.noreply.github.com 9+person@users.noreply.github.com "a person's")"
+FACTORY_AGENT_ACCOUNT=person FACTORY_CONFIG="${T}/cfg-envaccount" run "${PE}"; rc=$?
+if [[ ${rc} -eq 2 && ! -e "${OUT}/gate-${PE}.log" ]]; then ok; else bad "222 F1: an account from the environment (rc=${rc}): $(cat "${T}/stdout")"; fi
+# F2: a shallow clone's list of commits stops at its boundary: refused, exit 2.
+SH="${T}/shallow"; g clone -q --depth 1 --branch id "file://${R}" "${SH}"
+SHEAD="$(git -C "${SH}" rev-parse HEAD)"
+"${G}" --repo "${SH}" --out "${OUT}" --targets "good" "${SHEAD}" >"${T}/stdout" 2>&1; rc=$?
+if [[ ${rc} -eq 2 ]] && grep -q shallow "${T}/stdout"; then ok; else bad "222 F2: a shallow clone (rc=${rc}): $(cat "${T}/stdout")"; fi
+# F6: a replace ref can't stand in for a commit, nor a separator in an email
+# for the columns after it.
+git -C "${R}" replace "${PE}" "${A1}"
+identity_refused "F6: a replace ref over a person's commit" "${PE}" "author 9+person@users.noreply.github.com"
+git -C "${R}" replace -d "${PE}" >/dev/null
+g -C "${R}" checkout -q -B id5 "${A1}"
+US="$(as "${AE}"$'\x1f'"${AE}" person@example.invalid "separator")"
+identity_refused "F6: a separator in the author's email" "${US}" "committer person@example.invalid 'separator'"
+# F4: a refusal leaves no temp folder.
+mkdir -p "${T}/tmproot"
+TMPDIR="${T}/tmproot" FACTORY_CONFIG="${T}/cfg-missing" run "${A1}"; rc=$?
+if [[ ${rc} -eq 2 && -z "$(ls -A "${T}/tmproot")" ]]; then ok; else bad "222 F4: temp left behind (rc=${rc}): $(ls "${T}/tmproot")"; fi
+
 echo "gate-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

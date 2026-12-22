@@ -53,3 +53,22 @@ func TestAgentIdentity(t *testing.T) {
 type identityEnv map[string]string
 
 func (m identityEnv) Getenv(k string) string { return m[k] }
+
+// Review 1 F1: Load fills a key the file leaves out from the environment; the
+// agent's identity never is.
+func TestAgentIdentityIsReadFromTheFileOnly(t *testing.T) {
+	account, list := "FACTORY_AGENT_ACCOUNT=acme-bot\n", "FACTORY_COMMIT_IDENTITIES=\"12+acme-bot@users.noreply.github.com\"\n"
+	for name, cfg := range map[string]string{"FACTORY_AGENT_ACCOUNT": list, "FACTORY_COMMIT_IDENTITIES": account} {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "config")
+			if err := os.WriteFile(p, []byte("FACTORY_REPOS=()\n"+cfg), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var o, e bytes.Buffer
+			env := identityEnv{"FACTORY_CONFIG": p, "FACTORY_AGENT_ACCOUNT": "acme-bot", "FACTORY_COMMIT_IDENTITIES": "12+acme-bot@users.noreply.github.com"}
+			if code := Run([]string{"agent-identity"}, env, &o, &e); code != Refused || o.Len() != 0 || !strings.Contains(e.String(), name) {
+				t.Errorf("only the environment has %s: exit %d, stdout %q, stderr %q", name, code, o.String(), e.String())
+			}
+		})
+	}
+}

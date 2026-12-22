@@ -367,6 +367,10 @@ done
 fixture id-nocfg; runs "${FIX}/runs.json" "1|a|completed|success"
 check "222: no config, so no agent account: 2"                   2 'agent account' -- env FACTORY_CONFIG="${T}/no-such-config" "${MC}" "${R}" "${SHA}"
 
+printf 'FACTORY_REPOS=()\nFACTORY_COMMIT_IDENTITIES="%s 9+person@users.noreply.github.com"\n' "${AE}" >"${T}/cfg-envaccount"
+commits 1 "aaaaaaaaaa|9+person@users.noreply.github.com|9+person@users.noreply.github.com|x"
+check "222 F1: an account from the environment: 2"               2 'agent account' -- env FACTORY_AGENT_ACCOUNT=person FACTORY_CONFIG="${T}/cfg-envaccount" "${MC}" "${R}" "${SHA}"
+
 # Fails closed.
 fixture err; runs "${FIX}/runs.json" "1|a|completed|success"
 check "gh fails: 2"                                              2 -- env GH_FAIL=1 "${MC}" "${R}" "${SHA}"
