@@ -48,6 +48,7 @@ func TestPromptCheckRefusalsAtLaunch(t *testing.T) {
 		"placeholder":   {"\nWrite <the line>.\n", "<the line> is a placeholder"},
 		"path outside":  {"\nRead `/etc/factory/stages/execute.md`.\n", "/etc/factory/stages/execute.md is outside the child's tree"},
 		"command":       {"\nRun `scripts/session-check.sh --attempt x`.\n", "is not a command the child's allow list gives"},
+		"source":        {"\n## Spec\n\n> **Source:** the handbook,\n> https://example.com/handbook\n", "https://example.com/handbook is a source the spec sends the child to"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFx(t)

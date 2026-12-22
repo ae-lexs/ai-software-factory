@@ -127,6 +127,7 @@ func TestCheckPassesACitationInPlainWords(t *testing.T) {
 	for _, s := range []string{
 		"- Read the config\n- Parent: U", "- Read the config\n- Decided in [#79](U)", "Read the config\n\nParent: U",
 		"Open questions: [#79](U)", "**Open questions:** U", "- Open concern: U", "Open issue: U", "Open since 2026-12-01: U", "- Follow up: U",
+		"Open findings from the review of #93 ([review.md](U)).",
 		"Fetch timeout, seen in [x](U)", "Read errors fail closed, as in U", "Copy changes only, per [#12](U)", "Clone creation is covered by [#12](U)",
 		"A push and a fetch both hung, see U", "Read the config, as decided in U", "Read the config as [decided](U).", "Follow the naming decided in [#79](U).",
 		"Push the branch, then open a PR like U.", "The CLI should fetch U with a limit.", "The server must open U in the test.", "It must follow a redirect to U.",

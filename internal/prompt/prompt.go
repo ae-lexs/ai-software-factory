@@ -538,7 +538,7 @@ func Check(text string, o Opts) []Problem {
 		}
 	}
 	for _, s := range sources(spec.String(), specRepo, o) {
-		add(specLines[s.line], "source", "%s is a source the spec sends the child to, and the child can't open a URL: put a copy in the repo and name its path in backticks on that line, or, if it is only a reference, put it under a References heading", s.url)
+		add(specLines[s.line], "source", "%s is a source the spec sends the child to, and the child can't open a URL: put a copy in the repo and say so in the same sentence (URL, copied to `path/`), or, if it is only a reference, put it under a References heading", s.url)
 	}
 	slices.SortStableFunc(ps, func(a, b Problem) int { return a.Line - b.Line })
 	return ps

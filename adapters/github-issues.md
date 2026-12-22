@@ -88,7 +88,7 @@ The `stage:*` label definitions are **retired, not deleted** (Alexis, 2026-11-29
 
 | Date | Change |
 |---|---|
-| 2026-12-22 | v0.7. Every `gh` call of `tracker-gh.sh` has a limit, 120 s or `FACTORY_NET_TIMEOUT` (1 to 600): at the limit it is stopped, exit 1, with a line that names it, and a `Stage` write that hung is never sent again, since it may have landed (factory#218). |
+| 2026-12-22 | v0.7. Every `gh` call of `tracker-gh.sh` has a limit, 120 s or `FACTORY_NET_TIMEOUT` (1 to 600): at the limit it is stopped, exit 1 (2 for `queue-fields` and `sub-issues`), with a line that names it, and a `Stage` write that hung is never sent again, since it may have landed (factory#218). |
 | 2026-12-12 | v0.6. `queue-fields` and `sub-issues`, the run queue's two reads: every read of the response is a jq filter, all or nothing, exit 2 on an empty, malformed or failed read (factory#141, A2 a; Alexis, 2026-12-10). |
 | 2026-12-05 | `comment` and body `update` go through `tracker-gh.sh comment` and `edit-body`; `set-stage`, `close`, `comment` and `edit-body` refuse an item another session owns (exit 1, nothing sent); `manifest.sh advance`, `reopen` and `close-unfinished` call `set-stage` and `close` themselves (#55). |
 | 2026-12-05 | `close` takes a reason, mapped from the manifest's `closed_as` (#64). |
