@@ -26,6 +26,7 @@ repos:
       pr_template: .github/pull_request_template.md
       issue_template: templates/ticket.md
       red_commit: allowed-on-branch
+      skills: [go]   # A1 (#149)
   acme/factory:
     merge: direct-push
     gate: [test, lint, scan]
@@ -36,10 +37,12 @@ repos:
       pr_template: templates/pr.md
       issue_template: templates/ticket.md
       red_commit: allowed-on-branch
+      skills: [go, repo-standards]
 
 automations:
 YAML
 }
+skills() { good | sed "s|^      skills: \[go\].*|$1|"; } # good, with acme/app's skills line replaced
 good >"${T}/good.yaml"
 good | sed '/acme\/factory:/,$d' >"${T}/noblock.yaml"; printf '  acme/factory:\n    merge: direct-push\n' >>"${T}/noblock.yaml"
 good | grep -v 'red_commit' >"${T}/nokey.yaml"
@@ -66,6 +69,24 @@ good | sed 's#^  acme/app:#  acme/app: {merge: pull-request}\n  acme/app2:#' >"$
 good | sed 's#^      red_commit: allowed-on-branch#&\n    standards:#' >"${T}/n2empty.yaml"
 good | sed 's#^automations:#  "acme/app":\n    standards:\n      branch: "evil/{slug}"\n\n&#' >"${T}/n3quoted.yaml"
 good | sed 's#^automations:#  acme/app:\n    merge: direct-push\n\n&#' >"${T}/n3plain.yaml"
+# A1 (#149): the skills value is decoded by bin/factory; each bad one is refused.
+skills '      skills: [go, nope]' >"${T}/skunknown.yaml"
+skills '      skills:' >"${T}/skempty.yaml"
+skills '      skills: []' >"${T}/skemptylist.yaml"
+skills '      skills: go' >"${T}/skscalar.yaml"
+skills '      skills: [../skills/go]' >"${T}/skpath.yaml"
+skills '      skills: [go' >"${T}/skopen.yaml"
+skills '      skills: \&s [go]' >"${T}/skanchor.yaml"
+good | grep -v 'skills:' >"${T}/sknokey.yaml"
+# Two clones of the reader: one with no bin/factory, one whose binary is older
+# than the subcommand (it prints usage and exits 2). The binary is the tool the
+# reader calls; the reader itself is the real one.
+for c in nobin oldbin; do
+  mkdir -p "${T}/${c}/scripts/lib" && cp "${S}" "${T}/${c}/scripts/" && cp "${HERE}/lib/tmp.sh" "${T}/${c}/scripts/lib/" || exit 2
+done
+mkdir -p "${T}/oldbin/bin" || exit 2
+printf '#!/bin/sh\necho "usage: factory version" >&2\nexit 2\n' >"${T}/oldbin/bin/factory" || exit 2
+chmod +x "${T}/oldbin/bin/factory" || exit 2
 
 pass=0; fail=0
 check() { # name want-exit want-stdout(or '' to skip) cmd...
@@ -128,6 +149,40 @@ check "N3 the repo key again, in quotes, refuses" 1 '' "${S}" --file "${T}/n3quo
 check "N3 the repo key again, plain, refuses" 1 '' "${S}" --file "${T}/n3plain.yaml" acme/app branch
 check_err "N3 message says the repo is listed twice" 'listed twice'
 
+# A1 (#149): the skills key, one name a line; a bad value prints nothing.
+none() { # name: the last command printed nothing on stdout
+  if [[ -z "${out}" ]]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: ${out}"; fi
+}
+check "A1 skills: [go] reads back as go"   0 'go'                      "${S}" "${F[@]}" acme/app skills
+check "A1 two skills, one a line"          0 $'go\nrepo-standards'     "${S}" "${F[@]}" acme/factory skills
+check "A1 an unknown name refuses"         1 '' "${S}" --file "${T}/skunknown.yaml" acme/app skills
+check_err "A1 message names the unknown skill" 'no skill "nope"'
+none "A1 the known name beside it isn't printed"
+check "A1 an empty value refuses"          1 '' "${S}" --file "${T}/skempty.yaml" acme/app skills
+check_err "A1 message says it is empty" 'skills is empty'
+check "A1 an empty list refuses"           1 '' "${S}" --file "${T}/skemptylist.yaml" acme/app skills
+check_err "A1 message says the list is empty" 'skills is empty'
+check "A1 a malformed value (no list) refuses" 1 '' "${S}" --file "${T}/skscalar.yaml" acme/app skills
+check_err "A1 message says it is malformed" 'skills is malformed'
+check "A1 a malformed name (a path) refuses" 1 '' "${S}" --file "${T}/skpath.yaml" acme/app skills
+check_err "A1 message says the name is malformed" 'skills is malformed'
+check "A1 a list that isn't closed refuses" 1 '' "${S}" --file "${T}/skopen.yaml" acme/app skills
+check_err "A1 message says the file can't be read" "can't be read"
+check "A1 an anchor before the list refuses" 1 '' "${S}" --file "${T}/skanchor.yaml" acme/app skills
+check_err "A1 message says anchor" 'anchor or alias'
+none "A1 the anchored list isn't printed"
+check "A1 a block with no skills key refuses skills" 1 '' "${S}" --file "${T}/sknokey.yaml" acme/app skills
+check_err "A1 message says there is no skills key" 'no skills key'
+check "A1 a block with no skills key refuses every key" 1 '' "${S}" --file "${T}/sknokey.yaml" acme/app branch
+check_err "A1 message names skills" "has no 'skills'"
+check "A1 a repo with no block refuses skills" 1 '' "${S}" --file "${T}/noblock.yaml" acme/factory skills
+check_err "A1 message says there is no block" 'no standards: block'
+check "A1 no bin/factory refuses"          1 '' "${T}/nobin/scripts/repo-standards.sh" "${F[@]}" acme/app skills
+check_err "A1 message says make install" 'make install'
+check "A1 a binary older than the subcommand refuses" 1 '' "${T}/oldbin/scripts/repo-standards.sh" "${F[@]}" acme/app skills
+check_err "A1 message says make install again" 'make install'
+check "A1 the other keys need no binary"   0 'conventional'            "${T}/nobin/scripts/repo-standards.sh" "${F[@]}" acme/app commit
+
 # T3: the branch name is rendered, not typed (Q2).
 check "T3 RMP#84 example" 0 'feat/84-pull-request-template' "${S}" "${F[@]}" branch-name acme/app 84 feat "Pull request template"
 check "T3 punctuation collapses to one hyphen" 0 'fix/7-session-check-subagent-route' "${S}" "${F[@]}" branch-name acme/factory 7 fix "Session check: --subagent route!"
@@ -142,6 +197,9 @@ check "T3 a title with no letters or digits refuses" 2 '' "${S}" "${F[@]}" branc
 check "real factory.yaml: factory branch" 0 '{type}/{issue}-{slug}' "${S}" ae-lexs/ai-software-factory branch
 check "real factory.yaml: RMP pr_template" 0 '.github/pull_request_template.md' "${S}" ae-lexs/realtime-messaging-platform pr_template
 check "real factory.yaml: factory sources, CONTRIBUTING.md first (#77 review F2)" 0 '[CONTRIBUTING.md, standards/README.md]' "${S}" ae-lexs/ai-software-factory sources
+check "real factory.yaml: factory skills (#149)" 0 'go' "${S}" ae-lexs/ai-software-factory skills
+check "real factory.yaml: RMP skills (#149)" 0 'go' "${S}" ae-lexs/realtime-messaging-platform skills
+check "real factory.yaml: the fixture's skills, not a Go repo (#149)" 0 'repo-standards' "${S}" ae-lexs/factory-fixture skills
 
 # T5: no fixed work/<N> branch left in skills or stages.
 if git -C "${ROOT}" grep -n 'work/<N>' -- skills stages >"${T}/t5"; then fail=$((fail+1)); echo "FAIL T5 work/<N> in skills or stages"; sed 's/^/       /' "${T}/t5"; else pass=$((pass+1)); echo "PASS T5 no work/<N> in skills or stages"; fi
