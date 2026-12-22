@@ -1,6 +1,7 @@
 package runattempt
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -36,6 +37,7 @@ func TestHelpSaysWhatThePromptCheckDoes(t *testing.T) {
 		"a heading in a code fence":       {section("```\n# Read `stages/x.md`\n```"), "path", "a heading line outside a code fence"},
 		"a code fence's opening line":     {section("```sh ~/x\nmake\n```"), "", "a code fence's opening and closing lines"},
 		"the quoted spec":                 {"# P\n\n## Spec\n\n> Read `stages/x.md` in ~/x.\n", "", "a quoted spec (the \"> \" lines of the ## Spec section)"},
+		"a quoted skill":                  {"# P\n\n## Skills\n\n- **Skill:** `go`, quoted:\n\n> Read `stages/x.md` in ~/x.\n", "", "the quoted text of a skill the prompt carries (the \"> \" lines of the ## Skills section)"},
 		"a span that is no command":       {section("The words `Foo bar`."), "", "whose first word is a lower-case name, or a path to one"},
 		"another home":                    {section("See ~bob/x."), "path", "a home path (from ~, ~name, $HOME or ${HOME})"},
 		"${HOME}":                         {section("See ${HOME}/x."), "path", "a home path (from ~, ~name, $HOME or ${HOME})"},
@@ -53,6 +55,16 @@ func TestHelpSaysWhatThePromptCheckDoes(t *testing.T) {
 				t.Errorf("the help doesn't say %q", c.says)
 			}
 		})
+	}
+	// factory#228: rule 6 of the execute contract lists the same parts.
+	b, err := os.ReadFile("../../stages/execute.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, says := range []string{"Four parts aren't held to that", "the quoted text of a skill the prompt carries"} {
+		if !strings.Contains(string(b), says) {
+			t.Errorf("stages/execute.md doesn't say %q", says)
+		}
 	}
 	for _, w := range prompt.Writes {
 		if ps := prompt.Check(section("Write `"+w+"`."), o); len(ps) != 0 || !strings.Contains(help, w) {

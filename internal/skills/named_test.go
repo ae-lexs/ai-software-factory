@@ -52,6 +52,14 @@ func TestNamed(t *testing.T) {
 		{"with the repo's name", "See `ai-software-factory/skills/go/SKILL.md`", []string{"go"}},
 		{"the factory's URL", "[new](https://github.com/ae-lexs/ai-software-factory/blob/0fd589e/skills/factory-new/SKILL.md)", []string{"factory-new"}},
 		{"the factory's raw URL", "https://raw.githubusercontent.com/ae-lexs/ai-software-factory/main/skills/go/SKILL.md", []string{"go"}},
+		// factory#228: only the names on the "New skill:" line are declared.
+		{"the next paragraph's skill isn't new", "New skill: `concurrency`\n\nThe `factory-new` skill is the model: follow it.", []string{"factory-new"}},
+		{"nor one nobody has", "New skill: `concurrency`\n\nThe `nosuch` skill is the model.", []string{"nosuch"}},
+		{"nor the next list item's", "- New skill: `concurrency`\n- `nosuch` skill: follow it.", []string{"nosuch"}},
+		{"nor the next line's", "New skill: `concurrency`\n`factory-new` skill: the model.", []string{"factory-new"}},
+		{"nor a path that opens the next item", "- New skill: `concurrency`\n- `go`, at `skills/go/SKILL.md`, is the model.", []string{"go"}},
+		{"a word in backticks after the line is no skill", "New skill: `concurrency`\n\n`make` runs the tests.", nil},
+		{"several on the line are all new", "New skills: `concurrency`, `sql` and the `cache`\n\nThe `sql` and `cache` skills.", nil},
 		{"new in prose declares nothing", "A new skill, `concurrency`.", []string{"concurrency"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -1,0 +1,67 @@
+# go test ./internal/prompt ./internal/skills; go test ./internal/runattempt -run Help: the tests of #228 on the code of #227, before the fix
+--- FAIL: TestCheckSeesASourceWhereverItsLineStands (0.01s)
+    source228_test.go:23: "Parent: #12\nSource: U": []
+    source228_test.go:23: "**Parent:** #12\n**Source:** U": []
+    source228_test.go:23: "**Parent:** #12  \n**Source:** U": []
+    source228_test.go:23: "Part of #12.\nSource: U": []
+    source228_test.go:23: "Owner: a\nSource: U\nAppetite: 1 day": []
+    source228_test.go:23: "- Write the skill\n  Source: U": []
+    source228_test.go:23: "Write the Go skill\nRead U first.": []
+    source228_test.go:23: "- Write the Go skill\n  Read U first.": []
+    source228_test.go:23: "Intro text\nRead these first:\n- U": []
+    source228_test.go:23: "Write the skill\nSources:\n- U": []
+    source228_test.go:23: "<!-- a note -->\nSource: U": []
+    source228_test.go:23: "<details>\nSource: U": []
+    source228_test.go:23: "Title\n===\nSource: U": []
+    source228_test.go:23: "Owner: a\nSource: the handbook,\n[x](U)": []
+    source228_test.go:23: "Build it. Source: U": []
+    source228_test.go:23: "**Goal.** Build it. **Source:** U": []
+    source228_test.go:23: "Build it. Read these first:\n- U": []
+    source228_test.go:23: "**Related:**\n\n- #12\n\n**Work:**\n\nSource: U": []
+    source228_test.go:23: "**Links**\n- #12\n\n**What to do**\n\nRead U": []
+    source228_test.go:23: "**Related:**\n- #12\n\nSource: U": []
+    source228_test.go:23: "**Related:**\n\nSource: U": []
+    source228_test.go:23: "````\n```\nx\n````\n\nSource: U": []
+    source228_test.go:23: "~~~~\n~~~\nx\n~~~~\n\nSource: U": []
+--- FAIL: TestCheckTakesOnlyACopyForTheCopy (0.01s)
+    source228_test.go:42: "Read U before you change anything in `third_party/handbook/`.": []
+    source228_test.go:42: "Read U to write the skill in `third_party/handbook/`.": []
+    source228_test.go:42: "Source: U, for the skill in `third_party/handbook/`.": []
+    source228_test.go:42: "Source: U (the skill lives in `third_party/handbook/`).": []
+    source228_test.go:42: "- **Source:** the handbook ([x](U), pinned at `010b9b9`), for a new skill under `third_party/handbook/`.": []
+    source228_test.go:42: "Source: U, to put at `third_party/handbook/`": []
+    source228_test.go:42: "Source: U, whose port lives in `third_party/handbook/`": []
+    source228_test.go:42: "Source: U, used in `third_party/handbook/`": []
+    source228_test.go:42: "In `third_party/handbook/`, copy what U says.": []
+    source228_test.go:42: "Read `third_party/handbook/`, then copy U": []
+    source228_test.go:42: "Source: U, to be copied to `third_party/handbook/`.": []
+    source228_test.go:42: "Source: U, not yet copied to `third_party/handbook/`.": []
+    source228_test.go:42: "Source: U, copy it to `third_party/handbook/`.": []
+    source228_test.go:42: "Source: U, copy to `third_party/handbook/`.": []
+    source228_test.go:42: "Source: put in `third_party/handbook/` a copy of U": []
+--- FAIL: TestCheckStillPassesReferencesAndCopies (0.01s)
+    source228_test.go:64: "````\n```\nSource: U\n```\n````": [line 38: source: https://github.com/ae-lexs/go-senior-level-handbook is a source the spec sends the child to, and the child can't open a URL: put a copy in the repo and say so in the same sentence (
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/prompt	0.078s
+--- FAIL: TestNamed (0.00s)
+    --- FAIL: TestNamed/the_next_paragraph's_skill_isn't_new (0.00s)
+        named_test.go:67: Named = [], want [factory-new]
+    --- FAIL: TestNamed/nor_one_nobody_has (0.00s)
+        named_test.go:67: Named = [], want [nosuch]
+    --- FAIL: TestNamed/nor_the_next_list_item's (0.00s)
+        named_test.go:67: Named = [], want [nosuch]
+    --- FAIL: TestNamed/nor_the_next_line's (0.00s)
+        named_test.go:67: Named = [], want [factory-new]
+    --- FAIL: TestNamed/nor_a_path_that_opens_the_next_item (0.00s)
+        named_test.go:67: Named = [], want [go]
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skills	0.023s
+FAIL
+--- FAIL: TestHelpSaysWhatThePromptCheckDoes (0.00s)
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_quoted_skill (0.00s)
+        help218_test.go:55: the help doesn't say "the quoted text of a skill the prompt carries (the \"> \" lines of the ## Skills section)"
+    help218_test.go:66: stages/execute.md doesn't say "Four parts aren't held to that"
+    help218_test.go:66: stages/execute.md doesn't say "the quoted text of a skill the prompt carries"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/runattempt	0.005s
+FAIL
