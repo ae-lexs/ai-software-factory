@@ -52,8 +52,8 @@
 #     Otherwise, or when the retry is refused too, exit 4 ("deferred until").
 #     Never a loop.
 #   - Every gh call has a limit (#218, scripts/lib/net.sh: 120 s, or
-#     FACTORY_NET_TIMEOUT). At the limit it is stopped, exit 1, with a line
-#     that names it; a Stage write that hung is never sent again.
+#     FACTORY_NET_TIMEOUT). At the limit it is stopped, exit 1 (2 for
+#     queue-fields and sub-issues), with a line that names it; a Stage write that hung is never sent again.
 #
 # Owner and public checks (#55 D2 a). set-stage, close, comment and edit-body
 # refuse (exit 1, nothing sent) when the item's manifest (found with

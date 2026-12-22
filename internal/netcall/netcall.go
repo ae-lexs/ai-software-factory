@@ -62,8 +62,9 @@ no answer in 120s; stopped. ...". SIGINT, SIGTERM and SIGHUP to this process
 stop the command's group too; SIGKILL can't be passed on, and leaves it running.
 
 Exit: the command's own (128 plus the signal's number when a signal ended it);
-124 at the limit; 2 usage or a refused FACTORY_NET_TIMEOUT; 127 when the
-command can't be started.
+124 at the limit; 143 when SIGINT, SIGTERM or SIGHUP to this process stopped
+it; 2 usage or a refused FACTORY_NET_TIMEOUT; 127 when the command can't be
+started.
 `
 
 var (
