@@ -31,13 +31,14 @@ func sourceProblems(s string) (string, []Problem) {
 // launch, by the URL and its line: the child has no web access.
 func TestCheckRefusesASourceTheChildCantOpen(t *testing.T) {
 	for name, s := range map[string]string{
-		"#149's own line":  "- **Source:** the Go Senior-Level Handbook ([ae-lexs/go-senior-level-handbook](" + handbook + "), pinned at `010b9b9`). The skill is built from the handbook: its structure and rules are taken from it, not written from scratch (orchestrator, 2026-12-11).",
-		"sources, plural":  "Sources: " + handbook,
-		"read a link":      "1. Read [the handbook, v1.2](" + handbook + ") first.",
-		"read an address":  "Read " + handbook + " before you start.",
-		"in mid-sentence":  "Start the server, then open " + handbook + ".",
-		"over a line":      "You must follow the rules in\n[the handbook](" + handbook + ").",
-		"a copy not there": "- Source: " + handbook + ", copied to `third_party/other/`",
+		"#149's own line":   "- **Source:** the Go Senior-Level Handbook ([ae-lexs/go-senior-level-handbook](" + handbook + "), pinned at `010b9b9`). The skill is built from the handbook: its structure and rules are taken from it, not written from scratch (orchestrator, 2026-12-11).",
+		"sources, plural":   "Sources: " + handbook,
+		"read a link":       "1. Read [the handbook, v1.2](" + handbook + ") first.",
+		"read an address":   "Read " + handbook + " before you start.",
+		"in mid-sentence":   "Start the server, then open " + handbook + ".",
+		"over a line":       "You must follow the rules in\n[the handbook](" + handbook + ").",
+		"a list of sources": "**Sources:**\n\n- the plan, in this issue\n- " + handbook,
+		"a copy not there":  "- Source: " + handbook + ", copied to `third_party/other/`",
 	} {
 		t.Run(name, func(t *testing.T) {
 			text, ps := sourceProblems(s)
@@ -65,6 +66,7 @@ func TestCheckPassesALinkThatIsOnlyAReference(t *testing.T) {
 		"a follow-up":              "- #146 (follow-up, D-A a): " + handbook,
 		"an instruction, cited":    "Read the config as decided (" + handbook + ").",
 		"the next sentence":        "Read the config. Decided in [#79](" + handbook + ").",
+		"after the list":           "Sources:\n- `third_party/handbook/`\n\nDecided at " + handbook,
 		"a references section":     "## References\n\n- Source: " + handbook + "\n- Read [the handbook](" + handbook + ")",
 		"a code fence":             "```\nSource: " + handbook + "\n```",
 		"a file of the repo's own": "The title must follow [L378](https://github.com/ae-lexs/realtime-messaging-platform/blob/d4266a8/third_party/handbook#L378-L386).",
