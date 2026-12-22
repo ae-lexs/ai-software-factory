@@ -136,8 +136,9 @@ type args struct {
 func parse(a []string) (args, error) {
 	var r args
 	seen := map[string]bool{}
-	for i := 0; i < len(a); i++ {
-		k := a[i]
+	for len(a) > 0 {
+		k := a[0]
+		a = a[1:]
 		if seen[k] {
 			return r, fmt.Errorf("%s given twice", k)
 		}
@@ -152,11 +153,10 @@ func parse(a []string) (args, error) {
 		}
 		v := ""
 		if takes {
-			if i+1 >= len(a) || a[i+1] == "" {
+			if len(a) == 0 || a[0] == "" {
 				return r, fmt.Errorf("%s needs a value", k)
 			}
-			i++
-			v = a[i]
+			v, a = a[0], a[1:]
 		}
 		switch k {
 		case "--manifest":
