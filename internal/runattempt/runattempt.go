@@ -209,21 +209,24 @@ check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
   - a placeholder (<text>, other than the one Ran in session placeholder);
   - an absolute path outside the child's roots (DIR; with --sandbox reviewer
     also DIR's parent, the handed set), a relative path that leaves them, or a
-    home path (~/ or $HOME/);
+    home path (from ~, ~name, $HOME or ${HOME});
   - a path in backticks that DIR doesn't hold (or an absolute one that doesn't
     exist), where a path is a name with no space that ends in a file extension
     or a slash. The files the prompt tells a child to write, pr-body.md and
     review.md, need not exist. The header (every line before the first "## "
     heading) is not held to this, since it names the previous prompt; every
-    other rule covers it;
+    other rule covers it, but for its title line (a heading, below);
   - a command in backticks that no Bash allow rule of the overlay gives: a
     span of two or more words, or any command after the first in a chain
-    (&&, ||, ;, |), even of one word.
-Not checked: the frontmatter, and a quoted spec (the "> " lines of the
+    (&&, ||, ;, |), even of one word. Only a span or link whose first word is
+    a lower-case name, or a path to one, counts (after any NAME=value).
+Not checked: the frontmatter; a heading line outside a code fence; a code
+fence's opening and closing lines; and a quoted spec (the "> " lines of the
 ## Spec section), which is the issue's own text. Not seen, among others: a
 missing path written in plain text, one with no extension and no trailing
 slash, or one inside a command; and a command outside backticks.
-Then run-attempt writes U into the prompt and runs factory session-check: for prompt-execute-<n>.md, --attempt MANIFEST U, MANIFEST the
+Then run-attempt writes U into the prompt and runs factory session-check:
+for prompt-execute-<n>.md, --attempt MANIFEST U, MANIFEST the
 prompt folder's manifest.md (--manifest must name that file); for
 prompt-review-<n>.md, the next lower review prompt (or none) and U. A prompt
 of any other name is refused. A session check that fails puts the prompt back
