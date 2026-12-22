@@ -77,7 +77,7 @@ func fixture201(t *testing.T) (*Exec, Item, string, string) {
 		}
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	e := &Exec{Clone: clone, Repo: "o/r", RepoDir: repo, Scratch: filepath.Join(root, "scratch")}
+	e := &Exec{AgentName: "t", AgentEmail: "t@users.noreply.github.com", Clone: clone, Repo: "o/r", RepoDir: repo, Scratch: filepath.Join(root, "scratch")}
 	return e, Item{ID: 7, Path: filepath.Join(work, "manifest.md")}, head, rec
 }
 

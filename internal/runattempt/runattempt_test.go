@@ -111,7 +111,7 @@ func newFx(t *testing.T) *fx {
 	f.deny = filepath.Join(d, "deny.txt")
 	write(t, f.deny, "private-name\n", 0o600)
 	f.cfg = filepath.Join(d, "config")
-	write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\n", f.deny), 0o600)
+	write(t, f.cfg, fmt.Sprintf(identityCfg+"FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\n", f.deny), 0o600)
 	f.prompt = filepath.Join(d, "work", "137", "prompt-execute-1.md")
 	write(t, f.prompt, promptTmpl, 0o600)
 	// The session check reads the item's manifest beside the prompt (#215).

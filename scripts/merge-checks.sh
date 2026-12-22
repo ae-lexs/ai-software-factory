@@ -44,6 +44,13 @@
 #   factory.yaml stages.execute.late_checks (test-macos: the macOS runner queue
 #   stalls); the merge and verify pass none, so they wait for every check. NAME
 #   is non-empty and not an option.
+#   Who committed (#222): every commit of SHA that main doesn't have (compare/
+#   main...SHA, all pages) must have the agent account's email as author and
+#   committer (scripts/lib/agent-commits.sh). Any other is one more line,
+#   "commit identity", FAILED, naming each commit; no option accepts it. A
+#   commit on main has none to check. Read once, before the checks. A list that
+#   can't be read, or isn't whole, or no agent identity in the local config, is
+#   exit 2.
 #   --wait polls with the gate's backoff (30 s, then 30 s longer each time, at
 #   most 120 s between polls) for at most 10 minutes. It stops early on green
 #   or on a failure, and at the cap it reports what is still pending.
@@ -53,11 +60,13 @@
 # Prints one line per check (name, verdict, completed_at, latest
 # status/conclusion), then a summary line. --accept-flaky NAME applies to every
 # suite's NAME that is FAILED-THEN-PASSED; a same-named FAILED check in another
-# suite stays FAILED. Exit 0: every check finished green (a check named with --late may be pending). Exit 1: a check failed, or
-# a failure followed by a pass is not accepted. Exit 3: still pending. Exit 2:
+# suite stays FAILED. Exit 0: every check finished green (a check named with --late may be pending). Exit 1: a check failed,
+# a failure followed by a pass is not accepted, or a commit isn't the agent account's. Exit 3: still pending. Exit 2:
 # usage, a bad --accept-flaky, or a GitHub read failed.
 set -euo pipefail
 
+# shellcheck source=scripts/lib/agent-commits.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/lib/agent-commits.sh" || exit 2
 usage() { sed -n '/^# Usage:/,/^# Prints one line/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 [[ $# -ge 2 ]] || usage
 repo="$1"; sha="$2"; shift 2
@@ -78,6 +87,26 @@ while [[ $# -gt 0 ]]; do
     *) echo "merge-checks: unknown option: $1" >&2; usage ;;
   esac
 done
+
+# The commits main doesn't have (#222), as agent_commits_bad's lines. The list
+# must be whole: as many commits as GitHub counts, each with its sha, author
+# and committer.
+branch_commits() {
+  local j
+  j="$(gh api --paginate "repos/${repo}/compare/main...${sha}?per_page=100")" || return 1
+  jq -rs '
+    def clean: gsub("[\u0000-\u001f]"; " ");
+    if length > 0 and all(.[]; type == "object" and (.total_commits | type) == "number" and (.commits | type) == "array") then . else error("not a compare answer") end
+    | .[0].total_commits as $n | [ .[].commits[] ] as $c
+    | if ($c | length) == $n then $c[] else error("\($c | length) commits listed, \($n) counted") end
+    | if (.sha | type) == "string" and (.commit.author | type) == "object" and (.commit.committer | type) == "object" then . else error("a commit with no sha, author or committer") end
+    | [ .sha, (.commit.author.email // "" | clean), (.commit.committer.email // "" | clean), (.commit.message // "" | split("\n")[0] // "" | clean) ]
+    | join("\u001f")' <<<"${j}"
+}
+agent="$(agent_email "${BASH_SOURCE%/*}/factory-config.sh")" || { echo "merge-checks: ${agent}" >&2; exit 2; }
+commits="$(branch_commits)" || { echo "merge-checks: the commits of ${repo}@${sha} since main can't be read; who made them can't be checked" >&2; exit 2; }
+n_commits="$(grep -c . <<<"${commits}" || true)"
+bad_commits="$(agent_commits_bad "${agent}" <<<"${commits}" | paste -sd ';' - | sed 's/;/; /g')"
 
 # Each cited reference must be an existing issue, checked once, before polling.
 for i in ${acc_refs[@]+"${!acc_refs[@]}"}; do
@@ -200,11 +229,16 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
     n_pend=$((n_pend+1)); out="${out:+${out}, }${name}"
     printf '%s\t%s\t%s\t%s\n' "${name}" pending - "cited by --accept-flaky; no check yet"
   done <<<"${missing}"
+  if [[ -n "${bad_commits}" ]]; then
+    n_fail=$((n_fail+1))
+    printf '%s\t%s\t%s\t%s\n' "commit identity" FAILED - "not the agent account's (#222): ${bad_commits}"
+  fi
   if [[ ${n_fail} -gt 0 ]]; then rc=1; elif [[ ${n_pend} -gt 0 || ${n_pass} -eq 0 || ${n_runs} -eq 0 ]]; then rc=3; fi
   printf 'merge-checks: %s@%s: %s passed (%s accepted), %s pending, %s failed' "${repo}" "${sha}" "${n_pass}" "${n_acc}" "${n_pend}" "${n_fail}"
   [[ -z "${out}" ]] || printf '; pending: %s' "${out}"
   [[ -z "${lates}" ]] || printf '; late: %s (not finished; the merge waits for it)' "${lates}"
   [[ -z "${caps}" ]] || printf '; capacity: %s (cancelled in the runner queue, re-run passed)' "${caps}"
+  [[ ${n_commits} -eq 0 || -n "${bad_commits}" ]] || printf '; commits: %s, all by the agent account' "${n_commits}"
   [[ ${n_runs} -gt 0 ]] || printf '; no check runs yet'
   printf '\n'
   return ${rc}

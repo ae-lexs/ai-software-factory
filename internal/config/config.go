@@ -52,8 +52,11 @@ type Repo struct{ Name, Root, Clone string }
 
 // Config is the read config.
 type Config struct {
-	Path     string
-	Values   map[string]string
+	Path   string
+	Values map[string]string
+	// File is the scalar keys the file itself sets, without what Load fills
+	// from the environment.
+	File     map[string]string
 	Repos    []Repo
 	ReposSet bool
 }
@@ -115,13 +118,13 @@ func Load(path string, env Env) (*Config, error) {
 		}
 		return nil, refused(path, ": "+err.Error())
 	}
-	c := &Config{Path: path, Values: map[string]string{}}
+	c := &Config{Path: path, Values: map[string]string{}, File: map[string]string{}}
 	for _, k := range scalars {
 		c.Values[k] = env.Getenv(k)
 	}
 	for _, a := range as {
 		if !a.IsArray {
-			c.Values[a.Key] = a.Value
+			c.Values[a.Key], c.File[a.Key] = a.Value, a.Value
 			continue
 		}
 		c.ReposSet = true
@@ -169,15 +172,19 @@ func Run(args []string, env Env, stdout, stderr io.Writer) int {
 		sub = args[0]
 	}
 	switch sub {
-	case "locate", "roots", "clones", "env", "delete-roots":
+	case "locate", "roots", "clones", "env", "delete-roots", "agent-identity":
 	case "-h", "--help", "help":
 		_, _ = io.WriteString(stdout, Help)
 		return OK
 	default:
-		fmt.Fprintln(stderr, "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env")
+		fmt.Fprintln(stderr, "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | agent-identity | env")
 		return Usage
 	}
-	if sub == "locate" && (len(args) < 2 || !locateRE.MatchString(args[1])) {
+	var item []string // locate's OWNER/REPO and N
+	if sub == "locate" && len(args) > 1 {
+		item = locateRE.FindStringSubmatch(args[1])
+	}
+	if sub == "locate" && item == nil {
 		// The shell reader read the config first; a missing config still wins (exit 2 either way).
 		if _, err := Load(Path(env), env); err != nil {
 			return fail(stderr, err)
@@ -194,15 +201,14 @@ func Run(args []string, env Env, stdout, stderr io.Writer) int {
 		if err := c.needRepos(); err != nil {
 			return fail(stderr, err)
 		}
-		m := locateRE.FindStringSubmatch(args[1])
 		for _, r := range c.Repos {
-			if strings.EqualFold(r.Name, m[1]) {
+			if strings.EqualFold(r.Name, item[1]) {
 				fmt.Fprintf(stdout, "repo=%s\nnumber=%s\nwork_dir=%s\nmanifest=%s\nclone=%s\n",
-					Quote(r.Name), Quote(m[2]), Quote(r.Root+"/"+m[2]), Quote(r.Root+"/"+m[2]+"/manifest.md"), Quote(r.Clone))
+					Quote(r.Name), Quote(item[2]), Quote(r.Root+"/"+item[2]), Quote(r.Root+"/"+item[2]+"/manifest.md"), Quote(r.Clone))
 				return OK
 			}
 		}
-		fmt.Fprintf(stderr, "factory-config: %s is not in FACTORY_REPOS (%s)\n", m[1], c.Path)
+		fmt.Fprintf(stderr, "factory-config: %s is not in FACTORY_REPOS (%s)\n", item[1], c.Path)
 		return NotConfigured
 	case "roots", "clones":
 		if err := c.needRepos(); err != nil {
@@ -219,6 +225,13 @@ func Run(args []string, env Env, stdout, stderr io.Writer) int {
 		for _, k := range scalars {
 			fmt.Fprintf(stdout, "%s=%s\n", k, Quote(c.Values[k]))
 		}
+	case "agent-identity":
+		name, email, err := c.AgentIdentity()
+		if err != nil {
+			return fail(stderr, err)
+		}
+		// Both are GitHub's own character sets: nothing to quote.
+		fmt.Fprintf(stdout, "name=%s\nemail=%s\n", name, email)
 	case "delete-roots":
 		out, err := DeleteRoots(c.Values["FACTORY_DELETE_ROOTS"], env.Getenv("HOME"), c.Path)
 		if err != nil {
@@ -229,6 +242,42 @@ func Run(args []string, env Env, stdout, stderr io.Writer) int {
 		}
 	}
 	return OK
+}
+
+var loginRE = regexp.MustCompile(`^[A-Za-z0-9](?:-?[A-Za-z0-9])*$`)
+
+// AgentIdentity is what the factory's agents commit as (factory#222): the login
+// FACTORY_AGENT_ACCOUNT, and that login's GitHub noreply address, which
+// FACTORY_COMMIT_IDENTITIES must list exactly once. That list also holds the
+// people who push from this machine, so no other address in it is taken as the
+// agent's, and a refusal prints none of them. Both keys are read from the file
+// alone: an environment that sets them doesn't choose who agents commit as.
+func (c *Config) AgentIdentity() (name, email string, err error) {
+	ref := func(format string, a ...any) error {
+		return &Error{Refused, fmt.Sprintf("factory-config: REFUSED %s: no identity for the agent account: ", c.Path) + fmt.Sprintf(format, a...)}
+	}
+	name = c.File["FACTORY_AGENT_ACCOUNT"]
+	if name == "" {
+		return "", "", ref("FACTORY_AGENT_ACCOUNT is unset or empty in the file")
+	}
+	if !loginRE.MatchString(name) {
+		return "", "", ref("FACTORY_AGENT_ACCOUNT is %q, not a GitHub login", name)
+	}
+	want := regexp.MustCompile(`(?i)^(?:[0-9]+\+)?` + name + `@users\.noreply\.github\.com$`)
+	n := 0
+	for _, a := range strings.Fields(c.File["FACTORY_COMMIT_IDENTITIES"]) {
+		if want.MatchString(a) {
+			email = a
+			n++
+		}
+	}
+	switch n {
+	case 1:
+		return name, email, nil
+	case 0:
+		return "", "", ref("FACTORY_COMMIT_IDENTITIES lists no noreply address of %s; add <id>+%s@users.noreply.github.com", name, name)
+	}
+	return "", "", ref("FACTORY_COMMIT_IDENTITIES lists %d noreply addresses of %s; keep one", n, name)
 }
 
 // IsHelp reports whether args ask for the help text, which needs no config
@@ -278,7 +327,10 @@ Keys (example: docs/ADOPTING.md §6):
   FACTORY_AGENT_ACCOUNT=<login>       the gh account agents work as; factory preflight
       (scripts/preflight.sh) refuses another one (factory#178)
   FACTORY_COMMIT_IDENTITIES="<email> <email>"  the author and committer emails
-      .githooks/pre-push lets through; unset or empty refuses every push (factory#172)
+      .githooks/pre-push lets through; unset or empty refuses every push (factory#172).
+      It lists everyone who may push from this machine. The agent account's own
+      address in it, <id>+<login>@users.noreply.github.com, is what agents commit
+      as (agent-identity, factory#222)
   FACTORY_HOME=<dir>                  the factory clone (printed by env); factory
       preflight refuses a clone other than its own (factory#178)
 
@@ -290,6 +342,13 @@ Usage:
   factory-config.sh clones                -> every clone, one per line
   factory-config.sh delete-roots          -> every FACTORY_DELETE_ROOTS entry, checked,
                                              one per line (exit 3 naming a refused entry)
+  factory-config.sh agent-identity        -> name=<login> and email=<address>, what the
+                                             factory's agents commit as (factory#222):
+                                             FACTORY_AGENT_ACCOUNT, and the one address of
+                                             FACTORY_COMMIT_IDENTITIES that is that login's
+                                             GitHub noreply address, with or without its
+                                             <id>+; both keys from the file, never the
+                                             environment; exit 3 when there is none, or several
   factory-config.sh env                   -> every key above but FACTORY_REPOS, shell-quoted
 Exit 0: ok. Exit 1: the repo is not configured (locate). Exit 2: usage, or no
 config at the path. Exit 3: the config is present but refused (a directory or

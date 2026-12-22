@@ -7,7 +7,8 @@
 # email outside the local config's FACTORY_COMMIT_IDENTITIES. Each fixture's
 # scripts/factory-config.sh is a symlink to this clone's real wrapper, so the
 # real reader (bin/factory) reads the fixture config named by FACTORY_CONFIG;
-# the fixtures commit as t@example.invalid, which that config allows.
+# the fixtures commit as t@users.noreply.github.com, the agent account of that
+# config, which gate-check.sh asks for too (#222).
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -20,9 +21,9 @@ trap 'rm -rf "${T}"' EXIT
 # A session may export git identity variables; they override -c user.email, so
 # the fixtures' identities would not be the ones the cases name (#172).
 unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE
-g() { git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+g() { git -c user.name=t -c user.email=t@users.noreply.github.com -c commit.gpgsign=false "$@"; }
 cfg() { printf 'FACTORY_REPOS=()\n%s\n' "$1" >"${T}/config"; }
-cfg 'FACTORY_COMMIT_IDENTITIES="t@example.invalid"'
+cfg $'FACTORY_AGENT_ACCOUNT=t\nFACTORY_COMMIT_IDENTITIES="t@users.noreply.github.com"'
 export FACTORY_CONFIG="${T}/config"
 fixture_config() { mkdir -p "$1/scripts"; ln -s "${HERE}/factory-config.sh" "$1/scripts/factory-config.sh"; }
 git init -q --bare "${T}/remote.git"

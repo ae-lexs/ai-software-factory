@@ -135,7 +135,7 @@ if [[ "$(entries "${T}/m")" == manifest.md ]]; then ok; else bad "manifest.sh le
 
 # ---- 2. every target, with a temp command that always fails
 FAILB="$(stub fail 'echo "denied" >&2; exit 1')"
-mkdir -p "${T}/cfg"; printf 'PUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_REPOS=( "o/r|%s|%s" )\n' "${T}/cfg/deny" "${T}/cfg/work" "${T}/cfg" >"${T}/cfg/config"
+mkdir -p "${T}/cfg"; printf 'PUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_AGENT_ACCOUNT=acme-bot\nFACTORY_COMMIT_IDENTITIES=12+acme-bot@users.noreply.github.com\nFACTORY_REPOS=( "o/r|%s|%s" )\n' "${T}/cfg/deny" "${T}/cfg/work" "${T}/cfg" >"${T}/cfg/config"
 : >"${T}/cfg/deny"; mkdir -p "${T}/cfg/work"
 printf -- '---\ntype: manifest\n---\n' >"${T}/m/ok.md"
 n=0

@@ -1,0 +1,79 @@
+$ go test ./internal/config ./internal/runattempt ./internal/run -run "Identity|AgentAccount" -count=1
+--- FAIL: TestAgentIdentity (0.00s)
+    --- FAIL: TestAgentIdentity/the_noreply_address_with_an_id,_among_others (0.00s)
+        identity222_test.go:44: exit 2, stdout "", stderr "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env\n"; want 0, "name=acme-bot\nemail=12+acme-bot@users.noreply.github.com\n", stderr holding ""
+    --- FAIL: TestAgentIdentity/the_noreply_address_with_no_id (0.00s)
+        identity222_test.go:44: exit 2, stdout "", stderr "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env\n"; want 0, "name=acme-bot\nemail=acme-bot@users.noreply.github.com\n", stderr holding ""
+    --- FAIL: TestAgentIdentity/case_differs:_matched,_printed_as_listed (0.00s)
+        identity222_test.go:44: exit 2, stdout "", stderr "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env\n"; want 0, "name=Acme-Bot\nemail=12+acme-bot@Users.noreply.github.com\n", stderr holding ""
+    --- FAIL: TestAgentIdentity/no_account (0.00s)
+        identity222_test.go:44: exit 2, stdout "", stderr "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env\n"; want 3, "", stderr holding "FACTORY_AGENT_ACCOUNT"
+    --- FAIL: TestAgentIdentity/an_empty_account (0.00s)
+        identity222_test.go:44: exit 2, stdout "", stderr "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env\n"; want 3, "", stderr holding "FACTORY_AGENT_ACCOUNT"
+    --- FAIL: TestAgentIdentity/an_account_that_is_no_login (0.00s)
+        identity222_test.go:44: exit 2, stdout "", stderr "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env\n"; want 3, "", stderr holding "not a GitHub login"
+    --- FAIL: TestAgentIdentity/no_identities (0.00s)
+        identity222_test.go:44: exit 2, stdout "", stderr "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env\n"; want 3, "", stderr holding "FACTORY_COMMIT_IDENTITIES"
+    --- FAIL: TestAgentIdentity/only_a_person's_address (0.00s)
+        identity222_test.go:44: exit 2, stdout "", stderr "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env\n"; want 3, "", stderr holding "FACTORY_COMMIT_IDENTITIES"
+    --- FAIL: TestAgentIdentity/another_account's_noreply_address (0.00s)
+        identity222_test.go:44: exit 2, stdout "", stderr "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env\n"; want 3, "", stderr holding "FACTORY_COMMIT_IDENTITIES"
+    --- FAIL: TestAgentIdentity/two_noreply_addresses (0.00s)
+        identity222_test.go:44: exit 2, stdout "", stderr "usage: factory-config.sh locate OWNER/REPO#N | roots | clones | delete-roots | env\n"; want 3, "", stderr holding "2 noreply addresses"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/config	0.218s
+--- FAIL: TestChildCommitsAsTheAgentAccount (1.19s)
+    identity222_test.go:41: the child's commit is "child person <person@example.invalid> person <person@example.invalid>", want "child acme-bot <12+acme-bot@users.noreply.github.com> acme-bot <12+acme-bot@users.noreply.github.com>"
+--- FAIL: TestNoAgentIdentityRefusesBeforeTheLaunch (3.38s)
+    --- FAIL: TestNoAgentIdentityRefusesBeforeTheLaunch/no_account (1.08s)
+        identity222_test.go:70: exit 0, stderr ""; want 3 naming FACTORY_AGENT_ACCOUNT
+        identity222_test.go:73: the child ran
+        identity222_test.go:76: the prompt changed
+    --- FAIL: TestNoAgentIdentityRefusesBeforeTheLaunch/no_identities (1.17s)
+        identity222_test.go:70: exit 0, stderr ""; want 3 naming FACTORY_COMMIT_IDENTITIES
+        identity222_test.go:73: the child ran
+        identity222_test.go:76: the prompt changed
+    --- FAIL: TestNoAgentIdentityRefusesBeforeTheLaunch/only_a_person (1.12s)
+        identity222_test.go:70: exit 0, stderr ""; want 3 naming FACTORY_COMMIT_IDENTITIES
+        identity222_test.go:73: the child ran
+        identity222_test.go:76: the prompt changed
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/runattempt	7.980s
+--- FAIL: TestReviewCommitIsTheAgentAccounts (0.69s)
+    identity222_test.go:20: the review commit is "t <t@example.invalid> t <t@example.invalid>", want "acme-bot <12+acme-bot@users.noreply.github.com> acme-bot <12+acme-bot@users.noreply.github.com>"
+--- FAIL: TestReviewCommitNeedsAnIdentity (0.65s)
+    identity222_test.go:29: err = <nil>, want a refusal naming the agent account
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	1.710s
+FAIL
+
+$ scripts/tests/gate-check.test.sh
+FAIL 222: the agent's own commits (rc=0): gate-check: PASS fed932655be3e689e1896c468e81de26c95e8a90
+FAIL 222: a person's author (rc=0): gate-check: PASS 52baa6e12d72df0a27d7e16cb0f067d6d6e6222c
+FAIL 222: a bad commit under a good head (rc=0): gate-check: PASS 50d646b1ae281ff6c2a564bf0f613fdcd7472a66
+FAIL 222: a committer that isn't the agent (rc=0): gate-check: PASS 0df41d2fd3c91411d841c053c40aa51ce377d3de
+FAIL 222: an empty author email (rc=0): gate-check: PASS d13a8d0e34e5f2e55bb564458229b22b3b109ff5
+FAIL 222: no origin/main: the whole history (rc=0): gate-check: PASS fed932655be3e689e1896c468e81de26c95e8a90
+FAIL 222: cfg-noaccount (rc=0): gate-check: PASS fed932655be3e689e1896c468e81de26c95e8a90
+FAIL 222: cfg-missing (rc=0): gate-check: PASS fed932655be3e689e1896c468e81de26c95e8a90
+gate-check: 19 passed, 8 failed
+
+$ scripts/tests/merge-checks.test.sh (failing cases and the count)
+FAIL 222: every commit the agent account's: 0 (want=0 got=0)
+FAIL 222: a person's author under a good head: FAILED, 1 (want=1 got=0)
+FAIL 222: the summary counts it (want=1 got=0)
+FAIL 222: --wait stops on it: 1 (want=1 got=0)
+FAIL 222: another committer: FAILED, 1 (want=1 got=0)
+FAIL 222: an empty author email: FAILED, 1 (want=1 got=0)
+FAIL 222: a bad commit on page two: FAILED, 1 (want=1 got=0)
+FAIL 222: a tab in a subject keeps the line's four columns: 1 (want=1 got=0)
+FAIL 222: refused while a check is pending: 1 (want=1 got=3)
+FAIL 222: the compare read fails: 2 (want=2 got=0)
+FAIL 222: fewer commits listed than counted: 2 (want=2 got=0)
+FAIL 222: a compare answer that is 'not json': 2 (want=2 got=0)
+FAIL 222: a compare answer that is '{}': 2 (want=2 got=0)
+FAIL 222: a compare answer that is '{"total_commits":1,"commits":[{"sha":"a"}]}': 2 (want=2 got=0)
+FAIL 222: a compare answer that is '{"total_commits":1,"commits":"x"}': 2 (want=2 got=0)
+FAIL 222: a compare answer that is '': 2 (want=2 got=0)
+FAIL 222: no config, so no agent account: 2 (want=2 got=0)
+merge-checks: 92 passed, 17 failed

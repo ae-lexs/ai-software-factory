@@ -104,7 +104,10 @@ parks its item and turns continuation off for the rest of the run (D6).
 The run report (D11) is FACTORY_REPORTS/<date>-run-phase-<N>.md, written at
 every stop from the loop's own record of each child; it is never posted.
 Needs FACTORY_SCRATCH_ROOT and FACTORY_REPORTS in the local config, and the
-repo's clone in FACTORY_REPOS. PUBLIC_ARTIFACT_DENY_FILE is read once from
+repo's clone in FACTORY_REPOS. Needs FACTORY_AGENT_ACCOUNT and that login's
+GitHub noreply address in FACTORY_COMMIT_IDENTITIES, set in the config file
+itself: the review commit's author and committer (#222), refused at start
+otherwise. PUBLIC_ARTIFACT_DENY_FILE is read once from
 the local config and must be a regular file (refused otherwise, naming it);
 every public-artifact check the run makes, the park comment's included, gets
 that path, whatever the run's own environment holds (#215). A park comment
@@ -268,7 +271,13 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 		return render(r, &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: cmpOr(r.phase, "none: a dry render"), Started: started,
 			Scratch: filepath.Join(scratch, "render-"+started.Format("20060102T150405Z"))}, stdout, stderr)
 	}
-	e := &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
+	// What the run commits as, checked before anything is claimed (#222).
+	agent, email, err := cfg.AgentIdentity()
+	if err != nil {
+		fmt.Fprintf(stderr, "run: REFUSED %v\n", err)
+		return Refused
+	}
+	e := &Exec{AgentName: agent, AgentEmail: email, Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
 		Deny: deny, AgentMerge: r.agentMerge, NotesRepo: cfg.Values["FACTORY_NOTES_REPO"],
 		Scratch: filepath.Join(scratch, "run-"+started.Format("20060102T150405Z")),
 		Load: func() (queue.Result, error) {

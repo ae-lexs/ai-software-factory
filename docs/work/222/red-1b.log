@@ -1,0 +1,26 @@
+$ go test ./internal/config ./internal/run -run AgentIdentity -count=1
+--- FAIL: TestAgentIdentityIsReadFromTheFileOnly (0.00s)
+    --- FAIL: TestAgentIdentityIsReadFromTheFileOnly/FACTORY_AGENT_ACCOUNT (0.00s)
+        identity222_test.go:70: only the environment has FACTORY_AGENT_ACCOUNT: exit 0, stdout "name=acme-bot\nemail=12+acme-bot@users.noreply.github.com\n", stderr ""
+    --- FAIL: TestAgentIdentityIsReadFromTheFileOnly/FACTORY_COMMIT_IDENTITIES (0.00s)
+        identity222_test.go:70: only the environment has FACTORY_COMMIT_IDENTITIES: exit 0, stdout "name=acme-bot\nemail=12+acme-bot@users.noreply.github.com\n", stderr ""
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/config	0.194s
+--- FAIL: TestRunRefusesWithNoAgentIdentity (0.00s)
+    identity222_test.go:92: no "FACTORY_AGENT_ACCOUNT" in the file: the loop started: the loop started
+    identity222_test.go:92: no "FACTORY_COMMIT_IDENTITIES" in the file: the loop started: the loop started
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	0.362s
+FAIL
+
+$ scripts/tests/gate-check.test.sh
+FAIL 222 F1: an account from the environment (rc=1): gate-check: not the agent account's commit (#222): ad61367 author 12+acme-bot@users.noreply.github.com committer 12+acme-bot@users.noreply.github.com 'agent one'
+FAIL 222 F2: a shallow clone (rc=1): gate-check: FAIL ba7a9077d8b2fc72accda6d628df9202b5f840a8 good
+FAIL 222: F6: a replace ref over a person's commit (rc=0): gate-check: PASS a0bec03cba9b5522c5de1f987cc89953ab78bc15
+FAIL 222: F6: a separator in the author's email (rc=0): gate-check: PASS 18c7e653e905f05e88c0950252a2e266b92a0d34
+FAIL 222 F4: temp left behind (rc=2): factory.Piigj6xr
+gate-check: 27 passed, 5 failed
+
+$ scripts/tests/merge-checks.test.sh
+FAIL 222 F1: an account from the environment: 2 (want=2 got=0)
+merge-checks: 111 passed, 1 failed

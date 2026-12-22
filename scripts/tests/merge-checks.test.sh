@@ -26,6 +26,7 @@ shift; path=""; pag=0; for a in "$@"; do case "$a" in --paginate) pag=1 ;; -*) ;
 # check runs need filter=all and --paginate; statuses need --paginate.
 case "${path}" in
   */check-runs*) [[ "${path}" == *filter=all* && ${pag} -eq 1 ]] || { echo "stub: check-runs without filter=all or --paginate: $*" >&2; exit 9; } ;;
+  */compare/*) [[ "${path}" == */compare/main...* && ${pag} -eq 1 ]] || { echo "stub: compare without main... or --paginate: $*" >&2; exit 9; } ;;
   */statuses*) [[ ${pag} -eq 1 ]] || { echo "stub: statuses without --paginate: $*" >&2; exit 9; } ;;
 esac
 case "${path}" in
@@ -34,6 +35,8 @@ case "${path}" in
     f="${FIX}/runs.json"; while [[ ${n} -gt 1 ]]; do [[ -f "${FIX}/runs-${n}.json" ]] && { f="${FIX}/runs-${n}.json"; break; }; n=$((n-1)); done
     cat "${f}" ;;
   */statuses*) if [[ -f "${FIX}/statuses.json" ]]; then cat "${FIX}/statuses.json"; else echo '[]'; fi ;;
+  */compare/*) [[ "${COMPARE_FAIL:-0}" == 1 ]] && { echo "gh: HTTP 502" >&2; exit 1; }
+    if [[ -f "${FIX}/compare.json" ]]; then cat "${FIX}/compare.json"; else echo '{"total_commits":0,"commits":[]}'; fi ;;
   */actions/jobs/*) n="${path##*/}"; echo "${n}" >>"${FIX}/.jobs"
     [[ "${JOB_FAIL:-0}" == 1 ]] && { echo "gh: HTTP 502" >&2; exit 1; }
     [[ -f "${FIX}/job-${n}.json" ]] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; cat "${FIX}/job-${n}.json" ;;
@@ -42,6 +45,9 @@ case "${path}" in
 esac
 SH
 chmod +x "${T}/bin/gh"
+# The agent account the commit check reads (#222), in a fixture config.
+printf 'FACTORY_REPOS=()\nFACTORY_AGENT_ACCOUNT=acme-bot\nFACTORY_COMMIT_IDENTITIES="12+acme-bot@users.noreply.github.com person@example.invalid"\n' >"${T}/config"
+export FACTORY_CONFIG="${T}/config"
 export PATH="${T}/bin:${PATH}" MERGE_CHECKS_POLL="0 0 0 0"
 
 runs() { # out-file "id|name|status|conclusion[|suite[|app slug]]" ...  -> one check-runs page (suite defaults to 1; no app when unset)
@@ -279,9 +285,14 @@ check "200 F2: a pass, then a cancelled latest attempt, app a list: FAILED, 1" 1
 # Review F2: the tests can fail. A copy of the script without filter=all, or
 # without --paginate, is refused by the stub.
 fixture f2; cp "${T}/e3/runs.json" "${FIX}/runs.json"
-sed 's/filter=all&//' "${MC}" >"${T}/mc-nofilter.sh"; sed 's/--paginate //g' "${MC}" >"${T}/mc-nopage.sh"; chmod +x "${T}/mc-nofilter.sh" "${T}/mc-nopage.sh"
-check "mutant without filter=all: fails (2)"                     2 -- "${T}/mc-nofilter.sh" "${R}" "${SHA}"
-check "mutant without --paginate: fails (2)"                     2 -- "${T}/mc-nopage.sh" "${R}" "${SHA}"
+# Each mutant sits beside links to the library and the config reader the script sources.
+ln -s "${HERE}/lib" "${T}/lib"; ln -s "${HERE}/factory-config.sh" "${T}/factory-config.sh"
+sed 's/filter=all&//' "${MC}" >"${T}/mc-nofilter.sh"; sed '/compare/!s/--paginate //g' "${MC}" >"${T}/mc-nopage.sh"
+sed '/compare/s/--paginate //' "${MC}" >"${T}/mc-nocomparepage.sh"; cp "${MC}" "${T}/mc-same.sh"; chmod +x "${T}"/mc-*.sh
+check "an unchanged copy there passes the read: 1, as e3 does"   1 'FAILED-THEN-PASSED' -- "${T}/mc-same.sh" "${R}" "${SHA}"
+check "222: mutant without the compare's --paginate: fails (2)"  2 'compare without' -- "${T}/mc-nocomparepage.sh" "${R}" "${SHA}"
+check "mutant without filter=all: fails (2)"                     2 'without filter=all' -- "${T}/mc-nofilter.sh" "${R}" "${SHA}"
+check "mutant without --paginate: fails (2)"                     2 'without filter=all or --paginate' -- "${T}/mc-nopage.sh" "${R}" "${SHA}"
 
 # #207: --late NAME. A late check still pending doesn't hold the exit code
 # (execute's wait: the Linux checks finish, macOS may finish later); a late
@@ -316,6 +327,49 @@ check "207: no check runs yet, --late: pending, 3"               3 'no check run
 check "207: --late with no name: usage, 2"                       2 -- "${MC}" "${R}" "${SHA}" --late
 check "207: --late with an empty name: usage, 2"                 2 -- "${MC}" "${R}" "${SHA}" --late ""
 check "207: --late followed by an option: usage, 2"              2 -- "${MC}" "${R}" "${SHA}" --late --wait
+
+# #222: a branch with any commit, of those main doesn't have, whose author or
+# committer isn't the agent account is refused; the checks green or not.
+AE="12+acme-bot@users.noreply.github.com"
+commits() { # total "sha|author|committer|subject" ... -> one compare page appended to compare.json
+  local n="$1"; shift
+  printf '%s\n' "$@" | jq -Rnc --argjson n "${n}" '{total_commits: $n, commits: [inputs | split("|") | {sha: .[0], commit: {author: {email: .[1]}, committer: {email: .[2]}, message: (.[3] + "\n\nbody")}}]}' >>"${FIX}/compare.json"
+}
+fixture id-ok; runs "${FIX}/runs.json" "1|a|completed|success"; commits 2 "aaaaaaaaaa|${AE}|${AE}|one" "bbbbbbbbbb|12+Acme-Bot@users.noreply.github.com|${AE}|two"
+check "222: every commit the agent account's: 0"                 0 'commits: 2, all by the agent account' -- "${MC}" "${R}" "${SHA}"
+fixture id-main; runs "${FIX}/runs.json" "1|a|completed|success"
+check "222: a commit on main (none ahead): 0"                    0 '1 passed' -- "${MC}" "${R}" "${SHA}"
+fixture id-author; runs "${FIX}/runs.json" "1|a|completed|success"; commits 2 "aaaaaaaaaa|person@example.invalid|${AE}|bad author" "bbbbbbbbbb|${AE}|${AE}|good on top"
+check "222: a person's author under a good head: FAILED, 1"      1 "^commit identity[[:space:]]FAILED[[:space:]].*aaaaaaa author person@example.invalid committer 12\\+acme-bot@users.noreply.github.com 'bad author'" -- "${MC}" "${R}" "${SHA}"
+check "222: the summary counts it"                               1 '1 passed .*1 failed' -- "${MC}" "${R}" "${SHA}"
+check "222: --wait stops on it: 1"                               1 'commit identity[[:space:]]FAILED' -- env MERGE_CHECKS_POLL="1 0 1 2" "${MC}" "${R}" "${SHA}" --wait
+echo '{"number":50}' >"${FIX}/issue-50.json"
+check "222: --accept-flaky can't accept it: 2"                   2 'no such check' -- "${MC}" "${R}" "${SHA}" --accept-flaky "commit identity=acme/app#50"
+fixture id-committer; runs "${FIX}/runs.json" "1|a|completed|success"; commits 1 "aaaaaaaaaa|${AE}|noreply@github.com|bad committer"
+check "222: another committer: FAILED, 1"                        1 'committer noreply@github.com' -- "${MC}" "${R}" "${SHA}"
+fixture id-empty; runs "${FIX}/runs.json" "1|a|completed|success"; commits 1 "aaaaaaaaaa||${AE}|${AE}"
+check "222: an empty author email: FAILED, 1"                    1 'author <none>' -- "${MC}" "${R}" "${SHA}"
+fixture id-pages; runs "${FIX}/runs.json" "1|a|completed|success"; commits 2 "aaaaaaaaaa|${AE}|${AE}|one"; commits 2 "bbbbbbbbbb|person@example.invalid|${AE}|page two"
+check "222: a bad commit on page two: FAILED, 1"                 1 'page two' -- "${MC}" "${R}" "${SHA}"
+fixture id-tab; runs "${FIX}/runs.json" "1|a|completed|success"; commits 1 "aaaaaaaaaa|person@example.invalid|${AE}|$(printf 'a\tb')"
+check "222: a tab in a subject keeps the line's four columns: 1" 1 "^commit identity[[:space:]]FAILED[[:space:]]-[[:space:]][^[:cntrl:]]*'a b'" -- "${MC}" "${R}" "${SHA}"
+fixture id-pend; runs "${FIX}/runs.json" "1|a|in_progress|"; commits 1 "aaaaaaaaaa|person@example.invalid|${AE}|x"
+check "222: refused while a check is pending: 1"                 1 'commit identity' -- "${MC}" "${R}" "${SHA}"
+# K1: a list that can't be read or isn't whole, or no identity: 2.
+fixture id-err; runs "${FIX}/runs.json" "1|a|completed|success"
+check "222: the compare read fails: 2"                           2 'commits' -- env COMPARE_FAIL=1 "${MC}" "${R}" "${SHA}"
+commits 3 "aaaaaaaaaa|${AE}|${AE}|one"
+check "222: fewer commits listed than counted: 2"                2 'commits' -- "${MC}" "${R}" "${SHA}"
+for bad in 'not json' '{}' '{"total_commits":1,"commits":[{"sha":"a"}]}' '{"total_commits":1,"commits":"x"}' ''; do
+  printf '%s\n' "${bad}" >"${FIX}/compare.json"
+  check "222: a compare answer that is '${bad}': 2"              2 'commits' -- "${MC}" "${R}" "${SHA}"
+done
+fixture id-nocfg; runs "${FIX}/runs.json" "1|a|completed|success"
+check "222: no config, so no agent account: 2"                   2 'agent account' -- env FACTORY_CONFIG="${T}/no-such-config" "${MC}" "${R}" "${SHA}"
+
+printf 'FACTORY_REPOS=()\nFACTORY_COMMIT_IDENTITIES="%s 9+person@users.noreply.github.com"\n' "${AE}" >"${T}/cfg-envaccount"
+commits 1 "aaaaaaaaaa|9+person@users.noreply.github.com|9+person@users.noreply.github.com|x"
+check "222 F1: an account from the environment: 2"               2 'agent account' -- env FACTORY_AGENT_ACCOUNT=person FACTORY_CONFIG="${T}/cfg-envaccount" "${MC}" "${R}" "${SHA}"
 
 # Fails closed.
 fixture err; runs "${FIX}/runs.json" "1|a|completed|success"
