@@ -74,6 +74,30 @@ func TestAHungFetchEndsAtItsLimit(t *testing.T) {
 	ended(t, "git fetch", start, pids, e.MainGreen())
 }
 
+// A fetch that hangs is not "the branch isn't on origin": attempt 2 would
+// start from main, without the branch's work. A branch that isn't there still
+// starts from main.
+func TestAHungBranchFetchGivesNoWorktree(t *testing.T) {
+	e, it, head, _ := fixture201(t)
+	if w, err := e.worktree(it); err != nil || g(t, w, "rev-parse", "HEAD") != head {
+		t.Errorf("the branch on origin: %s %v", w, err)
+	}
+	e, it, _, _ = fixture201(t)
+	g(t, e.RepoDir, "push", "-q", "origin", ":"+br201)
+	if w, err := e.worktree(it); err != nil || g(t, w, "rev-parse", "HEAD") != g(t, e.RepoDir, "rev-parse", "origin/main") {
+		t.Errorf("no such branch on origin: %s %v", w, err)
+	}
+	e, it, _, _ = fixture201(t)
+	t.Setenv("FACTORY_NET_TIMEOUT", "1")
+	pids := hang(t, "git", "'fetch '*")
+	start := time.Now()
+	w, err := e.worktree(it)
+	ended(t, "git fetch", start, pids, err)
+	if w != "" {
+		t.Errorf("a worktree all the same: %s", w)
+	}
+}
+
 // The run's own gh calls too.
 func TestAHungGHCallEndsAtItsLimit(t *testing.T) {
 	e, _, _, _ := fixture201(t)
