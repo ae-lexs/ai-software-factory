@@ -11,6 +11,7 @@
 // factory#140: `factory review-folder`, behind scripts/review-folder.sh.
 // factory#141: `factory queue`, behind scripts/queue.sh.
 // factory#192: `factory shell-prefix`, the prefix run-attempt gives a child's Bash.
+// factory#149: `factory skills`, behind scripts/repo-standards.sh OWNER/REPO skills.
 package main
 
 import (
@@ -36,6 +37,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/runattempt"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 	"github.com/ae-lexs/ai-software-factory/internal/sessiontmp"
+	"github.com/ae-lexs/ai-software-factory/internal/skills"
 )
 
 // version is stamped by `make install` (-ldflags "-X main.version=..."), from
@@ -46,6 +48,7 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
        factory hook session-tmpdir|delete-guard|clock | factory preflight | factory manifest get ...
        factory run-attempt ... | factory iteration ... | factory review-folder ... | factory queue ...
        factory run ... | factory shell-prefix --record DIR COMMAND
+       factory skills FACTORY_YAML OWNER/REPO SKILLS_DIR
 
   factory version            print this binary's version (no pin check)
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
@@ -62,6 +65,9 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
   factory run ...            the serial loop over a phase's queue; factory run --help
   factory shell-prefix ...   the prefix of a run-attempt child's Bash commands: records
                              the command's session, then runs it; factory shell-prefix --help
+  factory skills ...         the skills in the repo's standards: block, one a line; exit 3
+                             if the value is missing, empty or malformed, or a name has
+                             no SKILLS_DIR/<name>/SKILL.md (scripts/repo-standards.sh)
 
 With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
 version, pin and shell-prefix first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
@@ -110,6 +116,28 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			return config.Refused
 		}
 		fmt.Fprintln(stdout, v)
+		return config.OK
+	case "skills":
+		// The pin first, as for config. repo-standards.sh maps every failure
+		// to its own exit 1.
+		if len(args) != 4 {
+			fmt.Fprint(stderr, usage)
+			return config.Usage
+		}
+		if clone := env.Getenv("FACTORY_CLONE"); clone != "" {
+			if err := pin.Check(ctx, clone, version); err != nil {
+				fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+				return config.Refused
+			}
+		}
+		names, err := skills.Read(ctx, args[1], args[2], args[3])
+		if err != nil {
+			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+			return config.Refused
+		}
+		for _, n := range names {
+			fmt.Fprintln(stdout, n)
+		}
 		return config.OK
 	case "config":
 		// The pin check runs before the config is read, so a missing config

@@ -53,9 +53,16 @@ The repo's own conventions win over the factory's (#76). Add a `standards:` bloc
       pr_template: .github/pull_request_template.md
       issue_template: templates/ticket.md
       red_commit: allowed-on-branch          # or anything else: execute then commits green only
+      skills: [go]                           # the factory skills its work loads, each a skills/<name>/ in the factory
 ```
 
 Stages read it only through `scripts/repo-standards.sh`, which refuses a repo with no block, a missing or unknown key, a multi-line value and a YAML anchor or alias. The process that uses it is the [`repo-standards`](../skills/repo-standards/SKILL.md) skill; the design is [docs/design/STANDARDS.md](design/STANDARDS.md).
+
+**Add a skill to the repo** (#149). Execute and review load every skill that `skills` lists, on top of the repo's own rules, which still win.
+
+1. Pick the skills from [`skills/`](../skills/README.md): `go` for a repo with Go code. A repo that needs no language skill lists `[repo-standards]`, which every execute uses anyway; an empty list is refused.
+2. List them in the block, on one line: `skills: [go]`.
+3. Check it: `scripts/repo-standards.sh OWNER/REPO skills` prints one name a line. It needs `bin/factory` (`make install`), which decodes the value. It refuses a missing key, an empty value, a value that isn't a list of distinct names, and a name with no `skills/<name>/SKILL.md`, each with its own message.
 
 ### Required checks and branch protection
 
@@ -243,6 +250,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | §3: the `skills` key of the `standards:` block, and adding a skill to a repo (factory#149). |
 | 2026-12-20 | §9: the manifest's evidence for execute is the link to the head's checks in a pull-request repo with no `gate` targets (factory#204 review 1 F1). |
 | 2026-12-19 | Line 1 is the H1 again; the `--late` note moved into the merge-checks row; required checks: review starts on a head green except the late checks (#207 review 1 F1, F2). |
 | 2026-12-14 | §9: no gate-check and gate-pass on CI in a pull-request repo with no `gate` targets (factory#204). |

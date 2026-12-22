@@ -6,7 +6,9 @@
 #
 # Usage:
 #   scripts/repo-standards.sh [--file F] OWNER/REPO KEY
-#       KEY: sources | branch | commit | pr_template | issue_template | red_commit
+#       KEY: sources | branch | commit | pr_template | issue_template | red_commit | skills
+#       skills (#149) prints one skill name a line; its value is decoded by
+#       bin/factory (`factory skills`), never here, so it needs make install
 #   scripts/repo-standards.sh [--file F] branch-name OWNER/REPO N TYPE TITLE
 #       renders `branch`: {type} = TYPE, {issue} = N, {slug} from TITLE
 #       (lower case, apostrophes dropped, every other run of non-alphanumerics
@@ -21,12 +23,15 @@
 # anything after the closing quote but a comment is refused, as is a key given
 # twice, a second block, or the repo listed twice under repos:. Inside the
 # repo's entry, a line that isn't one the reader knows (see block()) is refused
-# with its line number. Usage errors exit 2.
+# with its line number. The skills key is refused, each case with its own
+# message, when its value is empty, is not a list of distinct names, or names a
+# skill with no skills/<name>/SKILL.md in this clone, and when bin/factory is
+# missing or fails. Usage errors exit 2.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 FILE="${HERE}/../factory.yaml"
-KEYS="sources branch commit pr_template issue_template red_commit"
+KEYS="sources branch commit pr_template issue_template red_commit skills"
 
 usage() { echo "usage: $0 [--file F] OWNER/REPO KEY | [--file F] branch-name OWNER/REPO N TYPE TITLE" >&2; exit 2; }
 die() { echo "repo-standards: $*" >&2; exit 1; }
@@ -41,6 +46,7 @@ repo-standards: add a standards: block under repos.$1 in factory.yaml, one-line 
       pr_template: .github/pull_request_template.md
       issue_template: templates/ticket.md
       red_commit: allowed-on-branch
+      skills: [go]
 (docs/design/STANDARDS.md)
 EOF
 }
@@ -122,6 +128,21 @@ read_block() { # repo -> fills the vals file, refuses on anything unrecognised
 
 get() { awk -F'\t' -v k="$1" '$1 == k { sub(/^[^\t]*\t/, ""); print; exit }' "${T}/b"; }
 
+# Decode the repo's skills with the Go binary into the skills file (A1, #149).
+# It runs before read_block, so an empty or malformed value gets its own
+# message; the caller prints the names only after read_block has passed too.
+read_skills() { # repo
+  local clone rc=0
+  clone="$(cd "${HERE}/.." && pwd -P)" || die "can't find the factory clone from ${HERE}"
+  [[ -x "${clone}/bin/factory" ]] || die "skills needs ${clone}/bin/factory, which is missing (run make install in ${clone})"
+  FACTORY_CLONE="${clone}" "${clone}/bin/factory" skills "${FILE}" "$1" "${clone}/skills" >"${T}/skills" 2>"${T}/skills.err" || rc=$?
+  case "${rc}" in
+    0) [[ -s "${T}/skills" ]] || die "$1: factory skills printed no name" ;;
+    3) cat "${T}/skills.err" >&2; die "$1: skills refused (above)" ;;
+    *) die "$1: factory skills failed (exit ${rc}); a binary older than the subcommand does this (run make install in ${clone})" ;;
+  esac
+}
+
 slug() {
   local s
   s="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -d "'" | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
@@ -155,5 +176,11 @@ fi
 
 [[ $# -eq 2 ]] || usage
 [[ " ${KEYS} " == *" $2 "* ]] || usage
+if [[ "$2" == skills ]]; then
+  read_skills "$1"
+  read_block "$1"
+  cat "${T}/skills"
+  exit
+fi
 read_block "$1"
 get "$2"

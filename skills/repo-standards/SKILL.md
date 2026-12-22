@@ -7,7 +7,7 @@ description: Produce a work item's branch name, commit messages, PR body and iss
 
 ## Overview
 
-The target repo's standards win (#76, Q1). Each repo in `factory.yaml` has a `standards:` block: `sources`, `branch`, `commit`, `pr_template`, `issue_template`, `red_commit`. This skill turns that block into the four things execute writes: the branch name, the commit messages, the PR body and the issue body. The block is read only through `scripts/repo-standards.sh`; nothing is typed from memory.
+The target repo's standards win (#76, Q1). Each repo in `factory.yaml` has a `standards:` block: `sources`, `branch`, `commit`, `pr_template`, `issue_template`, `red_commit`, `skills`. `skills` names the other skills the repo's work loads (#149, `stages/execute.md`); this skill turns the rest into the four things execute writes: the branch name, the commit messages, the PR body and the issue body. The block is read only through `scripts/repo-standards.sh`; nothing is typed from memory.
 
 ## When to use
 
@@ -51,5 +51,6 @@ The target repo's standards win (#76, Q1). Each repo in `factory.yaml` has a `st
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | v0.3. The block's `skills` key (#149). |
 | 2026-12-06 | v0.2. A repo that lists `gate` targets runs `scripts/gate-check.sh` whatever its merge mode (#123). |
 | 2026-12-05 | v0.1. Created (#76): branch, commits, PR body and issue body from the repo's `standards:` block. |

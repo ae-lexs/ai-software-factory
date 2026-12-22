@@ -8,7 +8,7 @@ created: <YYYY-MM-DD>
 # Compiled prompt <prompt-id>: <work item id>, <stage>
 
 <!--
-Compiled prompt template v0.12 (v0.12: inside factory run the coordinator keeps this file's frontmatter, Prompt id and Stage entered, and renders the rest self-contained, internal/prompt, #215; stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2; v0.8: a field ends at the next **Label:** on its line, #102; v0.9: two execute attempts, then merge or park, #177; v0.10: execute attempt 2 continues in the same session, #188; v0.11: Continues, a factory run continuation, #141 D4).
+Compiled prompt template v0.13 (v0.13: Inputs lists the repo's skills, #149; v0.12: inside factory run the coordinator keeps this file's frontmatter, Prompt id and Stage entered, and renders the rest self-contained, internal/prompt, #215; stages/execute.md, DESIGN.md §4 point 4; v0.5: the Known failure classes standing rule, #96; v0.6: Ran in session read as the first backticked id after the label, and the per-attempt check, #41; v0.7: Stage entered ties the prompt to its execute entry, #41 review attempt 2; v0.8: a field ends at the next **Label:** on its line, #102; v0.9: two execute attempts, then merge or park, #177; v0.10: execute attempt 2 continues in the same session, #188; v0.11: Continues, a factory run continuation, #141 D4).
 Frontmatter: checked against schemas/compiled-prompt.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh compiled-prompt OWNER/REPO#N),
 never by hand. A phase prompt (not a work item's) names `phase:` in place
@@ -66,6 +66,7 @@ same session only on the coordinator's record (stages/execute.md rules 6 and
 - Ticket: #<id> (spec, decisions, definition of done)
 - Context packet: `docs/work/<id>/context.md`
 - Contracts: `stages/<stage>.md`, and the next stage's contract if the run crosses into it
+- Skills: `skills/<name>/SKILL.md`, one for each name `scripts/repo-standards.sh OWNER/REPO skills` prints; loaded before step 1, the repo's own rules winning where they differ
 
 ## Standing rules
 

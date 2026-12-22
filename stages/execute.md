@@ -15,6 +15,8 @@
 - The compiled prompt only. The handoff is the artifact, never a conversation. The one exception is the same-session threshold below, for items of one day or less.
 
 ## Skills
+- **The repo's skills** (#149): `scripts/repo-standards.sh OWNER/REPO skills` prints the names its `standards:` block lists, one a line; load `skills/<name>/SKILL.md` for each before writing code, and follow its execute process. A refusal stops the run. The repo's own rules win where they differ. Today: [`go`](../skills/go/SKILL.md) for a Go repo. The compiled prompt lists them ([`templates/compiled-prompt.md`](../templates/compiled-prompt.md)); the prompt `factory run` renders (`internal/prompt`) doesn't yet.
+- [`repo-standards`](../skills/repo-standards/SKILL.md), always: the branch name, commits and PR body.
 - Smell review (Refactoring Guru). Skill: to be written.
 
 ## Permissions
@@ -54,6 +56,7 @@ review, on a head green except the late checks (#207). **Never merge from execut
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | Skills: load each skill the repo's `standards:` block lists (#149). |
 | 2026-12-21 | Rule 6: which of the prompt's paths the check holds to the worktree, and which parts it skips (#218, #215 review 2 N1). |
 | 2026-12-21 | Rule 6: inside `factory run` the parent runs the session checks before the launch, and the child's prompt is self-contained, checked by `run-attempt`'s prompt check; what the execute overlay denies, and what is not enforced (#215, PR 2). |
 | 2026-12-20 | Gate: where no gate log is needed, `factory run` cites the head's checks as execute's evidence (#204 review 1 F1). |
