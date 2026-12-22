@@ -72,9 +72,12 @@ rules inline, so the child needs nothing outside its worktree and its prompt.
 Its Skills section (#222) carries the factory's skills that apply, for execute
 and review: those the repo's standards list (repo-standards.sh OWNER/REPO
 skills), those a skill:NAME label on the issue adds, and those the spec names;
-each by path when the child's own files hold it (a reviewer's only when it is
-the factory's copy, unchanged), else its whole text. A listed or labelled
-skill the factory doesn't have, or labels that can't be read, is a refusal.
+each by path when the child's own files hold it, else its whole text. A
+reviewer gets the factory's skill, by path only when the head's copy is the
+same, and a skill the factory doesn't have as the repo's origin/main has it:
+never the head's own version. A listed or labelled skill that isn't there, or
+labels that can't be read, is a refusal; so is one only the spec names, in the
+prompt check for execute and at the render for review.
 An execute prompt's attempt is the launches so far plus one, from the manifest; a
 newest prompt that was never launched (its Ran in session still the
 placeholder) is removed and its number used again. The execute child is

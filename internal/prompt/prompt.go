@@ -526,7 +526,7 @@ func Check(text string, o Opts) []Problem {
 	}
 	for _, n := range skills.Named(spec.String()) {
 		if _, ok := listed[n]; !ok {
-			add(specAt, "skill", "the spec names the skill %s, which this prompt doesn't carry: the factory has no skills/%s/SKILL.md, and neither has the child's tree; if the item creates it, the issue says so on a line \"New skill: `%s`\"", n, n, n)
+			add(specAt, "skill", "the spec names the skill %s, which this prompt doesn't carry: the factory has no skills/%s/SKILL.md, and neither has the child's tree; if the item creates it, the issue says so on a line \"New skill: `%s`\"; if it means no skill of the factory's, reword the issue", n, n, n)
 		}
 	}
 	slices.SortStableFunc(ps, func(a, b Problem) int { return a.Line - b.Line })

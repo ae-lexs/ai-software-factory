@@ -27,7 +27,7 @@
 - Review lenses: [`standards/review-lenses.md`](../standards/review-lenses.md). Every lens is applied to the diff; a hit is a finding at the lens's severity.
 
 ## Skills
-- **The repo's skills** (#149): each name `scripts/repo-standards.sh OWNER/REPO skills` prints; load `skills/<name>/SKILL.md` and follow its review process. For [`go`](../skills/go/SKILL.md) that is lens L4 ([`standards/review-lenses.md`](../standards/review-lenses.md)): a broken invariant is an important finding, a departure from guidance nice-to-have. A reviewer child reads them in its handed set, under `head/`, so only when the repo under review holds them; the factory's own does. `factory run` puts them in the reviewer's prompt (#222): by path when the head's copy is the factory's own, else the factory's text, so a change to a skill isn't judged by its own new text.
+- **The repo's skills** (#149): each name `scripts/repo-standards.sh OWNER/REPO skills` prints; load `skills/<name>/SKILL.md` and follow its review process. For [`go`](../skills/go/SKILL.md) that is lens L4 ([`standards/review-lenses.md`](../standards/review-lenses.md)): a broken invariant is an important finding, a departure from guidance nice-to-have. A reviewer child reads them in its handed set, under `head/`, so only when the repo under review holds them; the factory's own does. `factory run` puts them in the reviewer's prompt (#222): by path when the head's copy is the factory's own, else the factory's text; a skill the factory doesn't have is the repo's own, as its `main` has it. So a change to a skill isn't judged by its own new text. A skill the spec names that neither has stops the render.
 
 ## Permissions
 - **Read-only** toward code.
