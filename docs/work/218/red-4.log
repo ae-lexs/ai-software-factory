@@ -1,0 +1,19 @@
+$ go test ./internal/prompt -run "SourceTheChild|OnlyAReference"
+--- FAIL: TestCheckRefusesASourceTheChildCantOpen (0.01s)
+    --- FAIL: TestCheckRefusesASourceTheChildCantOpen/a_copy_not_there (0.00s)
+        source218_test.go:45: want one source refusal, got []
+    --- FAIL: TestCheckRefusesASourceTheChildCantOpen/#149's_own_line (0.00s)
+        source218_test.go:45: want one source refusal, got []
+    --- FAIL: TestCheckRefusesASourceTheChildCantOpen/sources,_plural (0.00s)
+        source218_test.go:45: want one source refusal, got []
+    --- FAIL: TestCheckRefusesASourceTheChildCantOpen/read_a_link (0.00s)
+        source218_test.go:45: want one source refusal, got []
+    --- FAIL: TestCheckRefusesASourceTheChildCantOpen/read_an_address (0.00s)
+        source218_test.go:45: want one source refusal, got []
+    --- FAIL: TestCheckRefusesASourceTheChildCantOpen/in_mid-sentence (0.00s)
+        source218_test.go:45: want one source refusal, got []
+    --- FAIL: TestCheckRefusesASourceTheChildCantOpen/over_a_line (0.00s)
+        source218_test.go:45: want one source refusal, got []
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/prompt	0.235s
+FAIL
