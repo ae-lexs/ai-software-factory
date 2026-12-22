@@ -38,6 +38,10 @@ The issue, https://github.com/ae-lexs/factory-fixture/issues/2, as this run read
 >
 > See /Users/someone/notes and `scripts/session-check.sh --attempt x`.
 
+## Skills
+
+None apply to this item.
+
 ## Standing rules
 
 Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of https://github.com/ae-lexs/ai-software-factory/blob/0123456789abcdef0123456789abcdef01234567/stages/execute.md) and its known failure classes (https://github.com/ae-lexs/ai-software-factory/blob/0123456789abcdef0123456789abcdef01234567/standards/hooks-and-checks.md, K1-K5).
@@ -57,7 +61,7 @@ Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of https://g
 
 ## Steps
 
-1. Read the spec above and the repo rules. Output: nothing yet.
+1. Read the spec above, the repo rules and the skills above. Output: nothing yet.
 2. Red: write the test the spec's done-when asks for, run `make test`, and see it fail for the reason the spec predicts. Commit the test alone, with a Conventional Commits test subject that ends in (#2). Output: the red commit.
 3. Green: make the change, run `make test` until it passes, and commit it. Output: the green commit.
 4. Checks: run, through make, every other check the repo rules name, and fix what fails inside the spec. Output: the checks pass here.

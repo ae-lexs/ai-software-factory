@@ -206,6 +206,11 @@ The prompt check and the session check (factory#215), after the pre-launch
 check and before the launch row, whoever called run-attempt: the prompt
 check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
   - an empty section or list item, or a template comment;
+  - a skill its spec names that its Skills section doesn't list, or lists with
+    neither a path nor the text (factory#222). A spec names a skill by path,
+    skills/NAME (in the factory's own URLs too), or by names in backticks, one
+    or a list, beside the word skill or skills; the names in backticks that
+    open a line "New skill:" are ones the item creates;
   - a placeholder (<text>, other than the one Ran in session placeholder);
   - an absolute path outside the child's roots (DIR; with --sandbox reviewer
     also DIR's parent, the handed set), a relative path that leaves them, or a

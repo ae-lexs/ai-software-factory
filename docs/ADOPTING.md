@@ -30,7 +30,7 @@ Copying is fine for an offline or private fork, but then the copy drifts. Say wh
 
 ### Issues, the stage Project and the approval label
 
-Enable Issues. The tracker mirrors each work item's stage in a GitHub Project's `Stage` field, whose options must match `factory.yaml` `stages` plus `done`: set it up as in [`adapters/github-issues.md`](../adapters/github-issues.md#setup-once-per-repo), and make the Project public if the repo is. Then create the approval label, the one label the factory uses (a flag, not a stage):
+Enable Issues. The tracker mirrors each work item's stage in a GitHub Project's `Stage` field, whose options must match `factory.yaml` `stages` plus `done`: set it up as in [`adapters/github-issues.md`](../adapters/github-issues.md#setup-once-per-repo), and make the Project public if the repo is. Then create the approval label (a flag, not a stage); it is the one label every repo needs. A `skill:<name>` label is optional: it adds a factory skill to one item's `factory run` prompts ([below](#declare-the-repos-standards)).
 
 ```sh
 gh label create needs-human-approval --color b60205 \
@@ -63,6 +63,8 @@ Stages read it only through `scripts/repo-standards.sh`, which refuses a repo wi
 1. Pick the skills from [`skills/`](../skills/README.md): `go` for a repo with Go code. A repo that needs no language skill lists `[repo-standards]`, which every execute uses anyway; an empty list is refused.
 2. List them in the block, on one line: `skills: [go]`.
 3. Check it: `scripts/repo-standards.sh OWNER/REPO skills` prints one name a line. It needs `bin/factory` (`make install`), which decodes the value. It refuses a missing key, an empty value, a value that isn't a list of distinct names, and a name with no `skills/<name>/SKILL.md`, each with its own message.
+
+One item can add a skill of the factory's to its `factory run` prompts (#222): with a `skill:<name>` label on its issue (create the label first), or by naming the skill in its spec ([`stages/execute.md`](../stages/execute.md)).
 
 ### Required checks and branch protection
 
@@ -252,6 +254,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | §3: the optional `skill:<name>` label, and a skill for one item (#222). |
 | 2026-12-22 | §9: who agents commit as, and the gate's and the merge checks' refusal of any other commit (#222). |
 | 2026-12-22 | §3: the `skills` key of the `standards:` block, and adding a skill to a repo (factory#149). |
 | 2026-12-20 | §9: the manifest's evidence for execute is the link to the head's checks in a pull-request repo with no `gate` targets (factory#204 review 1 F1). |

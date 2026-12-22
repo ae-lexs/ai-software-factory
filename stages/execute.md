@@ -15,7 +15,7 @@
 - The compiled prompt only. The handoff is the artifact, never a conversation. The one exception is the same-session threshold below, for items of one day or less.
 
 ## Skills
-- **The repo's skills** (#149): `scripts/repo-standards.sh OWNER/REPO skills` prints the names its `standards:` block lists, one a line; load `skills/<name>/SKILL.md` for each before writing code, and follow its execute process. A refusal stops the run. The repo's own rules win where they differ. Today: [`go`](../skills/go/SKILL.md) for a Go repo. The compiled prompt lists them ([`templates/compiled-prompt.md`](../templates/compiled-prompt.md)); the prompt `factory run` renders (`internal/prompt`) doesn't yet.
+- **The repo's skills** (#149): `scripts/repo-standards.sh OWNER/REPO skills` prints the names its `standards:` block lists, one a line; load `skills/<name>/SKILL.md` for each before writing code, and follow its execute process. A refusal stops the run. The repo's own rules win where they differ. Today: [`go`](../skills/go/SKILL.md) for a Go repo. The compiled prompt lists them ([`templates/compiled-prompt.md`](../templates/compiled-prompt.md)); the prompt `factory run` renders (`internal/prompt`) carries them (#222): the repo's list, a `skill:<name>` label's, and each one the spec names, by path when the child's tree holds it, else its whole text. A spec names a skill by path (`skills/<name>`, in the factory's own URLs too) or by backticked names, one or a list, beside the word "skill" or "skills"; the prompt check refuses one the prompt doesn't carry. An item that creates a skill says so in its issue: ``New skill: `<name>` ``.
 - [`repo-standards`](../skills/repo-standards/SKILL.md), always: the branch name, commits and PR body.
 - Smell review (Refactoring Guru). Skill: to be written.
 
@@ -57,6 +57,7 @@ review, on a head green except the late checks (#207). **Never merge from execut
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | Skills: `factory run`'s prompt carries the skills that apply, and the prompt check refuses a named one it doesn't (#222). |
 | 2026-12-22 | Gate: every commit of the branch is the agent account's (#222). |
 | 2026-12-22 | Skills: load each skill the repo's `standards:` block lists (#149). |
 | 2026-12-21 | Rule 6: which of the prompt's paths the check holds to the worktree, and which parts it skips (#218, #215 review 2 N1). |

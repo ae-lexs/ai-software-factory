@@ -1,9 +1,11 @@
 package run
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +16,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/clock"
 	"github.com/ae-lexs/ai-software-factory/internal/prompt"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
+	"github.com/ae-lexs/ai-software-factory/internal/skills"
 )
 
 // The prompt step (factory#215, PR 2): the coordinator renders each child's
@@ -82,7 +85,7 @@ func inTree(w string, paths []string) []string {
 		if p == "" || filepath.IsAbs(p) || strings.Contains(p, "..") {
 			continue
 		}
-		if fi, err := os.Stat(filepath.Join(w, p)); err == nil && fi.Mode().IsRegular() {
+		if fi, err := os.Stat(filepath.Join(w, p)); err == nil && fi.Mode().IsRegular() { //nolint:gosec // G703: a relative path with no .., looked up in the child's own worktree
 			out = append(out, p)
 		}
 	}
@@ -123,6 +126,82 @@ func attemptNumber(manifest string) (int, error) {
 		return 0, err
 	}
 	return sp.Attempts(rows, "execute") + 1, nil
+}
+
+// skillLabel is the prefix of an issue label that adds a skill to the item.
+const skillLabel = "skill:"
+
+// skillsFor is the skills that apply to the item (#222): those the repo lists
+// (its standards' skills, chosen by its language), then those its labels add
+// (skill:<name>), then those its spec names (skills.Named), each once. read
+// gives a skill's text, and its path when the child reads it there in its own
+// files; fs.ErrNotExist when there is none for this child. That is an error,
+// but for a skill only the spec names: those are returned as missing.
+func (e *Exec) skillsFor(it Item, spec string, read func(name string) (path, text string, err error)) (ss []prompt.Skill, missing []string, err error) {
+	out, err := e.standard("skills")
+	if err != nil {
+		return nil, nil, err
+	}
+	names := strings.Fields(out)
+	if len(names) == 0 {
+		return nil, nil, fmt.Errorf("%s: its standards list no skills (repo-standards.sh %s skills)", e.Repo, e.Repo)
+	}
+	labels, err := must(e.RepoDir, "gh", "issue", "view", strconv.Itoa(it.ID), "-R", e.Repo, "--json", "labels", "-q", ".labels[].name")
+	if err != nil {
+		return nil, nil, fmt.Errorf("the issue's labels can't be read: %w", err)
+	}
+	for _, l := range strings.Split(labels, "\n") {
+		if n, ok := strings.CutPrefix(strings.TrimSpace(l), skillLabel); ok {
+			names = append(names, strings.TrimSpace(n))
+		}
+	}
+	asked := len(names)
+	names = append(names, skills.Named(spec)...)
+	seen := map[string]bool{}
+	for i, n := range names {
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		if !skills.Valid(n) {
+			return nil, nil, fmt.Errorf("%q is not a skill's name", n)
+		}
+		s := prompt.Skill{Name: n, FromSpec: i >= asked}
+		path, text, rerr := read(n)
+		switch {
+		case errors.Is(rerr, fs.ErrNotExist) && s.FromSpec:
+			missing = append(missing, n)
+			continue
+		case rerr != nil:
+			return nil, nil, fmt.Errorf("the skill %s can't be read: %w", n, rerr)
+		case strings.TrimSpace(text) == "":
+			return nil, nil, fmt.Errorf("the skill %s is empty (skills/%s/SKILL.md)", n, n)
+		case path != "":
+			s.Path = path
+		default:
+			s.Text = text
+		}
+		ss = append(ss, s)
+	}
+	return ss, missing, nil
+}
+
+// mainSkill is the target repo's own skill, as its origin/main has it.
+func (e *Exec) mainSkill(name string) (string, error) {
+	p := "skills/" + name + "/SKILL.md"
+	out, err := must(e.RepoDir, "git", "ls-tree", "--name-only", "origin/main", "--", p)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(out) == "" {
+		return "", fmt.Errorf("%s: %w", p, fs.ErrNotExist)
+	}
+	return must(e.RepoDir, "git", "show", "origin/main:"+p)
+}
+
+// skill is the factory's own copy of a skill.
+func (e *Exec) skill(name string) string {
+	return filepath.Join(e.Clone, "skills", name, "SKILL.md")
 }
 
 // executeInputs is everything but the stored prompt's own fields.
@@ -168,6 +247,21 @@ func (e *Exec) executeInputs(it Item) (prompt.Execute, error) {
 	if err != nil {
 		return in, err
 	}
+	// A skill the child's tree holds is read there: in the factory's own repo,
+	// and in a repo that has one of its own. A missing one is left out, and the
+	// prompt check refuses the prompt, naming it: the prompt quotes the spec.
+	ss, _, err := e.skillsFor(it, spec, func(n string) (string, string, error) {
+		path := strings.Join(inTree(w, []string{"skills/" + n + "/SKILL.md"}), "")
+		file := e.skill(n)
+		if path != "" {
+			file = filepath.Join(w, path)
+		}
+		b, rerr := os.ReadFile(file) //nolint:gosec // G304: the child's own worktree, or the factory's skill
+		return path, string(b), rerr
+	})
+	if err != nil {
+		return in, err
+	}
 	pr := ""
 	if t := inTree(w, []string{tpl}); len(t) == 1 {
 		pr = t[0]
@@ -175,7 +269,7 @@ func (e *Exec) executeInputs(it Item) (prompt.Execute, error) {
 	return prompt.Execute{
 		Repo: e.Repo, ID: it.ID, Title: title, Issue: issue, Spec: spec, Branch: br, Attempt: n, Phase: e.Phase,
 		Commands: prompt.Commands(al), Rules: inTree(w, strings.Split(strings.Trim(src, "[]"), ",")), PRTemplate: pr,
-		FactoryRef: strings.TrimSpace(ref), StopPaths: stopNames(),
+		FactoryRef: strings.TrimSpace(ref), StopPaths: stopNames(), Skills: ss,
 		EarlierReview: len(inTree(w, []string{"docs/work/" + strconv.Itoa(it.ID) + "/review.md"})) > 0,
 	}, nil
 }
@@ -292,6 +386,39 @@ func (e *Exec) reviewPrompt(it Item, n int, folder string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	spec, err := os.ReadFile(filepath.Join(folder, "spec.md")) //nolint:gosec // G304: the handed set factory review-folder just built
+	if err != nil {
+		return "", fmt.Errorf("the handed spec can't be read: %w", err)
+	}
+	// The factory's skill, by the head's path only when that copy is the same;
+	// one the factory doesn't have is the repo's own, as its main has it. So a
+	// change to a skill isn't reviewed by its own new text. A review prompt
+	// quotes no spec for the prompt check, so a missing one stops here.
+	ss, missing, err := e.skillsFor(it, string(spec), func(n string) (string, string, error) {
+		ours, oerr := os.ReadFile(e.skill(n))
+		if errors.Is(oerr, fs.ErrNotExist) {
+			text, merr := e.mainSkill(n)
+			return "", text, merr
+		}
+		if oerr != nil {
+			return "", "", oerr
+		}
+		p := filepath.Join(folder, "head", "skills", n, "SKILL.md")
+		theirs, terr := os.ReadFile(p) //nolint:gosec // G304: the handed set factory review-folder just built
+		if terr != nil && !errors.Is(terr, fs.ErrNotExist) {
+			return "", "", terr
+		}
+		if terr != nil || !bytes.Equal(theirs, ours) {
+			p = ""
+		}
+		return p, string(ours), nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(missing) > 0 {
+		return "", fmt.Errorf("the spec names a skill that neither the factory nor %s's main has: %s; if the item creates it, the issue says so on a line \"New skill: `NAME`\"; if it names no skill, reword the issue", e.Repo, strings.Join(missing, ", "))
+	}
 	st, err := e.store(it, "review", "")
 	if err != nil {
 		return "", err
@@ -306,7 +433,7 @@ func (e *Exec) reviewPrompt(it Item, n int, folder string) (string, error) {
 	in := prompt.Review{
 		Frontmatter: st.frontmatter, Repo: e.Repo, ID: it.ID, Title: title, Attempt: n, PromptID: st.id,
 		Previous: st.previous, Entered: st.entered, Created: st.created, Folder: folder, Parts: parts,
-		Lenses: lerr == nil, FactoryRef: strings.TrimSpace(ref),
+		Lenses: lerr == nil, FactoryRef: strings.TrimSpace(ref), Skills: ss,
 	}
 	return st.path, writePrompt(st.path, prompt.RenderReview(in))
 }

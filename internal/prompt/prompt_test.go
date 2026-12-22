@@ -157,6 +157,11 @@ func (in Execute) tree() func(string) bool {
 	for _, f := range append(append([]string{".github/workflows/"}, in.Rules...), in.PRTemplate) {
 		files[filepath.Join(in.wt(), f)] = true
 	}
+	for _, s := range in.Skills {
+		if s.Path != "" {
+			files[filepath.Join(in.wt(), s.Path)] = true
+		}
+	}
 	if in.EarlierReview {
 		files[filepath.Join(in.wt(), "docs", "work", strconv.Itoa(in.ID), "review.md")] = true
 	}

@@ -110,6 +110,10 @@ func list(v any) ([]string, error) {
 	return names, nil
 }
 
+// Valid reports whether name has the shape of a skill's name, so that it is a
+// folder's name and never a path.
+func Valid(name string) bool { return nameRE.MatchString(name) }
+
 // known refuses a name with no SKILL.md under dir.
 func known(dir, name string) error {
 	p := filepath.Join(dir, name, "SKILL.md")
