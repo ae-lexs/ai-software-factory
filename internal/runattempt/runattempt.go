@@ -18,12 +18,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,6 +58,7 @@ child in a fresh session (factory#137, #82 D1, D2, D4, D10).
 Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
          [--stage execute|review --manifest FILE --run-started TIME]
          [--sandbox ROLE] [--deny-file FILE] [--session-id U | --resume U]
+       run-attempt.sh --help
   --prompt FILE    the stored compiled prompt; exactly one **Ran in session:**
                    line, whose value is the placeholder ` + "`<session id>`" + ` alone
   --overlay FILE   the stage's settings overlay (stages/overlays/<stage>.json):
@@ -104,6 +107,7 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
                    folder, / or home ($HOME or the account's), spelled through
                    /System/Volumes/Data, and a write root that is, holds or
                    sits in a denied one
+  --help           print this text (also -h and help), alone
 OUT/overlay.json, written for every attempt, is one file: the stage overlay,
 plus the sandbox block (--sandbox), plus the clock hook (the clock), plus a
 SessionStart hook that runs true, the canary (factory#192, below).
@@ -200,15 +204,29 @@ and managed settings; and the sandbox, which the check runs outside of. OUT's
 path can't hold " -", where Claude Code splits the prefix (exit 2).
 The prompt check and the session check (factory#215), after the pre-launch
 check and before the launch row, whoever called run-attempt: the prompt
-check (internal/prompt) refuses, exit 3 naming each problem, a prompt with an
-empty section or list item, a template comment, a placeholder (<text>, other
-than the one Ran in session placeholder), an absolute or home path outside
-the child's roots (DIR; with --sandbox reviewer also DIR's parent, the
-handed set), a relative path that leaves DIR, or a backticked command of two
-or more words that no Bash allow rule of the overlay gives. A quoted spec (the
-"> " lines of the ## Spec section) is the issue's own text and is not
-checked. Then run-attempt writes U into the prompt and runs factory
-session-check: for prompt-execute-<n>.md, --attempt MANIFEST U, MANIFEST the
+check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
+  - an empty section or list item, or a template comment;
+  - a placeholder (<text>, other than the one Ran in session placeholder);
+  - an absolute path outside the child's roots (DIR; with --sandbox reviewer
+    also DIR's parent, the handed set), a relative path that leaves them, or a
+    home path (from ~, ~name, $HOME or ${HOME});
+  - a path in backticks that DIR doesn't hold (or an absolute one that doesn't
+    exist), where a path is a name with no space that ends in a file extension
+    or a slash. The files the prompt tells a child to write, pr-body.md and
+    review.md, need not exist. The header (every line before the first "## "
+    heading) is not held to this, since it names the previous prompt; every
+    other rule covers it, but for its title line (a heading, below);
+  - a command in backticks that no Bash allow rule of the overlay gives: a
+    span of two or more words, or any command after the first in a chain
+    (&&, ||, ;, |), even of one word. Only a span or link whose first word is
+    a lower-case name, or a path to one, counts (after any NAME=value).
+Not checked: the frontmatter; a heading line outside a code fence; a code
+fence's opening and closing lines; and a quoted spec (the "> " lines of the
+## Spec section), which is the issue's own text. Not seen, among others: a
+missing path written in plain text, one with no extension and no trailing
+slash, or one inside a command; and a command outside backticks.
+Then run-attempt writes U into the prompt and runs factory session-check:
+for prompt-execute-<n>.md, --attempt MANIFEST U, MANIFEST the
 prompt folder's manifest.md (--manifest must name that file); for
 prompt-review-<n>.md, the next lower review prompt (or none) and U. A prompt
 of any other name is refused. A session check that fails puts the prompt back
@@ -345,14 +363,23 @@ var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-
 // clockOn reports whether the clock flags were given (all three or none).
 func (f flags) clockOn() bool { return f.stage != "" }
 
+// table is every flag parseFlags accepts, and the field each value goes to:
+// parseFlags refuses any other, so Flags reads the parser's own list.
+func (f *flags) table() map[string]*string {
+	return map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out,
+		"--sandbox": &f.sandbox, "--stage": &f.stage, "--manifest": &f.manifest, "--run-started": &f.runStarted,
+		"--deny-file": &f.denyFile, "--session-id": &f.sessionID, "--resume": &f.resume}
+}
+
+// Flags lists the flags run-attempt accepts, sorted (the help's test, #218).
+func Flags() []string { return slices.Sorted(maps.Keys(new(flags).table())) }
+
 // parseFlags reads the four required path flags, the optional --sandbox ROLE
 // (#51), and the clock's three (#138), which come all together or not at all;
 // each at most once, none empty.
 func parseFlags(args []string) (flags, error) {
 	var f flags
-	dst := map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out,
-		"--sandbox": &f.sandbox, "--stage": &f.stage, "--manifest": &f.manifest, "--run-started": &f.runStarted,
-		"--deny-file": &f.denyFile, "--session-id": &f.sessionID, "--resume": &f.resume}
+	dst := f.table()
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i += 2 {
 		p, ok := dst[args[i]]

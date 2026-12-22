@@ -3,8 +3,10 @@ package run
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +28,7 @@ const Help = `factory run: the serial loop over one phase's queue (factory#141, 
   factory run --phase N --minutes M [--agent-merge] OWNER/REPO
   factory run --phase N --dry-run OWNER/REPO
   factory run --render N --manifest FILE --out FILE [--phase N] OWNER/REPO
+  factory run --help
 --phase N      the Project Phase to run; the queue is factory queue --phase N
 --minutes M    the run clock, required, no default (D10): no attempt launches
                when the time left is below its stage's clock_minutes plus
@@ -35,13 +38,16 @@ const Help = `factory run: the serial loop over one phase's queue (factory#141, 
 --dry-run      list, in order, the items the run would pick, then those it
                skips and those it doesn't run; claims, launches and writes
                nothing
---render N     the dry render (#215): write to FILE the execute prompt the
-               run would hand item N's child, rendered from the manifest
-               FILE (anywhere; a branch it lacks is named and set there), the
-               issue and the repo's standards, in a fresh worktree under
+--render N     the dry render (#215): write to --out the execute prompt the
+               run would hand item N's child, rendered from the manifest,
+               the issue and the repo's standards, in a fresh worktree under
                FACTORY_SCRATCH_ROOT, and run the prompt check on it as
                run-attempt would; exit 0 when it passes, 3 when it doesn't.
                It launches, claims and stores nothing
+--manifest FILE  with --render: the manifest to render from (anywhere; a
+               branch it lacks is named and set there)
+--out FILE     with --render: where the prompt is written
+--help         print this text (also -h and help); the first argument only
 The loop (spec steps 1-7): origin/main must be green (merge-checks.sh
 --wait, at most 10 minutes), at the start and between items. Each queued item runs execute and
 review only (D1). Before each child the coordinator runs sync-check.sh and
@@ -62,14 +68,17 @@ from the issue, the branch (the manifest's; when null, repo-standards.sh
 branch-name from the title's type, set in the manifest; a title with no type
 is a refusal), the commands the stage overlay allows, the repo's rule files and
 pull request template that are in the worktree, the steps, and the stage
-rules inline, so the child reads only its worktree and its prompt. An
-execute prompt's attempt is the launches so far plus one, from the manifest; a
+rules inline, so the child needs nothing outside its worktree and its prompt.
+An execute prompt's attempt is the launches so far plus one, from the manifest; a
 newest prompt that was never launched (its Ran in session still the
 placeholder) is removed and its number used again. The execute child is
 launched with a copy of stages/overlays/execute.json that denies Read and Edit
-on the notes repo (FACTORY_NOTES_REPO, required) and the factory clone.
-run-attempt checks the
-prompt before the launch. After a child, the run records the manifest: its pr,
+on the notes repo (FACTORY_NOTES_REPO, required) and the factory clone. Nothing
+else holds the execute child to its worktree: its file tools can still reach
+other paths, the coordinator scratch included, and its Bash (git, make, gh) is
+not sandboxed.
+run-attempt checks the prompt before the launch (run-attempt --help lists what
+it refuses). After a child, the run records the manifest: its pr,
 when null, from the open pull request whose head is the branch, and a run
 (record) row with the head and the commits since main. Review: the D9 check, the handed set
 (factory review-folder, with the PR body's link check in checks/; it and
@@ -105,6 +114,16 @@ Exit 0 the queue ran out or the clock stopped the run; 1 stop-the-line; 2
 usage; 3 refused (config, queue read, report write).
 `
 
+// flagTable is every flag parse accepts, and whether it takes a value: parse
+// refuses any other, so what reads it (Flags) reads the parser's own list.
+var flagTable = map[string]bool{
+	"--phase": true, "--minutes": true, "--agent-merge": false, "--dry-run": false,
+	"--render": true, "--manifest": true, "--out": true,
+}
+
+// Flags lists the flags `factory run` accepts, sorted (the help's test, #218).
+func Flags() []string { return slices.Sorted(maps.Keys(flagTable)) }
+
 type args struct {
 	phase, repo        string
 	minutes            int
@@ -117,47 +136,42 @@ type args struct {
 func parse(a []string) (args, error) {
 	var r args
 	seen := map[string]bool{}
-	for i := 0; i < len(a); i++ {
-		k := a[i]
+	for len(a) > 0 {
+		k := a[0]
+		a = a[1:]
 		if seen[k] {
 			return r, fmt.Errorf("%s given twice", k)
 		}
 		seen[k] = true
+		takes, known := flagTable[k]
+		if !known {
+			if strings.HasPrefix(k, "-") || r.repo != "" {
+				return r, fmt.Errorf("unexpected %q", k)
+			}
+			r.repo = k
+			continue
+		}
+		v := ""
+		if takes {
+			if len(a) == 0 || a[0] == "" {
+				return r, fmt.Errorf("%s needs a value", k)
+			}
+			v, a = a[0], a[1:]
+		}
 		switch k {
-		case "--render", "--manifest", "--out":
-			if i+1 >= len(a) {
-				return r, fmt.Errorf("%s needs a value", k)
+		case "--manifest":
+			r.manifest = v
+		case "--out":
+			r.out = v
+		case "--render":
+			n, err := strconv.Atoi(v)
+			if err != nil || n <= 0 {
+				return r, fmt.Errorf("--render %q is not an issue number", v)
 			}
-			i++
-			v := a[i] //nolint:gosec // G602: i < len(a), checked above
-			if v == "" {
-				return r, fmt.Errorf("%s needs a value", k)
-			}
-			switch k {
-			case "--manifest":
-				r.manifest = v
-			case "--out":
-				r.out = v
-			default:
-				n, err := strconv.Atoi(v)
-				if err != nil || n <= 0 {
-					return r, fmt.Errorf("--render %q is not an issue number", v)
-				}
-				r.render = n
-			}
-		case "--phase", "--minutes":
-			if i+1 >= len(a) {
-				return r, fmt.Errorf("%s needs a value", k)
-			}
-			i++
-			v := a[i] //nolint:gosec // G602: i < len(a), checked above
-			if v == "" {
-				return r, fmt.Errorf("%s needs a value", k)
-			}
-			if k == "--phase" {
-				r.phase = v
-				continue
-			}
+			r.render = n
+		case "--phase":
+			r.phase = v
+		case "--minutes":
 			n, err := strconv.Atoi(v)
 			if err != nil || n <= 0 {
 				return r, fmt.Errorf("--minutes %q is not a positive whole number", v)
@@ -168,10 +182,7 @@ func parse(a []string) (args, error) {
 		case "--dry-run":
 			r.dryRun = true
 		default:
-			if strings.HasPrefix(k, "-") || r.repo != "" {
-				return r, fmt.Errorf("unexpected %q", k)
-			}
-			r.repo = k
+			return r, fmt.Errorf("%s is in the flag table and parse doesn't read it", k)
 		}
 	}
 	if r.render != 0 || r.manifest != "" || r.out != "" {

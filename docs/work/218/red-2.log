@@ -1,0 +1,19 @@
+# go test -count=1 -run HelpSaysWhat ./internal/runattempt (attempt 2's rows, the help as on fa68d69)
+--- FAIL: TestHelpSaysWhatThePromptCheckDoes (0.00s)
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_code_fence's_opening_line (0.00s)
+        help218_test.go:53: the help doesn't say "a code fence's opening and closing lines"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_span_that_is_no_command (0.00s)
+        help218_test.go:53: the help doesn't say "whose first word is a lower-case name, or a path to one"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/the_title_line (0.00s)
+        help218_test.go:53: the help doesn't say "a heading line outside a code fence"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_heading_in_a_code_fence (0.00s)
+        help218_test.go:53: the help doesn't say "a heading line outside a code fence"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/another_home (0.00s)
+        help218_test.go:53: the help doesn't say "a home path (from ~, ~name, $HOME or ${HOME})"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/${HOME} (0.00s)
+        help218_test.go:53: the help doesn't say "a home path (from ~, ~name, $HOME or ${HOME})"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_heading_line (0.00s)
+        help218_test.go:53: the help doesn't say "a heading line outside a code fence"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/runattempt	2.561s
+FAIL
