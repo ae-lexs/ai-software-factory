@@ -59,6 +59,22 @@ func TestPromptNamesASkillInTheTreeByPath(t *testing.T) {
 	}
 }
 
+// A copy in the tree with nothing in it is not a skill (K1).
+func TestPromptRefusesAnEmptySkillInTheTree(t *testing.T) {
+	e, it, _ := fixture215b(t, "test: fuzz the parser", br201)
+	pushAside(t, e, "skills/go/SKILL.md")
+	in, err := e.executeInputs(it)
+	if err != nil || len(in.Skills) != 1 || in.Skills[0].Path == "" {
+		t.Fatalf("setup: %v %v", in.Skills, err)
+	}
+	if err = os.WriteFile(filepath.Join(e.worktrees[it.ID], "skills", "go", "SKILL.md"), []byte("\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.executeInputs(it); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Errorf("an empty skill in the tree: %v", err)
+	}
+}
+
 // The item's labels and its spec add skills; one neither the factory nor the
 // tree has is refused: by the render for a label, by the check for the spec.
 func TestPromptSkillsFromLabelsAndSpec(t *testing.T) {

@@ -1,0 +1,6 @@
+$ go test ./internal/run -run EmptySkill
+--- FAIL: TestPromptRefusesAnEmptySkillInTheTree (1.20s)
+    skills222_test.go:74: an empty skill in the tree: <nil>
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	1.383s
+FAIL
