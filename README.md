@@ -70,7 +70,7 @@ These principles are drafted from the project brief. Where they differ, the [des
 
 ## License
 
-[Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE). The copied handbook chapters in [`third_party/go-senior-level-handbook/`](third_party/go-senior-level-handbook/SOURCE.md) are under the MIT License.
 
 ## Changelog
 
