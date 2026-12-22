@@ -30,8 +30,9 @@ runners:
 # Each repo has its own tracker Project, found from the repo's links (scripts/tracker-gh.sh).
 # Local paths (work roots, clones) are never here: scripts/factory-config.sh.
 # standards: the repo's own conventions (#76, docs/design/STANDARDS.md): where they
-# live, the branch pattern, commit style, PR and issue templates, and whether a
-# red commit may sit on a branch. One-line values only; read through
+# live, the branch pattern, commit style, PR and issue templates, whether a
+# red commit may sit on a branch, and the factory skills the repo's work loads
+# (skills, #149; each a skills/<name>/ here). One-line values only; read through
 # scripts/repo-standards.sh, which refuses a missing block or key, an unknown key,
 # a multi-line value and a YAML anchor or alias.
 repos:
@@ -44,6 +45,7 @@ repos:
       pr_template: .github/pull_request_template.md   # D3: five headings; pr-body-check on RMP main
       issue_template: templates/ticket.md   # RMP has none; the factory's applies
       red_commit: allowed-on-branch     # Q3: squash-only keeps it off main
+      skills: [go]                      # #149: its own docs/standards/GO.md wins where it differs
   ae-lexs/ai-software-factory:
     merge: pull-request   # #105: main takes changes through pull requests; gate-check.sh stays execute's evidence (#123)
     gate: [install, test, lint, go, scan]   # scripts/gate-check.sh runs these on a clean worktree of the SHA (#71); install builds bin/factory first (#134)
@@ -54,6 +56,7 @@ repos:
       pr_template: templates/pr.md
       issue_template: templates/ticket.md
       red_commit: allowed-on-branch
+      skills: [go]
   ae-lexs/factory-fixture:
     merge: pull-request   # #201 (c): the factory's canary, a real run before each new factory version is installed; no gate, like RMP (#204)
     standards:
@@ -63,6 +66,7 @@ repos:
       pr_template: .github/pull_request_template.md
       issue_template: templates/ticket.md   # the fixture has none; the factory's applies
       red_commit: allowed-on-branch
+      skills: [repo-standards]   # no Go code in the fixture; an empty list is refused (#149)
 
 # Triggers that start work without a person: events, schedules, deploys.
 automations:
@@ -172,4 +176,4 @@ run:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.24.1
+    version: 0.25.0

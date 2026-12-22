@@ -27,7 +27,7 @@
 - Review lenses: [`standards/review-lenses.md`](../standards/review-lenses.md). Every lens is applied to the diff; a hit is a finding at the lens's severity.
 
 ## Skills
-- None yet.
+- **The repo's skills** (#149): each name `scripts/repo-standards.sh OWNER/REPO skills` prints; load `skills/<name>/SKILL.md` and follow its review process. For [`go`](../skills/go/SKILL.md) that is lens L4 ([`standards/review-lenses.md`](../standards/review-lenses.md)): a broken invariant is an important finding, a departure from guidance nice-to-have. A reviewer child reads them in its handed set, under `head/`, so only when the repo under review holds them; the factory's own does.
 
 ## Permissions
 - **Read-only** toward code.
@@ -97,6 +97,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | Skills: load each skill the repo's `standards:` block lists; the Go skill is lens L4 (#149). |
 | 2026-12-19 | Inputs: the pull request on a head green except the late checks (#207 review 1 F2). |
 | 2026-12-14 | Agent merge: every check green, the late checks included; execute's wait may pass with `test-macos` still pending, the merge waits for it (orchestrator, 2026-12-14, #207). |
 | 2026-12-14 | Permissions: inside `factory run` the review commit sits on the reviewed head, and the agent merge refuses a head that moved after the review (factory#201, #141 review 2 N1). |

@@ -46,10 +46,23 @@ The key type it is proven for is `*rsa.PrivateKey`. `*ecdsa` and `*ecdh` keys al
 
 **Promotion to a check:** partly done. The deny rules and the sandbox are the structural part (`factory review-folder`, `run-attempt --sandbox reviewer`); what was relied on needs judgement, so this part stays a lens.
 
+## L4. Go that breaks a rule of the Go skill
+
+**Look for:** in a diff that holds Go code, in a repo whose `standards:` block lists the `go` skill, a broken rule of [`skills/go/SKILL.md`](../skills/go/SKILL.md). Follow the skill's review process: the repo's own Go sources first, then its `.golangci.yml`, then each rule as a lens.
+
+**Why:** agents applied the Go handbook from memory, and nothing recorded where a rule came from (ae-lexs/ai-software-factory#149). Each rule now has an ID and a source at a pinned commit, so a finding can be checked by whoever reads it.
+
+**Accept instead:** code that follows the rule; code that follows the repo's own rule where the two differ; or a recorded departure, `// go-skill: <ID>: <reason>` in the code or the same line in the PR body, whose reason holds. The review judges the reason, not just the rule. An unexplained departure is the finding.
+
+**Severity:** a broken invariant is important; a departure from guidance is nice-to-have. The skill's tables give each rule's kind. The finding names the rule's ID.
+
+**Promotion to a check:** partly done. The rules a linter or the compiler can check are under the skill's *Checked by*, with the config line. The rest need judgement, so they stay a lens.
+
 ## Changelog
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | v0.4. L4: Go that breaks a rule of the Go skill (ae-lexs/ai-software-factory#149). |
 | 2026-11-29 | v0.1. Created with L1 (generic equality on crypto key types), from ae-lexs/realtime-messaging-platform#50 (Alexis: a review rubric item, or a lint check if cheap). |
 | 2026-12-05 | v0.2. L2: a PR claim without a link to its source (ae-lexs/ai-software-factory#76, D5; the link count itself is realtime-messaging-platform#84). |
 | 2026-12-12 | v0.3. L3: reading outside the handed set (ae-lexs/ai-software-factory#140, D4). |
