@@ -1,0 +1,39 @@
+# go test -count=1 -run 'Help|FlagProblems|FlagTable|MainUsage|RenderArgs' ./cmd/factory ./internal/run ./internal/runattempt (help texts as on main 16944ea)
+--- FAIL: TestHelpNamesTheFlags (0.00s)
+    --- FAIL: TestHelpNamesTheFlags/run (0.00s)
+        help218_test.go:99: the entries lacks --help
+        help218_test.go:99: the entries lacks --manifest
+        help218_test.go:99: the entries lacks --out
+        help218_test.go:99: the synopsis lacks --help
+    --- FAIL: TestHelpNamesTheFlags/run-attempt (0.00s)
+        help218_test.go:99: the entries lacks --help
+        help218_test.go:99: the synopsis lacks --help
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/cmd/factory	0.364s
+ok  	github.com/ae-lexs/ai-software-factory/internal/run	0.248s
+--- FAIL: TestHelpSaysWhatThePromptCheckDoes (0.00s)
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_path_with_no_extension (0.00s)
+        help218_test.go:44: the help doesn't say "with no extension and no trailing slash"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_home_path_in_the_header (0.00s)
+        help218_test.go:44: the help doesn't say "every other rule covers it"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_folder_the_tree_lacks (0.00s)
+        help218_test.go:44: the help doesn't say "ends in a file extension or a slash"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_path_inside_a_command (0.00s)
+        help218_test.go:44: the help doesn't say "inside a command"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/the_header's_fields (0.00s)
+        help218_test.go:44: the help doesn't say "The header (every line before the first \"## \" heading) is not held to this"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_path_the_tree_lacks (0.00s)
+        help218_test.go:44: the help doesn't say "a path in backticks that DIR doesn't hold"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_path_the_tree_holds (0.00s)
+        help218_test.go:44: the help doesn't say "a path in backticks that DIR doesn't hold"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_one-word_link_after_the_first (0.00s)
+        help218_test.go:44: the help doesn't say "any command after the first in a chain (&&, ||, ;, |), even of one word"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_one-word_span (0.00s)
+        help218_test.go:44: the help doesn't say "a span of two or more words"
+    --- FAIL: TestHelpSaysWhatThePromptCheckDoes/a_path_in_plain_text (0.00s)
+        help218_test.go:44: the help doesn't say "in plain text"
+    help218_test.go:50: pr-body.md: the check gives []; in the help: false
+    help218_test.go:50: review.md: the check gives []; in the help: false
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/runattempt	0.143s
+FAIL

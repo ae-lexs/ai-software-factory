@@ -3,8 +3,10 @@ package run
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -105,6 +107,16 @@ Exit 0 the queue ran out or the clock stopped the run; 1 stop-the-line; 2
 usage; 3 refused (config, queue read, report write).
 `
 
+// flagTable is every flag parse accepts, and whether it takes a value: parse
+// refuses any other, so what reads it (Flags) reads the parser's own list.
+var flagTable = map[string]bool{
+	"--phase": true, "--minutes": true, "--agent-merge": false, "--dry-run": false,
+	"--render": true, "--manifest": true, "--out": true,
+}
+
+// Flags lists the flags `factory run` accepts, sorted (the help's test, #218).
+func Flags() []string { return slices.Sorted(maps.Keys(flagTable)) }
+
 type args struct {
 	phase, repo        string
 	minutes            int
@@ -123,41 +135,36 @@ func parse(a []string) (args, error) {
 			return r, fmt.Errorf("%s given twice", k)
 		}
 		seen[k] = true
+		takes, known := flagTable[k]
+		if !known {
+			if strings.HasPrefix(k, "-") || r.repo != "" {
+				return r, fmt.Errorf("unexpected %q", k)
+			}
+			r.repo = k
+			continue
+		}
+		v := ""
+		if takes {
+			if i+1 >= len(a) || a[i+1] == "" {
+				return r, fmt.Errorf("%s needs a value", k)
+			}
+			i++
+			v = a[i]
+		}
 		switch k {
-		case "--render", "--manifest", "--out":
-			if i+1 >= len(a) {
-				return r, fmt.Errorf("%s needs a value", k)
+		case "--manifest":
+			r.manifest = v
+		case "--out":
+			r.out = v
+		case "--render":
+			n, err := strconv.Atoi(v)
+			if err != nil || n <= 0 {
+				return r, fmt.Errorf("--render %q is not an issue number", v)
 			}
-			i++
-			v := a[i] //nolint:gosec // G602: i < len(a), checked above
-			if v == "" {
-				return r, fmt.Errorf("%s needs a value", k)
-			}
-			switch k {
-			case "--manifest":
-				r.manifest = v
-			case "--out":
-				r.out = v
-			default:
-				n, err := strconv.Atoi(v)
-				if err != nil || n <= 0 {
-					return r, fmt.Errorf("--render %q is not an issue number", v)
-				}
-				r.render = n
-			}
-		case "--phase", "--minutes":
-			if i+1 >= len(a) {
-				return r, fmt.Errorf("%s needs a value", k)
-			}
-			i++
-			v := a[i] //nolint:gosec // G602: i < len(a), checked above
-			if v == "" {
-				return r, fmt.Errorf("%s needs a value", k)
-			}
-			if k == "--phase" {
-				r.phase = v
-				continue
-			}
+			r.render = n
+		case "--phase":
+			r.phase = v
+		case "--minutes":
 			n, err := strconv.Atoi(v)
 			if err != nil || n <= 0 {
 				return r, fmt.Errorf("--minutes %q is not a positive whole number", v)
@@ -168,10 +175,7 @@ func parse(a []string) (args, error) {
 		case "--dry-run":
 			r.dryRun = true
 		default:
-			if strings.HasPrefix(k, "-") || r.repo != "" {
-				return r, fmt.Errorf("unexpected %q", k)
-			}
-			r.repo = k
+			return r, fmt.Errorf("%s is in the flag table and parse doesn't read it", k)
 		}
 	}
 	if r.render != 0 || r.manifest != "" || r.out != "" {

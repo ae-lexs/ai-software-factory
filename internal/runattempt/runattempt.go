@@ -18,12 +18,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -345,14 +347,23 @@ var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-
 // clockOn reports whether the clock flags were given (all three or none).
 func (f flags) clockOn() bool { return f.stage != "" }
 
+// table is every flag parseFlags accepts, and the field each value goes to:
+// parseFlags refuses any other, so Flags reads the parser's own list.
+func (f *flags) table() map[string]*string {
+	return map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out,
+		"--sandbox": &f.sandbox, "--stage": &f.stage, "--manifest": &f.manifest, "--run-started": &f.runStarted,
+		"--deny-file": &f.denyFile, "--session-id": &f.sessionID, "--resume": &f.resume}
+}
+
+// Flags lists the flags run-attempt accepts, sorted (the help's test, #218).
+func Flags() []string { return slices.Sorted(maps.Keys(new(flags).table())) }
+
 // parseFlags reads the four required path flags, the optional --sandbox ROLE
 // (#51), and the clock's three (#138), which come all together or not at all;
 // each at most once, none empty.
 func parseFlags(args []string) (flags, error) {
 	var f flags
-	dst := map[string]*string{"--prompt": &f.prompt, "--overlay": &f.overlay, "--workdir": &f.workdir, "--out": &f.out,
-		"--sandbox": &f.sandbox, "--stage": &f.stage, "--manifest": &f.manifest, "--run-started": &f.runStarted,
-		"--deny-file": &f.denyFile, "--session-id": &f.sessionID, "--resume": &f.resume}
+	dst := f.table()
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i += 2 {
 		p, ok := dst[args[i]]
