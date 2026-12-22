@@ -47,6 +47,9 @@ func fixture215b(t *testing.T, title, branch string) (*Exec, Item, string) {
 	if err = os.WriteFile(filepath.Join(e.Clone, "stages", "overlays", "execute.json"), overlay, 0o600); err != nil { //nolint:gosec // G703: the test's own clone
 		t.Fatal(err)
 	}
+	if err = os.CopyFS(filepath.Join(e.Clone, "skills"), os.DirFS(filepath.Join("..", "..", "skills"))); err != nil {
+		t.Fatal(err)
+	}
 	g(t, e.Clone, "init", "-q", "-b", "main")
 	commitFile(t, e.Clone, "factory.yaml", "x: 1\n")
 	pushAside(t, e, "CONTRIBUTING.md")
@@ -72,6 +75,7 @@ esac
 case "$1 $2" in
 "o/r sources") echo "[CONTRIBUTING.md, docs/missing.md]";;
 "o/r pr_template") echo ".github/pull_request_template.md";;
+"o/r skills") echo go;;
 "branch-name o/r") echo "$4/$3-from-the-standard"; echo "branch-name $*" >> ` + rec + `;;
 *) exit 2;;
 esac

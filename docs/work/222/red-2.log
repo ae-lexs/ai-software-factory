@@ -1,0 +1,80 @@
+$ go test ./internal/skills ./internal/prompt -run "Named|Skill" -count=1
+--- FAIL: TestNamed (0.00s)
+    --- FAIL: TestNamed/a_path_to_its_file (0.00s)
+        named_test.go:37: Named = [], want [go]
+    --- FAIL: TestNamed/a_path_to_a_folder_under_it (0.00s)
+        named_test.go:37: Named = [], want [go]
+    --- FAIL: TestNamed/a_bare_folder,_a_full_stop_after_it (0.00s)
+        named_test.go:37: Named = [], want [repo-standards]
+    --- FAIL: TestNamed/from_the_tree's_top (0.00s)
+        named_test.go:37: Named = [], want [go]
+    --- FAIL: TestNamed/another_case (0.00s)
+        named_test.go:37: Named = [], want [go]
+    --- FAIL: TestNamed/a_link's_text,_not_its_address (0.00s)
+        named_test.go:37: Named = [], want [go]
+    --- FAIL: TestNamed/the_name,_then_the_word (0.00s)
+        named_test.go:37: Named = [], want [go]
+    --- FAIL: TestNamed/the_word,_then_the_name (0.00s)
+        named_test.go:37: Named = [], want [go]
+    --- FAIL: TestNamed/over_a_line's_end (0.00s)
+        named_test.go:37: Named = [], want [go]
+    --- FAIL: TestNamed/in_bold (0.00s)
+        named_test.go:37: Named = [], want [go]
+    --- FAIL: TestNamed/two,_once_each,_sorted (0.00s)
+        named_test.go:37: Named = [], want [concurrency go]
+    --- FAIL: TestNamed/a_new_skill,_declared (0.00s)
+        named_test.go:37: Named = [], want [go]
+    --- FAIL: TestNamed/new_in_prose_declares_nothing (0.00s)
+        named_test.go:37: Named = [], want [concurrency]
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skills	0.213s
+--- FAIL: TestRenderSkills (0.00s)
+    --- FAIL: TestRenderSkills/execute-factory-skills.golden (0.00s)
+        skills222_test.go:37: open testdata/execute-factory-skills.golden: no such file or directory (run go test ./internal/prompt -update to write it)
+    --- FAIL: TestRenderSkills/execute-rmp-skills.golden (0.00s)
+        skills222_test.go:37: open testdata/execute-rmp-skills.golden: no such file or directory (run go test ./internal/prompt -update to write it)
+    skills222_test.go:46: the skill's line "---" isn't in the prompt
+    skills222_test.go:46: the skill's line "name: go" isn't in the prompt
+    skills222_test.go:46: the skill's line "---" isn't in the prompt
+    skills222_test.go:46: the skill's line "# go" isn't in the prompt
+    skills222_test.go:46: the skill's line "## Rules" isn't in the prompt
+    skills222_test.go:46: the skill's line "| G-ERR-1 | Handle an error or return it. |" isn't in the prompt
+    skills222_test.go:46: the skill's line "Run `scripts/repo-standards.sh OWNER/REPO sources`; see <the reason> and /etc/passwd." isn't in the prompt
+    skills222_test.go:50: the factory item's prompt doesn't name the path, or gives a skill the spec names as a process to follow
+    skills222_test.go:53: an item with no skill doesn't say so
+--- FAIL: TestRenderReviewSkills (0.00s)
+    skills222_test.go:61: open testdata/review-skills.golden: no such file or directory (run go test ./internal/prompt -update to write it)
+--- FAIL: TestCheckRefusesASkillNotRendered (0.01s)
+    skills222_test.go:84: want a skill refusal holding "go"; got []
+    skills222_test.go:87: want a skill refusal holding "concurrency"; got []
+    skills222_test.go:95: want a skill refusal holding "neither"; got []
+    skills222_test.go:100: want a skill refusal holding "concurrency"; got []
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/prompt	0.383s
+FAIL
+
+$ go test ./internal/run -run Skill -count=1
+--- FAIL: TestPromptCarriesTheReposSkillAsText (1.34s)
+    skills222_test.go:47: the Go skill's line "---" isn't in the prompt
+--- FAIL: TestPromptNamesASkillInTheTreeByPath (1.80s)
+    skills222_test.go:58: want the path and no text; problems []
+--- FAIL: TestPromptSkillsFromLabelsAndSpec (3.72s)
+    skills222_test.go:75: the skill go is missing or out of order (at -1, after -1)
+    skills222_test.go:75: the skill repo-standards is missing or out of order (at -1, after -1)
+    skills222_test.go:75: the skill factory-new is missing or out of order (at -1, after -1)
+    skills222_test.go:82: a spec naming an unknown skill: []
+    skills222_test.go:87: a label naming an unknown skill: <nil>
+--- FAIL: TestPromptSkillsFailClosed (3.88s)
+    skills222_test.go:102: an unreadable skills list rendered a prompt
+    skills222_test.go:109: an empty skill: <nil>
+    skills222_test.go:117: unreadable labels: <nil>
+--- FAIL: TestReviewPromptCarriesTheSkills (1.20s)
+    --- FAIL: TestReviewPromptCarriesTheSkills/not_in_the_head (0.38s)
+        skills222_test.go:153: the skill's text in the prompt: false, want true
+    --- FAIL: TestReviewPromptCarriesTheSkills/the_factory's_own (0.04s)
+        skills222_test.go:156: the skill's path in the prompt: false
+    --- FAIL: TestReviewPromptCarriesTheSkills/changed_by_the_head (0.03s)
+        skills222_test.go:153: the skill's text in the prompt: false, want true
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	12.483s
+FAIL

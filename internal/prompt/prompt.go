@@ -49,6 +49,16 @@ type Execute struct {
 	// EarlierReview: the tree holds docs/work/<id>/review.md, and only then
 	// does the prompt name it (review 1 F1: every path named is in the tree).
 	EarlierReview bool
+	Skills        []Skill // the factory skills that apply to the item (#222)
+}
+
+// Skill is one factory skill a prompt carries: Path when the child's tree
+// holds it, else Text, the whole SKILL.md.
+type Skill struct {
+	Name     string
+	Path     string
+	Text     string
+	FromSpec bool // only the spec names it: neither the repo nor a label lists it
 }
 
 // Review is what a review prompt is rendered from.
@@ -66,6 +76,7 @@ type Review struct {
 	Parts       []string // the parts of the handed set that are there (spec.md, head/, ...)
 	Lenses      bool     // head/standards/review-lenses.md is in the handed set
 	FactoryRef  string
+	Skills      []Skill // as Execute's; a Path is absolute, under Folder
 }
 
 const factoryURL = "https://github.com/ae-lexs/ai-software-factory/blob/"
