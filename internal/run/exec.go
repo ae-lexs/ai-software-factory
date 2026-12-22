@@ -233,8 +233,20 @@ func (e *Exec) worktree(it Item) (string, error) {
 		return "", err
 	}
 	base := "origin/main"
-	if _, _, code, _ := sh(e.RepoDir, "git", "fetch", "-q", "origin", br); code == 0 {
+	// Only "no such branch on origin" (ls-remote's exit 2) starts from main. Any
+	// other failure, a call at its limit too, is an error: attempt 2 on main
+	// would lose the branch's work (#218).
+	_, errs, code, err := sh(e.RepoDir, "git", "ls-remote", "--exit-code", "origin", "refs/heads/"+br)
+	switch {
+	case err != nil:
+		return "", err
+	case code == 0:
+		if _, err = must(e.RepoDir, "git", "fetch", "-q", "origin", br); err != nil {
+			return "", err
+		}
 		base = "origin/" + br
+	case code != 2:
+		return "", fmt.Errorf("git ls-remote: exit %d: %s", code, strings.TrimSpace(errs))
 	}
 	w := filepath.Join(e.Scratch, strconv.Itoa(it.ID), "wt")
 	if _, err := must(e.RepoDir, "git", "worktree", "add", "-q", "--detach", w, base); err != nil {
