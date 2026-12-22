@@ -176,4 +176,4 @@ run:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.27.0
+    version: 0.28.0
