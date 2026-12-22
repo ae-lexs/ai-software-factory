@@ -67,6 +67,7 @@ func TestCheckPassesALinkThatIsOnlyAReference(t *testing.T) {
 		"the next sentence":        "Read the config. Decided in [#79](" + handbook + ").",
 		"a references section":     "## References\n\n- Source: " + handbook + "\n- Read [the handbook](" + handbook + ")",
 		"a code fence":             "```\nSource: " + handbook + "\n```",
+		"a file of the repo's own": "The title must follow [L378](https://github.com/ae-lexs/realtime-messaging-platform/blob/d4266a8/third_party/handbook#L378-L386).",
 		"a source in the tree":     "- **Source:** the handbook ([repo](" + handbook + ")), copied to `third_party/handbook/`.",
 		"a reading, with its copy": "Read [the handbook](" + handbook + "), at `third_party/handbook/`.",
 	} {
@@ -75,5 +76,18 @@ func TestCheckPassesALinkThatIsOnlyAReference(t *testing.T) {
 				t.Errorf("refused: %v", ps)
 			}
 		})
+	}
+}
+
+// Another repo's file, or one of its own that the tree lacks, isn't there to read.
+func TestCheckRefusesAFileTheTreeLacks(t *testing.T) {
+	for _, u := range []string{
+		"https://github.com/ae-lexs/other/blob/main/third_party/handbook",
+		"https://github.com/ae-lexs/realtime-messaging-platform/blob/main/third_party/other.md",
+		"https://github.com/ae-lexs/realtime-messaging-platform/blob/main",
+	} {
+		if _, ps := sourceProblems("Read [it](" + u + ") first."); len(ps) != 1 {
+			t.Errorf("%s: %v", u, ps)
+		}
 	}
 }

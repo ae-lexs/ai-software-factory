@@ -9,8 +9,9 @@
 //
 // Check is the pre-launch prompt check: it refuses a prompt with an empty
 // section or a placeholder, one that names a path outside the child's roots,
-// one that asks for a command outside the child's allow list, and one whose
-// spec names a skill the prompt doesn't carry (#222). Those rules skip the
+// one that asks for a command outside the child's allow list, one whose spec
+// names a skill the prompt doesn't carry (#222), and one whose spec sends the
+// child to a URL, which it can't open (#218). Every other rule skips the
 // quoted spec, the issue's own text, and a skill's quoted text, the factory's
 // SKILL.md: data the child reads, not orders the coordinator gives.
 package prompt
@@ -341,7 +342,7 @@ func suffix(p string) string {
 // Problem is one thing the check refuses.
 type Problem struct {
 	Line int
-	Rule string // empty-section, placeholder, comment, path, command, skill
+	Rule string // empty-section, placeholder, comment, path, command, skill, source
 	Text string
 }
 
@@ -369,6 +370,7 @@ var (
 	headingRE   = regexp.MustCompile(`^#{1,6} `)
 	emptyItemRE = regexp.MustCompile(`^\s*(?:[-*+]|[0-9]+[.)])\s*$`)
 	skillRE     = regexp.MustCompile("^- \\*\\*Skill:\\*\\* `([a-z0-9-]+)`")
+	issueRE     = regexp.MustCompile(`^The issue, https://github\.com/([^/\s]+/[^/\s]+)/issues/[0-9]+`)
 	markerRE    = regexp.MustCompile(`^\s*(?:[-*+]|[0-9]+[.)])\s+`)
 	// A placeholder is <text> starting with a letter, not an autolink.
 	placeRE = regexp.MustCompile(`<([A-Za-z][^<>\n]*)>`)
@@ -421,6 +423,8 @@ func Check(text string, o Opts) []Problem {
 	// are those whose path or text is there too. The spec is unquoted into
 	// spec, for the names in it.
 	var spec strings.Builder
+	specRepo := ""      // the issue's repo, from the line above the quoted spec
+	var specLines []int // the prompt line of each line in spec
 	specAt, listed, given, cur := 0, map[string]int{}, map[string]bool{}, ""
 	inComment, inFence, placeholderSeen := false, false, false
 	for i := start; i < len(lines); i++ {
@@ -445,10 +449,14 @@ func Check(text string, o Opts) []Problem {
 			case section == "Spec":
 				specAt = sectionAt
 				spec.WriteString(text + "\n")
+				specLines = append(specLines, i)
 			case cur != "" && strings.TrimSpace(text) != "":
 				given[cur] = true
 			}
 			continue
+		}
+		if m := issueRE.FindStringSubmatch(l); section == "Spec" && m != nil && specRepo == "" {
+			specRepo = m[1]
 		}
 		if m := skillRE.FindStringSubmatch(l); section == "Skills" && m != nil {
 			cur = m[1]
@@ -529,8 +537,20 @@ func Check(text string, o Opts) []Problem {
 			add(specAt, "skill", "the spec names the skill %s, which this prompt doesn't carry: the factory has no skills/%s/SKILL.md, and neither has the child's tree; if the item creates it, the issue says so on a line \"New skill: `%s`\"; if it means no skill of the factory's, reword the issue", n, n, n)
 		}
 	}
+	for _, s := range sources(spec.String(), specRepo, o) {
+		add(specLines[s.line], "source", "%s is a source the spec sends the child to, and the child can't open a URL: put a copy in the repo and name its path in backticks on that line, or, if it is only a reference, put it under a References heading", s.url)
+	}
 	slices.SortStableFunc(ps, func(a, b Problem) int { return a.Line - b.Line })
 	return ps
+}
+
+// exists is Exists, or a stat.
+func (o Opts) exists(p string) bool {
+	if o.Exists != nil {
+		return o.Exists(p)
+	}
+	_, err := os.Stat(p) //nolint:gosec // G703: a stat, to refuse a path the child's tree lacks
+	return err == nil
 }
 
 // missing is why the backticked span s names a path the child's tree
@@ -550,11 +570,7 @@ func missing(s string, o Opts) string {
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(o.Roots[0], p)
 	}
-	exists := o.Exists
-	if exists == nil {
-		exists = func(p string) bool { _, err := os.Stat(p); return err == nil } //nolint:gosec // G703: a stat, to refuse a path the child's tree lacks
-	}
-	if exists(p) {
+	if o.exists(p) {
 		return ""
 	}
 	return fmt.Sprintf("%s is not in the child's tree (%s)", s, o.Roots[0])

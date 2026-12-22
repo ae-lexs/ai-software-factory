@@ -212,6 +212,13 @@ check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
     skills/NAME (in the factory's own URLs too), or by names in backticks, one
     or a list, beside the word skill or skills; the names in backticks that
     open a line "New skill:" are ones the item creates;
+  - a URL its spec sends the child to, which it can't open (factory#218): any
+    on a line labelled Source or Sources, or one that is the object of a
+    reading instruction ("Read [x](URL)", "then open URL"). Any other link is
+    a reference and passes, as does one under a References, Links, Related or
+    Changelog heading, in a code fence, or on a line that names in backticks
+    the copy the tree holds, and one to a file of the item's repo that the
+    tree holds;
   - a placeholder (<text>, other than the one Ran in session placeholder);
   - an absolute path outside the child's roots (DIR; with --sandbox reviewer
     also DIR's parent, the handed set), a relative path that leaves them, or a
@@ -228,7 +235,8 @@ check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
     a lower-case name, or a path to one, counts (after any NAME=value).
 Not checked: the frontmatter; a heading line outside a code fence; a code
 fence's opening and closing lines; and a quoted spec (the "> " lines of the
-## Spec section), which is the issue's own text. Not seen, among others: a
+## Spec section), which is the issue's own text, but for the skills it names
+and the URLs it sends the child to. Not seen, among others: a
 missing path written in plain text, one with no extension and no trailing
 slash, or one inside a command; and a command outside backticks.
 Then run-attempt writes U into the prompt and runs factory session-check:
