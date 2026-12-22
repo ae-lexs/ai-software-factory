@@ -47,7 +47,11 @@ type Exec struct {
 	// AgentMerge is the run's --agent-merge, carried in every row and
 	// comment the loop writes itself (D8).
 	AgentMerge bool
-	Load       func() (queue.Result, error)
+	// AgentName and AgentEmail are the agent account's identity, from the
+	// local config (config.AgentIdentity): the review commit's author and
+	// committer (#222).
+	AgentName, AgentEmail string
+	Load                  func() (queue.Result, error)
 
 	worktrees map[int]string
 }

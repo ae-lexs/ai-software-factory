@@ -21,11 +21,15 @@ trap 'rm -rf "${T}"' EXIT
 printf '#!/usr/bin/env bash\nexit 0\n' >"${T}/tracker-stub"; chmod +x "${T}/tracker-stub"; export FACTORY_TRACKER="${T}/tracker-stub"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+# gate-check.sh checks who committed (#222): the fixtures commit as this agent account.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+printf 'FACTORY_REPOS=()\nFACTORY_AGENT_ACCOUNT=t\nFACTORY_COMMIT_IDENTITIES=t@users.noreply.github.com\n' >"${T}/gate-config"
+export FACTORY_CONFIG="${T}/gate-config"
 G="${HERE}/gate-check.sh"
 pass=0; fail=0
 ok()  { pass=$((pass+1)); }
 bad() { fail=$((fail+1)); echo "FAIL $*"; }
-g() { git -c user.name=t -c user.email=t@example.invalid -c init.defaultBranch=main "$@"; }
+g() { git -c user.name=t -c user.email=t@users.noreply.github.com -c init.defaultBranch=main "$@"; }
 
 # A fixture repo whose Makefile targets do what each commit says.
 R="${T}/repo"; mkdir -p "${R}"; g -C "${R}" init -q

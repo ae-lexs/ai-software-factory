@@ -14,6 +14,11 @@ tmp_dir T
 trap 'rm -rf "${T}"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+# A session's exported identity would win over the fixtures' own (#172, #222).
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+# The agent account the commit check reads (#222), in a fixture config.
+printf 'FACTORY_REPOS=()\nFACTORY_AGENT_ACCOUNT=acme-bot\nFACTORY_COMMIT_IDENTITIES="12+acme-bot@users.noreply.github.com person@example.invalid"\n' >"${T}/config"
+export FACTORY_CONFIG="${T}/config"
 G="${HERE}/gate-check.sh"
 pass=0; fail=0
 ok()  { pass=$((pass+1)); }
@@ -32,6 +37,8 @@ GREEN="$(commit green "$(printf 'test:\n%secho tests ok\nlint:\n%secho lint ok\n
 RED="$(commit red "$(printf 'test:\n%secho a test failed; exit 1\nlint:\n%secho lint ok\n' "${TAB}" "${TAB}")")"
 DIRTY="$(commit dirty "$(printf 'test:\n%stouch stray-file\nlint:\n%secho lint ok\n' "${TAB}" "${TAB}")")"
 OUT="${T}/out"; mkdir -p "${OUT}"
+# The fixture's own commits are main's; the #222 cases below add a branch's.
+MAIN="${DIRTY}"; git -C "${R}" update-ref refs/remotes/origin/main "${MAIN}"
 
 run() { "${G}" --repo "${R}" --out "${OUT}" --targets "test lint" "$@" >"${T}/stdout" 2>&1; }
 
@@ -84,6 +91,52 @@ done
 CD="$(cd "${R}" && cd "$(git rev-parse --git-common-dir)" && pwd -P)/factory/gate"
 run "${GREEN}"
 if cmp -s "${OUT}/gate-${GREEN}.log" "${CD}/gate-${GREEN}.log"; then ok; else bad "72 D1: no identical copy in ${CD}"; fi
+
+# #222: a branch with any commit, of those origin/main doesn't have, whose
+# author or committer isn't the agent account is refused before a target runs.
+AE="12+acme-bot@users.noreply.github.com"
+as() { # author-email committer-email message -> the sha of a new commit on R's branch
+  GIT_AUTHOR_NAME=x GIT_AUTHOR_EMAIL="$1" GIT_COMMITTER_NAME=x GIT_COMMITTER_EMAIL="$2" git -C "${R}" commit -q --allow-empty -m "$3"; git -C "${R}" rev-parse HEAD
+}
+identity_refused() { # name sha want-line
+  run "$2"; rc=$?
+  if [[ ${rc} -eq 1 && "$(tail -n 1 "${OUT}/gate-$2.log")" == "gate-check: FAIL $2 commit-identity" ]] && grep -q -- "$3" "${OUT}/gate-$2.log" \
+    && grep -q -- "$3" "${T}/stdout" && ! grep -q '^target ' "${OUT}/gate-$2.log"; then ok; else bad "222: $1 (rc=${rc}): $(cat "${T}/stdout")"; fi
+}
+g -C "${R}" checkout -q -B id "${GREEN}"
+git -C "${R}" update-ref refs/remotes/origin/main "${GREEN}"
+A1="$(as "${AE}" "${AE}" "agent one")"
+run "${A1}"; rc=$?
+if [[ ${rc} -eq 0 ]] && grep -q '^commits since main: 1, all by the agent account' "${OUT}/gate-${A1}.log"; then ok; else bad "222: the agent's own commits (rc=${rc}): $(cat "${T}/stdout")"; fi
+UP="$(as "12+Acme-Bot@Users.noreply.github.com" "${AE}" "case differs")"
+run "${UP}"; rc=$?; if [[ ${rc} -eq 0 ]]; then ok; else bad "222: an address in another case (rc=${rc})"; fi
+BA="$(as person@example.invalid "${AE}" "bad author")"
+identity_refused "a person's author" "${BA}" "${BA:0:7}.* author person@example.invalid committer ${AE} 'bad author'"
+# The bad commit is not the head: every commit of the branch counts.
+OLD="$(as "${AE}" "${AE}" "good on top of bad")"
+identity_refused "a bad commit under a good head" "${OLD}" "author person@example.invalid"
+g -C "${R}" checkout -q -B id2 "${A1}"
+BC="$(as "${AE}" noreply@github.com "bad committer")"
+identity_refused "a committer that isn't the agent" "${BC}" "committer noreply@github.com 'bad committer'"
+# An empty email is no identity, and the subject never stands in for it.
+g -C "${R}" checkout -q -B id3 "${A1}"
+BE="$(as '' "${AE}" "${AE}")"
+if [[ "${BE}" != "${A1}" ]]; then ok; else bad "222: (setup) git made no commit with an empty author email"; fi
+identity_refused "an empty author email" "${BE}" "author <none> committer ${AE}"
+# A commit main already has is main's, whoever made it.
+git -C "${R}" update-ref refs/remotes/origin/main "${OLD}"
+run "${OLD}"; rc=$?; if [[ ${rc} -eq 0 ]]; then ok; else bad "222: commits main has are not checked (rc=${rc}): $(cat "${T}/stdout")"; fi
+# No origin/main: the whole history is checked (fails closed).
+git -C "${R}" update-ref -d refs/remotes/origin/main
+identity_refused "no origin/main: the whole history" "${A1}" "author t@example.invalid"
+git -C "${R}" update-ref refs/remotes/origin/main "${GREEN}"
+# K1: a config that gives no identity, or no config, is exit 2: nothing run, no log.
+printf 'FACTORY_REPOS=()\nFACTORY_COMMIT_IDENTITIES="%s"\n' "${AE}" >"${T}/cfg-noaccount"
+OUT="${T}/out-k1"; mkdir -p "${OUT}"
+for c in cfg-noaccount cfg-missing; do
+  FACTORY_CONFIG="${T}/${c}" run "${A1}"; rc=$?
+  if [[ ${rc} -eq 2 && ! -e "${OUT}/gate-${A1}.log" ]] && grep -q "agent account" "${T}/stdout"; then ok; else bad "222: ${c} (rc=${rc}): $(cat "${T}/stdout")"; fi
+done
 
 echo "gate-check: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
