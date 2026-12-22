@@ -4,8 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -22,6 +27,12 @@ func TestIsAndName(t *testing.T) {
 		{"/usr/bin/git -C /repo fetch origin", true, "git fetch"},
 		{"git ls-remote origin", true, "git ls-remote"},
 		{"git push -q origin HEAD:refs/heads/b", true, "git push"},
+		{"git -c http.version=HTTP/1.1 fetch origin", true, "git fetch"},
+		{"git --no-pager -C /repo --git-dir=/repo/.git push origin", true, "git push"},
+		{"git --git-dir /repo/.git fetch", true, "git fetch"},
+		{"git remote update", true, "git remote update"},
+		{"git submodule update --init", true, "git submodule update"},
+		{"git remote get-url origin", false, "git remote"},
 		{"git rev-parse HEAD", false, "git rev-parse"},
 		{"git -C fetch status", false, "git status"},
 		{"scripts/gate-check.sh fetch", false, "gate-check.sh fetch"},
@@ -77,7 +88,9 @@ func TestMainAtTheLimit(t *testing.T) {
 	t.Setenv(LimitVar, "1")
 	var errb bytes.Buffer
 	start := time.Now()
-	rc := Main(context.Background(), []string{"sh", "-c", "sleep 20 & wait"}, strings.NewReader(""), &bytes.Buffer{}, &errb)
+	pid := filepath.Join(t.TempDir(), "pid")
+	rc := Main(context.Background(), []string{"sh", "-c", `sleep 20 & echo $! >"$0"; wait`, pid}, strings.NewReader(""), &bytes.Buffer{}, &errb)
+	gone(t, pid)
 	if rc != Expired || !strings.Contains(errb.String(), "no answer in 1s") || time.Since(start) > 10*time.Second {
 		t.Errorf("rc %d after %s: %s", rc, time.Since(start), errb.String())
 	}
@@ -94,5 +107,65 @@ func TestRunEndsWithItsContext(t *testing.T) {
 	err := Run(ctx, exec.Command("sleep", "20")) //nolint:noctx // Run ends it with ctx
 	if !errors.Is(err, context.Canceled) || time.Since(start) > 10*time.Second {
 		t.Errorf("%v after %s", err, time.Since(start))
+	}
+}
+
+// gone fails when the process whose id is in file is still there.
+func gone(t *testing.T, file string) {
+	t.Helper()
+	b, err := os.ReadFile(file) //nolint:gosec // G304: the test's own file
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 40 {
+		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Errorf("process %d is still there", pid)
+}
+
+// The group gets SIGTERM first, so a nested `factory timeout` can end its own
+// child, which is in another group. An exit 0 on that signal is still a call
+// that was stopped, and one that ignores the signal is killed.
+func TestTheLimitAsksBeforeItKills(t *testing.T) {
+	t.Setenv(LimitVar, "1")
+	dir := t.TempDir()
+	asked, pid := filepath.Join(dir, "asked"), filepath.Join(dir, "pid")
+	var errb bytes.Buffer
+	rc := Main(context.Background(), []string{"sh", "-c", `trap 'echo yes >"$0"; exit 0' TERM; sleep 20 & wait`, asked}, strings.NewReader(""), &bytes.Buffer{}, &errb)
+	if _, err := os.Stat(asked); err != nil || rc != Expired {
+		t.Errorf("rc %d, SIGTERM seen: %v: %s", rc, err == nil, errb.String())
+	}
+	start := time.Now()
+	rc = Main(context.Background(), []string{"sh", "-c", `trap '' TERM; echo $$ >"$0"; sleep 20; sleep 20`, pid}, strings.NewReader(""), &bytes.Buffer{}, &errb)
+	if rc != Expired || time.Since(start) > 15*time.Second {
+		t.Errorf("one that ignores SIGTERM: rc %d after %s", rc, time.Since(start))
+	}
+	gone(t, pid)
+}
+
+// A call in its own group doesn't get the terminal's signal, so Bounded passes
+// the stop on: Ctrl-C ends the run's git push, not only the run.
+func TestBoundedEndsWithASignal(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
+		t.Run(sig.String(), func(t *testing.T) {
+			keep := make(chan os.Signal, 1) // as main does: the signal doesn't end this process
+			signal.Notify(keep, sig)
+			defer signal.Stop(keep)
+			pid := filepath.Join(t.TempDir(), "pid")
+			time.AfterFunc(time.Second, func() { _ = syscall.Kill(os.Getpid(), sig) })
+			start := time.Now()
+			err := Bounded(exec.Command("sh", "-c", `echo $$ >"$0"; sleep 12; exit 0`, pid)) //nolint:noctx // Bounded ends it
+			if !errors.Is(err, errStopped) || time.Since(start) > 9*time.Second {
+				t.Errorf("%v after %s", err, time.Since(start))
+			}
+			gone(t, pid)
+		})
 	}
 }

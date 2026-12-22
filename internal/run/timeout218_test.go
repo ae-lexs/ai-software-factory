@@ -111,6 +111,23 @@ func TestAHungGHCallEndsAtItsLimit(t *testing.T) {
 	ended(t, "gh pr view", start, pids, err)
 }
 
+var bareRE = regexp.MustCompile(`(^|[;&|(!{]|\b(if|then|else|do|command|exec)|(^|\s)\w+=([^\s"(]*|"[^"$]*"))\s*(gh|curl)\s|(^|[;&|(!{]|\b(if|then|else|do|command|exec)|(^|\s)\w+=([^\s"(]*|"[^"$]*"))\s*git ((-C|-c) \S+ |--\S+ )*(fetch|push|pull|clone|ls-remote|remote update|submodule update)\b`)
+
+// bareCall reports whether a script's line calls the network without net. The
+// text of a message (echo, warn, die) isn't a call, but a $( ) inside it is.
+func bareCall(l string) bool {
+	for _, m := range []string{"echo ", "warn ", `die "`} {
+		if i := strings.Index(l, m); i >= 0 {
+			rest := l[i:]
+			l = l[:i]
+			if j := strings.Index(rest, "$("); j >= 0 {
+				l += rest[j:]
+			}
+		}
+	}
+	return bareRE.MatchString(l)
+}
+
 // Done-when 3: no script the two commands run calls gh, or git on the
 // network, without a limit. A line that may is named here with its reason.
 func TestEveryScriptNetworkCallHasALimit(t *testing.T) {
@@ -118,7 +135,15 @@ func TestEveryScriptNetworkCallHasALimit(t *testing.T) {
 		"resume.sh":             "a person's command; neither factory run nor run-attempt calls it",
 		"shared-drift-check.sh": "CI's check; curl has its own --max-time",
 	}
-	bare := regexp.MustCompile(`(^|[;&|(!]|\bif|\bthen|\belse|\bdo)\s*(gh|curl)\s|\bgit (-C \S+ )?(fetch|push|pull|clone|ls-remote)\b`)
+	for l, want := range map[string]bool{
+		`out="$(gh api x)"`: true, `echo "$(gh api x)"`: true, `{ gh api x; }`: true, `GH_TOKEN= gh api x`: true, `command gh api x`: true,
+		`git -c k=v fetch`: true, `git --no-pager -C "${d}" push`: true, `git remote update`: true, `if ! gh api x; then`: true,
+		`net gh api x`: false, `net git -C "${d}" fetch`: false, `git remote get-url origin`: false, `echo "run gh auth login"`: false, `call gh api x`: false,
+	} {
+		if bareCall(l) != want {
+			t.Errorf("bareCall(%q) = %v", l, !want)
+		}
+	}
 	files, err := filepath.Glob("../../scripts/*.sh")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no scripts: %v", err)
@@ -136,11 +161,10 @@ func TestEveryScriptNetworkCallHasALimit(t *testing.T) {
 			t.Fatal(rerr)
 		}
 		for i, l := range strings.Split(string(b), "\n") {
-			if s := strings.TrimSpace(l); strings.HasPrefix(s, "#") || strings.HasPrefix(s, "echo ") || strings.HasPrefix(s, "warn ") {
+			if s := strings.TrimSpace(l); strings.HasPrefix(s, "#") {
 				continue
 			}
-			l, _, _ = strings.Cut(l, `die "`) // a message, not a call
-			if bare.MatchString(l) {
+			if bareCall(l) {
 				t.Errorf("%s:%d calls the network with no limit: %s", filepath.Base(f), i+1, strings.TrimSpace(l))
 			}
 		}

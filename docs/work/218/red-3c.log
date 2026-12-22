@@ -1,0 +1,30 @@
+$ go test ./internal/netcall ./internal/run -run "TestIsAndName|TestMainAtTheLimit|TestTheLimitAsks|TestBounded|TestEveryScript"
+--- FAIL: TestIsAndName (0.00s)
+    netcall_test.go:42: Is("git -c http.version=HTTP/1.1 fetch origin") = false
+    netcall_test.go:45: Name("git -c http.version=HTTP/1.1 fetch origin") = "git -c", want "git fetch"
+    netcall_test.go:42: Is("git --no-pager -C /repo --git-dir=/repo/.git push origin") = false
+    netcall_test.go:45: Name("git --no-pager -C /repo --git-dir=/repo/.git push origin") = "git --no-pager", want "git push"
+    netcall_test.go:42: Is("git --git-dir /repo/.git fetch") = false
+    netcall_test.go:45: Name("git --git-dir /repo/.git fetch") = "git --git-dir", want "git fetch"
+    netcall_test.go:42: Is("git remote update") = false
+    netcall_test.go:45: Name("git remote update") = "git remote", want "git remote update"
+    netcall_test.go:42: Is("git submodule update --init") = false
+    netcall_test.go:45: Name("git submodule update --init") = "git submodule", want "git submodule update"
+--- FAIL: TestTheLimitAsksBeforeItKills (2.01s)
+    netcall_test.go:143: rc 124, SIGTERM seen: false: factory timeout: sh -c: no answer in 1s; stopped. If it was a write, whether it took effect isn't known
+--- FAIL: TestBoundedEndsWithASignal (36.06s)
+    --- FAIL: TestBoundedEndsWithASignal/interrupt (12.02s)
+        netcall_test.go:166: <nil> after 12.0162145s
+    --- FAIL: TestBoundedEndsWithASignal/terminated (12.02s)
+        netcall_test.go:166: <nil> after 12.022601042s
+    --- FAIL: TestBoundedEndsWithASignal/hangup (12.02s)
+        netcall_test.go:166: <nil> after 12.018258084s
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/netcall	39.277s
+ok  	github.com/ae-lexs/ai-software-factory/internal/run	0.378s
+FAIL
+
+$ scripts/tests/merge-checks.test.sh | grep -E "^FAIL|^merge-checks"
+FAIL 218 F1: a check read hangs: 2, the reason on stderr (want=2 got=2)
+FAIL 218 F1: a check read hangs with --wait: 2, the reason on stderr (want=2 got=2)
+merge-checks: 114 passed, 2 failed
