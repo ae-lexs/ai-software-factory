@@ -2,6 +2,7 @@ package runattempt
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,6 +31,14 @@ func TestHelpSaysWhatThePromptCheckDoes(t *testing.T) {
 		"a path in plain text":            {section("Read stages/x.md."), "", "in plain text"},
 		"a path with no extension":        {section("Read `stages/x`."), "", "with no extension and no trailing slash"},
 		"a path inside a command":         {section("Run `git add stages/x.md`."), "", "inside a command"},
+		"a heading line":                  {section("### Read `stages/x.md` in ~/x\n\nGo."), "", "a heading line outside a code fence"},
+		"the title line":                  {"# P in ~/x\n\n## Goal\n\nGo.\n", "", "a heading line outside a code fence"},
+		"a heading in a code fence":       {section("```\n# Read `stages/x.md`\n```"), "path", "a heading line outside a code fence"},
+		"a code fence's opening line":     {section("```sh ~/x\nmake\n```"), "", "a code fence's opening and closing lines"},
+		"the quoted spec":                 {"# P\n\n## Spec\n\n> Read `stages/x.md` in ~/x.\n", "", "a quoted spec (the \"> \" lines of the ## Spec section)"},
+		"a span that is no command":       {section("The words `Foo bar`."), "", "whose first word is a lower-case name, or a path to one"},
+		"another home":                    {section("See ~bob/x."), "path", "a home path (from ~, ~name, $HOME or ${HOME})"},
+		"${HOME}":                         {section("See ${HOME}/x."), "path", "a home path (from ~, ~name, $HOME or ${HOME})"},
 		"a home path in the header":       {"# P\n\nSee ~/x.\n\n## Goal\n\nGo.\n", "path", "every other rule covers it"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -37,8 +46,8 @@ func TestHelpSaysWhatThePromptCheckDoes(t *testing.T) {
 			switch {
 			case c.rule == "" && len(ps) != 0:
 				t.Errorf("the check refuses it: %v", ps)
-			case c.rule != "" && (len(ps) != 1 || ps[0].Rule != c.rule):
-				t.Errorf("got %v, want one %s problem", ps, c.rule)
+			case c.rule != "" && (len(ps) == 0 || slices.ContainsFunc(ps, func(p prompt.Problem) bool { return p.Rule != c.rule })):
+				t.Errorf("got %v, want %s problems only", ps, c.rule)
 			}
 			if !strings.Contains(help, c.says) {
 				t.Errorf("the help doesn't say %q", c.says)
