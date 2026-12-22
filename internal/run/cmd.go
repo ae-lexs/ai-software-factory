@@ -28,6 +28,7 @@ const Help = `factory run: the serial loop over one phase's queue (factory#141, 
   factory run --phase N --minutes M [--agent-merge] OWNER/REPO
   factory run --phase N --dry-run OWNER/REPO
   factory run --render N --manifest FILE --out FILE [--phase N] OWNER/REPO
+  factory run --help
 --phase N      the Project Phase to run; the queue is factory queue --phase N
 --minutes M    the run clock, required, no default (D10): no attempt launches
                when the time left is below its stage's clock_minutes plus
@@ -37,13 +38,16 @@ const Help = `factory run: the serial loop over one phase's queue (factory#141, 
 --dry-run      list, in order, the items the run would pick, then those it
                skips and those it doesn't run; claims, launches and writes
                nothing
---render N     the dry render (#215): write to FILE the execute prompt the
-               run would hand item N's child, rendered from the manifest
-               FILE (anywhere; a branch it lacks is named and set there), the
-               issue and the repo's standards, in a fresh worktree under
+--render N     the dry render (#215): write to --out the execute prompt the
+               run would hand item N's child, rendered from the manifest,
+               the issue and the repo's standards, in a fresh worktree under
                FACTORY_SCRATCH_ROOT, and run the prompt check on it as
                run-attempt would; exit 0 when it passes, 3 when it doesn't.
                It launches, claims and stores nothing
+--manifest FILE  with --render: the manifest to render from (anywhere; a
+               branch it lacks is named and set there)
+--out FILE     with --render: where the prompt is written
+--help         print this text (also -h and help); the first argument only
 The loop (spec steps 1-7): origin/main must be green (merge-checks.sh
 --wait, at most 10 minutes), at the start and between items. Each queued item runs execute and
 review only (D1). Before each child the coordinator runs sync-check.sh and
@@ -64,14 +68,17 @@ from the issue, the branch (the manifest's; when null, repo-standards.sh
 branch-name from the title's type, set in the manifest; a title with no type
 is a refusal), the commands the stage overlay allows, the repo's rule files and
 pull request template that are in the worktree, the steps, and the stage
-rules inline, so the child reads only its worktree and its prompt. An
-execute prompt's attempt is the launches so far plus one, from the manifest; a
+rules inline, so the child needs nothing outside its worktree and its prompt.
+An execute prompt's attempt is the launches so far plus one, from the manifest; a
 newest prompt that was never launched (its Ran in session still the
 placeholder) is removed and its number used again. The execute child is
 launched with a copy of stages/overlays/execute.json that denies Read and Edit
-on the notes repo (FACTORY_NOTES_REPO, required) and the factory clone.
-run-attempt checks the
-prompt before the launch. After a child, the run records the manifest: its pr,
+on the notes repo (FACTORY_NOTES_REPO, required) and the factory clone. Nothing
+else holds the execute child to its worktree: its file tools can still reach
+other paths, the coordinator scratch included, and its Bash (git, make, gh) is
+not sandboxed.
+run-attempt checks the prompt before the launch (run-attempt --help lists what
+it refuses). After a child, the run records the manifest: its pr,
 when null, from the open pull request whose head is the branch, and a run
 (record) row with the head and the commits since main. Review: the D9 check, the handed set
 (factory review-folder, with the PR body's link check in checks/; it and

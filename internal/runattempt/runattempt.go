@@ -58,6 +58,7 @@ child in a fresh session (factory#137, #82 D1, D2, D4, D10).
 Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
          [--stage execute|review --manifest FILE --run-started TIME]
          [--sandbox ROLE] [--deny-file FILE] [--session-id U | --resume U]
+       run-attempt.sh --help
   --prompt FILE    the stored compiled prompt; exactly one **Ran in session:**
                    line, whose value is the placeholder ` + "`<session id>`" + ` alone
   --overlay FILE   the stage's settings overlay (stages/overlays/<stage>.json):
@@ -106,6 +107,7 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
                    folder, / or home ($HOME or the account's), spelled through
                    /System/Volumes/Data, and a write root that is, holds or
                    sits in a denied one
+  --help           print this text (also -h and help), alone
 OUT/overlay.json, written for every attempt, is one file: the stage overlay,
 plus the sandbox block (--sandbox), plus the clock hook (the clock), plus a
 SessionStart hook that runs true, the canary (factory#192, below).
@@ -202,14 +204,25 @@ and managed settings; and the sandbox, which the check runs outside of. OUT's
 path can't hold " -", where Claude Code splits the prefix (exit 2).
 The prompt check and the session check (factory#215), after the pre-launch
 check and before the launch row, whoever called run-attempt: the prompt
-check (internal/prompt) refuses, exit 3 naming each problem, a prompt with an
-empty section or list item, a template comment, a placeholder (<text>, other
-than the one Ran in session placeholder), an absolute or home path outside
-the child's roots (DIR; with --sandbox reviewer also DIR's parent, the
-handed set), a relative path that leaves DIR, or a backticked command of two
-or more words that no Bash allow rule of the overlay gives. A quoted spec (the
-"> " lines of the ## Spec section) is the issue's own text and is not
-checked. Then run-attempt writes U into the prompt and runs factory
+check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
+  - an empty section or list item, or a template comment;
+  - a placeholder (<text>, other than the one Ran in session placeholder);
+  - an absolute path outside the child's roots (DIR; with --sandbox reviewer
+    also DIR's parent, the handed set), a relative path that leaves them, or a
+    home path (~/ or $HOME/);
+  - a path in backticks that DIR doesn't hold (or an absolute one that doesn't
+    exist), where a path is a name with no space that ends in a file extension
+    or a slash. The files the prompt tells
+    a child to write, pr-body.md and review.md, need not exist. The header
+    (every line before the first "## " heading) is not held to this, since it
+    names the previous prompt; every other rule covers it;
+  - a command in backticks that no Bash allow rule of the overlay gives: a
+    span of two or more words, or any command after the first in a chain
+    (&&, ||, ;, |), even of one word.
+Not checked: the frontmatter, and a quoted spec (the "> " lines of the
+## Spec section), which is the issue's own text. Not seen, among others: a missing path in
+plain text, with no extension and no trailing slash, or inside a command; and
+a command outside backticks. Then run-attempt writes U into the prompt and runs factory
 session-check: for prompt-execute-<n>.md, --attempt MANIFEST U, MANIFEST the
 prompt folder's manifest.md (--manifest must name that file); for
 prompt-review-<n>.md, the next lower review prompt (or none) and U. A prompt

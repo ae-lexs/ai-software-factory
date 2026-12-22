@@ -313,7 +313,8 @@ type Opts struct {
 	// not exist yet.
 	Writes []string
 	// Exists reports whether an absolute path exists; nil is os.Stat. Every
-	// path the prompt names in backticks must exist in the child's tree.
+	// path-shaped name the prompt's sections hold in backticks must exist in
+	// the child's tree; the header isn't held to it.
 	Exists func(string) bool
 }
 
