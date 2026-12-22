@@ -9,7 +9,8 @@
 #      last fetched; every commit of SHA when there is no origin/main) must have
 #      the agent account's email as author and committer (#222;
 #      scripts/lib/agent-commits.sh). Any other is named in the log and on
-#      stderr, and no target runs. No identity in the local config: exit 2, no log.
+#      stderr, and no target runs. No identity in the local config, or a shallow
+#      clone, whose list of commits isn't whole: exit 2, no log.
 #   3. Each target runs as `make <target>` in that worktree, in order, stopping
 #      at the first failure. Afterwards the status must still be empty, so a
 #      target that writes into the tree fails.
@@ -26,7 +27,7 @@
 # where .githooks/pre-push looks for it before a push to main.
 # Exit 0: every target passed. Exit 1: a target failed, or a commit isn't the
 # agent account's. Exit 2: usage, unknown SHA, no targets, no agent identity in
-# the local config, commits that can't be listed, or a dirty tree.
+# the local config, a shallow clone, commits that can't be listed, or a dirty tree.
 #
 # Usage: scripts/gate-check.sh --out DIR [--repo DIR] [--targets "t1 t2"] SHA
 set -euo pipefail
@@ -77,8 +78,11 @@ for t in "${tlist[@]+"${tlist[@]}"}"; do
 done
 [[ ${#tlist[@]} -gt 0 ]] || die "no gate targets for '${slug:-${repo}}' (factory.yaml repos.<repo>.gate, or --targets)"
 
-tmp_dir T
 agent="$(agent_email "${BASH_SOURCE%/*}/factory-config.sh")" || die "${agent}"
+# A shallow clone's log stops at its boundary, so the commits can't all be read.
+[[ "$(git -C "${repo}" rev-parse --is-shallow-repository)" == false ]] \
+  || die "${repo} is a shallow clone (or can't say), so who made the branch's commits can't be checked; fetch the whole history (git fetch --unshallow)"
+tmp_dir T
 wt="${T}/wt"
 # On exit: remove the worktree from git's list, then the temp folder the helper made.
 trap 'git -C "${repo}" worktree remove --force "${wt}" >/dev/null 2>&1 || true; git -C "${repo}" worktree prune >/dev/null 2>&1 || true; rm -rf "${T}"' EXIT
@@ -112,7 +116,10 @@ fi
 echo "status before: clean" >>"${log}"
 base=()
 if git -C "${repo}" rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then base=(--not refs/remotes/origin/main); fi
-if ! commits="$(git -C "${repo}" log --format='%H%x1f%ae%x1f%ce%x1f%s' "${full}" ${base[@]+"${base[@]}"} 2>>"${log}")"; then
+# One field a line, joined by 0x1f once any 0x1f inside a field is gone; no
+# replace ref stands in for a commit.
+if ! commits="$(git --no-replace-objects -C "${repo}" log --format='%H%n%ae%n%ce%n%s' "${full}" ${base[@]+"${base[@]}"} 2>>"${log}" \
+  | LC_ALL=C tr '\037' ' ' | paste -d $'\037' - - - -)"; then
   finish 2 "gate-check: FAIL ${full} commit-identity"
 fi
 bad="$(agent_commits_bad "${agent}" <<<"${commits}")"

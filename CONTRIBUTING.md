@@ -37,13 +37,13 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 **The notes repo (the vault) is not shared with the agent account** (Alexis, 2026-12-05, #105). An agent session commits work-item notes there locally and doesn't push; Alexis pushes them. The vault's `main` has no server-side protection (the repo is private on a free plan).
 
 1. Work in a worktree on the branch: `git worktree add -b <branch> <dir> origin/main`, never in the clone's own checkout.
-2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`install`, `test`, `lint`, `go`, `scan`; `install` builds `bin/factory`, which the suites need, factory#134) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
+2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`install`, `test`, `lint`, `go`, `scan`; `install` builds `bin/factory`, which the suites need, factory#134) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It first refuses a branch with a commit that isn't the agent account's (#222). It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
 3. Push the branch and open a pull request. CI on its head runs the four required checks.
 4. Review: a fresh context given the spec, the diff and the PR body writes `review.md` (`stages/review.md`). Alexis approves at the review gate, or the agent proceeds under the agent-merge policy where the run allows it (`stages/review.md`, Agent merge; #125).
 5. If `main` moved, rebase onto `origin/main`, then run `scripts/gate-check.sh` again on the rebased commit. Re-running `make test` alone is not enough.
 6. Alexis merges, or the agent under the agent-merge policy, as a **squash merge** (Alexis, 2026-12-06). The PR body links the red commit and its failing output, and the red commit stays reachable through the PR after the branch is deleted on merge (§4).
 
-**Enforced by:** branch protection on `main` (a pull request and the four checks, for everyone but an admin), and `.githooks/pre-push`, which refuses a push to `main` unless `scripts/lib/gate-log.sh` accepts a PASS log for the exact SHA. The hook is still the gate for an admin push, which bypasses branch protection. **Enforced by:** the repo settings, which allow squash merges only (merge commits and rebase merges are off).
+**Enforced by:** branch protection on `main` (a pull request and the four checks, for everyone but an admin), and `.githooks/pre-push`, which refuses a push to `main` unless `scripts/lib/gate-log.sh` accepts a PASS log for the exact SHA. The hook is still the gate for an admin push, which bypasses branch protection. Since #222 no PASS log exists for a person's own commits, so a person's change goes through a pull request that they merge on GitHub. **Enforced by:** the repo settings, which allow squash merges only (merge commits and rebase merges are off).
 
 ## 4. Red commits
 
@@ -95,6 +95,7 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | v1.8. §3: the gate refuses a commit that isn't the agent account's; what that means for a person's push to `main` (#222). |
 | 2026-12-22 | v1.7. §5: the factory's Go rules are the Go skill's; how to record a departure (#149). |
 | 2026-12-11 | v1.6. §5: `make pin-bump` and the CI job `pin-bump`; the pin bump is enforced (#167). |
 | 2026-12-11 | v1.5. The Go paragraph: `factory session-check` is the second command; the YAML library lives in `internal/yamlio` (ADR-001 D4's named package), which `internal/pin` and `internal/sessioncheck` call (factory#102). |

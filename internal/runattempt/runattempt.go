@@ -304,8 +304,7 @@ const denyKey = "PUBLIC_ARTIFACT_DENY_FILE"
 
 // fileOnly are the config keys read from the config file alone, never filled
 // from the caller's environment.
-var fileOnly = map[string]bool{denyKey: true, "FACTORY_NOTES_REPO": true, "FACTORY_SCRATCH_ROOT": true,
-	"FACTORY_AGENT_ACCOUNT": true, "FACTORY_COMMIT_IDENTITIES": true}
+var fileOnly = map[string]bool{denyKey: true, "FACTORY_NOTES_REPO": true, "FACTORY_SCRATCH_ROOT": true}
 
 // withoutKeys is an environment that hides some variables.
 type withoutKeys struct {

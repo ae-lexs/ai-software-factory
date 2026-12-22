@@ -52,8 +52,11 @@ type Repo struct{ Name, Root, Clone string }
 
 // Config is the read config.
 type Config struct {
-	Path     string
-	Values   map[string]string
+	Path   string
+	Values map[string]string
+	// File is the scalar keys the file itself sets, without what Load fills
+	// from the environment.
+	File     map[string]string
 	Repos    []Repo
 	ReposSet bool
 }
@@ -115,13 +118,13 @@ func Load(path string, env Env) (*Config, error) {
 		}
 		return nil, refused(path, ": "+err.Error())
 	}
-	c := &Config{Path: path, Values: map[string]string{}}
+	c := &Config{Path: path, Values: map[string]string{}, File: map[string]string{}}
 	for _, k := range scalars {
 		c.Values[k] = env.Getenv(k)
 	}
 	for _, a := range as {
 		if !a.IsArray {
-			c.Values[a.Key] = a.Value
+			c.Values[a.Key], c.File[a.Key] = a.Value, a.Value
 			continue
 		}
 		c.ReposSet = true
@@ -247,21 +250,22 @@ var loginRE = regexp.MustCompile(`^[A-Za-z0-9](?:-?[A-Za-z0-9])*$`)
 // FACTORY_AGENT_ACCOUNT, and that login's GitHub noreply address, which
 // FACTORY_COMMIT_IDENTITIES must list exactly once. That list also holds the
 // people who push from this machine, so no other address in it is taken as the
-// agent's, and a refusal prints none of them.
+// agent's, and a refusal prints none of them. Both keys are read from the file
+// alone: an environment that sets them doesn't choose who agents commit as.
 func (c *Config) AgentIdentity() (name, email string, err error) {
 	ref := func(format string, a ...any) error {
 		return &Error{Refused, fmt.Sprintf("factory-config: REFUSED %s: no identity for the agent account: ", c.Path) + fmt.Sprintf(format, a...)}
 	}
-	name = c.Values["FACTORY_AGENT_ACCOUNT"]
+	name = c.File["FACTORY_AGENT_ACCOUNT"]
 	if name == "" {
-		return "", "", ref("FACTORY_AGENT_ACCOUNT is unset or empty")
+		return "", "", ref("FACTORY_AGENT_ACCOUNT is unset or empty in the file")
 	}
 	if !loginRE.MatchString(name) {
 		return "", "", ref("FACTORY_AGENT_ACCOUNT is %q, not a GitHub login", name)
 	}
 	want := regexp.MustCompile(`(?i)^(?:[0-9]+\+)?` + name + `@users\.noreply\.github\.com$`)
 	n := 0
-	for _, a := range strings.Fields(c.Values["FACTORY_COMMIT_IDENTITIES"]) {
+	for _, a := range strings.Fields(c.File["FACTORY_COMMIT_IDENTITIES"]) {
 		if want.MatchString(a) {
 			email = a
 			n++
@@ -343,7 +347,8 @@ Usage:
                                              FACTORY_AGENT_ACCOUNT, and the one address of
                                              FACTORY_COMMIT_IDENTITIES that is that login's
                                              GitHub noreply address, with or without its
-                                             <id>+; exit 3 when there is none, or several
+                                             <id>+; both keys from the file, never the
+                                             environment; exit 3 when there is none, or several
   factory-config.sh env                   -> every key above but FACTORY_REPOS, shell-quoted
 Exit 0: ok. Exit 1: the repo is not configured (locate). Exit 2: usage, or no
 config at the path. Exit 3: the config is present but refused (a directory or
