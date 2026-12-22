@@ -51,7 +51,7 @@ fi
 # from the config file.
 mkdir -p "${T}/notes" "${T}/scratch"
 : >"${T}/deny.txt"
-printf 'FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE="%s"\nFACTORY_NOTES_REPO="%s"\nFACTORY_SCRATCH_ROOT="%s"\n' "${T}/deny.txt" "${T}/notes" "${T}/scratch" >"${T}/config"
+printf 'FACTORY_REPOS=()\nFACTORY_AGENT_ACCOUNT=acme-bot\nFACTORY_COMMIT_IDENTITIES=12+acme-bot@users.noreply.github.com\nPUBLIC_ARTIFACT_DENY_FILE="%s"\nFACTORY_NOTES_REPO="%s"\nFACTORY_SCRATCH_ROOT="%s"\n' "${T}/deny.txt" "${T}/notes" "${T}/scratch" >"${T}/config"
 nvariant="${T}/NOTES"
 if [[ -d "${nvariant}" ]]; then
   err="$(FACTORY_CONFIG="${T}/config" "${CLONE}/scripts/run-attempt.sh" --prompt "${T}/prompt.md" --overlay "${T}/overlay.json" --workdir "${nvariant}" --out "${T}/out" --sandbox reviewer 2>&1 >/dev/null)"; rc=$?
