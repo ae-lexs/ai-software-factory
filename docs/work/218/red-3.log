@@ -1,0 +1,39 @@
+$ go test ./internal/run -run "Hung|EveryScript"
+--- FAIL: TestAHungFetchEndsAtItsLimit (12.45s)
+    timeout218_test.go:74: git fetch held the run for 12s; its limit is 1 s
+    timeout218_test.go:74: the reason doesn't name "git fetch" and its limit: git fetch: exit 1: the connection is dead
+--- FAIL: TestAHungGHCallEndsAtItsLimit (12.45s)
+    timeout218_test.go:84: gh pr view held the run for 12s; its limit is 1 s
+    timeout218_test.go:84: the reason doesn't name "gh pr view" and its limit: gh pr: exit 1: the connection is dead
+--- FAIL: TestEveryScriptNetworkCallHasALimit (0.03s)
+    timeout218_test.go:116: merge-checks.sh:85 calls the network with no limit: if ! j="$(gh api "repos/${issue_repo}/issues/${n}" 2>&1)"; then
+    timeout218_test.go:116: merge-checks.sh:99 calls the network with no limit: runs="$(gh api --paginate "repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100")" || return 2
+    timeout218_test.go:116: merge-checks.sh:100 calls the network with no limit: statuses="$(gh api --paginate "repos/${repo}/commits/${sha}/statuses?per_page=100")" || return 2
+    timeout218_test.go:116: merge-checks.sh:141 calls the network with no limit: if ! j="$(gh api "repos/${repo}/actions/jobs/${id}" 2>&1)"; then
+    timeout218_test.go:116: tracker-gh.sh:132 calls the network with no limit: if [[ ${gql} -eq 1 ]]; then out="$(gh "$@" --include 2>"${err}")" && c=0 || c=$?
+    timeout218_test.go:116: tracker-gh.sh:133 calls the network with no limit: else out="$(gh "$@" 2>"${err}")" && c=0 || c=$?; fi
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	25.340s
+FAIL
+$ scripts/tests/tracker-gh.test.sh (failures and total)
+FAIL hung board write: ends at its limit                  want=yes got=no, 24 s
+FAIL the reason names the call and its limit              want=1 got=0
+FAIL the hung write isn't sent again                      want=1 got=2
+tracker-gh: 63 passed, 3 failed
+$ scripts/tests/merge-checks.test.sh (failures and total)
+PASS 207: a late check failed then passed: FAILED-THEN-PASSED, 1 (want=1 got=1)
+PASS 207: a late check green: passed, 0 (want=0 got=0)
+PASS 207: only a late check, still queued: nothing passed, 3 (want=3 got=3)
+PASS 207: no check runs yet, --late: pending, 3 (want=3 got=3)
+PASS 207: --late with no name: usage, 2 (want=2 got=2)
+PASS 207: --late with an empty name: usage, 2 (want=2 got=2)
+--
+FAIL 218: gh hangs: 2, naming the call and its limit (want=2 got=2)
+       dead
+       merge-checks: reading acme/app@170f249 failed
+FAIL 218: and it ends at its limit (want=0 got=1)
+       
+PASS no SHA: usage, 2 (want=2 got=2)
+PASS bad repo: usage, 2 (want=2 got=2)
+--
+merge-checks: 90 passed, 2 failed

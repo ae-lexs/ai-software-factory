@@ -199,6 +199,27 @@ is    "no temp file left behind"                 "$(ls -A "${STUB}/tmp" | grep -
 fresh 17; echo spec >"${STUB}/stage"; "${G}" get-stage acme/factory 5 >/dev/null 2>&1; : >"${STUB}/calls.log"   # warm acme/factory's cache
 check "set-stage acme/factory#5 review (page 1, warm)" 0 review "${G}" set-stage acme/factory 5 review
 is    "one page, warm: exactly 3 GraphQL calls"  "$(calls 'api graphql')" 3
+
+# #218 (b): the board write hangs (B23, a dead connection). It ends at its
+# limit with a reason that names the call, the write isn't sent twice, and
+# nothing of it is left running.
+mkdir -p "${B}/hang"
+cat >"${B}/hang/gh" <<SH
+#!/usr/bin/env bash
+case "\$*" in *updateProjectV2ItemFieldValue*) echo hung >>"\${STUB}/hung"; sleep 30 & echo "\$\$ \$!" >"\${STUB}/pids"; wait; echo "dead connection" >&2; exit 1 ;; esac
+exec "${B}/bin/gh" "\$@"
+SH
+chmod +x "${B}/hang/gh"
+fresh 18; t0="$(date +%s)"
+o="$(PATH="${B}/hang:${PATH}" FACTORY_NET_TIMEOUT=4 "${G}" set-stage acme/app 5 spec 2>"${STUB}/err")"; rc=$?
+took=$(( $(date +%s) - t0 ))
+is    "hung board write: refused, 1"             "${rc}/${o}" "1/"
+is    "hung board write: ends at its limit"      "$([[ ${took} -lt 25 ]] && echo yes || echo "no, ${took} s")" yes
+is    "the reason names the call and its limit"  "$(grep -c 'gh api graphql: no answer in 4s' "${STUB}/err")" 1
+is    "the hung write isn't sent again"          "$(grep -c . "${STUB}/hung")" 1
+left=0; read -r p1 p2 <"${STUB}/pids"; for p in "${p1}" "${p2}"; do kill -0 "${p}" 2>/dev/null && left=$((left+1)); done
+is    "hung board write: no process left"        "${left}" 0
+check "a limit that isn't 1 to 600: refused"     1 "" env FACTORY_NET_TIMEOUT=0 "${G}" pr-state https://github.com/acme/app/pull/1
 export PATH="${OLDPATH}"
 
 echo "tracker-gh: ${pass} passed, ${fail} failed"

@@ -51,6 +51,9 @@
 #     TRACKER_BACKOFF_CAP seconds away (default 600), then retries once.
 #     Otherwise, or when the retry is refused too, exit 4 ("deferred until").
 #     Never a loop.
+#   - Every gh call has a limit (#218, scripts/lib/net.sh: 120 s, or
+#     FACTORY_NET_TIMEOUT). At the limit it is stopped, exit 1, with a line
+#     that names it; a Stage write that hung is never sent again.
 #
 # Owner and public checks (#55 D2 a). set-stage, close, comment and edit-body
 # refuse (exit 1, nothing sent) when the item's manifest (found with
@@ -74,6 +77,8 @@
 set -euo pipefail
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
+# shellcheck source=scripts/lib/net.sh  # net: gh with a limit (#218)
+. "${BASH_SOURCE%/*}/lib/net.sh" || exit 2
 
 usage() { sed -n '/^# Usage:/,/^# The GraphQL budget/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 [[ $# -ge 2 ]] || usage
@@ -129,8 +134,8 @@ call() {
   for attempt in 1 2; do
     # GraphQL calls run with --include: the response's own X-RateLimit-Reset
     # header gives the reset time when a call is refused (#26 review F2).
-    if [[ ${gql} -eq 1 ]]; then out="$(gh "$@" --include 2>"${err}")" && c=0 || c=$?
-    else out="$(gh "$@" 2>"${err}")" && c=0 || c=$?; fi
+    if [[ ${gql} -eq 1 ]]; then out="$(net gh "$@" --include 2>"${err}")" && c=0 || c=$?
+    else out="$(net gh "$@" 2>"${err}")" && c=0 || c=$?; fi
     if [[ ${gql} -eq 1 ]]; then body="$(awk 'h { print; next } { sub(/\r$/, "") } $0 == "" { h = 1 }' <<<"${out}")"; else body="${out}"; fi
     if [[ ${c} -eq 0 ]]; then
       if [[ "${cost}" == response ]]; then c="$(jq -r '.data.rateLimit.cost // 1' <<<"${body}" 2>/dev/null || echo 1)"; else c="${cost}"; fi
@@ -382,8 +387,12 @@ case "${op}" in
     tmp_file werr
     rc=0
     ( write_stage "${repo}" "${IID}" "${s}" ) 2>"${werr}" || rc=$?
-    cat "${werr}" >&2; rm -f "${werr}"
+    cat "${werr}" >&2
+    # A write that hung may have landed: it is never sent again (#218).
+    hung=0; if grep -q '^factory timeout: .* no answer in ' "${werr}"; then hung=1; fi
+    rm -f "${werr}"
     if [[ ${rc} -eq 4 ]]; then exit 4; fi
+    if [[ ${rc} -ne 0 && ${hung} -eq 1 ]]; then exit 1; fi
     if [[ ${rc} -ne 0 ]]; then
       drop_ids "${repo}"
       write_stage "${repo}" "${IID}" "${s}" || exit $?

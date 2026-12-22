@@ -1,0 +1,7 @@
+$ go test ./internal/run -run HungBranchFetch
+--- FAIL: TestAHungBranchFetchGivesNoWorktree (3.00s)
+    timeout218_test.go:95: the reason doesn't name "git fetch" and its limit: <nil>
+    timeout218_test.go:97: a worktree all the same: /var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/TestAHungBranchFetchGivesNoWorktree2794017617/003/scratch/7/wt
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	3.231s
+FAIL

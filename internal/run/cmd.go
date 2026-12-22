@@ -110,6 +110,12 @@ claim that can't be released; a diff that touches .github/workflows/,
 .gitleaks*, Makefile or factory.yaml's gate: line, or deletes a test file (a
 heuristic; rule 1 stops for Alexis). A resumed child that reports another id
 parks its item and turns continuation off for the rest of the run (D6).
+Every gh and git network call the loop or its scripts make has a limit (#218):
+120 s, or FACTORY_NET_TIMEOUT (1 to 600); a git push has 30 minutes, since the
+pre-push hook runs inside it. At the limit the call's process group is stopped,
+and the call fails, as any failed call does, with a reason that names the call
+and the limit. Ctrl-C or SIGTERM to the run stops the call it is in; SIGKILL
+doesn't, and a push can still land after it. The child's own commands have no such limit.
 The run report (D11) is FACTORY_REPORTS/<date>-run-phase-<N>.md, written at
 every stop from the loop's own record of each child; it is never posted.
 Needs FACTORY_SCRATCH_ROOT and FACTORY_REPORTS in the local config, and the

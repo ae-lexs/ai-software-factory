@@ -374,6 +374,17 @@ check "222 F1: an account from the environment: 2"               2 'agent accoun
 # Fails closed.
 fixture err; runs "${FIX}/runs.json" "1|a|completed|success"
 check "gh fails: 2"                                              2 -- env GH_FAIL=1 "${MC}" "${R}" "${SHA}"
+mkdir -p "${T}/hang"; printf '#!/usr/bin/env bash\nsleep 30\necho dead >&2; exit 1\n' >"${T}/hang/gh"; chmod +x "${T}/hang/gh"
+t0="$(date +%s)"
+check "218: gh hangs: 2, naming the call and its limit"          2 'gh api: no answer in 4s' -- env PATH="${T}/hang:${PATH}" FACTORY_NET_TIMEOUT=4 "${MC}" "${R}" "${SHA}"
+check "218: and it ends at its limit"                            0 -- test "$(( $(date +%s) - t0 ))" -lt 25
+# Only the check reads hang (review 1 F1). The callers in Go report stderr, so
+# the reason has to be there, not only on stdout.
+mkdir -p "${T}/hang2"; printf '#!/usr/bin/env bash\ncase "$*" in *check-runs*) sleep 30; exit 1;; esac\nexec "%s" "$@"\n' "$(command -v gh)" >"${T}/hang2/gh"; chmod +x "${T}/hang2/gh"
+for w in "" --wait; do
+  # shellcheck disable=SC2016 # the inner shell expands them
+  check "218 F1: a check read hangs${w:+ with ${w}}: 2, the reason on stderr" 2 'gh api: no answer in 4s' -- env PATH="${T}/hang2:${PATH}" FACTORY_NET_TIMEOUT=4 bash -c '"$@" 2>&1 >/dev/null' _ "${MC}" "${R}" "${SHA}" ${w}
+done
 check "no SHA: usage, 2"                                         2 -- "${MC}" "${R}"
 check "bad repo: usage, 2"                                       2 -- "${MC}" app "${SHA}"
 check "unknown option: usage, 2"                                 2 -- "${MC}" "${R}" "${SHA}" --nope

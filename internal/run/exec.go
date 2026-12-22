@@ -20,6 +20,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/clock"
 	"github.com/ae-lexs/ai-software-factory/internal/continuation"
 	"github.com/ae-lexs/ai-software-factory/internal/iteration"
+	"github.com/ae-lexs/ai-software-factory/internal/netcall"
 	"github.com/ae-lexs/ai-software-factory/internal/queue"
 )
 
@@ -70,7 +71,12 @@ func shEnv(dir string, extra []string, name string, args ...string) (string, str
 	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
-	err := cmd.Run()
+	var err error
+	if netcall.Is(name, args) { // a dead connection can't hold the run (#218)
+		err = netcall.Bounded(cmd)
+	} else {
+		err = cmd.Run()
+	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		return out.String(), errb.String(), ee.ExitCode(), nil
@@ -227,8 +233,20 @@ func (e *Exec) worktree(it Item) (string, error) {
 		return "", err
 	}
 	base := "origin/main"
-	if _, _, code, _ := sh(e.RepoDir, "git", "fetch", "-q", "origin", br); code == 0 {
+	// Only "no such branch on origin" (ls-remote's exit 2) starts from main. Any
+	// other failure, a call at its limit too, is an error: attempt 2 on main
+	// would lose the branch's work (#218).
+	_, errs, code, err := sh(e.RepoDir, "git", "ls-remote", "--exit-code", "origin", "refs/heads/"+br)
+	switch {
+	case err != nil:
+		return "", err
+	case code == 0:
+		if _, err = must(e.RepoDir, "git", "fetch", "-q", "origin", br); err != nil {
+			return "", err
+		}
 		base = "origin/" + br
+	case code != 2:
+		return "", fmt.Errorf("git ls-remote: exit %d: %s", code, strings.TrimSpace(errs))
 	}
 	w := filepath.Join(e.Scratch, strconv.Itoa(it.ID), "wt")
 	if _, err := must(e.RepoDir, "git", "worktree", "add", "-q", "--detach", w, base); err != nil {
