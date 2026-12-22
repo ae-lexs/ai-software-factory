@@ -285,9 +285,14 @@ check "200 F2: a pass, then a cancelled latest attempt, app a list: FAILED, 1" 1
 # Review F2: the tests can fail. A copy of the script without filter=all, or
 # without --paginate, is refused by the stub.
 fixture f2; cp "${T}/e3/runs.json" "${FIX}/runs.json"
-sed 's/filter=all&//' "${MC}" >"${T}/mc-nofilter.sh"; sed 's/--paginate //g' "${MC}" >"${T}/mc-nopage.sh"; chmod +x "${T}/mc-nofilter.sh" "${T}/mc-nopage.sh"
-check "mutant without filter=all: fails (2)"                     2 -- "${T}/mc-nofilter.sh" "${R}" "${SHA}"
-check "mutant without --paginate: fails (2)"                     2 -- "${T}/mc-nopage.sh" "${R}" "${SHA}"
+# Each mutant sits beside links to the library and the config reader the script sources.
+ln -s "${HERE}/lib" "${T}/lib"; ln -s "${HERE}/factory-config.sh" "${T}/factory-config.sh"
+sed 's/filter=all&//' "${MC}" >"${T}/mc-nofilter.sh"; sed '/compare/!s/--paginate //g' "${MC}" >"${T}/mc-nopage.sh"
+sed '/compare/s/--paginate //' "${MC}" >"${T}/mc-nocomparepage.sh"; cp "${MC}" "${T}/mc-same.sh"; chmod +x "${T}"/mc-*.sh
+check "an unchanged copy there passes the read: 1, as e3 does"   1 'FAILED-THEN-PASSED' -- "${T}/mc-same.sh" "${R}" "${SHA}"
+check "222: mutant without the compare's --paginate: fails (2)"  2 'compare without' -- "${T}/mc-nocomparepage.sh" "${R}" "${SHA}"
+check "mutant without filter=all: fails (2)"                     2 'without filter=all' -- "${T}/mc-nofilter.sh" "${R}" "${SHA}"
+check "mutant without --paginate: fails (2)"                     2 'without filter=all or --paginate' -- "${T}/mc-nopage.sh" "${R}" "${SHA}"
 
 # #207: --late NAME. A late check still pending doesn't hold the exit code
 # (execute's wait: the Linux checks finish, macOS may finish later); a late

@@ -575,6 +575,9 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 // unreviewed change into the merge. A push that lands after this check is
 // rejected by git, since the push is not forced.
 func (e *Exec) commitReview(it Item, review string, n int, reviewed string) (string, error) {
+	if e.AgentName == "" || e.AgentEmail == "" {
+		return "", errors.New("the run has no identity for the agent account; no review committed")
+	}
 	w, err := e.worktree(it)
 	if err != nil {
 		return "", err
@@ -621,12 +624,20 @@ func (e *Exec) commitReview(it Item, review string, n int, reviewed string) (str
 		{"commit", "-q", "-m", fmt.Sprintf("docs(review): #%d review %d, committed by factory run (#%d)", it.ID, n, it.ID)},
 		{"push", "-q", "origin", "HEAD:refs/heads/" + br},
 	} {
-		if _, err = must(w, "git", c...); err != nil {
+		if _, err = mustEnv(w, e.identityEnv(), "git", c...); err != nil {
 			return "", err
 		}
 	}
 	out, err := must(w, "git", "rev-parse", "HEAD")
 	return strings.TrimSpace(out), err
+}
+
+// identityEnv is the agent account's identity for a commit the coordinator
+// makes itself (#222): it wins over the coordinator's own environment and the
+// machine's git config.
+func (e *Exec) identityEnv() []string {
+	return []string{"GIT_AUTHOR_NAME=" + e.AgentName, "GIT_AUTHOR_EMAIL=" + e.AgentEmail,
+		"GIT_COMMITTER_NAME=" + e.AgentName, "GIT_COMMITTER_EMAIL=" + e.AgentEmail}
 }
 
 var nextRE = regexp.MustCompile(`(?m)^next=(done|retry|stop)$`)

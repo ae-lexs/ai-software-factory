@@ -177,7 +177,7 @@ Each phase or run ends with a report that someone who wasn't in the session can 
 ```sh
 FACTORY_HOME="<this repo's clone>"                     # factory preflight refuses another clone
 FACTORY_AGENT_ACCOUNT="<the gh login agents work as>"   # factory preflight refuses another account
-FACTORY_COMMIT_IDENTITIES="<email> <email>"              # .githooks/pre-push refuses a commit by anyone else
+FACTORY_COMMIT_IDENTITIES="<email> <email>"              # .githooks/pre-push refuses a commit by anyone else; one of them is the agent account's <id>+<login>@users.noreply.github.com
 FACTORY_REPOS=(
   "<owner>/<repo>|<work root>|<clone>"   # manifest: <work root>/<issue number>/manifest.md
 )
@@ -198,6 +198,8 @@ The work root can be the repo's own `docs/work/` or a private notes folder; the 
 **The factory binary.** The config is read by `factory` (Go, [ADR-001](adr/ADR-001.md)). Run `make install` once per clone, and again after every pull that changes the pin: it builds `bin/factory` in the clone (git-ignored) in a pinned `golang` container, cross-built for this machine, so the host needs only Docker. The binary is stamped with the pin in [`factory.yaml`](../factory.yaml), `tooling.factory.version`; `bin/factory version` prints it. The scripts find the binary relative to the clone, never on `PATH`, and through a symlink too. When the clone's pin differs from the binary's, or can't be read, every call exits 3 naming both versions until you run `make install` again; a missing binary exits 127, and the callers refuse it. A binary built before a subcommand existed doesn't read the pin at all: it prints usage and exits 2, so bumping the pin can't catch it. The deletion guard's wrapper keeps only an allow (0) and the guard's own deny (2 with a `delete-guard: denied:` line) and turns anything else, usage included, into a deny; the TMPDIR hook's wrapper turns any exit but 0 and 1 into 1; each says to run `make install` (factory#163). `FACTORY_BUILD=host make install` builds with the host's Go instead and refuses any version but the pinned one (CI's macOS job, which has no Docker). A change to the Go code (`cmd/`, `internal/`, `go.mod`, `go.sum`) bumps the pin in the same pull request, and CI's `pin-bump` job fails one that doesn't (#167).
 
 **Preflight.** `scripts/preflight.sh` (`factory preflight`, #178) checks a session's setup before a run, in order: the `gh` account is `FACTORY_AGENT_ACCOUNT`; the config's `FACTORY_HOME` is this clone; the clone is on a clean `main`, level with `origin/main` after a fetch; `bin/factory` matches the clone's pin; `PUBLIC_ARTIFACT_DENY_FILE` is a readable file; this session holds no claim under the work roots. Not ready exits 3 with one line naming the first failure. Its wrapper also turns a missing binary, one built before `preflight` existed (it prints usage) and a crash into "run make install in <clone>". `scripts/resume.sh` and `/factory-run` refuse to start when it fails. `preflight.sh --help` prints the contract.
+
+**Who agents commit as** (#222). Every child `run-attempt` starts, and the review commit `factory run` makes, has the agent account as author and committer: the login `FACTORY_AGENT_ACCOUNT`, and that login's GitHub noreply address in `FACTORY_COMMIT_IDENTITIES` (`scripts/factory-config.sh agent-identity` prints both). It is set in each child's environment; no git config file is written, so your own commits from the same clone stay yours. `gate-check.sh` and `merge-checks.sh` refuse a branch with any other commit, a person's included: merge such a branch yourself, on GitHub. Without the noreply address in the config, the run, the gate and the merge checks all refuse.
 
 **The deletion guard.** Set `FACTORY_SCRATCH_ROOT` and `FACTORY_PROJECTS_ROOT`, run `make install` (the hook is `bin/factory hook delete-guard` behind its wrapper; with no binary, one stamped with another pin, or one older than the `hook` subcommand (0.1.0, which prints usage), the wrapper denies every Bash call that reaches it with "run make install", factory#163; run it from a terminal, since every Bash call is denied meanwhile), then run `make install-claude-hook` once per machine: it adds `hooks/claude-delete-guard` as a PreToolUse hook to the user's Claude Code settings, covering every project and subagent ([standards/hooks-and-checks.md](../standards/hooks-and-checks.md#claude-code-hooks-the-deletion-guard)). `resume.sh` warns while it isn't installed.
 
@@ -223,7 +225,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/claim.sh` | Owner field: claim, release, refuse a held item, one item per session | `scripts/tests/claim.test.sh` |
 | `scripts/checkpoint.sh`, `scripts/resume.sh` | Mid-stage checkpoints; resume reads them and re-checks `gh`, the remote and Docker | `scripts/tests/claim.test.sh` |
 | `scripts/manifest.sh` | Read and write manifest frontmatter and log rows; `set` refuses a key the schema lacks; `advance` validates the work dir first | `scripts/tests/claim.test.sh`, `scripts/tests/artifact-check.test.sh` |
-| `scripts/merge-checks.sh` | Verify's check on a merge commit: every check run (every attempt) and status green; waits with the gate's backoff, 10-minute cap; a flaky re-run passes only when accepted citing its tracking issue; `--late NAME` lets execute's wait pass with NAME still pending (#207) | `scripts/tests/merge-checks.test.sh` |
+| `scripts/merge-checks.sh` | Verify's check on a merge commit: every check run (every attempt) and status green; waits with the gate's backoff, 10-minute cap; a flaky re-run passes only when accepted citing its tracking issue; `--late NAME` lets execute's wait pass with NAME still pending (#207). A commit since `main` that isn't the agent account's fails it (#222) | `scripts/tests/merge-checks.test.sh` |
 | `scripts/factory-new.sh` | `/factory-new`: render a template into the work dir, validated, never overwriting | `scripts/tests/artifact-check.test.sh` |
 | `scripts/artifact-check.sh` | Validate artifacts against `schemas/` (gate, notes hook, by hand) | `scripts/tests/artifact-check.test.sh` |
 | `scripts/notes-hook.sh`, `hooks/notes-pre-commit` | Install and run the notes-repo artifact hook | `scripts/tests/artifact-check.test.sh` |
@@ -250,6 +252,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | §9: who agents commit as, and the gate's and the merge checks' refusal of any other commit (#222). |
 | 2026-12-22 | §3: the `skills` key of the `standards:` block, and adding a skill to a repo (factory#149). |
 | 2026-12-20 | §9: the manifest's evidence for execute is the link to the head's checks in a pull-request repo with no `gate` targets (factory#204 review 1 F1). |
 | 2026-12-19 | Line 1 is the H1 again; the `--late` note moved into the merge-checks row; required checks: review starts on a head green except the late checks (#207 review 1 F1, F2). |

@@ -268,7 +268,13 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 		return render(r, &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: cmpOr(r.phase, "none: a dry render"), Started: started,
 			Scratch: filepath.Join(scratch, "render-"+started.Format("20060102T150405Z"))}, stdout, stderr)
 	}
-	e := &Exec{Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
+	// What the run commits as, checked before anything is claimed (#222).
+	agent, email, err := cfg.AgentIdentity()
+	if err != nil {
+		fmt.Fprintf(stderr, "run: REFUSED %v\n", err)
+		return Refused
+	}
+	e := &Exec{AgentName: agent, AgentEmail: email, Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
 		Deny: deny, AgentMerge: r.agentMerge, NotesRepo: cfg.Values["FACTORY_NOTES_REPO"],
 		Scratch: filepath.Join(scratch, "run-"+started.Format("20060102T150405Z")),
 		Load: func() (queue.Result, error) {

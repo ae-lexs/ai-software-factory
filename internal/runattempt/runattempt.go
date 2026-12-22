@@ -254,8 +254,14 @@ Bash run a command Claude Code treats as read-only, such as echo, with no
 rule. A rule is Tool or Tool(specifier), Tool a built-in tool's name.
 The child's environment holds only HOME PATH USER LOGNAME SHELL LANG LC_ALL
 TERM TMPDIR (when set; OUT/scratch/tmp with --sandbox), FACTORY_HOME (the snapshot), FACTORY_CONFIG,
-PUBLIC_ARTIFACT_DENY_FILE, FACTORY_SESSION_ID (U) and CLAUDE_CODE_SHELL_PREFIX. Never --bare, never
-bypassPermissions.
+PUBLIC_ARTIFACT_DENY_FILE, FACTORY_SESSION_ID (U), CLAUDE_CODE_SHELL_PREFIX, and
+GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME and GIT_COMMITTER_EMAIL:
+the agent account's identity (factory#222; factory config agent-identity), read
+from the config file only, so git in the child uses neither the caller's
+identity nor the machine's. No git config file is written. A config that gives
+no single identity is exit 3 before the clone is read. A child that sets
+another identity itself is not stopped here: gate-check.sh and merge-checks.sh
+refuse its commits. Never --bare, never bypassPermissions.
 
 Exit 0: accepted; the child's JSON is written to OUT/result.json. Exit 1: no
 session id could be picked; the prompt could not be filled; the child could
@@ -298,7 +304,8 @@ const denyKey = "PUBLIC_ARTIFACT_DENY_FILE"
 
 // fileOnly are the config keys read from the config file alone, never filled
 // from the caller's environment.
-var fileOnly = map[string]bool{denyKey: true, "FACTORY_NOTES_REPO": true, "FACTORY_SCRATCH_ROOT": true}
+var fileOnly = map[string]bool{denyKey: true, "FACTORY_NOTES_REPO": true, "FACTORY_SCRATCH_ROOT": true,
+	"FACTORY_AGENT_ACCOUNT": true, "FACTORY_COMMIT_IDENTITIES": true}
 
 // withoutKeys is an environment that hides some variables.
 type withoutKeys struct {
@@ -469,6 +476,13 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if err = preflight.CheckDenyFile(cfg); err != nil {
 		return "", "", fail(NotReady, "%s", strings.TrimPrefix(err.Error(), preflight.ErrNotReady.Error()+": "))
 	}
+	// What the child commits as (#222). Checked here, before the clone or any
+	// write: with no identity in its environment, git in the child would take
+	// the machine's, a person's.
+	agent, email, err := cfg.AgentIdentity()
+	if err != nil {
+		return "", "", fail(NotReady, "%v", err)
+	}
 	deny := cfg.Values[denyKey]
 	if f.denyFile != "" {
 		if err = sameBytes(f.denyFile, deny); err != nil {
@@ -522,6 +536,7 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	set := map[string]string{
 		"FACTORY_HOME": snap, "FACTORY_CONFIG": cfg.Path,
 		"PUBLIC_ARTIFACT_DENY_FILE": deny, "FACTORY_SESSION_ID": id,
+		"GIT_AUTHOR_NAME": agent, "GIT_AUTHOR_EMAIL": email, "GIT_COMMITTER_NAME": agent, "GIT_COMMITTER_EMAIL": email,
 	}
 	if f.sandbox != "" {
 		if set["TMPDIR"], err = makeScratch(f.out); err != nil {

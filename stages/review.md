@@ -48,6 +48,7 @@
 **Agent merge** (Alexis, 2026-12-05, #125; replaces the 2026-11-29 "planned change, not active"). Only in a run whose prompt from Alexis allows it, as the agent identity (write access, no admin, no bypass; #105). Otherwise Alexis merges.
 - **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold:
   - all required checks are green on the head, the late checks included: execute's wait lets `stages.execute.late_checks` (`test-macos`) finish later, the merge doesn't (`merge-checks.sh` with no `--late`; branch protection's required checks also hold the merge on GitHub's side; #207);
+  - every commit of the branch is the agent account's, author and committer (`merge-checks.sh`, #222);
   - the branch is up to date with `main`;
   - a fresh-context review is committed as `review.md`, and its findings meet the landing condition below (Standing rules): it passes at attempt 1; from review attempt 2 on, nothing critical and no in-class safety finding;
   - the PR description passes the link check: the public-artifact check, and every claim links its source (lens L2);
@@ -97,6 +98,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | Agent merge: every commit of the branch is the agent account's (#222). |
 | 2026-12-22 | Skills: load each skill the repo's `standards:` block lists; the Go skill is lens L4 (#149). |
 | 2026-12-19 | Inputs: the pull request on a head green except the late checks (#207 review 1 F2). |
 | 2026-12-14 | Agent merge: every check green, the late checks included; execute's wait may pass with `test-macos` still pending, the merge waits for it (orchestrator, 2026-12-14, #207). |

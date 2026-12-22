@@ -26,7 +26,7 @@ func sandboxFx(t *testing.T) (*fx, Opts) {
 			t.Fatal(err)
 		}
 	}
-	write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, notes, scratch), 0o600)
+	write(t, f.cfg, fmt.Sprintf(identityCfg+"FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, notes, scratch), 0o600)
 	userSettings(t, f, `"permissions":{"allow":["Bash(ls)"]}`)
 	return f, Opts{Clone: f.clone, Env: f.env, Claude: f.claude, UserTemp: userTemp, ClaudeTemp: claudeTemp,
 		NewID: func() (string, error) { return fixedID, nil }}
@@ -177,13 +177,13 @@ func TestSandboxRefusals(t *testing.T) {
 		}, Usage, "has its own sandbox block"},
 		{"notes repo only in the environment", func(t *testing.T, f *fx, _ *Opts) []string {
 			t.Helper()
-			write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, filepath.Join(f.dir, "scratch")), 0o600)
+			write(t, f.cfg, fmt.Sprintf(identityCfg+"FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, filepath.Join(f.dir, "scratch")), 0o600)
 			f.env["FACTORY_NOTES_REPO"] = filepath.Join(f.dir, "notes")
 			return append(f.args(), "--sandbox", "reviewer")
 		}, NotReady, "FACTORY_NOTES_REPO) is not set"},
 		{"scratch root only in the environment", func(t *testing.T, f *fx, _ *Opts) []string {
 			t.Helper()
-			write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\n", f.deny, filepath.Join(f.dir, "notes")), 0o600)
+			write(t, f.cfg, fmt.Sprintf(identityCfg+"FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\n", f.deny, filepath.Join(f.dir, "notes")), 0o600)
 			f.env["FACTORY_SCRATCH_ROOT"] = filepath.Join(f.dir, "scratch")
 			return append(f.args(), "--sandbox", "reviewer")
 		}, NotReady, "FACTORY_SCRATCH_ROOT) is not set"},
@@ -335,7 +335,7 @@ func TestSandboxWithClock(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, notes, scratch), 0o600)
+	write(t, f.cfg, fmt.Sprintf(identityCfg+"FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_NOTES_REPO=%q\nFACTORY_SCRATCH_ROOT=%q\n", f.deny, notes, scratch), 0o600)
 	o.UserTemp, o.ClaudeTemp = so.UserTemp, so.ClaudeTemp
 	code, errs := f.runOpts(t, o, append(clockArgs(f, m), "--sandbox", "reviewer")...)
 	if code != OK {

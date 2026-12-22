@@ -5,6 +5,11 @@
 #   1. SHA must resolve to a commit (else exit 2, no log).
 #   2. A detached worktree of it, in a temp folder from scripts/lib/tmp.sh;
 #      `git status --porcelain` must be empty before the targets run.
+#      Before any target, every commit of SHA that origin/main doesn't have (as
+#      last fetched; every commit of SHA when there is no origin/main) must have
+#      the agent account's email as author and committer (#222;
+#      scripts/lib/agent-commits.sh). Any other is named in the log and on
+#      stderr, and no target runs. No identity in the local config: exit 2, no log.
 #   3. Each target runs as `make <target>` in that worktree, in order, stopping
 #      at the first failure. Afterwards the status must still be empty, so a
 #      target that writes into the tree fails.
@@ -13,14 +18,15 @@
 # repo's origin (--targets "a b" overrides it, for tests; advance then refuses
 # the log, because its targets differ from the list); none found: exit 2 (fail
 # closed, D4). The log's last line is `gate-check: PASS <sha>` or
-# `gate-check: FAIL <sha> <target|dirty-before|dirty-after>`; manifest.sh
+# `gate-check: FAIL <sha> <target|commit-identity|dirty-before|dirty-after>`; manifest.sh
 # advance accepts only the PASS form as execute evidence in a direct-push repo
 # or one that lists gate targets, such as the factory on the pull-request flow (#123).
 # Docker skips reported by the test runner are listed in the log. The log is
 # also copied to factory/gate/ under `git rev-parse --git-common-dir` (#72 D1),
 # where .githooks/pre-push looks for it before a push to main.
-# Exit 0: every target passed. Exit 1: a target failed. Exit 2: usage, unknown
-# SHA, no targets, or a dirty tree.
+# Exit 0: every target passed. Exit 1: a target failed, or a commit isn't the
+# agent account's. Exit 2: usage, unknown SHA, no targets, no agent identity in
+# the local config, commits that can't be listed, or a dirty tree.
 #
 # Usage: scripts/gate-check.sh --out DIR [--repo DIR] [--targets "t1 t2"] SHA
 set -euo pipefail
@@ -28,6 +34,8 @@ set -euo pipefail
 . "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 # shellcheck source=scripts/lib/gate-log.sh  # gate_log_dir: the copy the pre-push hook reads (#72 D1)
 . "${BASH_SOURCE%/*}/lib/gate-log.sh" || exit 2
+# shellcheck source=scripts/lib/agent-commits.sh  # agent_email, agent_commits_bad (#222)
+. "${BASH_SOURCE%/*}/lib/agent-commits.sh" || exit 2
 usage() { sed -n '/^# Usage:/,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 die() { echo "gate-check: $*" >&2; exit 2; }
 
@@ -70,6 +78,7 @@ done
 [[ ${#tlist[@]} -gt 0 ]] || die "no gate targets for '${slug:-${repo}}' (factory.yaml repos.<repo>.gate, or --targets)"
 
 tmp_dir T
+agent="$(agent_email "${BASH_SOURCE%/*}/factory-config.sh")" || die "${agent}"
 wt="${T}/wt"
 # On exit: remove the worktree from git's list, then the temp folder the helper made.
 trap 'git -C "${repo}" worktree remove --force "${wt}" >/dev/null 2>&1 || true; git -C "${repo}" worktree prune >/dev/null 2>&1 || true; rm -rf "${T}"' EXIT
@@ -101,6 +110,17 @@ if [[ -n "$(git -C "${wt}" status --porcelain)" ]]; then
   finish 2 "gate-check: FAIL ${full} dirty-before"
 fi
 echo "status before: clean" >>"${log}"
+base=()
+if git -C "${repo}" rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then base=(--not refs/remotes/origin/main); fi
+if ! commits="$(git -C "${repo}" log --format='%H%x1f%ae%x1f%ce%x1f%s' "${full}" ${base[@]+"${base[@]}"} 2>>"${log}")"; then
+  finish 2 "gate-check: FAIL ${full} commit-identity"
+fi
+bad="$(agent_commits_bad "${agent}" <<<"${commits}")"
+if [[ -n "${bad}" ]]; then
+  while IFS= read -r line; do echo "gate-check: not the agent account's commit (#222): ${line}"; done <<<"${bad}" | tee -a "${log}" >&2
+  finish 1 "gate-check: FAIL ${full} commit-identity"
+fi
+echo "commits since main: $(grep -c . <<<"${commits}" || true), all by the agent account" >>"${log}"
 for t in "${tlist[@]}"; do
   rc=0
   make -C "${wt}" "${t}" >>"${log}" 2>&1 || rc=$?
