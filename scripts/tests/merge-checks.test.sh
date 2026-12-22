@@ -374,6 +374,10 @@ check "222 F1: an account from the environment: 2"               2 'agent accoun
 # Fails closed.
 fixture err; runs "${FIX}/runs.json" "1|a|completed|success"
 check "gh fails: 2"                                              2 -- env GH_FAIL=1 "${MC}" "${R}" "${SHA}"
+mkdir -p "${T}/hang"; printf '#!/usr/bin/env bash\nsleep 12\necho dead >&2; exit 1\n' >"${T}/hang/gh"; chmod +x "${T}/hang/gh"
+t0="$(date +%s)"
+check "218: gh hangs: 2, naming the call and its limit"          2 'gh api .*no answer in 1s' -- env PATH="${T}/hang:${PATH}" FACTORY_NET_TIMEOUT=1 "${MC}" "${R}" "${SHA}"
+check "218: and it ends at its limit"                            0 -- test "$(( $(date +%s) - t0 ))" -lt 10
 check "no SHA: usage, 2"                                         2 -- "${MC}" "${R}"
 check "bad repo: usage, 2"                                       2 -- "${MC}" app "${SHA}"
 check "unknown option: usage, 2"                                 2 -- "${MC}" "${R}" "${SHA}" --nope
