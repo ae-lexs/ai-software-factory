@@ -1,0 +1,11 @@
+$ go test ./internal/skillcheck -run ErrorHiding -count=1
+--- FAIL: TestTheErrorHidingRuleAgreesWithTheLint (0.00s)
+    gerr4_test.go:46: G-ERR-4 gives no fmt.Errorf form for hiding the cause: | G-ERR-4 | **Only wrap with `%w` when you intend callers to depend on the underlying error's identity.** Otherwise `%v`. | invariant | [`03_ERROR_PHILOSOPHY.md#Invariants`](../../third_party/go-senior-level-handbook/03_ERROR_PHILOSOPHY.md#invariants) at `010b9b9`, why [`03_ERROR_PHILOSOPHY.md#Error Wrapping and Unwrapping`](../../third_party/go-senior-level-handbook/03_ERROR_PHILOSOPHY.md#error-wrapping-and-unwrapping) at `010b9b9` | none named |
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skillcheck	0.209s
+FAIL
+
+$ golangci-lint v2.16.0 with .golangci.yml, on the rule as it was: fmt.Errorf("a %s: %v", p, err)
+internal/p/p.go:17:36: non-wrapping format verb for fmt.Errorf. Use `%w` to format errors (errorlint)
+		return fmt.Errorf("a %s: %v", p, err)
+		                                 ^
