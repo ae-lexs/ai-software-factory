@@ -172,16 +172,23 @@ func (e *Exec) skillsFor(it Item, spec string, path func(name string) (string, e
 		if s.Path, err = path(n); err != nil {
 			return nil, err
 		}
-		if s.Path == "" {
-			b, rerr := os.ReadFile(e.skill(n))
-			switch {
-			case errors.Is(rerr, fs.ErrNotExist) && s.FromSpec:
-				continue
-			case rerr != nil:
-				return nil, fmt.Errorf("the skill %s can't be read: %w", n, rerr)
-			case strings.TrimSpace(string(b)) == "":
-				return nil, fmt.Errorf("the skill %s is empty (skills/%s/SKILL.md)", n, n)
+		file := e.skill(n)
+		if s.Path != "" {
+			file = s.Path
+			if !filepath.IsAbs(file) {
+				file = filepath.Join(e.worktrees[it.ID], file)
 			}
+		}
+		b, rerr := os.ReadFile(file) //nolint:gosec // G304: a skill of the factory's, or of the child's own files
+		switch {
+		case errors.Is(rerr, fs.ErrNotExist) && s.FromSpec && s.Path == "":
+			continue
+		case rerr != nil:
+			return nil, fmt.Errorf("the skill %s can't be read: %w", n, rerr)
+		case strings.TrimSpace(string(b)) == "":
+			return nil, fmt.Errorf("the skill %s is empty (skills/%s/SKILL.md)", n, n)
+		}
+		if s.Path == "" {
 			s.Text = string(b)
 		}
 		ss = append(ss, s)
