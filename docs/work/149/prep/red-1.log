@@ -1,0 +1,16 @@
+# go test ./third_party/... before the chapters, SOURCE.md and LICENSE are added; go version go1.26.11 darwin/arm64
+--- FAIL: TestVendoredChaptersMatchThePin (0.00s)
+    handbook_test.go:73: drift from the handbook at 010b9b9: 01_GO_DESIGN_PHILOSOPHY.md: can't be read: open 01_GO_DESIGN_PHILOSOPHY.md: no such file or directory
+    handbook_test.go:73: drift from the handbook at 010b9b9: 02_TYPES_AND_COMPOSITION.md: can't be read: open 02_TYPES_AND_COMPOSITION.md: no such file or directory
+    handbook_test.go:73: drift from the handbook at 010b9b9: 03_ERROR_PHILOSOPHY.md: can't be read: open 03_ERROR_PHILOSOPHY.md: no such file or directory
+    handbook_test.go:73: drift from the handbook at 010b9b9: 04_CONTEXT_AND_LIFECYCLE.md: can't be read: open 04_CONTEXT_AND_LIFECYCLE.md: no such file or directory
+    handbook_test.go:73: drift from the handbook at 010b9b9: 05_CONCURRENCY_ARCHITECTURE.md: can't be read: open 05_CONCURRENCY_ARCHITECTURE.md: no such file or directory
+    handbook_test.go:73: drift from the handbook at 010b9b9: 06_GRACEFUL_SHUTDOWN.md: can't be read: open 06_GRACEFUL_SHUTDOWN.md: no such file or directory
+    handbook_test.go:73: drift from the handbook at 010b9b9: 07_TESTING_PHILOSOPHY.md: can't be read: open 07_TESTING_PHILOSOPHY.md: no such file or directory
+    handbook_test.go:73: drift from the handbook at 010b9b9: 08_PACKAGE_AND_PROJECT_DESIGN.md: can't be read: open 08_PACKAGE_AND_PROJECT_DESIGN.md: no such file or directory
+    handbook_test.go:73: drift from the handbook at 010b9b9: 09_QUICK_REFERENCE.md: can't be read: open 09_QUICK_REFERENCE.md: no such file or directory
+--- FAIL: TestTheSourceRecordMatchesTheSums (0.00s)
+    handbook_test.go:82: open SOURCE.md: no such file or directory
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/third_party/go-senior-level-handbook	0.221s
+FAIL
