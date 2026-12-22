@@ -1,6 +1,6 @@
 // Package netcall runs one network command (gh, or a git command that talks to
 // a remote) with a limit (factory#218 (b)). The command runs in its own process
-// group; at the limit the whole group is killed, and the error names the call
+// group; at the limit the whole group is stopped, and the error names the call
 // and the limit. The Go code uses Run; the scripts use `factory timeout`.
 package netcall
 
@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -33,6 +34,12 @@ const (
 	PushLimit = 30 * time.Minute
 	// Expired is `factory timeout`'s exit code at the limit, as timeout(1)'s.
 	Expired = 124
+
+	// A stopped group gets SIGTERM, then SIGKILL after a grace. The limit's is
+	// the longer, so a nested factory timeout, whose child is in another group,
+	// has ended that child before it is killed itself.
+	limitGrace = 5 * time.Second
+	stopGrace  = 1 * time.Second
 )
 
 // ErrExpired is a call that gave no answer within its limit.
@@ -49,10 +56,10 @@ The limit is 120 s, or FACTORY_NET_TIMEOUT, whole seconds from 1 to 600; any
 other value is refused, and nothing runs. A git push has 30 minutes instead:
 the pre-push hook runs inside it.
 
-At the limit the command and every process in its group are killed, and one
-line on stderr names the call and the limit: "factory timeout: gh api graphql:
-no answer in 120s; stopped. ...". A signal that stops this process stops the
-command's group too.
+At the limit the command and every process in its group get SIGTERM, then
+SIGKILL 5 s later if it is still there, and one line on stderr names the call and the limit: "factory timeout: gh api graphql:
+no answer in 120s; stopped. ...". SIGINT, SIGTERM and SIGHUP to this process
+stop the command's group too; SIGKILL can't be passed on, and leaves it running.
 
 Exit: the command's own (128 plus the signal's number when a signal ended it);
 124 at the limit; 2 usage or a refused FACTORY_NET_TIMEOUT; 127 when the
@@ -60,12 +67,13 @@ command can't be started.
 `
 
 var (
-	gitNetwork = []string{"fetch", "push", "pull", "clone", "ls-remote"}
+	gitNetwork = []string{"fetch", "push", "pull", "clone", "ls-remote", "remote update", "submodule update"}
+	gitValued  = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace"} // git's own options that take the next word
 	ghGroups   = []string{"api", "pr", "issue", "repo", "run", "project", "auth"}
 )
 
 // Is reports whether a command talks to the network: every gh command, and
-// git's remote ones. git's own -C DIR is skipped.
+// git's remote ones.
 func Is(name string, args []string) bool {
 	switch filepath.Base(name) {
 	case "gh":
@@ -76,12 +84,21 @@ func Is(name string, args []string) bool {
 	return false
 }
 
+// sub is git's subcommand: git's own options before it are skipped, and the
+// two whose second word decides whether they use the network keep it.
 func sub(args []string) string {
-	for len(args) > 1 && args[0] == "-C" {
-		args = args[2:]
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		n := 1
+		if slices.Contains(gitValued, args[0]) {
+			n = min(2, len(args))
+		}
+		args = args[n:]
 	}
 	if len(args) == 0 {
 		return ""
+	}
+	if len(args) > 1 && args[1] == "update" && (args[0] == "remote" || args[0] == "submodule") {
+		return args[0] + " update"
 	}
 	return args[0]
 }
@@ -114,8 +131,8 @@ func For(name string, args []string, override string) (time.Duration, error) {
 }
 
 // Run runs cmd, built with exec.Command and not started, with its call's limit.
-// At the limit it kills cmd's process group and returns an error that wraps
-// ErrExpired; when ctx ends first, it kills the group and returns ctx's error.
+// At the limit it stops cmd's process group and returns an error that wraps
+// ErrExpired; when ctx ends first, it stops the group and returns ctx's error.
 // Otherwise the error is cmd.Wait's.
 func Run(ctx context.Context, cmd *exec.Cmd) error {
 	if err := ctx.Err(); err != nil {
@@ -128,8 +145,22 @@ func Run(ctx context.Context, cmd *exec.Cmd) error {
 	return err
 }
 
-// Bounded is Run for a caller that has no context: only the limit ends cmd.
-func Bounded(cmd *exec.Cmd) error { return bounded(nil, cmd) }
+// Bounded is Run for a caller that has no context. SIGINT, SIGTERM and SIGHUP
+// to this process stop cmd's group: it isn't in the terminal's group any more,
+// so nothing else would. The caller's own handling still gets the signal. A
+// signal this process ignores stays ignored.
+func Bounded(cmd *exec.Cmd) error {
+	ctx := context.Background()
+	for _, s := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
+		if signal.Ignored(s) {
+			continue
+		}
+		c, stop := signal.NotifyContext(ctx, s)
+		defer stop()
+		ctx = c
+	}
+	return Run(ctx, cmd)
+}
 
 var errStopped = errors.New("stopped")
 
@@ -148,6 +179,7 @@ func bounded(stop <-chan struct{}, cmd *exec.Cmd) error {
 	go func() { done <- cmd.Wait() }()
 	t := time.NewTimer(limit)
 	defer t.Stop()
+	grace := limitGrace
 	select {
 	case err = <-done:
 		if errors.Is(err, exec.ErrWaitDelay) { // it exited 0
@@ -157,12 +189,21 @@ func bounded(stop <-chan struct{}, cmd *exec.Cmd) error {
 	case <-t.C:
 		err = fmt.Errorf("%s: %w in %s; stopped. If it was a write, whether it took effect isn't known", Name(cmd.Path, args), ErrExpired, short(limit))
 	case <-stop:
+		grace = stopGrace
 		err = fmt.Errorf("%s: %w", Name(cmd.Path, args), errStopped)
 	}
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // the group; ESRCH: it just ended
-	if werr := <-done; werr == nil {
-		return nil // it had just ended by itself, exit 0
+	// The group; ESRCH: it just ended. Its exit code after this says nothing: a
+	// command can exit 0 on SIGTERM with its work not done.
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+	g := time.NewTimer(grace)
+	defer g.Stop()
+	select {
+	case <-done:
+		done <- nil
+	case <-g.C:
 	}
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // whatever of the group is left
+	<-done
 	return err
 }
 

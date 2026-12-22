@@ -257,6 +257,7 @@ while :; do
   if [[ ${wait} -eq 0 || ${rc} -ne 3 || $((elapsed + delay)) -gt ${cap} ]]; then
     if [[ ${final} -eq 0 && ${rc} -ne 2 ]]; then final=1; rc=0; out="$(evaluate 2>&1)" || rc=$?; fi
     printf '%s\n' "${out}"
+    [[ ${rc} -ne 2 ]] || printf '%s\n' "${out}" >&2 # callers report stderr: the reason has to be there (#218)
     [[ ${wait} -eq 1 && ${rc} -eq 3 ]] && echo "merge-checks: still pending after ${elapsed} s (cap ${cap} s); stop, checkpoint the pending names, report"
     exit ${rc}
   fi

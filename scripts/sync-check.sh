@@ -30,7 +30,7 @@ id="${id##*#}"   # accept repo-qualified ids such as factory#3
 bad=0
 rc=0; mirror="$("${HERE}/tracker-gh.sh" get-stage "${repo}" "${id}")" || rc=$?
 if [[ ${rc} -eq 4 ]]; then echo "sync-check: ${repo}#${id}: tracker read deferred (budget or rate limit); sync unknown" >&2; exit 4; fi
-[[ ${rc} -eq 0 ]] || { echo "sync-check: ${repo}#${id} is not on its Project" >&2; exit 1; }
+[[ ${rc} -eq 0 ]] || { echo "sync-check: ${repo}#${id}: its Stage can't be read (the reason is above, if there is one; else it is not on its Project)" >&2; exit 1; }
 if [[ "${mirror}" != "${stage}" ]]; then
   echo "sync-check: ${repo}#${id}: tracker Stage '${mirror:-unset}' != manifest stage '${stage}'" >&2; bad=1
 fi
