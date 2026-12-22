@@ -1,9 +1,11 @@
 package run
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +16,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/clock"
 	"github.com/ae-lexs/ai-software-factory/internal/prompt"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
+	"github.com/ae-lexs/ai-software-factory/internal/skills"
 )
 
 // The prompt step (factory#215, PR 2): the coordinator renders each child's
@@ -82,7 +85,7 @@ func inTree(w string, paths []string) []string {
 		if p == "" || filepath.IsAbs(p) || strings.Contains(p, "..") {
 			continue
 		}
-		if fi, err := os.Stat(filepath.Join(w, p)); err == nil && fi.Mode().IsRegular() {
+		if fi, err := os.Stat(filepath.Join(w, p)); err == nil && fi.Mode().IsRegular() { //nolint:gosec // G703: a relative path with no .., looked up in the child's own worktree
 			out = append(out, p)
 		}
 	}
@@ -123,6 +126,72 @@ func attemptNumber(manifest string) (int, error) {
 		return 0, err
 	}
 	return sp.Attempts(rows, "execute") + 1, nil
+}
+
+// skillLabel is the prefix of an issue label that adds a skill to the item.
+const skillLabel = "skill:"
+
+// skillsFor is the skills that apply to the item (#222): those the repo lists
+// (its standards' skills, chosen by its language), then those its labels add
+// (skill:<name>), then those its spec names (skills.Named), each once. path
+// returns where the child reads a skill in its own files, or "" when it must
+// get the text. A skill the factory doesn't have is an error, but for one only
+// the spec names: that one is left out, and the prompt check refuses the
+// prompt, naming it.
+func (e *Exec) skillsFor(it Item, spec string, path func(name string) (string, error)) ([]prompt.Skill, error) {
+	out, err := e.standard("skills")
+	if err != nil {
+		return nil, err
+	}
+	names := strings.Fields(out)
+	if len(names) == 0 {
+		return nil, fmt.Errorf("%s: its standards list no skills (repo-standards.sh %s skills)", e.Repo, e.Repo)
+	}
+	labels, err := must(e.RepoDir, "gh", "issue", "view", strconv.Itoa(it.ID), "-R", e.Repo, "--json", "labels", "-q", ".labels[].name")
+	if err != nil {
+		return nil, fmt.Errorf("the issue's labels can't be read: %w", err)
+	}
+	for _, l := range strings.Split(labels, "\n") {
+		if n, ok := strings.CutPrefix(strings.TrimSpace(l), skillLabel); ok {
+			names = append(names, strings.TrimSpace(n))
+		}
+	}
+	asked := len(names)
+	names = append(names, skills.Named(spec)...)
+	var ss []prompt.Skill
+	seen := map[string]bool{}
+	for i, n := range names {
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		if !skills.Valid(n) {
+			return nil, fmt.Errorf("%q is not a skill's name", n)
+		}
+		s := prompt.Skill{Name: n, FromSpec: i >= asked}
+		if s.Path, err = path(n); err != nil {
+			return nil, err
+		}
+		if s.Path == "" {
+			b, rerr := os.ReadFile(e.skill(n))
+			switch {
+			case errors.Is(rerr, fs.ErrNotExist) && s.FromSpec:
+				continue
+			case rerr != nil:
+				return nil, fmt.Errorf("the skill %s can't be read: %w", n, rerr)
+			case strings.TrimSpace(string(b)) == "":
+				return nil, fmt.Errorf("the skill %s is empty (skills/%s/SKILL.md)", n, n)
+			}
+			s.Text = string(b)
+		}
+		ss = append(ss, s)
+	}
+	return ss, nil
+}
+
+// skill is the factory's own copy of a skill.
+func (e *Exec) skill(name string) string {
+	return filepath.Join(e.Clone, "skills", name, "SKILL.md")
 }
 
 // executeInputs is everything but the stored prompt's own fields.
@@ -168,6 +237,14 @@ func (e *Exec) executeInputs(it Item) (prompt.Execute, error) {
 	if err != nil {
 		return in, err
 	}
+	// A skill the child's tree holds is read there: in the factory's own repo,
+	// and in a repo that has one of its own.
+	ss, err := e.skillsFor(it, spec, func(n string) (string, error) {
+		return strings.Join(inTree(w, []string{"skills/" + n + "/SKILL.md"}), ""), nil
+	})
+	if err != nil {
+		return in, err
+	}
 	pr := ""
 	if t := inTree(w, []string{tpl}); len(t) == 1 {
 		pr = t[0]
@@ -175,7 +252,7 @@ func (e *Exec) executeInputs(it Item) (prompt.Execute, error) {
 	return prompt.Execute{
 		Repo: e.Repo, ID: it.ID, Title: title, Issue: issue, Spec: spec, Branch: br, Attempt: n, Phase: e.Phase,
 		Commands: prompt.Commands(al), Rules: inTree(w, strings.Split(strings.Trim(src, "[]"), ",")), PRTemplate: pr,
-		FactoryRef: strings.TrimSpace(ref), StopPaths: stopNames(),
+		FactoryRef: strings.TrimSpace(ref), StopPaths: stopNames(), Skills: ss,
 		EarlierReview: len(inTree(w, []string{"docs/work/" + strconv.Itoa(it.ID) + "/review.md"})) > 0,
 	}, nil
 }
@@ -292,6 +369,30 @@ func (e *Exec) reviewPrompt(it Item, n int, folder string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	spec, err := os.ReadFile(filepath.Join(folder, "spec.md")) //nolint:gosec // G304: the handed set factory review-folder just built
+	if err != nil {
+		return "", fmt.Errorf("the handed spec can't be read: %w", err)
+	}
+	// The head's copy only when it is the factory's own: a change to a skill
+	// isn't reviewed by its own new text.
+	ss, err := e.skillsFor(it, string(spec), func(n string) (string, error) {
+		p := filepath.Join(folder, "head", "skills", n, "SKILL.md")
+		theirs, terr := os.ReadFile(p) //nolint:gosec // G304: as above
+		if errors.Is(terr, fs.ErrNotExist) {
+			return "", nil
+		}
+		ours, oerr := os.ReadFile(e.skill(n))
+		if errors.Is(oerr, fs.ErrNotExist) {
+			return p, terr
+		}
+		if jerr := errors.Join(terr, oerr); jerr != nil || !bytes.Equal(theirs, ours) {
+			return "", jerr
+		}
+		return p, nil
+	})
+	if err != nil {
+		return "", err
+	}
 	st, err := e.store(it, "review", "")
 	if err != nil {
 		return "", err
@@ -306,7 +407,7 @@ func (e *Exec) reviewPrompt(it Item, n int, folder string) (string, error) {
 	in := prompt.Review{
 		Frontmatter: st.frontmatter, Repo: e.Repo, ID: it.ID, Title: title, Attempt: n, PromptID: st.id,
 		Previous: st.previous, Entered: st.entered, Created: st.created, Folder: folder, Parts: parts,
-		Lenses: lerr == nil, FactoryRef: strings.TrimSpace(ref),
+		Lenses: lerr == nil, FactoryRef: strings.TrimSpace(ref), Skills: ss,
 	}
 	return st.path, writePrompt(st.path, prompt.RenderReview(in))
 }

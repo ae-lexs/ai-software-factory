@@ -69,6 +69,12 @@ branch-name from the title's type, set in the manifest; a title with no type
 is a refusal), the commands the stage overlay allows, the repo's rule files and
 pull request template that are in the worktree, the steps, and the stage
 rules inline, so the child needs nothing outside its worktree and its prompt.
+Its Skills section (#222) carries the factory's skills that apply, for execute
+and review: those the repo's standards list (repo-standards.sh OWNER/REPO
+skills), those a skill:NAME label on the issue adds, and those the spec names;
+each by path when the child's own files hold it (a reviewer's only when it is
+the factory's copy, unchanged), else its whole text. A listed or labelled
+skill the factory doesn't have, or labels that can't be read, is a refusal.
 An execute prompt's attempt is the launches so far plus one, from the manifest; a
 newest prompt that was never launched (its Ran in session still the
 placeholder) is removed and its number used again. The execute child is

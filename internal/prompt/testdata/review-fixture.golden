@@ -48,6 +48,10 @@ findings: []
 
 Then these sections, in order: the spec's done-when, one row per item with its evidence and whether it is met; red first (the red commit, its failing output, and whether it comes before the change); claims in the pull request body checked against the diff; findings, one table row per list entry (number, severity, kind, finding, evidence); read scope (only the handed set, or each other source and why); and the verdict, PASS when no critical or important finding is open, else FAIL.
 
+## Skills
+
+None apply to this item.
+
 ## Standing rules
 
 From the factory's review contract (https://github.com/ae-lexs/ai-software-factory/blob/0123456789abcdef0123456789abcdef01234567/stages/review.md), inline:
@@ -59,7 +63,7 @@ From the factory's review contract (https://github.com/ae-lexs/ai-software-facto
 
 ## Steps
 
-1. Read the spec, the pull request body, the diff and the checks. Output: nothing yet.
+1. Read the spec, the pull request body, the diff, the checks and the skills above. Output: nothing yet.
 2. Check each done-when item, the red commit and each claim of the body against the diff and the head's tree. Output: the rows and findings.
 3. Write `review.md` in the current folder as above. Output: the file.
 4. Stop, and print the verdict and the number of open findings by severity.

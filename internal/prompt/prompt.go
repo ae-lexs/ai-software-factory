@@ -9,18 +9,22 @@
 //
 // Check is the pre-launch prompt check: it refuses a prompt with an empty
 // section or a placeholder, one that names a path outside the child's roots,
-// and one that asks for a command outside the child's allow list. Every rule
-// skips the quoted spec: it is the issue's own text, data the child reads, not
-// an order the coordinator gives.
+// one that asks for a command outside the child's allow list, and one whose
+// spec names a skill the prompt doesn't carry (#222). Those rules skip the
+// quoted spec, the issue's own text, and a skill's quoted text, the factory's
+// SKILL.md: data the child reads, not orders the coordinator gives.
 package prompt
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/ae-lexs/ai-software-factory/internal/skills"
 )
 
 // Execute is what an execute prompt is rendered from.
@@ -159,6 +163,9 @@ The issue, %s, as this run read it. It is the whole spec: stay inside it.
 
 %s
 
+## Skills
+
+%s
 ## Standing rules
 
 Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of %sstages/execute.md) and its known failure classes (%sstandards/hooks-and-checks.md, K1-K5).
@@ -178,7 +185,7 @@ Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of %sstages/
 
 ## Steps
 
-1. Read the spec above and the repo rules. Output: nothing yet.
+1. Read the spec above, the repo rules and the skills above. Output: nothing yet.
 2. Red: write the test the spec's done-when asks for, run `+"`make test`"+`, and see it fail for the reason the spec predicts. Commit the test alone, with a Conventional Commits test subject that ends in (#%d). Output: the red commit.
 3. Green: make the change, run `+"`make test`"+` until it passes, and commit it. Output: the green commit.
 4. Checks: run, through make, every other check the repo rules name, and fix what fails inside the spec. Output: the checks pass here.
@@ -187,7 +194,7 @@ Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of %sstages/
 7. Stop, and print a short status: the red and green commits, the pull request's link, and anything you could not do, and why.
 `, in.Attempt, ref, in.Title, in.Phase, in.Branch,
 		in.Repo, ticks(in.Commands), in.Branch, in.Branch, rules(in.Rules), prTemplate(in.PRTemplate), in.Branch, in.ID, earlier(in),
-		in.Issue, quote(in.Spec),
+		in.Issue, quote(in.Spec), skillsText(in.Skills, "execute", "your tree"),
 		factoryURL+in.FactoryRef+"/", factoryURL+in.FactoryRef+"/", stopPaths(in.StopPaths),
 		in.Attempt, in.ID, in.Branch, in.Branch)
 	return b.String()
@@ -277,6 +284,9 @@ findings: []
 
 Then these sections, in order: the spec's done-when, one row per item with its evidence and whether it is met; red first (the red commit, its failing output, and whether it comes before the change); claims in the pull request body checked against the diff; findings, one table row per list entry (number, severity, kind, finding, evidence); read scope (only the handed set, or each other source and why); and the verdict, PASS when no critical or important finding is open, else FAIL.
 
+## Skills
+
+%s
 ## Standing rules
 
 From the factory's review contract (%sstages/review.md), inline:
@@ -288,12 +298,37 @@ From the factory's review contract (%sstages/review.md), inline:
 
 ## Steps
 
-1. Read the spec, the pull request body, the diff and the checks. Output: nothing yet.
+1. Read the spec, the pull request body, the diff, the checks and the skills above. Output: nothing yet.
 2. Check each done-when item, the red commit and each claim of the body against the diff and the head's tree. Output: the rows and findings.
 3. Write `+"`review.md`"+` in the current folder as above. Output: the file.
 4. Stop, and print the verdict and the number of open findings by severity.
-`, in.Attempt, ref, in.Title, in.Folder, strings.Join(hand, "\n"), ref, in.Created, factoryURL+in.FactoryRef+"/", lens)
+`, in.Attempt, ref, in.Title, in.Folder, strings.Join(hand, "\n"), ref, in.Created, skillsText(in.Skills, "review", "the handed set"), factoryURL+in.FactoryRef+"/", lens)
 	return b.String()
+}
+
+// skillsText is the Skills section: one item per skill, with its path in where
+// (the child's tree, or the handed set), or its whole text quoted under it.
+func skillsText(ss []Skill, stage, where string) string {
+	if len(ss) == 0 {
+		return "None apply to this item.\n"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "The factory's skills that apply to this item. Read each one before you start, and follow its %s process. The repo's own rules win where they differ. A script, file or command a skill names that isn't in %s, or that your permissions don't give, isn't yours to run or open: this prompt's other sections take its place, and a link to a source is a citation.\n\n", stage, where)
+	for _, s := range ss {
+		how := ""
+		if s.FromSpec {
+			how = " The spec names it: follow it only where the spec says to."
+		}
+		switch {
+		case s.Path != "":
+			fmt.Fprintf(&b, "- **Skill:** `%s`, in `%s`.%s\n", s.Name, s.Path, how)
+		case strings.TrimSpace(s.Text) != "":
+			fmt.Fprintf(&b, "- **Skill:** `%s`, its whole text here.%s\n\n%s\n\n", s.Name, how, quote(s.Text))
+		default: // Check refuses it
+			fmt.Fprintf(&b, "- **Skill:** `%s`.%s\n", s.Name, how)
+		}
+	}
+	return strings.TrimRight(b.String(), "\n") + "\n"
 }
 
 func suffix(p string) string {
@@ -306,7 +341,7 @@ func suffix(p string) string {
 // Problem is one thing the check refuses.
 type Problem struct {
 	Line int
-	Rule string // empty-section, placeholder, comment, path, command
+	Rule string // empty-section, placeholder, comment, path, command, skill
 	Text string
 }
 
@@ -333,6 +368,7 @@ type Opts struct {
 var (
 	headingRE   = regexp.MustCompile(`^#{1,6} `)
 	emptyItemRE = regexp.MustCompile(`^\s*(?:[-*+]|[0-9]+[.)])\s*$`)
+	skillRE     = regexp.MustCompile("^- \\*\\*Skill:\\*\\* `([a-z0-9-]+)`")
 	markerRE    = regexp.MustCompile(`^\s*(?:[-*+]|[0-9]+[.)])\s+`)
 	// A placeholder is <text> starting with a letter, not an autolink.
 	placeRE = regexp.MustCompile(`<([A-Za-z][^<>\n]*)>`)
@@ -381,6 +417,11 @@ func Check(text string, o Opts) []Problem {
 			add(sectionAt, "empty-section", "the section %q has nothing in it", section)
 		}
 	}
+	// The skills listed in the Skills section, by the line each is on; given
+	// are those whose path or text is there too. The spec is unquoted into
+	// spec, for the names in it.
+	var spec strings.Builder
+	specAt, listed, given, cur := 0, map[string]int{}, map[string]bool{}, ""
 	inComment, inFence, placeholderSeen := false, false, false
 	for i := start; i < len(lines); i++ {
 		l := lines[i]
@@ -396,10 +437,25 @@ func Check(text string, o Opts) []Problem {
 			}
 			continue
 		}
-		// The quoted spec is the issue's own text: data, not an order.
-		if section == "Spec" && (l == ">" || strings.HasPrefix(l, "> ")) {
+		// The quoted spec is the issue's own text, and a quoted skill is the
+		// factory's SKILL.md: data, not an order.
+		if (section == "Spec" || section == "Skills") && (l == ">" || strings.HasPrefix(l, "> ")) {
 			content = true
+			switch text := strings.TrimPrefix(strings.TrimPrefix(l, ">"), " "); {
+			case section == "Spec":
+				specAt = sectionAt
+				spec.WriteString(text + "\n")
+			case cur != "" && strings.TrimSpace(text) != "":
+				given[cur] = true
+			}
 			continue
+		}
+		if m := skillRE.FindStringSubmatch(l); section == "Skills" && m != nil {
+			cur = m[1]
+			listed[cur] = i
+			if strings.Contains(l, "skills/"+cur+"/SKILL.md`") {
+				given[cur] = true
+			}
 		}
 		if inComment || strings.Contains(l, "<!--") {
 			rest := l
@@ -463,6 +519,17 @@ func Check(text string, o Opts) []Problem {
 		}
 	}
 	closeSection()
+	for _, n := range slices.Sorted(maps.Keys(listed)) {
+		if !given[n] {
+			add(listed[n], "skill", "the skill %s is listed with neither its path nor its text", n)
+		}
+	}
+	for _, n := range skills.Named(spec.String()) {
+		if _, ok := listed[n]; !ok {
+			add(specAt, "skill", "the spec names the skill %s, which this prompt doesn't carry: the factory has no skills/%s/SKILL.md, and neither has the child's tree; if the item creates it, the issue says so on a line \"New skill: `%s`\"", n, n, n)
+		}
+	}
+	slices.SortStableFunc(ps, func(a, b Problem) int { return a.Line - b.Line })
 	return ps
 }
 
