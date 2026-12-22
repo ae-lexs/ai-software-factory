@@ -213,12 +213,12 @@ check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
     or a list, beside the word skill or skills; the names in backticks that
     open a line "New skill:" are ones the item creates;
   - a URL its spec sends the child to, which it can't open (factory#218): any
-    on a line labelled Source or Sources, or one that is the object of a
-    reading instruction ("Read [x](URL)", "then open URL"). Any other link is
-    a reference and passes, as does one under a References, Links, Related or
-    Changelog heading, in a code fence, or on a line that names in backticks
-    the copy the tree holds, and one to a file of the item's repo that the
-    tree holds;
+    on a line labelled Source or Sources, or in the list right under a bare
+    one, or one that is the object of a reading instruction ("Read [x](URL)",
+    "then open URL"). Any other link is a reference and passes, as does one
+    under a References, Links, Related or Changelog heading, in a code fence,
+    or on a line that names in backticks the copy the tree holds, and one to
+    a file of the item's repo that the tree holds;
   - a placeholder (<text>, other than the one Ran in session placeholder);
   - an absolute path outside the child's roots (DIR; with --sandbox reviewer
     also DIR's parent, the handed set), a relative path that leaves them, or a

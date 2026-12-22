@@ -9,7 +9,10 @@ import (
 var (
 	// A line labelled as what the work is built from: "- **Source:** ...".
 	sourceLabelRE = regexp.MustCompile(`(?i)^\s*(?:(?:[-*+>|]|[0-9]+[.)])\s*)*\**sources?\**\s*:`)
-	urlRE         = regexp.MustCompile(`https?://[^\s)>\]"\x60]+`)
+	// The label alone: the list under it holds the sources.
+	bareLabelRE = regexp.MustCompile(`:\**\s*$`)
+	itemRE      = regexp.MustCompile(`^\s*(?:[-*+]|[0-9]+[.)])\s|^\s*$`)
+	urlRE       = regexp.MustCompile(`https?://[^\s)>\]"\x60]+`)
 	// An instruction whose object is the link itself: "Read [x](URL)", "then
 	// open URL". A URL in brackets after something else is a citation.
 	readURLRE = regexp.MustCompile(`(?im)(?:^|[.;:]\s+|\b(?:then|and|must|to|first|please|should)\s+)[\s>*+|-]*(?:[0-9]+[.)]\s+)?\**` +
@@ -25,7 +28,8 @@ type source struct {
 }
 
 // sources returns the URLs the spec tells the child to work from (#218 (c)):
-// every URL on a line labelled Source or Sources, and the URL that is the
+// every URL on a line labelled Source or Sources, or in the list under such a
+// line that holds only the label, and the URL that is the
 // object of a reading instruction. Any other link is a reference. So is a link
 // under a References, Links, Related or Changelog heading, in a code fence, or
 // on a line that also names, in backticks, a path the child's tree holds: the
@@ -57,8 +61,11 @@ func sources(spec, repo string, o Opts) []source {
 			out = append(out, s)
 		}
 	}
+	list := false // in the list under a bare label
 	for i, l := range lines {
-		if sourceLabelRE.MatchString(l) {
+		label := sourceLabelRE.MatchString(l)
+		list = label && bareLabelRE.MatchString(l) || list && itemRE.MatchString(l)
+		if label || list {
 			for _, u := range urlRE.FindAllString(l, -1) {
 				add(source{i, u})
 			}
