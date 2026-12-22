@@ -217,7 +217,7 @@ is    "hung board write: refused, 1"             "${rc}/${o}" "1/"
 is    "hung board write: ends at its limit"      "$([[ ${took} -lt 10 ]] && echo yes || echo "no, ${took} s")" yes
 is    "the reason names the call and its limit"  "$(grep -c 'gh api graphql: no answer in 1s' "${STUB}/err")" 1
 is    "the hung write isn't sent again"          "$(grep -c . "${STUB}/hung")" 1
-left=0; for p in $(cat "${STUB}/pids"); do kill -0 "${p}" 2>/dev/null && left=$((left+1)); done
+left=0; read -r p1 p2 <"${STUB}/pids"; for p in "${p1}" "${p2}"; do kill -0 "${p}" 2>/dev/null && left=$((left+1)); done
 is    "hung board write: no process left"        "${left}" 0
 check "a limit that isn't 1 to 600: refused"     1 "" env FACTORY_NET_TIMEOUT=0 "${G}" pr-state https://github.com/acme/app/pull/1
 export PATH="${OLDPATH}"

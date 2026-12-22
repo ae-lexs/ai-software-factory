@@ -11,7 +11,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 . "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 tmp_dir T
 trap 'rm -rf "${T}"' EXIT
-mkdir -p "${T}/bin"
+mkdir -p "${T}/bin" "${T}/lib"
+# A mutant is a copy in ${T}, so it sources ${T}/lib/net.sh: the real one.
+printf '. %q\n' "${HERE}/lib/net.sh" >"${T}/lib/net.sh"
 # The stub: `gh api [--paginate] PATH`. check-runs -> $FIX/runs[-<call>].json
 # (a later call reads runs-2.json, runs-3.json ... when present), statuses ->
 # $FIX/statuses.json ([] when absent), issues/N -> $FIX/issue-N.json or a 404,
@@ -376,7 +378,7 @@ fixture err; runs "${FIX}/runs.json" "1|a|completed|success"
 check "gh fails: 2"                                              2 -- env GH_FAIL=1 "${MC}" "${R}" "${SHA}"
 mkdir -p "${T}/hang"; printf '#!/usr/bin/env bash\nsleep 12\necho dead >&2; exit 1\n' >"${T}/hang/gh"; chmod +x "${T}/hang/gh"
 t0="$(date +%s)"
-check "218: gh hangs: 2, naming the call and its limit"          2 'gh api .*no answer in 1s' -- env PATH="${T}/hang:${PATH}" FACTORY_NET_TIMEOUT=1 "${MC}" "${R}" "${SHA}"
+check "218: gh hangs: 2, naming the call and its limit"          2 'gh api: no answer in 1s' -- env PATH="${T}/hang:${PATH}" FACTORY_NET_TIMEOUT=1 "${MC}" "${R}" "${SHA}"
 check "218: and it ends at its limit"                            0 -- test "$(( $(date +%s) - t0 ))" -lt 10
 check "no SHA: usage, 2"                                         2 -- "${MC}" "${R}"
 check "bad repo: usage, 2"                                       2 -- "${MC}" app "${SHA}"

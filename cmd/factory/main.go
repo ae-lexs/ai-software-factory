@@ -28,6 +28,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/deleteguard"
 	"github.com/ae-lexs/ai-software-factory/internal/iteration"
 	"github.com/ae-lexs/ai-software-factory/internal/manifest"
+	"github.com/ae-lexs/ai-software-factory/internal/netcall"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
 	"github.com/ae-lexs/ai-software-factory/internal/procsweep"
@@ -48,7 +49,7 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
        factory hook session-tmpdir|delete-guard|clock | factory preflight | factory manifest get ...
        factory run-attempt ... | factory iteration ... | factory review-folder ... | factory queue ...
        factory run ... | factory shell-prefix --record DIR COMMAND
-       factory skills FACTORY_YAML OWNER/REPO SKILLS_DIR
+       factory skills FACTORY_YAML OWNER/REPO SKILLS_DIR | factory timeout COMMAND [ARG...]
 
   factory version            print this binary's version (no pin check)
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
@@ -65,12 +66,13 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
   factory run ...            the serial loop over a phase's queue; factory run --help
   factory shell-prefix ...   the prefix of a run-attempt child's Bash commands: records
                              the command's session, then runs it; factory shell-prefix --help
+  factory timeout ...        one network command with a limit, for the scripts; factory timeout --help
   factory skills ...         the skills in the repo's standards: block, one a line; exit 3
                              if the value is missing, empty or malformed, or a name has
                              no SKILLS_DIR/<name>/SKILL.md (scripts/repo-standards.sh)
 
 With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
-version, pin and shell-prefix first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
+version, pin, shell-prefix and timeout first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
 versions, when its pin differs from this binary's or can't be read (ADR-001 D5).
 preflight runs that check itself, as its fourth check, and needs FACTORY_CLONE;
 run-attempt, iteration, review-folder and queue need FACTORY_CLONE too.
@@ -278,6 +280,14 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			return config.OK
 		}
 		return procsweep.Prefix(args[1:], env.Getenv, stderr)
+	case "timeout":
+		// No pin check: the script that calls it has had its own, and it
+		// reads nothing of the clone (#218).
+		if config.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, netcall.Help)
+			return config.OK
+		}
+		return netcall.Main(ctx, args[1:], stdin, stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
 		return config.OK

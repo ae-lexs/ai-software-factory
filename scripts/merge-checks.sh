@@ -63,7 +63,12 @@
 # suite stays FAILED. Exit 0: every check finished green (a check named with --late may be pending). Exit 1: a check failed,
 # a failure followed by a pass is not accepted, or a commit isn't the agent account's. Exit 3: still pending. Exit 2:
 # usage, a bad --accept-flaky, or a GitHub read failed.
+#
+# Every gh call has a limit (#218, scripts/lib/net.sh: 120 s, or
+# FACTORY_NET_TIMEOUT); one that reaches it is a failed read, exit 2.
 set -euo pipefail
+# shellcheck source=scripts/lib/net.sh  # net: gh with a limit (#218)
+. "${BASH_SOURCE%/*}/lib/net.sh" || exit 2
 
 # shellcheck source=scripts/lib/agent-commits.sh  # followed with -x (make lint)
 . "${BASH_SOURCE%/*}/lib/agent-commits.sh" || exit 2
@@ -111,7 +116,7 @@ bad_commits="$(agent_commits_bad "${agent}" <<<"${commits}" | paste -sd ';' - | 
 # Each cited reference must be an existing issue, checked once, before polling.
 for i in ${acc_refs[@]+"${!acc_refs[@]}"}; do
   r="${acc_refs[$i]}"; issue_repo="${r%#*}"; n="${r##*#}"
-  if ! j="$(gh api "repos/${issue_repo}/issues/${n}" 2>&1)"; then
+  if ! j="$(net gh api "repos/${issue_repo}/issues/${n}" 2>&1)"; then
     echo "merge-checks: ${r} cannot be read (${j}); a flake must cite an existing issue" >&2; exit 2; fi
   if [[ "$(jq -r 'has("pull_request")' <<<"${j}")" == true ]]; then
     echo "merge-checks: ${r} is a pull request; a flake must cite the issue that tracks it" >&2; exit 2; fi
@@ -125,8 +130,8 @@ done
 # context. A name in more than one suite is shown as "name (suite <id>)".
 read_checks() {
   local runs statuses
-  runs="$(gh api --paginate "repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100")" || return 2
-  statuses="$(gh api --paginate "repos/${repo}/commits/${sha}/statuses?per_page=100")" || return 2
+  runs="$(net gh api --paginate "repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100")" || return 2
+  statuses="$(net gh api --paginate "repos/${repo}/commits/${sha}/statuses?per_page=100")" || return 2
   jq -nr --slurpfile r <(printf '%s\n' "${runs}") --slurpfile s <(printf '%s\n' "${statuses}") '
     def pass_run: .status == "completed" and (.conclusion | IN("success", "skipped", "neutral"));
     def fail_run: .status == "completed" and ((.conclusion | IN("success", "skipped", "neutral")) | not);
@@ -167,7 +172,7 @@ capacity() {
     if [[ "${verdict}" == FAILED-THEN-PASSED && -n "${ids}" && "${ids}" != "-" ]]; then
       cap=capacity
       for id in ${ids//,/ }; do
-        if ! j="$(gh api "repos/${repo}/actions/jobs/${id}" 2>&1)"; then
+        if ! j="$(net gh api "repos/${repo}/actions/jobs/${id}" 2>&1)"; then
           echo "merge-checks: reading job ${id} of ${name} failed (${j})" >&2; return 2; fi
         jq -e --argjson id "${id}" 'type == "object" and .id == $id and .conclusion == "cancelled" and has("runner_name")
             and (.runner_name == null or (.runner_name | type) == "string") and (.steps | type) == "array"' <<<"${j}" >/dev/null 2>&1 \

@@ -20,6 +20,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/clock"
 	"github.com/ae-lexs/ai-software-factory/internal/continuation"
 	"github.com/ae-lexs/ai-software-factory/internal/iteration"
+	"github.com/ae-lexs/ai-software-factory/internal/netcall"
 	"github.com/ae-lexs/ai-software-factory/internal/queue"
 )
 
@@ -70,7 +71,12 @@ func shEnv(dir string, extra []string, name string, args ...string) (string, str
 	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
-	err := cmd.Run()
+	var err error
+	if netcall.Is(name, args) { // a dead connection can't hold the run (#218)
+		err = netcall.Bounded(cmd)
+	} else {
+		err = cmd.Run()
+	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		return out.String(), errb.String(), ee.ExitCode(), nil

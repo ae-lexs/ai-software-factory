@@ -35,6 +35,7 @@ import (
 
 	"github.com/ae-lexs/ai-software-factory/internal/clock"
 	"github.com/ae-lexs/ai-software-factory/internal/config"
+	"github.com/ae-lexs/ai-software-factory/internal/netcall"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
 	"github.com/ae-lexs/ai-software-factory/internal/procsweep"
 	"github.com/ae-lexs/ai-software-factory/internal/sandbox"
@@ -246,7 +247,8 @@ enforced: they are flow.csv's over_target columns.
 Steps: check the inputs; read PUBLIC_ARTIFACT_DENY_FILE from the local config
 file only (never the caller's environment) and check it is a readable regular
 file; check the clone is on main, clean, level
-with origin/main after a fetch, and has bin/factory; add a detached worktree
+with origin/main after a fetch (limit 120 s, or FACTORY_NET_TIMEOUT; #218),
+and has bin/factory; add a detached worktree
 of main at OUT/snapshot with the clone's bin/factory and the attempt's two
 wrappers, read-only; pick a session id U; run the pre-launch check and the
 prompt check; write U into the prompt; run the session check; run, in DIR, with the prompt on stdin:
@@ -1059,14 +1061,23 @@ func gitEnv() []string {
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204: git, with arguments this file fixes
+	if netcall.Is("git", args) {                                                    // a limit of its own (#218)
+		cmd = exec.Command("git", append([]string{"-C", dir}, args...)...) //nolint:gosec,noctx // G204: as above; netcall.Run ends it with ctx
+	}
 	cmd.Env = gitEnv()
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var err error
+	if netcall.Is("git", args) {
+		err = netcall.Run(ctx, cmd)
+	} else {
+		err = cmd.Run()
+	}
+	out := stdout.String()
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 	}
-	return strings.TrimSpace(string(out)), nil
+	return strings.TrimSpace(out), nil
 }
 
 // checkClone refuses unless the clone is on main, clean, level with

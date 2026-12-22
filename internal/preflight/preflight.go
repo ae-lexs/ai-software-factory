@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/ae-lexs/ai-software-factory/internal/config"
+	"github.com/ae-lexs/ai-software-factory/internal/netcall"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
 )
 
@@ -74,14 +75,23 @@ type Exec struct{}
 // Output runs name with args in dir; a non-zero exit is an error.
 func (Exec) Output(ctx context.Context, dir, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return string(out), fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	if netcall.Is(name, args) { // a limit of its own (#218)
+		cmd = exec.Command(name, args...) //nolint:gosec,noctx // G204: this package's own calls; netcall.Run ends it with ctx
 	}
-	return string(out), nil
+	cmd.Dir = dir
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var err error
+	if netcall.Is(name, args) {
+		err = netcall.Run(ctx, cmd)
+	} else {
+		err = cmd.Run()
+	}
+	out := stdout.String()
+	if err != nil {
+		return out, fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return out, nil
 }
 
 // Opts is what one preflight run reads.
