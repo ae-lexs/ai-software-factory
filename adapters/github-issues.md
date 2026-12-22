@@ -58,7 +58,7 @@ GraphQL costs come from the nodes a query requests (5,000 points an hour per use
 | `set-stage` on a warm cache: item pages, the write, the narrow read-back | ≈3–4 points (was ≈303) |
 
 - **Ledger.** Every call records its cost (the response's `rateLimit.cost`; 1 as an estimate for `gh issue`/`gh pr` calls and the write) in a per-session ledger under the user cache directory. At `FACTORY_TRACKER_BUDGET` (local config, default 1000) points in the last hour, the next call exits 4 without calling GitHub.
-- **Limit (#218).** Each `gh` call has 120 s, or `FACTORY_NET_TIMEOUT` (whole seconds, 1 to 600). At the limit it is stopped and the operation exits 1 with a reason that names the call and the limit. A board write that hung is never sent again: whether it took effect isn't known, so read the field first.
+- **Limit (#218).** Each `gh` call has 120 s, or `FACTORY_NET_TIMEOUT` (whole seconds, 1 to 600). At the limit it is stopped and the operation exits 1 (2 for `queue-fields` and `sub-issues`) with a reason that names the call and the limit. A board write that hung is never sent again: whether it took effect isn't known, so read the field first.
 - **Back-off.** On a rate-limit refusal it waits for the reset only when it is at most 10 minutes away, then retries once. Otherwise it exits 4, "deferred until <time>". The reset time is the refused response's own `X-RateLimit-Reset` header (GraphQL calls run with `gh api --include`).
 - **Which counter.** Trust the cost each response reports and the refused response's own headers. GraphQL `rateLimit.remaining` can return a frozen value alternating with the live one, and REST `/rate_limit` showed the frozen one (2026-11-29). Neither is read to decide anything.
 - **Cache age.** The cached ids carry their fetch time; age is read from it, not from the file's mtime, so it works the same on GNU and BSD systems.
@@ -88,7 +88,7 @@ The `stage:*` label definitions are **retired, not deleted** (Alexis, 2026-11-29
 
 | Date | Change |
 |---|---|
-| 2026-12-22 | v0.7. Every `gh` call of `tracker-gh.sh` has a limit, 120 s or `FACTORY_NET_TIMEOUT` (1 to 600): at the limit it is stopped, exit 1, with a line that names it, and a `Stage` write that hung is never sent again, since it may have landed (factory#218). |
+| 2026-12-22 | v0.7. Every `gh` call of `tracker-gh.sh` has a limit, 120 s or `FACTORY_NET_TIMEOUT` (1 to 600): at the limit it is stopped, exit 1 (2 for `queue-fields` and `sub-issues`), with a line that names it, and a `Stage` write that hung is never sent again, since it may have landed (factory#218). |
 | 2026-12-12 | v0.6. `queue-fields` and `sub-issues`, the run queue's two reads: every read of the response is a jq filter, all or nothing, exit 2 on an empty, malformed or failed read (factory#141, A2 a; Alexis, 2026-12-10). |
 | 2026-12-05 | `comment` and body `update` go through `tracker-gh.sh comment` and `edit-body`; `set-stage`, `close`, `comment` and `edit-body` refuse an item another session owns (exit 1, nothing sent); `manifest.sh advance`, `reopen` and `close-unfinished` call `set-stage` and `close` themselves (#55). |
 | 2026-12-05 | `close` takes a reason, mapped from the manifest's `closed_as` (#64). |

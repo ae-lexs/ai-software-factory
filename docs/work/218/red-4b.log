@@ -1,0 +1,7 @@
+$ go test ./internal/prompt -run Source
+--- FAIL: TestCheckRefusesASourceTheChildCantOpen (0.01s)
+    --- FAIL: TestCheckRefusesASourceTheChildCantOpen/a_list_of_sources (0.00s)
+        source218_test.go:46: want one source refusal, got []
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/prompt	0.244s
+FAIL
