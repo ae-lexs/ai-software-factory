@@ -156,15 +156,18 @@ func wantAll(t *testing.T, got string, want ...string) {
 }
 
 func TestFinished(t *testing.T) {
-	w := &world{took: 69 * time.Second, run: ended(t, 0, golden(t, "finished.json")), changed: "internal/iteration/iteration.go\x00internal/mergeeligible/mergeeligible.go\x00"}
+	// The three Go files #232 changed: gremlins read internal/prompt/prompt.go
+	// and made no mutant of it (#238).
+	w := &world{took: 69 * time.Second, run: ended(t, 0, golden(t, "finished.json")), changed: "internal/iteration/iteration.go\x00internal/mergeeligible/mergeeligible.go\x00internal/prompt/prompt.go\x00"}
 	code, out, _ := report(t, w)
 	if code != 0 {
 		t.Errorf("exit %d", code)
 	}
 	wantAll(t, out, "**Finished** in 69 s (limit 600 s)", "| 31 | 29 | 2 | 0 | 0 | 0 |",
 		"`internal/iteration/iteration.go:488` (INVERT_LOGICAL)\n\n```diff\n-\tif !ok || (word",
-		"\n+\tif !ok && (word", "`internal/mergeeligible/mergeeligible.go:392`")
-	for _, s := range []string{"SKIPPED", "No verdict\n", "No mutant could be made", "not mutated"} {
+		"\n+\tif !ok && (word", "`internal/mergeeligible/mergeeligible.go:392`",
+		"\n### Changed, not mutated\n\n- `internal/prompt/prompt.go` (nothing on its changed lines that gremlins changes; this says nothing about its tests)\n")
+	for _, s := range []string{"SKIPPED", "No verdict\n", "No mutant could be made", "iteration.go` (", "mergeeligible.go` ("} {
 		if strings.Contains(out, s) {
 			t.Errorf("%q in:\n%s", s, out)
 		}
@@ -195,6 +198,36 @@ func TestStoppedSaysSoAndListsWhatItHad(t *testing.T) {
 	w = &world{took: 600 * time.Second, run: said(124, golden(t, "stopped.txt")), changed: "a.go\x00a_darwin.go\x00", built: "/src/a.go\n"}
 	_, out, _ = report(t, w)
 	wantAll(t, out, "- `a_darwin.go` (not built for linux")
+}
+
+// A finished run names a changed file that was built and read but got no
+// mutant: none at all, or only ones outside the diff. A stopped run doesn't,
+// since the file may only be waiting for its turn (#238).
+func TestAFileWithNothingToMutateIsNamed(t *testing.T) {
+	const js = `{"schema_version":1,"mutants_total":3,"baseline_verified":true,"files":[
+{"file_name":"a.go","mutations":[{"type":"A","status":"KILLED","line":3}]},
+{"file_name":"b.go","mutations":[{"type":"B","status":"SKIPPED","reason":"not_in_diff","line":9},{"type":"C","status":"SKIPPED","reason":"not_in_diff","line":10}]}],
+"diff":{"files":[{"file_name":"a.go","walked":true},{"file_name":"b.go","walked":true},{"file_name":"c.go","walked":true}]}}`
+	w := &world{run: ended(t, 0, js), changed: "a.go\x00b.go\x00c.go\x00"}
+	code, out, _ := report(t, w)
+	if code != 0 {
+		t.Errorf("exit %d", code)
+	}
+	wantAll(t, out, "**Finished**", "| 1 | 1 | 0 | 0 | 0 | 0 |",
+		"\n### Changed, not mutated\n\n- `b.go` (nothing on its changed lines that gremlins changes; this says nothing about its tests)\n- `c.go` (nothing on its changed lines that gremlins changes; this says nothing about its tests)\n")
+	if strings.Contains(out, "`a.go` (") {
+		t.Errorf("named a file that has a mutant:\n%s", out)
+	}
+
+	// Stopped: the files it had no verdict on yet aren't named.
+	w = &world{took: 600 * time.Second, run: said(124, golden(t, "stopped.txt")), changed: "internal/netcall/netcall.go\x00b.go\x00"}
+	code, out, _ = report(t, w)
+	if code != 3 {
+		t.Errorf("stopped: exit %d, want 3", code)
+	}
+	if strings.Contains(out, "b.go") || strings.Contains(out, "Changed, not mutated") {
+		t.Errorf("a stopped run names a file that may only be waiting:\n%s", out)
+	}
 }
 
 // The container's limit is whole seconds: a run stopped at it, a fraction
