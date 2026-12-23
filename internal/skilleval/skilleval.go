@@ -48,16 +48,20 @@ needs evals/NONE (one line: the issue that will add its evals, or the reason it
 has none, and nothing else in evals/), or evals/ in the format below with a
 result.txt whose fingerprint is the skill's current one and whose verdict
 passes its bar. So a skill whose SKILL.md or cases changed since its eval ran
-fails, until run records a passing result again. It needs no model: the repo's
-Go tests run it over skills/ (internal/skilleval), in the go check.
+fails, until run records a passing result again. A skill with evals/NONE has
+no eval, so a change to it doesn't fail: check names those skills. It needs no
+model: the repo's Go tests run it over skills/ (internal/skilleval), in the go
+check.
 
 run puts each input file of each case to AGENT, a command run with no shell in
 an empty folder, the prompt on stdin: SKILL.md (left out with --without-skill),
 evals/task.txt, the file's name and its text, and the answer format. The
-answer is judged only by its lines "FINDING: <ID>": their IDs must be exactly
-the ones the case's expect.txt gives for the file ("none": no such line). An
-AGENT that fails, prints nothing or runs past --limit (default 300 s a file)
-gives that file no verdict, which fails the run. Recall is the share of
+answer is judged only by its lines "FINDING: <ID>", one ID a line and nothing
+else on it, or the one line "FINDING: none": the IDs must be exactly the ones
+the case's expect.txt gives for the file. An answer with no such line, or with
+any other line that holds the word FINDING (in any case or markup), and an
+AGENT that fails, prints nothing or runs past --limit (default 300 s a file),
+give that file no verdict, which fails the run. Recall is the share of
 expected IDs reported; a false flag is a reported ID that wasn't expected. The
 run passes when every file has a verdict and both meet evals/bar.txt. It
 prints one line a file and writes evals/result.txt; with --without-skill it
@@ -344,7 +348,11 @@ func Run(ctx context.Context, dir string, o Opts, out io.Writer) (Result, error)
 		return r, nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "# written by factory skill-eval run; never by hand\nfingerprint %s\nagent %s\ntime %s\n", fp, strings.Join(o.Agent, " "), o.Now().UTC().Format(time.RFC3339))
+	now := o.Now
+	if now == nil {
+		now = time.Now
+	}
+	fmt.Fprintf(&b, "# written by factory skill-eval run; never by hand\nfingerprint %s\nagent %s\ntime %s\n", fp, strings.Join(o.Agent, " "), now().UTC().Format(time.RFC3339))
 	for _, c := range r.Cases {
 		b.WriteString(caseLine(c) + "\n")
 	}
@@ -357,7 +365,7 @@ func prompt(skill, task, name, src string) string {
 	if skill != "" {
 		b.WriteString("You have this skill:\n\n" + skill + "\n\n---\n\n")
 	}
-	fmt.Fprintf(&b, "%s\n\nThe file %s:\n\n%s\n\n---\n\nAnswer with one line \"FINDING: <ID>\" for each ID you report, and no such line if you report none.\n", task, name, src)
+	fmt.Fprintf(&b, "%s\n\nThe file %s:\n\n%s\n\n---\n\nAnswer with one line \"FINDING: <ID>\" for each ID you report, with nothing else on the line, or the single line \"FINDING: none\" if you report none. No other line may contain the word FINDING.\n", task, name, src)
 	return b.String()
 }
 
@@ -390,17 +398,42 @@ func ask(ctx context.Context, o Opts, p string) (got []string, why string) {
 	case strings.TrimSpace(stdout.String()) == "":
 		return nil, "the agent printed nothing"
 	}
+	return read(stdout.String())
+}
+
+// findingRE is the one form of a finding line: FINDING, a colon, a space and
+// one ID or "none", with nothing else on the line but spaces around it.
+var findingRE = regexp.MustCompile(`^FINDING: (\S+)$`)
+
+// read reads an answer's findings. Only the exact form counts. Any other line
+// that names a finding, in any case or markup, makes the answer unreadable,
+// and so does an answer with no finding line at all: "FINDING: none" is how
+// an agent reports none, so an error message or an answer cut short is never
+// a clean file (#84 review 1 F1, F2). why says why there is no verdict.
+func read(answer string) (got []string, why string) {
 	got = []string{}
-	for l := range strings.SplitSeq(stdout.String(), "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(l), "FINDING: "); ok {
-			// "none" reports nothing; a token that isn't an ID can't match
-			// an expected one, so leaving it out only lowers recall.
-			for _, id := range strings.Fields(rest) {
-				if id != "none" && idRE.MatchString(id) {
-					got = append(got, id)
-				}
-			}
+	none, lines := false, 0
+	for l := range strings.SplitSeq(answer, "\n") {
+		l = strings.TrimSpace(l)
+		if !strings.Contains(strings.ToUpper(l), "FINDING") {
+			continue
 		}
+		m := findingRE.FindStringSubmatch(l)
+		if m == nil || (m[1] != "none" && !idRE.MatchString(m[1])) {
+			return nil, fmt.Sprintf("a line names a finding but isn't \"FINDING: <ID>\" or \"FINDING: none\": %q", l)
+		}
+		lines++
+		if m[1] == "none" {
+			none = true
+		} else {
+			got = append(got, m[1])
+		}
+	}
+	switch {
+	case lines == 0:
+		return nil, "the answer has no FINDING line (\"FINDING: none\" reports none)"
+	case none && len(got) > 0:
+		return nil, "the answer reports none and an ID"
 	}
 	slices.Sort(got)
 	return slices.Compact(got), ""
@@ -462,8 +495,21 @@ func verdictLine(r Result) string {
 	return "verdict fail"
 }
 
-// NotEvaluated is a red stub.
-func NotEvaluated(_ string) ([]string, error) { return nil, errors.New("not built") }
+// NotEvaluated names the skills under root that have evals/NONE: Check
+// passes them with no eval (#84 review 1 F3).
+func NotEvaluated(root string) ([]string, error) {
+	ents, err := os.ReadDir(root)
+	if err != nil {
+		return nil, fmt.Errorf("the skills folder: %w", err)
+	}
+	var names []string
+	for _, d := range ents {
+		if _, err := os.Stat(filepath.Join(root, d.Name(), "evals", "NONE")); d.IsDir() && err == nil {
+			names = append(names, d.Name())
+		}
+	}
+	return names, nil
+}
 
 // Check checks every skill under root, and names each one that fails.
 func Check(root string) error {

@@ -378,7 +378,15 @@ func skillEval(ctx context.Context, args []string, stdout, stderr io.Writer) int
 			fmt.Fprintf(stderr, "skill-eval: FAIL\n%v\n", err)
 			return 1
 		}
+		none, err := skilleval.NotEvaluated(root)
+		if err != nil {
+			fmt.Fprintf(stderr, "skill-eval: FAIL\n%v\n", err)
+			return 1
+		}
 		fmt.Fprintln(stdout, "skill-eval: every skill passes")
+		if len(none) > 0 {
+			fmt.Fprintf(stdout, "not evaluated (evals/NONE): %s\n", strings.Join(none, ", "))
+		}
 		return config.OK
 	case "run":
 		if len(args) < 2 || strings.HasPrefix(args[1], "-") {
