@@ -19,8 +19,10 @@ var (
 	// A block labelled as what the work is built from: "**Source:** ...", or a
 	// table row whose first cell is Source.
 	sourceLabelRE = regexp.MustCompile(`(?i)^_*sources?(?:\s*\([^)]*\))?_*\s*[:|]`)
-	// A line labelled as something else: it ends what a Source label covers.
-	otherLabelRE = regexp.MustCompile(`(?i)^_*(?:(?:parent|related)(?:\s+(?:issues?|prs?|links?|epic))?|part\s+of|see\s+also|references?|links?|decisions?|decided|` +
+	// A line labelled as something else: it ends what a Source label on a later
+	// line of the block covers. Not Link, Reference or See also: under a source
+	// they give its address.
+	otherLabelRE = regexp.MustCompile(`(?i)^_*(?:(?:parent|related)(?:\s+(?:issues?|prs?|links?|epic))?|part\s+of|decisions?|decided|` +
 		`owner|appetite|issues?|prs?|epic|context|discussion|tracked\s+in|depends\s+on|block(?:s|ed\s+by)|follow-?ups?(?:\s+(?:of|to))?)(?:\s*\([^)\n]*\))?_*\s*:`)
 	bareLabelRE = regexp.MustCompile(`(?i)^_*sources?(?:\s*\([^)]*\))?_*\s*:[\s_]*$`)
 	// A reading instruction, up to its verb: at the start of a sentence or a
@@ -30,8 +32,9 @@ var (
 		`you\s+(?:must|should|can|may|will|need\s+to|have\s+to)|(?:the\s+)?child\s+(?:must|should|can|needs\s+to))[,\s]+)*` +
 		`(?:(?:read|open|fetch|download|clone|copy|follow|consult|study|browse|visit|(?:start|begin)\s+by\s+reading)\s|read:)`)
 	// The verb read as a noun or an adjective.
-	notReadRE  = regexp.MustCompile(`(?i)^\s*(?:up\b|(?:questions?|findings?|follow-?ups?|risks?|gaps?|concerns?|issues?|items?|points?|decisions?|threads?|tasks?|work|prs?|pull|design\s+questions?)\b|access\s*(?:for\b[^:\n]*)?:)`)
-	copyNounRE = regexp.MustCompile(`(?i)^copy(?:\s+(?:is|at|in|under)\b|:)`) // "Copy at `path/`", not an order
+	notReadRE  = regexp.MustCompile(`(?i)^\s*(?:up\b|(?:questions?|findings?|follow-?ups?|risks?|gaps?|concerns?|issues?|items?|points?|decisions?|threads?|tasks?|work|prs?|pull)\b)`)
+	notLineRE  = regexp.MustCompile(`(?i)^\s*(?:design\s+questions?\b|access\s*(?:for\b[^:\n]*)?:)`) // the same, on a later line only
+	copyNounRE = regexp.MustCompile(`(?i)^copy(?:\s+(?:is|at|in|under)\b|:)`)                        // "Copy at `path/`", not an order
 	// Someone else is the clause's subject, not the reader.
 	subjectRE = regexp.MustCompile("(?i)^(?:`|(?:the|a|an|it|its|this|that|these|those|each|every|our)\\b)")
 	childRE   = regexp.MustCompile(`(?i)^the\s+child\b`)
@@ -47,7 +50,7 @@ var (
 		`(?:with\s+)?(?:(?:an?|the|its|our|whose|local|full|pinned|vendored|verbatim)\s+){0,3}copy(?:\s+(?:is|lives))?` + inRepo + `(?:\s+(?:at|in|under|is)|\s*[:,]))\s*[\[(*]*$`)
 	atRE     = regexp.MustCompile(`(?i)^[\s)\],(*]*(?:now\s+)?(?:in\s+the\s+(?:repo|tree)\s+)?at\s*[\[(*]*$`)
 	copyOfRE = regexp.MustCompile(`(?i)^\*{0,2}(?:\s*[,(:]\s*|\s+[-–—]\s+|\s+(?:is|holds|has)\s+)(?:(?:an?|the|our|the\s+repo's)\s+)?(?:(?:local|full|vendored|pinned|verbatim)\s+)?` +
-		`(?:copy\s+of|(?:copied|vendored|mirrored)(?:\s+verbatim)?(?:\s+on\s+[0-9-]+)?\s+from)\b[^,;]*$`)
+		`(?:copy\s+of|(?:copied|vendored)(?:\s+verbatim)?(?:\s+on\s+[0-9-]+)?\s+from)\b[^,;]*$`)
 	// The copy isn't made yet, or isn't what the path is: between the two, right
 	// after them, or in the verb before them.
 	notCopyRE = regexp.MustCompile(`(?i)(?:\b(?:and|then|goes|be|not|never|no|will|must|should|makes?|creates?|adds?|puts?|keeps?|gets?|needs?|wants?|once|when|until|without|cannot|missing|still)\b|n't\b)`)
@@ -153,27 +156,30 @@ func blocks(spec string) []block {
 // Sources label on, or of the list under a label or a reading instruction that
 // ends in a colon, and every URL that is the object of a reading instruction.
 // The label or the instruction may open the block, a later line of it or a
-// sentence (#228). Any other link is a reference. A URL whose copy the same
-// sentence names, and a file of repo, the item's own (OWNER/REPO), that the
-// tree holds are read in the tree.
+// sentence (#228); a label that opens the block covers all of it, and an
+// instruction all of its sentence, whatever its lines open with. Any other link
+// is a reference. A URL whose copy the same sentence names, and a file of repo,
+// the item's own (OWNER/REPO), that the tree holds are read in the tree.
 func sources(spec, repo string, o Opts) []source {
 	var out []source
 	list := false // the items under a bare label or instruction
 	for _, b := range blocks(spec) {
 		list = list && b.item
+		all := list || sourceLabelRE.MatchString(b.text)
+		whole := wholeObjects(b.text)
 		labelled, last := false, ""
-		for i, p := range sentences(b.text) {
+		for _, p := range sentences(b.text) {
 			s := b.text[p[0]:p[1]]
 			if last = s; otherLabelRE.MatchString(s) {
 				labelled = false
-			} else if m := sourceLabelRE.FindString(b.text[p[0]:]); strings.HasSuffix(m, ":") || i == 0 && m != "" { // a table row's first cell
+			} else if m := sourceLabelRE.FindString(b.text[p[0]:]); strings.HasSuffix(m, ":") {
 				labelled = true
 			}
 			urls := urlRE.FindAllStringIndex(s, -1)
 			read := objects(s, urls)
 			for k, u := range urls {
 				url := strings.TrimRight(s[u[0]:u[1]], ".,;:")
-				if (list || labelled || slices.Contains(read, k)) && !ownFile(url, repo, o) && !hasCopy(s, urls, k, o) {
+				if (all || labelled || slices.Contains(read, k) || slices.Contains(whole, p[0]+u[0])) && !ownFile(url, repo, o) && !hasCopy(s, urls, k, o) {
 					src := source{b.start + strings.Count(b.text[:p[0]+u[0]], "\n"), url}
 					if !slices.Contains(out, src) {
 						out = append(out, src)
@@ -181,7 +187,23 @@ func sources(spec, repo string, o Opts) []source {
 				}
 			}
 		}
-		list = list || bareLabelRE.MatchString(last) || bareRead(last)
+		list = list || bareLabelRE.MatchString(last) || bareRead(last) || bareRead(b.text)
+	}
+	return out
+}
+
+// wholeObjects returns where the URLs that a reading instruction names start in
+// a block, each sentence read whole, over its lines.
+func wholeObjects(text string) []int {
+	var out []int
+	at := 0
+	for _, e := range append(sentenceRE.FindAllStringIndex(text, -1), []int{len(text), len(text)}) {
+		s := text[at:e[0]]
+		urls := urlRE.FindAllStringIndex(s, -1)
+		for _, k := range objects(s, urls) {
+			out = append(out, at+urls[k][0])
+		}
+		at = e[1]
 	}
 	return out
 }
@@ -221,7 +243,7 @@ func opensLine(l string) bool {
 		return true
 	}
 	m := readRE.FindStringIndex(l)
-	return m != nil && !copyNounRE.MatchString(l) && m[0] == 0 && l[0] >= 'A' && l[0] <= 'Z' && !notReadRE.MatchString(l[m[1]:])
+	return m != nil && !copyNounRE.MatchString(l) && m[0] == 0 && l[0] >= 'A' && l[0] <= 'Z' && !notReadRE.MatchString(l[m[1]:]) && !notLineRE.MatchString(l[m[1]:])
 }
 
 // verbs returns where each reading instruction's object starts in a sentence.

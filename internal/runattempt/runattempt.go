@@ -216,7 +216,9 @@ check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
     in a paragraph, list item or table row after a label Source or Sources, or
     that is the object of a reading instruction to the reader ("Read [x](URL)",
     "then open URL"), or in the list right under a bare one of either. The
-    label or the instruction opens the paragraph, a line of it or a sentence. Any
+    label or the instruction opens the paragraph, a line of it or a sentence. A
+    label that opens the paragraph covers all of it; one on a later line ends at
+    a line with a citation's label (Parent, Owner, Issue, PR and the like). Any
     other link is a reference and passes. So does one under a heading that
     only lists references (References, Links, Related, See also, Changelog), in
     the list right under a bold line that says the same, or in a code fence;
