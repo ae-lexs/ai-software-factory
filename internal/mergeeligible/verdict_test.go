@@ -21,8 +21,8 @@ func reviewed(lines string) map[string]string {
 
 // factory#231: the review on the head says whether the merge may happen.
 func TestReviewVerdict(t *testing.T) {
-	const pass1, pass2 = "attempt: 1\nverdict: pass\nsafety: []\n", "attempt: 2\nverdict: pass\nsafety: []\n"
-	const fail1, fail2 = "attempt: 1\nverdict: fail\nsafety: []\n", "attempt: 2\nverdict: fail\nsafety: []\n"
+	const good1, good2 = "attempt: 1\nverdict: pass\nsafety: []\n", "attempt: 2\nverdict: pass\nsafety: []\n"
+	const bad1, bad2 = "attempt: 1\nverdict: fail\nsafety: []\n", "attempt: 2\nverdict: fail\nsafety: []\n"
 	nice := strings.Replace(f1, "important", "nice-to-have", 1)
 	crit := strings.Replace(f1, "important", "critical", 1)
 	fixed := strings.Replace(f1, "open}", "fixed}", 1)
@@ -34,44 +34,44 @@ func TestReviewVerdict(t *testing.T) {
 		code  int
 		why   string
 	}{
-		"attempt 1, pass, nothing found":        {pass1 + list(), 0, ""},
-		"attempt 1, pass, a nice-to-have":       {pass1 + list(nice), 0, ""},
-		"attempt 1, pass, an important, fixed":  {pass1 + list(fixed), 0, ""},
-		"attempt 2, pass":                       {pass2 + list(nice), 0, ""},
-		"attempt 2, fail, important, no safety": {fail2 + list(f1), 0, ""},
-		"attempt 3, fail, important, no safety": {strings.Replace(fail2, "2", "3", 1) + list(f1), 0, ""},
-		"attempt 2, a safety finding, fixed":    {safety(pass2, "F1") + list(fixed), 0, ""},
+		"attempt 1, pass, nothing found":        {good1 + list(), 0, ""},
+		"attempt 1, pass, a nice-to-have":       {good1 + list(nice), 0, ""},
+		"attempt 1, pass, an important, fixed":  {good1 + list(fixed), 0, ""},
+		"attempt 2, pass":                       {good2 + list(nice), 0, ""},
+		"attempt 2, fail, important, no safety": {bad2 + list(f1), 0, ""},
+		"attempt 3, fail, important, no safety": {strings.Replace(bad2, "2", "3", 1) + list(f1), 0, ""},
+		"attempt 2, a safety finding, fixed":    {safety(good2, "F1") + list(fixed), 0, ""},
 
-		"attempt 1, fail":                       {fail1 + list(f1), 1, "F1"},
-		"attempt 1, fail, critical":             {fail1 + list(crit), 1, "F1"},
-		"attempt 2, fail, critical":             {fail2 + list(crit), 1, "critical"},
-		"attempt 2, fail, a safety finding":     {safety(fail2, "F1") + list(f1), 1, "safety"},
-		"attempt 2, a safety finding, deferred": {safety(pass2, "F1") + list(late), 1, "safety"},
-		"attempt 1, a safety finding, nice":     {safety(pass1, "F1") + list(nice), 1, "safety"},
-		"attempt 2, the second is safety":       {safety(fail2, "F2") + list(f1, strings.Replace(f1, "F1", "F2", 1)), 1, "F2"},
+		"attempt 1, fail":                       {bad1 + list(f1), 1, "F1"},
+		"attempt 1, fail, critical":             {bad1 + list(crit), 1, "F1"},
+		"attempt 2, fail, critical":             {bad2 + list(crit), 1, "critical"},
+		"attempt 2, fail, a safety finding":     {safety(bad2, "F1") + list(f1), 1, "safety"},
+		"attempt 2, a safety finding, deferred": {safety(good2, "F1") + list(late), 1, "safety"},
+		"attempt 1, a safety finding, nice":     {safety(good1, "F1") + list(nice), 1, "safety"},
+		"attempt 2, the second is safety":       {safety(bad2, "F2") + list(f1, strings.Replace(f1, "F1", "F2", 1)), 1, "F2"},
 
-		"pass with an important open":  {pass2 + list(f1), 2, "verdict"},
-		"pass with a critical open":    {pass1 + list(crit), 2, "verdict"},
-		"fail with nothing open":       {fail2 + list(fixed), 2, "verdict"},
-		"fail with an empty list":      {fail2 + list(), 2, "verdict"},
-		"safety names no finding":      {safety(fail2, "F9") + list(f1), 2, "F9"},
-		"two findings with one id":     {safety(fail2, "F1") + list(fixed, f1), 2, "F1"},
+		"pass with an important open":  {good2 + list(f1), 2, "verdict"},
+		"pass with a critical open":    {good1 + list(crit), 2, "verdict"},
+		"fail with nothing open":       {bad2 + list(fixed), 2, "verdict"},
+		"fail with an empty list":      {bad2 + list(), 2, "verdict"},
+		"safety names no finding":      {safety(bad2, "F9") + list(f1), 2, "F9"},
+		"two findings with one id":     {safety(bad2, "F1") + list(fixed, f1), 2, "F1"},
 		"no verdict":                   {"attempt: 1\nsafety: []\n" + list(), 2, "verdict"},
 		"no attempt":                   {"verdict: pass\nsafety: []\n" + list(), 2, "attempt"},
 		"no safety list":               {"attempt: 1\nverdict: pass\n" + list(), 2, "safety"},
 		"null fields, as the template": {"attempt: null\nverdict: null\nsafety: null\n" + list(), 2, "attempt"},
 		"empty verdict":                {"attempt: 1\nverdict:\nsafety: []\n" + list(), 2, "verdict"},
 		"empty safety":                 {"attempt: 1\nverdict: pass\nsafety:\n" + list(), 2, "safety"},
-		"verdict in capitals":          {strings.Replace(pass1, "pass", "PASS", 1) + list(), 2, "verdict"},
-		"another verdict":              {strings.Replace(pass1, "pass", "passed", 1) + list(), 2, "verdict"},
-		"a verdict that is a list":     {strings.Replace(pass1, "pass", "[pass]", 1) + list(), 2, "verdict"},
-		"attempt 0":                    {strings.Replace(pass1, "1", "0", 1) + list(), 2, "attempt"},
-		"attempt -1":                   {strings.Replace(pass1, "1", "-1", 1) + list(), 2, "attempt"},
-		"an attempt in words":          {strings.Replace(pass1, "1", "two", 1) + list(), 2, "attempt"},
-		"an attempt in quotes":         {strings.Replace(pass1, "1", `"2"`, 1) + list(), 2, "attempt"},
-		"safety that is a word":        {strings.Replace(pass1, "[]", "none", 1) + list(), 2, "safety"},
-		"safety that holds a number":   {strings.Replace(pass1, "[]", "[1]", 1) + list(), 2, "safety"},
-		"safety that holds a null":     {strings.Replace(pass1, "[]", "[null]", 1) + list(), 2, "safety"},
+		"verdict in capitals":          {strings.Replace(good1, "pass", "PASS", 1) + list(), 2, "verdict"},
+		"another verdict":              {strings.Replace(good1, "pass", "passed", 1) + list(), 2, "verdict"},
+		"a verdict that is a list":     {strings.Replace(good1, "pass", "[pass]", 1) + list(), 2, "verdict"},
+		"attempt 0":                    {strings.Replace(good1, "1", "0", 1) + list(), 2, "attempt"},
+		"attempt -1":                   {strings.Replace(good1, "1", "-1", 1) + list(), 2, "attempt"},
+		"an attempt in words":          {strings.Replace(good1, "1", "two", 1) + list(), 2, "attempt"},
+		"an attempt in quotes":         {strings.Replace(good1, "1", `"2"`, 1) + list(), 2, "attempt"},
+		"safety that is a word":        {strings.Replace(good1, "[]", "none", 1) + list(), 2, "safety"},
+		"safety that holds a number":   {strings.Replace(good1, "[]", "[1]", 1) + list(), 2, "safety"},
+		"safety that holds a null":     {strings.Replace(good1, "[]", "[null]", 1) + list(), 2, "safety"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			code, out, errs := eval(reviewed(c.lines), checks{out: green})
