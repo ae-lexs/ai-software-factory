@@ -51,7 +51,7 @@
   - all required checks are green on the head, the late checks included: execute's wait lets `stages.execute.late_checks` (`test-macos`) finish later, the merge doesn't (`merge-checks.sh` with no `--late`; branch protection's required checks also hold the merge on GitHub's side; #207);
   - every commit of the branch is the agent account's, author and committer (`merge-checks.sh`, #222);
   - the branch is up to date with `main`;
-  - a fresh-context review is committed as `review.md`, and its findings meet the landing condition below (Standing rules): it passes at attempt 1; from review attempt 2 on, nothing critical and no in-class safety finding;
+  - a fresh-context review is committed as `review.md`, and its findings meet the landing condition below (Standing rules): it passes at attempt 1; from review attempt 2 on, nothing critical and no in-class safety finding; at any attempt, the pull request doesn't make `main` worse (Standing rules, **Never worse than `main`**; no program checks this one);
   - the PR description passes the link check: the public-artifact check, and every claim links its source (lens L2);
   - **the red-commit proof lives on the PR**: the squash leaves only the green result on `main`, so the PR body links the red commit and its failing output; the red commit stays reachable through the PR, so the link keeps resolving after the merge deletes the branch.
 - **After every merge, verify on the merge commit** (`stages/verify.md`). If `main`'s CI goes red or verify fails, open a revert PR at once, merge it when its checks are green, then stop that run's lane and report.
@@ -67,9 +67,11 @@ Set by Alexis in run prompts and recorded here so a fresh session finds them (#1
 
 Within that definition (Alexis, 2026-12-10, #166): a safety finding means the item's own guarantee can be bypassed, input is read wrongly, or input that should be refused for a stated reason is accepted. Input that `main` refused only because of shell argument parsing, and that the Go code provably reads correctly, is a contract difference to list, not a safety finding. First applied: #102 review attempt 4, F1.
 
-**Landing condition** (Alexis, 2026-12-10, #166; standard from review attempt 2 on). An item merges if its fresh review finds nothing critical and no safety finding in the item's threat class (safety as defined above: a refusal or fail-open counts only when it can lose data, leak a secret, change repos or infrastructure destructively, or get around a guard). A critical or safety finding stops the item for Alexis.
+**Landing condition** (Alexis, 2026-12-10, #166; standard from review attempt 2 on). An item merges if its fresh review finds nothing critical and no safety finding in the item's threat class (safety as defined above: a refusal or fail-open counts only when it can lose data, leak a secret, change repos or infrastructure destructively, or get around a guard). A critical or safety finding stops the item for Alexis. The rule below comes first.
 
-**Two execute attempts per item** (Alexis, 2026-12-11). After attempt 2's review: no in-class safety finding means merge under the landing condition; otherwise park the item and move on (Alexis reviews parked items in a batch). The budget is `retry_budget: 2` under `stages.execute` in `factory.yaml`; a later attempt opens only with Alexis's override line in the manifest body, which `manifest.sh advance` and `reopen` check (`stages/execute.md` limit 3, #177).
+**Never worse than `main`** (Alexis, 2026-12-22, [#228](https://github.com/ae-lexs/ai-software-factory/issues/228#issuecomment-7975974820)). A pull request never lands if it makes `main` worse on what it touches: a case `main` refuses that it lets through, or a weakened check. This holds even when the landing condition allows the merge. A gap already on `main` goes to the item's one follow-up and doesn't block. Case: #229 review 2 N1, a source that `main` refuses and the pull request let through, important but not a safety finding.
+
+**Two execute attempts per item** (Alexis, 2026-12-11). After attempt 2's review: no in-class safety finding, and nothing worse than `main`, means merge under the landing condition; otherwise park the item and move on (Alexis reviews parked items in a batch). The budget is `retry_budget: 2` under `stages.execute` in `factory.yaml`; a later attempt opens only with Alexis's override line in the manifest body, which `manifest.sh advance` and `reopen` check (`stages/execute.md` limit 3, #177).
 
 **Follow-ups** (Alexis, 2026-12-11). Nice-to-haves never become issues. An important or critical finding becomes an issue only with a reproduction on real factory-produced input inside the item's threat class. At most one follow-up issue per item.
 
@@ -99,6 +101,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | Standing rules: a pull request never lands if it makes `main` worse on what it touches, even when the landing condition allows it (Alexis, #228; #233). |
 | 2026-12-22 | Outputs: attempt, verdict and safety in the review's frontmatter; Agent merge: `merge-eligible.sh` refuses when the review on the head doesn't pass (#231). |
 | 2026-12-22 | Agent merge: `scripts/merge-eligible.sh` is the one required check before the merge (#104). |
 | 2026-12-22 | Skills: `factory run`'s reviewer prompt carries them (#222). |
