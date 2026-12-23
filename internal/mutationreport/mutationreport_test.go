@@ -230,7 +230,7 @@ func TestNotRun(t *testing.T) {
 		"no diff":                     {&world{run: ended(t, 0, strings.Replace(fin, `"diff": {`, `"other": {`, 1))}, "shape of its pinned release"},
 		"no walked":                   {&world{run: ended(t, 0, strings.Replace(fin, `"walked": `, `"seen": `, 1))}, "doesn't say whether it read"},
 		"no verdict on any":           {&world{run: ended(t, 19, fin)}, "none got a verdict"},
-		"no file for linux":           {&world{run: ended(t, 20, fin)}, "aren't built for linux"},
+		"no file in the module":       {&world{run: ended(t, 20, fin)}, "none of the commit's Go files is in the packages of the root module"},
 		"stopped before a mutant":     {&world{took: 600 * time.Second, run: said(124, "ok \tm\t1s\nERROR: run interrupted\n")}, "no result"},
 		"killed early, out of memory": {&world{took: time.Second, run: said(137, golden(t, "stopped.txt"))}, "exit 137"},
 		"failed at the limit":         {&world{took: 600 * time.Second, run: said(1, golden(t, "stopped.txt"))}, "exit 1"},
@@ -344,6 +344,9 @@ func TestContainers(t *testing.T) {
 	}
 	if len(writable) != 2 || writable[0] != buildVolume+":/root/.cache/go-build" || !strings.HasSuffix(writable[1], "/out:/out") {
 		t.Errorf("writable mounts: %v", writable)
+	}
+	if w.allowed[0] < 165*time.Second { // its own 90 s, the kill's 20 s and a minute, less this test's time
+		t.Errorf("the download is killed after %s", w.allowed[0])
 	}
 	if !slices.Contains(w.gitCalls, "fetch --quiet origin "+sha) {
 		t.Errorf("a commit no branch holds isn't fetched: %q", w.gitCalls)
@@ -597,5 +600,35 @@ func TestThePins(t *testing.T) {
 	}
 	if !strings.HasSuffix(releases.base, "/v"+Version+"/") {
 		t.Errorf("the download isn't version %s: %s", Version, releases.base)
+	}
+}
+
+// git's own format: a rename's old and new name follow its counts.
+func TestChangedReadsRenames(t *testing.T) {
+	for _, tc := range []struct {
+		out, err string
+		want     []string
+	}{
+		{"1\t0\tz.txt\x003\t1\t\x00old.go\x00new.go\x000\t2\tless.go\x002\t0\tx_test.go\x001\t1\tb.go\x00", "", []string{"new.go", "b.go"}},
+		{"", "", nil},
+		{"1\t0\ta.go\x001\t0\t\x00old.go\x00", "ended inside a rename", nil},
+		{"1\t0\ta.go\x00what\x00", `can't read: "what"`, nil},
+	} {
+		r := run{o: Opts{Git: func(context.Context, string, ...string) (string, error) { return tc.out, nil }}}
+		got, err := r.changed(t.Context())
+		if !slices.Equal(got, tc.want) || (err == nil) != (tc.err == "") || (err != nil && !strings.Contains(err.Error(), tc.err)) {
+			t.Errorf("%q: %q, %v", tc.out, got, err)
+		}
+	}
+}
+
+func TestPublicKeepsWhatIsNoPath(t *testing.T) {
+	r := run{repo: "/", tmp: ""}
+	if got := r.public("a / b: /x"); got != "a / b: /x" {
+		t.Errorf("got %q", got)
+	}
+	r.repo = "/x/app"
+	if got := r.public("/x/app: /x/app/a.go, /x/apple, /x/app"); got != "REPO: REPO/a.go, /x/apple, REPO" {
+		t.Errorf("got %q", got)
 	}
 }

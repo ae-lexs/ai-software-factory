@@ -108,8 +108,8 @@ ok "a red suite: not run, with the test's name" "$([[ "$(has red '**Not run**')$
 ok "no Go change: exit 0" "$(rc docs 0)" docs
 ok "no Go change: nothing to mutate" "$(has docs '**Nothing to mutate:**')" docs
 ok "from a folder below the top: the same mutants" "$(has below '| 4 | 2 | 1 | 1 | 0 | 0 |')" below
-ok "not built, or not in the module: each named" "$([[ "$(has gaps '`calc/mac_darwin.go`')$(has gaps '`calc/tagged.go`')$(has gaps '`nested/nested.go`')" == 111 ]] && echo 1 || echo 0)" gaps
-ok "a file hidden from git diff has its mutant" "$([[ "$(has gaps '| 1 | 0 | 0 | 1 | 0 | 0 |')$(has gaps '`calc/quiet.go:3`')" == 11 ]] && echo 1 || echo 0)" gaps
+ok "not built, or not in the module: each named" "$([[ "$(has gaps 'calc/mac_darwin.go')$(has gaps 'calc/tagged.go')$(has gaps 'nested/nested.go')" == 111 ]] && echo 1 || echo 0)" gaps
+ok "a file hidden from git diff has its mutant" "$([[ "$(has gaps '| 1 | 0 | 0 | 1 | 0 | 0 |')$(has gaps 'calc/quiet.go:3')" == 11 ]] && echo 1 || echo 0)" gaps
 ok "past the limit: exit 3" "$(rc short 3)" short
 ok "past the limit: not finished" "$([[ "$(has short '**Finished**')" == 0 && "$(has short '**Not run**')" == 1 ]] && echo 1 || echo 0)" short
 ok "the repo is left as it was" "$([[ -z "$(g status --porcelain)" ]] && echo 1 || echo 0)" code

@@ -24,12 +24,33 @@ type mutant struct {
 type result struct {
 	sha         string
 	limit, took time.Duration
-	nothing     bool   // no Go code changed
+	nothing     bool   // no line of Go code added or changed
 	notRun      string // why there is no result
 	stopped     bool   // at the limit
 	unreached   int    // stopped: mutants with no verdict yet; -1 when the output doesn't say
 	mutants     []mutant
-	notWalked   []string // changed files that aren't built for linux
+	read        []string // finished: the changed files gremlins saw
+	left        []gap
+}
+
+// gap is a changed file that no mutant was made of.
+type gap struct{ file, why string }
+
+// gaps finds the changed files that got no look: the ones that aren't built,
+// by the container's go list, and in a finished run the ones gremlins doesn't
+// name. gremlins' own walked isn't enough: it is true for a file it passes over
+// because it isn't built (#237 review 1 F2).
+func (r *result) gaps(changed, built []string) {
+	for _, f := range changed {
+		if !slices.Contains(built, "/src/"+f) {
+			r.left = append(r.left, gap{f, "not built for linux, or not in the root module's packages"})
+		}
+	}
+	for _, f := range changed {
+		if !r.stopped && slices.Contains(built, "/src/"+f) && !slices.Contains(r.read, f) {
+			r.left = append(r.left, gap{f, "gremlins didn't read it"})
+		}
+	}
 }
 
 // gremlins' statuses. The rest (timed out, errored, flaky, ...) are mutants
@@ -101,8 +122,8 @@ func parseJSON(b []byte) (result, error) {
 		if f.Walked == nil {
 			return result{}, fmt.Errorf("gremlins' report doesn't say whether it read %s", f.Name)
 		}
-		if !*f.Walked && !strings.HasSuffix(f.Name, "_test.go") {
-			r.notWalked = append(r.notWalked, f.Name)
+		if *f.Walked {
+			r.read = append(r.read, f.Name)
 		}
 	}
 	if len(r.mutants) > 0 && !d.Baseline {
@@ -208,13 +229,13 @@ func (r *result) section() string {
 	var b strings.Builder
 	p := func(format string, a ...any) { fmt.Fprintf(&b, format+"\n", a...) }
 	p("## Mutation report\n")
-	p("gremlins v%s on `%s`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.\n", Version, r.sha)
+	p("gremlins v%s on `%s`: the Go lines it added or changed against its first parent. No threshold: a survivor doesn't fail verify.\n", Version, r.sha)
 	switch {
 	case r.notRun != "":
 		p("**Not run**, after %d s. This says nothing about the tests. Why: %s", seconds(r.took), oneLine(r.notRun))
 		return b.String()
 	case r.nothing:
-		p("**Nothing to mutate:** the commit changes no Go code outside test files.")
+		p("**Nothing to mutate:** the commit adds or changes no line of Go code outside test files.")
 		return b.String()
 	}
 	lived, uncovered := r.with(is(statusLived)), r.with(is(statusUncovered))
@@ -262,10 +283,10 @@ func (r *result) section() string {
 	}
 	list("On a line no test runs", uncovered, false)
 	list("No verdict", none, true)
-	if len(r.notWalked) > 0 {
-		p("\n### Changed, not mutated: not built for linux\n")
-		for _, f := range r.notWalked {
-			p("- `%s`", f)
+	if len(r.left) > 0 {
+		p("\n### Changed, not mutated\n")
+		for _, g := range r.left {
+			p("- `%s` (%s)", g.file, g.why)
 		}
 	}
 	return b.String()
