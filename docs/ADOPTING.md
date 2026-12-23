@@ -230,6 +230,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/merge-eligible.sh` | The one check an agent merge needs (#104): the pull request is open and at the head named, every check `main` requires is green there, the branch is current with `main`, the head commit writes the item's `review.md`, and that review passes or meets the landing condition (#231). An input it can't read refuses. A `main` with no required check never passes, so protect `main` first (§3) | `scripts/tests/merge-eligible.test.sh`, `internal/mergeeligible` |
 | `scripts/merge-checks.sh` | Verify's check on a merge commit: every check run (every attempt) and status green; waits with the gate's backoff, 10-minute cap; a flaky re-run passes only when accepted citing its tracking issue; `--late NAME` lets execute's wait pass with NAME still pending (#207). A commit since `main` that isn't the agent account's fails it (#222) | `scripts/tests/merge-checks.test.sh` |
 | `scripts/mutation-report.sh` | Verify's mutation report (#83): the changes to a merge's Go lines that no test fails on. A section for the verify report; no threshold. gremlins, one release pinned by SHA-256 (upgrading is its own pull request), only in a container without network, 10-minute limit. It needs Docker and a `go.mod` at the repo's root, whose tests pass on linux in the factory's Go image | `scripts/tests/mutation-report.test.sh`, `go test ./internal/mutationreport` |
+| `factory skill-eval` | Skill evals (#84). `run SKILL_DIR -- AGENT...` puts each case of `skills/<name>/evals/` to an agent command and judges its `FINDING: <ID>` lines by exact match against `expect.txt`, then writes `evals/result.txt` with the skill's fingerprint; it needs a model, so it runs off CI. `check` fails a skill whose `SKILL.md` or cases changed since its result was recorded, or whose result misses `evals/bar.txt`; a skill with no cases has `evals/NONE`. `factory skill-eval --help` gives the format | `go test ./internal/skilleval`, which also checks the repo's own `skills/` in the `go` check |
 | `scripts/factory-new.sh` | `/factory-new`: render a template into the work dir, validated, never overwriting | `scripts/tests/artifact-check.test.sh` |
 | `scripts/artifact-check.sh` | Validate artifacts against `schemas/` (gate, notes hook, by hand) | `scripts/tests/artifact-check.test.sh` |
 | `scripts/notes-hook.sh`, `hooks/notes-pre-commit` | Install and run the notes-repo artifact hook | `scripts/tests/artifact-check.test.sh` |
@@ -256,6 +257,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | §9: `factory skill-eval`, skill evals and their check in CI (#84). |
 | 2026-12-23 | §9: `scripts/mutation-report.sh`, the mutation report in verify (#83). |
 | 2026-12-22 | §9: `scripts/merge-eligible.sh` reads the review's verdict (#231). |
 | 2026-12-22 | §9: `scripts/merge-eligible.sh`, the check an agent merge needs (#104). |

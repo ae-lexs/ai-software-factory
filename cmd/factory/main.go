@@ -18,10 +18,12 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -42,6 +44,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/runattempt"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 	"github.com/ae-lexs/ai-software-factory/internal/sessiontmp"
+	"github.com/ae-lexs/ai-software-factory/internal/skilleval"
 	"github.com/ae-lexs/ai-software-factory/internal/skills"
 )
 
@@ -76,6 +79,8 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
   factory mutation-report ... the mutants of a merge its tests let through; factory
                              mutation-report --help
   factory timeout ...        one network command with a limit, for the scripts; factory timeout --help
+  factory skill-eval ...     run a skill's evals, or check every skill's recorded result;
+                             factory skill-eval --help
   factory skills ...         the skills in the repo's standards: block, one a line; exit 3
                              if the value is missing, empty or malformed, or a name has
                              no SKILLS_DIR/<name>/SKILL.md (scripts/repo-standards.sh)
@@ -298,6 +303,18 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			return config.Refused
 		}
 		return mutationreport.Run(ctx, args[1:], mutationreport.New(), stdout, stderr)
+	case "skill-eval":
+		if config.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, skilleval.Help)
+			return config.OK
+		}
+		if clone := env.Getenv("FACTORY_CLONE"); clone != "" {
+			if err := pin.Check(ctx, clone, version); err != nil {
+				fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+				return config.Refused
+			}
+		}
+		return skillEval(ctx, args[1:], stdout, stderr)
 	case "run":
 		// The pin first: exit 3 is also run's refusal (ADR-001 D5).
 		if config.IsHelp(args[1:]) {
@@ -336,6 +353,57 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 	}
 	fmt.Fprint(stderr, usage)
 	return config.Usage
+}
+
+// skillEval is factory skill-eval check|run (factory#84): exit 0 pass, 1 fail,
+// 2 usage or evals that can't be read.
+func skillEval(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	usage := func() int {
+		fmt.Fprint(stderr, "skill-eval: usage: factory skill-eval check [--root DIR] | run SKILL_DIR [--without-skill] [--limit SECONDS] -- AGENT...\n")
+		return config.Usage
+	}
+	if len(args) == 0 {
+		return usage()
+	}
+	switch args[0] {
+	case "check":
+		root := "skills"
+		switch {
+		case len(args) == 3 && args[1] == "--root":
+			root = args[2]
+		case len(args) != 1:
+			return usage()
+		}
+		if err := skilleval.Check(root); err != nil {
+			fmt.Fprintf(stderr, "skill-eval: FAIL\n%v\n", err)
+			return 1
+		}
+		fmt.Fprintln(stdout, "skill-eval: every skill passes")
+		return config.OK
+	case "run":
+		if len(args) < 2 || strings.HasPrefix(args[1], "-") {
+			return usage()
+		}
+		dir := args[1]
+		fs := flag.NewFlagSet("skill-eval run", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		without := fs.Bool("without-skill", false, "")
+		limit := fs.Int("limit", 300, "")
+		if err := fs.Parse(args[2:]); err != nil || *limit < 1 || fs.NArg() == 0 || len(args) < 3 || args[len(args)-fs.NArg()-1] != "--" {
+			return usage()
+		}
+		o := skilleval.Opts{Agent: fs.Args(), Without: *without, Limit: time.Duration(*limit) * time.Second, Now: time.Now}
+		r, err := skilleval.Run(ctx, dir, o, stdout)
+		if err != nil {
+			fmt.Fprintf(stderr, "skill-eval: %v\n", err)
+			return config.Usage
+		}
+		if !r.Pass {
+			return 1
+		}
+		return config.OK
+	}
+	return usage()
 }
 
 // hook runs one Claude Code hook. Its exit codes are the hook's (0 and 2 for

@@ -11,4 +11,6 @@ Markdown skills that agents load to do one kind of work.
 
 A repo's work loads the skills its `standards:` block lists (`skills`, read with `scripts/repo-standards.sh OWNER/REPO skills`); how to add one: [ADOPTING §3](../docs/ADOPTING.md#declare-the-repos-standards). Inside `factory run` the prompt carries them, with those an item's `skill:<name>` labels and its spec add (#222; [`stages/execute.md`](../stages/execute.md)).
 
+**Evals** (#84). Each skill has `evals/`: cases with fixed inputs and the IDs an agent must report for each (`expect.txt`), the task, a bar (`bar.txt`), and the recorded result (`result.txt`). `factory skill-eval run skills/<name> -- AGENT...` runs them with a model and judges by exact match; `factory skill-eval check`, run by `go test ./internal/skilleval` in CI, fails a skill that changed since its result was recorded or misses its bar. A skill with no cases yet has `evals/NONE`, one line: the issue that adds them, or the reason it has none. Today all four have `NONE`; the Go skill's cases are #150's. `factory skill-eval --help` gives the format.
+
 Planned: the communication skill (factory#14).

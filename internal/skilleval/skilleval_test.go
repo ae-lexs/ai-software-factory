@@ -27,7 +27,7 @@ func write(t *testing.T, p, s string) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+	if err := os.WriteFile(p, []byte(s), 0o600); err != nil { //nolint:gosec // G703: the test's own temp folder
 		t.Fatal(err)
 	}
 }
@@ -180,6 +180,7 @@ func TestCheckFailsAChangedSkill(t *testing.T) {
 
 func TestCheckRefuses(t *testing.T) {
 	passing := func(t *testing.T) (string, string) {
+		t.Helper()
 		root := t.TempDir()
 		dir := skill(t, root, "s", cases())
 		if _, _, err := run(t, dir, false, agent); err != nil {
@@ -191,31 +192,56 @@ func TestCheckRefuses(t *testing.T) {
 		edit func(t *testing.T, dir string)
 		want string
 	}{
-		"no evals": {func(t *testing.T, dir string) { must(t, os.RemoveAll(filepath.Join(dir, "evals"))) }, "s: no evals/ and no evals/NONE"},
+		"no evals": {func(t *testing.T, dir string) {
+			t.Helper()
+			must(t, os.RemoveAll(filepath.Join(dir, "evals")))
+		}, "s: no evals/ and no evals/NONE"},
 		"below the bar": {func(t *testing.T, dir string) {
+			t.Helper()
+
 			must(t, os.Remove(filepath.Join(dir, "evals", "result.txt")))
 			if _, _, err := run(t, dir, false, []string{"sh", "-c", `cat >/dev/null; echo ok`}); err != nil {
 				t.Fatal(err)
 			}
 		}, "s: its eval fails"},
-		"no result": {func(t *testing.T, dir string) { must(t, os.Remove(filepath.Join(dir, "evals", "result.txt"))) }, "s: evals/result.txt"},
-		"bad bar":   {func(t *testing.T, dir string) { write(t, filepath.Join(dir, "evals", "bar.txt"), "recall high\n") }, "s: evals/bar.txt"},
+		"no result": {func(t *testing.T, dir string) {
+			t.Helper()
+			must(t, os.Remove(filepath.Join(dir, "evals", "result.txt")))
+		}, "s: evals/result.txt"},
+		"bad bar": {func(t *testing.T, dir string) {
+			t.Helper()
+			write(t, filepath.Join(dir, "evals", "bar.txt"), "recall high\n")
+		}, "s: evals/bar.txt"},
 		"bad expect": {func(t *testing.T, dir string) {
+			t.Helper()
+
 			write(t, filepath.Join(dir, "evals", "g-1", "expect.txt"), "bad.go G-1\n")
 		}, "s: evals/g-1/expect.txt"},
 		"expect a file that isn't there": {func(t *testing.T, dir string) {
+			t.Helper()
+
 			write(t, filepath.Join(dir, "evals", "g-1", "expect.txt"), "bad.go: G-1\nugly.go: none\ngood.go: none\n")
 		}, "ugly.go"},
 		"an input file with no line": {func(t *testing.T, dir string) {
+			t.Helper()
+
 			write(t, filepath.Join(dir, "evals", "g-1", "extra.go"), "package x\n")
 		}, "extra.go"},
-		"no task": {func(t *testing.T, dir string) { must(t, os.Remove(filepath.Join(dir, "evals", "task.txt"))) }, "s: evals/task.txt"},
+		"no task": {func(t *testing.T, dir string) {
+			t.Helper()
+			must(t, os.Remove(filepath.Join(dir, "evals", "task.txt")))
+		}, "s: evals/task.txt"},
 		"edited result": {func(t *testing.T, dir string) {
+			t.Helper()
+
 			p := filepath.Join(dir, "evals", "result.txt")
 			b, _ := os.ReadFile(p)
 			write(t, p, strings.Replace(string(b), "got G-1 pass", "got none pass", 1))
 		}, "s: evals/result.txt"},
-		"NONE and cases": {func(t *testing.T, dir string) { write(t, filepath.Join(dir, "evals", "NONE"), "#150\n") }, "s: evals/NONE"},
+		"NONE and cases": {func(t *testing.T, dir string) {
+			t.Helper()
+			write(t, filepath.Join(dir, "evals", "NONE"), "#150\n")
+		}, "s: evals/NONE"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root, dir := passing(t)
