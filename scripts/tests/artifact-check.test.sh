@@ -183,6 +183,23 @@ reviewf "${T}/rf/noid/review.md" "findings:
 "
 check "review finding with an empty id: 1"            1 'id' -- "${CHECK}" "${T}/rf/noid/review.md"
 
+# 6c. attempt, verdict and safety (#231): filled in or null, never another value.
+vd() { check "review $1: $2" "$2" "$3" -- "${CHECK}" "${T}/vd/$4/review.md"; }
+reviewf "${T}/vd/ok/review.md" "attempt: 2
+verdict: fail
+safety: [F1]
+findings:
+  - {id: F1, severity: important, kind: other, status: open}
+"
+vd "with attempt, verdict and safety" 0 '0 violations' ok
+i=0
+for bad in "attempt: 0" "attempt: two" "verdict: PASS" "verdict: maybe" "safety: none" "safety: ['']" "safety: [1]"; do
+  i=$((i+1)); reviewf "${T}/vd/b${i}/review.md" "${bad}
+findings: []
+"
+  vd "${bad}" 1 "${bad%%:*}" "b${i}"
+done
+
 # The schema's stages are factory.yaml's stages plus done.
 want="$(awk '/^stages:/{s=1;next} s&&/^[^ #]/{s=0} s&&/^  [a-z]+:$/{sub(/:$/,"");print $1}' "${ROOT}/factory.yaml"; echo done)"
 got="$(awk '/^  stage:/{s=1;next} s&&/enum:/{gsub(/.*\[|\].*/,"");gsub(/, */,"\n");print;exit}' "${ROOT}/schemas/manifest.schema.yaml" 2>/dev/null)"

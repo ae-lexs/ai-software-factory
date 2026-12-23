@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ae-lexs/ai-software-factory/internal/iteration"
@@ -28,7 +29,7 @@ digits), for work item ITEM? factory run --agent-merge asks this right before
 its merge and merges only on exit 0; a session that merges by hand asks it too
 (factory#104). It reads, and never writes or merges.
 
-Four conditions, each read from GitHub, one line each ("NAME<TAB>ok|REFUSED|
+Five conditions, each read from GitHub, one line each ("NAME<TAB>ok|REFUSED|
 UNREADABLE<TAB>why"):
   pull-request     open, not a draft, into main, from a branch of OWNER/REPO,
                    and its head is SHA
@@ -44,12 +45,20 @@ UNREADABLE<TAB>why"):
   current          SHA has every commit of main
   review           SHA is a review commit: one parent, and it changes only
                    docs/work/ITEM/review.md and its review-<k>.md, review.md
-                   among them, which is ITEM's and has a findings list. So a
+                   among them. So a
                    review.md from an earlier pull request, or one with a commit
                    on top of it, doesn't count
+  verdict          that review lets the merge happen (factory#231), by its
+                   frontmatter's attempt, verdict, safety and findings: it is
+                   a pass, or, from attempt 2 on, nothing critical is open
+                   (the landing condition in stages/review.md; the item's
+                   earlier review-<k>.md has to be there). A finding its
+                   safety list names, one that is a safety finding in the
+                   item's threat class, has to be fixed at any attempt. A
+                   field that is missing, or that contradicts the findings,
+                   can't be read
 
-Not judged here: what the review found (factory iteration in a run, the landing
-condition in stages/review.md otherwise), and the pull request's text.
+Not judged here: whether the review is right, and the pull request's text.
 main can still move between this check and the merge; the head can't, since the
 merge names it (--match-head-commit).
 
@@ -72,7 +81,7 @@ func New(ctx context.Context, clone string) Opts {
 	return Opts{
 		Get: func(path string) ([]byte, error) {
 			args := []string{"api", path}
-			if strings.Contains(path, "/contents/") {
+			if strings.Contains(path, "/review.md?") { // a folder is listed as JSON
 				args = append(args, "-H", "Accept: application/vnd.github.raw+json")
 			}
 			cmd := exec.Command("gh", args...) //nolint:gosec,noctx // G204: gh, arguments as words; netcall.Run holds ctx
@@ -105,6 +114,8 @@ var (
 	itemRE = regexp.MustCompile(`^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)$`)
 	numRE  = regexp.MustCompile(`^[1-9][0-9]*$`)
 	shaRE  = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	// The name an earlier review of the item is kept under.
+	earlierRE = regexp.MustCompile(`^review-[0-9]+\.md$`)
 )
 
 // refusal is a condition that was read and doesn't hold; any other error is
@@ -136,7 +147,7 @@ func Run(args []string, o Opts, stdout, stderr io.Writer) int {
 	for _, c := range []struct {
 		name string
 		hold func() error
-	}{{"pull-request", q.pullRequest}, {"required-checks", q.requiredChecks}, {"current", q.current}, {"review", q.review}} {
+	}{{"pull-request", q.pullRequest}, {"required-checks", q.requiredChecks}, {"current", q.current}, {"review", q.review}, {"verdict", q.verdict}} {
 		err := c.hold()
 		if err == nil {
 			fmt.Fprintf(stdout, "%s\tok\t-\n", c.name)
@@ -357,10 +368,62 @@ func (q query) review() error {
 	if !found {
 		return refuse("the head doesn't write %s", path)
 	}
-	b, err := q.o.Get("repos/" + q.repo + "/contents/" + path + "?ref=" + q.sha)
+	return nil
+}
+
+// verdict is whether the review on the head lets the merge happen: a pass, or
+// the landing condition of stages/review.md from attempt 2 on (factory#231).
+func (q query) verdict() error {
+	dir := "contents/docs/work/" + q.item
+	b, err := q.o.Get("repos/" + q.repo + "/" + dir + "/review.md?ref=" + q.sha)
 	if err != nil {
 		return err
 	}
-	_, err = iteration.ReviewFindings(b, q.repo+"#"+q.item)
-	return err
+	v, err := iteration.ReviewVerdict(b, q.repo+"#"+q.item)
+	if err != nil {
+		return err
+	}
+	var open []string
+	critical := false
+	for _, f := range v.Findings {
+		if f.Status != "fixed" && slices.Contains(v.Safety, f.ID) {
+			return refuse("the review has a safety finding that isn't fixed: %s", f.ID)
+		}
+		if f.Status == "open" && f.Severity != "nice-to-have" {
+			open = append(open, f.ID)
+			critical = critical || f.Severity == "critical"
+		}
+	}
+	switch {
+	case v.Pass:
+		return nil
+	case critical:
+		return refuse("the review failed with a critical finding open, among %s", strings.Join(open, ", "))
+	case v.Attempt == 1:
+		return refuse("the review failed at attempt 1: %s open", strings.Join(open, ", "))
+	}
+	return q.earlierReview(dir)
+}
+
+// earlierReview refuses when the head's tree holds no earlier review of the
+// item: the landing condition starts at attempt 2.
+func (q query) earlierReview(dir string) error {
+	var files *[]struct{ Name, Type *string }
+	if err := q.read(dir+"?ref="+q.sha, &files); err != nil {
+		return err
+	}
+	if files == nil {
+		return missing("list of the item's files")
+	}
+	found := false
+	for _, f := range *files {
+		if f.Name == nil || f.Type == nil {
+			return missing("name or type for one of the item's files")
+		}
+		found = found || *f.Type == "file" && earlierRE.MatchString(*f.Name)
+	}
+	if !found {
+		return refuse("the review failed and says it isn't the first, but no earlier review-<k>.md is beside it")
+	}
+	return nil
 }

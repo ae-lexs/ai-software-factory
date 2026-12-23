@@ -3,13 +3,16 @@ type: review
 schema_version: 1
 work_item: <OWNER/REPO#N>
 created: <YYYY-MM-DD>
+attempt: null
+verdict: null
+safety: null
 findings: []
 ---
 
 # Work item <id>: review against the ticket
 
 <!--
-Review template v0.5 (v0.5: the Read scope section, lens L3, factory#140; v0.4: the findings list in the frontmatter, each finding's kind from stages/review.md's fixed list, factory#139; v0.3: every instance of each kind of finding in one pass, #125). Lives at docs/work/<id>/review.md and is committed to the
+Review template v0.6 (v0.6: attempt, verdict and safety in the frontmatter, which scripts/merge-eligible.sh reads, factory#231; v0.5: the Read scope section, lens L3, factory#140; v0.4: the findings list in the frontmatter, each finding's kind from stages/review.md's fixed list, factory#139; v0.3: every instance of each kind of finding in one pass, #125). Lives at docs/work/<id>/review.md and is committed to the
 Frontmatter: checked against schemas/review.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh review OWNER/REPO#N),
 never by hand.
@@ -22,6 +25,10 @@ Rules:
 - Every result cites a path, a commit, a check run or a command.
 - Severity: critical (wrong or unsafe; blocks), important (a ticket promise not
   kept, a weakened check, a document not updated; blocks), nice-to-have (does not block).
+- Fill attempt (the number), verdict (pass or fail) and safety in the frontmatter:
+  safety lists the ids of the safety findings in the item's threat class
+  (stages/review.md, Standing rules), fixed ones too, [] for none. Left null, an
+  agent merge is refused.
 - "Raise the bar" is separate: improvements beyond the ticket, never blocking.
 -->
 

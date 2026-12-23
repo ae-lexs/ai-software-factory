@@ -79,6 +79,6 @@ change review 's/safety: .*/safety: [F1]/'; check "at attempt 2, a safety findin
 change review 's/safety: .*/safety: []/'; GONE=dir; check "the earlier reviews can't be read" 2 "merge-eligible: no" "${ask[@]}"; GONE=""
 fixtures; change review '/^verdict/d'; check "a review with no verdict" 2 "verdict" "${ask[@]}"
 fixtures
-check "usage" 2 "usage:" "o/r#7" 9; check "help" 0 "Four conditions" --help
+check "usage" 2 "usage:" "o/r#7" 9; check "help" 0 "Five conditions" --help
 echo "merge-eligible: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

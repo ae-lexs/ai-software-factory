@@ -16,6 +16,7 @@
   - **ADR amendments:** `scripts/adr-amendment-check.sh <base> <head>` passes on the diff ([standard](../standards/adr-amendments.md)); an ADR decision change without a dated, versioned amendment (reason, evidence, security flag, original text kept visible) is an important finding;
   - findings ranked critical, important or nice-to-have; **every instance of each kind of finding is reported in one pass**: when a kind of defect appears in several places, each place is listed, not one example (Alexis, 2026-12-05, #125);
   - "raise the bar" as a separate list;
+  - **attempt, verdict and safety** in the frontmatter (template v0.6, #231): the attempt's number; `pass` when no critical or important finding is open, else `fail`; and the ids of the findings that are safety findings in the item's threat class (Standing rules), fixed ones too, `[]` for none. `scripts/merge-eligible.sh` reads them;
   - **the findings list** in the frontmatter (template v0.4; Alexis, 2026-12-10, factory#139 D1): one entry `{id, severity, kind, status}` per finding in the table, `findings: []` when there are none. It is the record a program reads; the Markdown table stays for people. `status` is `open`, `fixed` (on this head) or `deferred` (under a written rule: a follow-up, the landing condition); a critical finding is never `deferred`, because it stops the item for Alexis (the schema and `factory iteration` refuse it). `kind` is one value from the list below.
 - **Finding kinds** (Alexis, 2026-12-10, factory#139 D8; extended only by a PR): `fail-open`, `injection`, `claim-without-proof`, `docs-code-mismatch`, `test-gap`, `scope-drift`, `other`. `schemas/review.schema.yaml` holds the same values as an enum, so `artifact-check` refuses any other, and a test keeps this line, the enum and `internal/iteration` equal. Two reviews of one item compare kinds by value: an open critical or important finding of a kind an earlier review reported means the attempt did not move.
 - Template: [`templates/review.md`](../templates/review.md). First instance: RMP `docs/work/34/review.md`, which ran after the merge; RMP #40's is the first before a merge.
@@ -46,7 +47,7 @@
 - **Approver: Alexis, who merges**, except under the agent-merge policy below.
 
 **Agent merge** (Alexis, 2026-12-05, #125; replaces the 2026-11-29 "planned change, not active"). Only in a run whose prompt from Alexis allows it, as the agent identity (write access, no admin, no bypass; #105). Otherwise Alexis merges.
-- **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold. **`scripts/merge-eligible.sh OWNER/REPO#<id> <pr> <head>` exits 0** right before the merge (#104): the one required check for the parts a program can read, which are the pull request itself, the required checks, the branch current with `main`, and `review.md` written by the head commit. A missing or unreadable input refuses. `factory run --agent-merge` runs it and can't merge without it; a session that merges by hand runs it too. The conditions:
+- **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold. **`scripts/merge-eligible.sh OWNER/REPO#<id> <pr> <head>` exits 0** right before the merge (#104): the one required check for the parts a program can read, which are the pull request itself, the required checks, the branch current with `main`, `review.md` written by the head commit, and what that review found, by the landing condition below (#231). A missing or unreadable input refuses. `factory run --agent-merge` runs it and can't merge without it; a session that merges by hand runs it too. The conditions:
   - all required checks are green on the head, the late checks included: execute's wait lets `stages.execute.late_checks` (`test-macos`) finish later, the merge doesn't (`merge-checks.sh` with no `--late`; branch protection's required checks also hold the merge on GitHub's side; #207);
   - every commit of the branch is the agent account's, author and committer (`merge-checks.sh`, #222);
   - the branch is up to date with `main`;
@@ -98,6 +99,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | Outputs: attempt, verdict and safety in the review's frontmatter; Agent merge: `merge-eligible.sh` refuses when the review on the head doesn't pass (#231). |
 | 2026-12-22 | Agent merge: `scripts/merge-eligible.sh` is the one required check before the merge (#104). |
 | 2026-12-22 | Skills: `factory run`'s reviewer prompt carries them (#222). |
 | 2026-12-22 | Agent merge: every commit of the branch is the agent account's (#222). |
