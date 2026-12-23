@@ -360,6 +360,37 @@ func TestTrackerReuseSeenInTheFirstLook(t *testing.T) {
 	}
 }
 
+// The same when the id is reused between the two looks, whether the first one
+// saw the child's session empty or still saw its leader.
+func TestTrackerReusedBetweenTheLooks(t *testing.T) {
+	const ends, sid, late = 4300, 4242, 6001
+	for name, emptied := range map[string]bool{"empty in the first": true, "its leader in the first": false} {
+		t.Run(name, func(t *testing.T) {
+			t0 := time.Now().Add(-time.Minute)
+			f := newFake(t0.Add(2 * time.Second))
+			tr, dir := fakeTracker(t, t0.Add(-10*time.Second), f)
+			record(t, dir, ends, t0)
+			record(t, dir, sid, t0)
+			f.procs[ends] = fakeProc{t0, ends}
+			f.procs[sid] = fakeProc{t0, sid}
+			observe(t, tr)
+			delete(f.procs, ends)
+			if emptied {
+				delete(f.procs, sid)
+			}
+			f.now = t0.Add(20 * time.Second)
+			afterList(tr, 1, func() { f.procs[sid] = fakeProc{t0.Add(20 * time.Second), sid} })
+			observe(t, tr)
+			delete(f.procs, sid)
+			f.now = t0.Add(40 * time.Second)
+			f.procs[late] = fakeProc{t0.Add(30 * time.Second), sid}
+			if got := sweepKilled(t, tr, f); len(got) != 0 {
+				t.Errorf("killed %v of an unrelated session", got)
+			}
+		})
+	}
+}
+
 // Fail closed (K1): a second look that fails is a failed read, and the session
 // is still followed.
 func TestTrackerSecondLookFails(t *testing.T) {

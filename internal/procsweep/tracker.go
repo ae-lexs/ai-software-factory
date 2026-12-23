@@ -50,6 +50,12 @@ type track struct {
 // session's span when it sees the session empty or its id reused; Sweep
 // signals a process only when its start time falls inside a span of its
 // session.
+//
+// One case is taken for the child's and isn't: a session that empties and
+// whose id goes, before the next read, to an unrelated session whose own
+// leader has exited by then. Nothing listed tells it from a job that replaced
+// all its processes in that time. Alexis accepted it
+// (https://github.com/ae-lexs/ai-software-factory/issues/209#issuecomment-7998321871).
 type Tracker struct {
 	dir      string
 	launched time.Time
@@ -129,23 +135,40 @@ func (t *Tracker) observe(ctx context.Context) (ps []proc, recErrs []error, err 
 	if err != nil {
 		return nil, recErrs, err
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	start := starts(nil, ps)
 	if t.ending(recs, live) {
 		// A process that forked and exited between the list and the read of
 		// its session is in neither, and what it forked isn't listed yet: a
-		// second look finds that one, so only a session empty twice ends.
+		// second look finds that one, so only a session empty twice ends. What
+		// the first look saw still counts: a session it saw live, and a leader
+		// it saw reused (review 1 F1 of #236).
 		ps2, live2, _, err := t.look(ctx)
 		if err != nil {
 			return nil, recErrs, err
 		}
-		ps = ps2
+		ps, start = ps2, starts(start, ps2)
 		for sid := range live2 {
 			live[sid] = true
 		}
 	}
-	t.update(recs, ps, live, now)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.update(recs, start, live, now)
 	return ps, recErrs, nil
+}
+
+// starts adds each process's start time to have; of a pid seen in both looks,
+// the later one, which is the reused one's.
+func starts(have map[int]time.Time, ps []proc) map[int]time.Time {
+	if have == nil {
+		have = make(map[int]time.Time, len(ps))
+	}
+	for _, p := range ps {
+		if st, ok := have[p.pid]; !ok || p.start.After(st) {
+			have[p.pid] = p.start
+		}
+	}
+	return have
 }
 
 // look lists the processes and the sessions they are in, and gives the time
@@ -174,6 +197,8 @@ func (t *Tracker) look(ctx context.Context) ([]proc, map[int]bool, time.Time, er
 // ending reports whether a recorded session is about to be read as ended: its
 // span is open, or its record is new, and no process is in it.
 func (t *Tracker) ending(recs map[int]time.Time, live map[int]bool) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	for sid, mt := range recs {
 		tr := t.sess[sid]
 		if !live[sid] && (tr == nil || !mt.Equal(tr.rec) || tr.spans[len(tr.spans)-1].until.IsZero()) {
@@ -183,11 +208,8 @@ func (t *Tracker) ending(recs map[int]time.Time, live map[int]bool) bool {
 	return false
 }
 
-func (t *Tracker) update(recs map[int]time.Time, ps []proc, live map[int]bool, now time.Time) {
-	start := make(map[int]time.Time, len(ps))
-	for _, p := range ps {
-		start[p.pid] = p.start
-	}
+// update opens, keeps or ends each session's span. The caller holds mu.
+func (t *Tracker) update(recs, start map[int]time.Time, live map[int]bool, now time.Time) {
 	for sid, mt := range recs {
 		tr := t.sess[sid]
 		if tr == nil {
