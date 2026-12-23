@@ -1,0 +1,701 @@
+{
+ "schema_version": 1,
+ "go_module": "github.com/ae-lexs/ai-software-factory",
+ "files": [
+  {
+   "file_name": "internal/manifest/manifest.go",
+   "mutations": [
+    {
+     "id": "internal/manifest/manifest.go:IsHelp:INVERT_LOGICAL#1",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/manifest",
+     "function": "IsHelp",
+     "type": "INVERT_LOGICAL",
+     "status": "SKIPPED",
+     "reason": "not_in_diff",
+     "line": 81,
+     "column": 24,
+     "end_line": 81,
+     "end_column": 26
+    },
+    {
+     "id": "internal/manifest/manifest.go:IsHelp:CONDITIONALS_NEGATION#1",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/manifest",
+     "function": "IsHelp",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "SKIPPED",
+     "reason": "not_in_diff",
+     "line": 81,
+     "column": 19,
+     "end_line": 81,
+     "end_column": 21
+    }
+   ]
+  },
+  {
+   "file_name": "internal/mergeeligible/mergeeligible.go",
+   "mutations": [
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.verdict:CONDITIONALS_NEGATION#1",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.verdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif err != nil {",
+     "mutated": "\tif err == nil {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestUnreadable"
+     ],
+     "elapsed": 0.272925416,
+     "timeout_used": 60,
+     "line": 379,
+     "column": 9,
+     "end_line": 379,
+     "end_column": 11
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.verdict:INVERT_LOGICAL#1",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.verdict",
+     "type": "INVERT_LOGICAL",
+     "status": "KILLED",
+     "original": "\t\tif f.Status != \"fixed\" && slices.Contains(v.Safety, f.ID) {",
+     "mutated": "\t\tif (f.Status != \"fixed\" || slices.Contains(v.Safety, f.ID)) {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.240847709,
+     "timeout_used": 60,
+     "line": 389,
+     "column": 26,
+     "end_line": 389,
+     "end_column": 28
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.verdict:INVERT_LOGICAL#2",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.verdict",
+     "type": "INVERT_LOGICAL",
+     "status": "LIVED",
+     "original": "\t\tif f.Status == \"open\" && f.Severity != \"nice-to-have\" {",
+     "mutated": "\t\tif (f.Status == \"open\" || f.Severity != \"nice-to-have\") {",
+     "elapsed": 0.228534583,
+     "timeout_used": 60,
+     "line": 392,
+     "column": 25,
+     "end_line": 392,
+     "end_column": 27
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.verdict:CONDITIONALS_NEGATION#3",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.verdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\t\tif f.Status != \"fixed\" && slices.Contains(v.Safety, f.ID) {",
+     "mutated": "\t\tif f.Status == \"fixed\" && slices.Contains(v.Safety, f.ID) {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.240315583,
+     "timeout_used": 60,
+     "line": 389,
+     "column": 15,
+     "end_line": 389,
+     "end_column": 17
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.verdict:CONDITIONALS_NEGATION#5",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.verdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\t\tif f.Status == \"open\" && f.Severity != \"nice-to-have\" {",
+     "mutated": "\t\tif f.Status == \"open\" && f.Severity == \"nice-to-have\" {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.218732292,
+     "timeout_used": 60,
+     "line": 392,
+     "column": 39,
+     "end_line": 392,
+     "end_column": 41
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.verdict:CONDITIONALS_NEGATION#4",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.verdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\t\tif f.Status == \"open\" && f.Severity != \"nice-to-have\" {",
+     "mutated": "\t\tif f.Status != \"open\" && f.Severity != \"nice-to-have\" {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.224737917,
+     "timeout_used": 60,
+     "line": 392,
+     "column": 15,
+     "end_line": 392,
+     "end_column": 17
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.verdict:INVERT_LOGICAL#3",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.verdict",
+     "type": "INVERT_LOGICAL",
+     "status": "KILLED",
+     "original": "\t\t\tcritical = critical || f.Severity == \"critical\"",
+     "mutated": "\t\t\tcritical = critical && f.Severity == \"critical\"",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.217597709,
+     "timeout_used": 60,
+     "line": 394,
+     "column": 24,
+     "end_line": 394,
+     "end_column": 26
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.verdict:CONDITIONALS_NEGATION#6",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.verdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\t\t\tcritical = critical || f.Severity == \"critical\"",
+     "mutated": "\t\t\tcritical = critical || f.Severity != \"critical\"",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.389816333,
+     "timeout_used": 60,
+     "line": 394,
+     "column": 38,
+     "end_line": 394,
+     "end_column": 40
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.earlierReview:CONDITIONALS_NEGATION#1",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.earlierReview",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif err := q.read(dir+\"?ref=\"+q.sha, &files); err != nil {",
+     "mutated": "\tif err := q.read(dir+\"?ref=\"+q.sha, &files); err == nil {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestLandingNeedsTheEarlierReview"
+     ],
+     "elapsed": 0.397669459,
+     "timeout_used": 60,
+     "line": 412,
+     "column": 51,
+     "end_line": 412,
+     "end_column": 53
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.earlierReview:CONDITIONALS_NEGATION#2",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.earlierReview",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif files == nil {",
+     "mutated": "\tif files != nil {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.487327459,
+     "timeout_used": 60,
+     "line": 415,
+     "column": 11,
+     "end_line": 415,
+     "end_column": 13
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.earlierReview:INVERT_LOGICAL#1",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.earlierReview",
+     "type": "INVERT_LOGICAL",
+     "status": "KILLED",
+     "original": "\t\tif f.Name == nil || f.Type == nil {",
+     "mutated": "\t\tif f.Name == nil && f.Type == nil {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestLandingNeedsTheEarlierReview"
+     ],
+     "elapsed": 0.489400833,
+     "timeout_used": 60,
+     "line": 420,
+     "column": 20,
+     "end_line": 420,
+     "end_column": 22
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.verdict:CONDITIONALS_NEGATION#7",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.verdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tcase v.Attempt == 1:",
+     "mutated": "\tcase v.Attempt != 1:",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.934673751,
+     "timeout_used": 60,
+     "line": 402,
+     "column": 17,
+     "end_line": 402,
+     "end_column": 19
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.earlierReview:CONDITIONALS_NEGATION#4",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.earlierReview",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\t\tif f.Name == nil || f.Type == nil {",
+     "mutated": "\t\tif f.Name == nil || f.Type != nil {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.209810334,
+     "timeout_used": 60,
+     "line": 420,
+     "column": 30,
+     "end_line": 420,
+     "end_column": 32
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.earlierReview:CONDITIONALS_NEGATION#3",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.earlierReview",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\t\tif f.Name == nil || f.Type == nil {",
+     "mutated": "\t\tif f.Name != nil || f.Type == nil {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.2186735,
+     "timeout_used": 60,
+     "line": 420,
+     "column": 13,
+     "end_line": 420,
+     "end_column": 15
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.earlierReview:INVERT_LOGICAL#2",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.earlierReview",
+     "type": "INVERT_LOGICAL",
+     "status": "KILLED",
+     "original": "\t\tfound = found || *f.Type == \"file\" && earlierRE.MatchString(*f.Name)",
+     "mutated": "\t\tfound = found && (*f.Type == \"file\" && earlierRE.MatchString(*f.Name))",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.2399715,
+     "timeout_used": 60,
+     "line": 423,
+     "column": 17,
+     "end_line": 423,
+     "end_column": 19
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.earlierReview:CONDITIONALS_NEGATION#5",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.earlierReview",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\t\tfound = found || *f.Type == \"file\" && earlierRE.MatchString(*f.Name)",
+     "mutated": "\t\tfound = found || *f.Type != \"file\" && earlierRE.MatchString(*f.Name)",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.191882042,
+     "timeout_used": 60,
+     "line": 423,
+     "column": 28,
+     "end_line": 423,
+     "end_column": 30
+    },
+    {
+     "id": "internal/mergeeligible/mergeeligible.go:query.earlierReview:INVERT_LOGICAL#3",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/mergeeligible",
+     "function": "query.earlierReview",
+     "type": "INVERT_LOGICAL",
+     "status": "KILLED",
+     "original": "\t\tfound = found || *f.Type == \"file\" && earlierRE.MatchString(*f.Name)",
+     "mutated": "\t\tfound = found || (*f.Type == \"file\" || earlierRE.MatchString(*f.Name))",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestLandingNeedsTheEarlierReview"
+     ],
+     "elapsed": 0.194535375,
+     "timeout_used": 60,
+     "line": 423,
+     "column": 38,
+     "end_line": 423,
+     "end_column": 40
+    }
+   ]
+  },
+  {
+   "file_name": "internal/iteration/iteration.go",
+   "mutations": [
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:CONDITIONALS_NEGATION#2",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif err != nil {",
+     "mutated": "\tif err == nil {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestEligible"
+     ],
+     "elapsed": 0.659711042,
+     "timeout_used": 60,
+     "line": 476,
+     "column": 9,
+     "end_line": 476,
+     "end_column": 11
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:CONDITIONALS_NEGATION#3",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif err = yamlio.Decode(fm, &r); err != nil {",
+     "mutated": "\tif err = yamlio.Decode(fm, &r); err == nil {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestEligible"
+     ],
+     "elapsed": 0.659701792,
+     "timeout_used": 60,
+     "line": 480,
+     "column": 38,
+     "end_line": 480,
+     "end_column": 40
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:CONDITIONALS_NEGATION#1",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif err != nil {",
+     "mutated": "\tif err == nil {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestEligible"
+     ],
+     "elapsed": 0.709858917,
+     "timeout_used": 60,
+     "line": 472,
+     "column": 9,
+     "end_line": 472,
+     "end_column": 11
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:CONDITIONALS_BOUNDARY#1",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "CONDITIONALS_BOUNDARY",
+     "status": "KILLED",
+     "original": "\tif !ok || n < 1 {",
+     "mutated": "\tif !ok || n <= 1 {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestEligible"
+     ],
+     "elapsed": 0.684241041,
+     "timeout_used": 60,
+     "line": 484,
+     "column": 14,
+     "end_line": 484,
+     "end_column": 15
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:CONDITIONALS_NEGATION#4",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif !ok || n < 1 {",
+     "mutated": "\tif !ok || n >= 1 {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestEligible"
+     ],
+     "elapsed": 0.639759666,
+     "timeout_used": 60,
+     "line": 484,
+     "column": 14,
+     "end_line": 484,
+     "end_column": 15
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:INVERT_LOGICAL#1",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "INVERT_LOGICAL",
+     "status": "KILLED",
+     "original": "\tif !ok || n < 1 {",
+     "mutated": "\tif !ok && n < 1 {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.690623499,
+     "timeout_used": 60,
+     "line": 484,
+     "column": 9,
+     "end_line": 484,
+     "end_column": 11
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:INVERT_LOGICAL#3",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "INVERT_LOGICAL",
+     "status": "KILLED",
+     "original": "\tif !ok || (word != \"pass\" && word != \"fail\") {",
+     "mutated": "\tif !ok || ((word != \"pass\" || word != \"fail\")) {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestEligible"
+     ],
+     "elapsed": 0.410703125,
+     "timeout_used": 60,
+     "line": 488,
+     "column": 28,
+     "end_line": 488,
+     "end_column": 30
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:CONDITIONALS_NEGATION#5",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif !ok || (word != \"pass\" && word != \"fail\") {",
+     "mutated": "\tif !ok || (word == \"pass\" && word != \"fail\") {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestEligible"
+     ],
+     "elapsed": 0.408062916,
+     "timeout_used": 60,
+     "line": 488,
+     "column": 18,
+     "end_line": 488,
+     "end_column": 20
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:INVERT_LOGICAL#2",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "INVERT_LOGICAL",
+     "status": "LIVED",
+     "original": "\tif !ok || (word != \"pass\" && word != \"fail\") {",
+     "mutated": "\tif !ok && (word != \"pass\" && word != \"fail\") {",
+     "elapsed": 0.424276834,
+     "timeout_used": 60,
+     "line": 488,
+     "column": 9,
+     "end_line": 488,
+     "end_column": 11
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:CONDITIONALS_NEGATION#7",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tv = Verdict{Attempt: n, Pass: word == \"pass\", Findings: fs}",
+     "mutated": "\tv = Verdict{Attempt: n, Pass: word != \"pass\", Findings: fs}",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestEligible"
+     ],
+     "elapsed": 0.301932042,
+     "timeout_used": 60,
+     "line": 495,
+     "column": 37,
+     "end_line": 495,
+     "end_column": 39
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:INVERT_LOGICAL#4",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "INVERT_LOGICAL",
+     "status": "KILLED",
+     "original": "\t\tif !ok || !known[s] {",
+     "mutated": "\t\tif !ok && !known[s] {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.292955292,
+     "timeout_used": 60,
+     "line": 505,
+     "column": 10,
+     "end_line": 505,
+     "end_column": 12
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:CONDITIONALS_NEGATION#6",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif !ok || (word != \"pass\" && word != \"fail\") {",
+     "mutated": "\tif !ok || (word != \"pass\" && word == \"fail\") {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestReviewVerdict"
+     ],
+     "elapsed": 0.311706959,
+     "timeout_used": 60,
+     "line": 488,
+     "column": 36,
+     "end_line": 488,
+     "end_column": 38
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:CONDITIONALS_NEGATION#8",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif open, _ := Blocking(fs); v.Pass != (open == 0) {",
+     "mutated": "\tif open, _ := Blocking(fs); v.Pass == (open == 0) {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestEligible"
+     ],
+     "elapsed": 0.292874958,
+     "timeout_used": 60,
+     "line": 510,
+     "column": 37,
+     "end_line": 510,
+     "end_column": 39
+    },
+    {
+     "id": "internal/iteration/iteration.go:ReviewVerdict:CONDITIONALS_NEGATION#9",
+     "package": "github.com/ae-lexs/ai-software-factory/internal/iteration",
+     "function": "ReviewVerdict",
+     "type": "CONDITIONALS_NEGATION",
+     "status": "KILLED",
+     "original": "\tif open, _ := Blocking(fs); v.Pass != (open == 0) {",
+     "mutated": "\tif open, _ := Blocking(fs); v.Pass != (open != 0) {",
+     "killed_by": [
+      "github.com/ae-lexs/ai-software-factory/internal/mergeeligible.TestEligible"
+     ],
+     "elapsed": 0.297967083,
+     "timeout_used": 60,
+     "line": 510,
+     "column": 46,
+     "end_line": 510,
+     "end_column": 48
+    }
+   ]
+  }
+ ],
+ "test_efficacy": 93.54838709677419,
+ "mutations_coverage": 100,
+ "mutants_total": 33,
+ "mutants_killed": 29,
+ "mutants_lived": 2,
+ "mutants_not_viable": 0,
+ "mutants_not_covered": 0,
+ "mutants_timed_out": 0,
+ "mutants_run_timed_out": 0,
+ "mutants_errored": 0,
+ "mutants_flaky": 0,
+ "mutants_skipped": 2,
+ "mutants_runnable": 0,
+ "elapsed_time": 4.156634752,
+ "baseline_verified": true,
+ "verdict": {
+  "pass": true,
+  "tested": 31,
+  "matched_files": 3
+ },
+ "diff": {
+  "base": "1492375~1",
+  "files": [
+   {
+    "file_name": "internal/iteration/iteration.go",
+    "changes": [
+     {
+      "start_line": 456,
+      "end_line": 515
+     }
+    ],
+    "walked": true
+   },
+   {
+    "file_name": "internal/mergeeligible/mergeeligible.go",
+    "changes": [
+     {
+      "start_line": 17,
+      "end_line": 17
+     },
+     {
+      "start_line": 32,
+      "end_line": 32
+     },
+     {
+      "start_line": 48,
+      "end_line": 48
+     },
+     {
+      "start_line": 51,
+      "end_line": 59
+     },
+     {
+      "start_line": 61,
+      "end_line": 61
+     },
+     {
+      "start_line": 84,
+      "end_line": 84
+     },
+     {
+      "start_line": 117,
+      "end_line": 118
+     },
+     {
+      "start_line": 150,
+      "end_line": 150
+     },
+     {
+      "start_line": 371,
+      "end_line": 382
+     },
+     {
+      "start_line": 386,
+      "end_line": 428
+     }
+    ],
+    "walked": true
+   },
+   {
+    "file_name": "internal/prompt/prompt.go",
+    "changes": [
+     {
+      "start_line": 269,
+      "end_line": 269
+     },
+     {
+      "start_line": 277,
+      "end_line": 279
+     },
+     {
+      "start_line": 288,
+      "end_line": 289
+     },
+     {
+      "start_line": 311,
+      "end_line": 311
+     }
+    ],
+    "walked": true
+   }
+  ]
+ },
+ "timeout": 117.266606095
+}

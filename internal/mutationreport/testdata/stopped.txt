@@ -1,0 +1,103 @@
+Starting...
+Warning: --diff without --fail-on: the run can pass while changed mutants time out or error
+Gathering files diff...
+Gathering coverage... done in 16.205576174s
+Mapping the tests of 5 packages to the code they execute...
+Running up to 5 of a package's tests at a time
+re-running github.com/ae-lexs/ai-software-factory/internal/run.TestReviewOutRefusesAnUnreadableFolder alone: it skipped beside other tests
+re-running github.com/ae-lexs/ai-software-factory/internal/run.TestRunRefusesAnUnreadableDenyFile alone: it skipped beside other tests
+re-running github.com/ae-lexs/ai-software-factory/internal/runattempt.TestWorkdirIdentity alone: it skipped beside other tests
+Mapped 160 of 160 tests in 16.659256467s (0 reused from the cache)
+       SKIPPED CONDITIONALS_BOUNDARY at cmd/factory/main.go:90:18 [cmd/factory/main.go:main:CONDITIONALS_BOUNDARY#1]
+       SKIPPED CONDITIONALS_NEGATION at cmd/factory/main.go:90:18 [cmd/factory/main.go:main:CONDITIONALS_NEGATION#1]
+       SKIPPED INVERT_LOGICAL at cmd/factory/main.go:90:54 [cmd/factory/main.go:main:INVERT_LOGICAL#1]
+        KILLED ARITHMETIC_BASE at internal/netcall/netcall.go:29:14 [internal/netcall/netcall.go:Limit:ARITHMETIC_BASE#1]
+        KILLED ARITHMETIC_BASE at internal/netcall/netcall.go:31:12 [internal/netcall/netcall.go:Max:ARITHMETIC_BASE#1]
+        KILLED ARITHMETIC_BASE at internal/netcall/netcall.go:34:17 [internal/netcall/netcall.go:PushLimit:ARITHMETIC_BASE#1]
+        KILLED INVERT_LOGICAL at internal/netcall/netcall.go:90:20 [internal/netcall/netcall.go:sub:INVERT_LOGICAL#1]
+        KILLED ARITHMETIC_BASE at internal/netcall/netcall.go:41:17 [internal/netcall/netcall.go:limitGrace:ARITHMETIC_BASE#1]
+         LIVED ARITHMETIC_BASE at internal/netcall/netcall.go:42:17 [internal/netcall/netcall.go:stopGrace:ARITHMETIC_BASE#1]
+          	// the longer, so a nested factory timeout, whose child is in another group,
+          	// has ended that child before it is killed itself.
+          	limitGrace = 5 * time.Second
+         -	stopGrace  = 1 * time.Second
+         +	stopGrace  = 1 / time.Second
+          )
+          
+          // ErrExpired is a call that gave no answer within its limit.
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:90:16 [internal/netcall/netcall.go:sub:CONDITIONALS_NEGATION#1]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:97:15 [internal/netcall/netcall.go:sub:CONDITIONALS_NEGATION#2]
+        KILLED INVERT_LOGICAL at internal/netcall/netcall.go:100:42 [internal/netcall/netcall.go:sub:INVERT_LOGICAL#2]
+        KILLED INVERT_LOGICAL at internal/netcall/netcall.go:100:19 [internal/netcall/netcall.go:sub:INVERT_LOGICAL#3]
+        KILLED CONDITIONALS_BOUNDARY at internal/netcall/netcall.go:100:15 [internal/netcall/netcall.go:sub:CONDITIONALS_BOUNDARY#2]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:100:15 [internal/netcall/netcall.go:sub:CONDITIONALS_NEGATION#3]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:100:30 [internal/netcall/netcall.go:sub:CONDITIONALS_NEGATION#4]
+        KILLED INVERT_LOGICAL at internal/netcall/netcall.go:100:66 [internal/netcall/netcall.go:sub:INVERT_LOGICAL#4]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:100:54 [internal/netcall/netcall.go:sub:CONDITIONALS_NEGATION#5]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:100:77 [internal/netcall/netcall.go:sub:CONDITIONALS_NEGATION#6]
+        KILLED INVERT_LOGICAL at internal/netcall/netcall.go:111:73 [internal/netcall/netcall.go:Name:INVERT_LOGICAL#1]
+         LIVED CONDITIONALS_BOUNDARY at internal/netcall/netcall.go:90:16 [internal/netcall/netcall.go:sub:CONDITIONALS_BOUNDARY#1]
+           not caught by: github.com/ae-lexs/ai-software-factory/internal/netcall.TestBoundedEndsWithASignal, github.com
+          // sub is git's subcommand: git's own options before it are skipped, and the
+          // two whose second word decides whether they use the network keep it.
+          func sub(args []string) string {
+         -	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+         +	for len(args) >= 0 && strings.HasPrefix(args[0], "-") {
+          		n := 1
+          		if slices.Contains(gitValued, args[0]) {
+          			n = min(2, len(args))
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:111:10 [internal/netcall/netcall.go:Name:CONDITIONALS_NEGATION#1]
+19/50 · 0m30s · killed 17 · lived 2 · timed out 0 · errored 0 · slowest 0m12s/4m02s internal/netcall/netcall.go:111:35
+         LIVED INVERT_LOGICAL at internal/netcall/netcall.go:111:35 [internal/netcall/netcall.go:Name:INVERT_LOGICAL#2]
+           not caught by: github.com/ae-lexs/ai-software-factory/internal/netcall.TestBoundedEndsWithASignal, github.com
+          // can be long.
+          func Name(name string, args []string) string {
+          	base := filepath.Base(name)
+         -	if base == "gh" && len(args) > 1 && slices.Contains(ghGroups, args[0]) && !strings.HasPrefix(args[1], "-") {
+         +	if (base == "gh" && len(args) > 1 || slices.Contains(ghGroups, args[0])) && !strings.HasPrefix(args[1], "-") {
+          		return base + " " + args[0] + " " + args[1]
+          	}
+          	return strings.TrimSpace(base + " " + sub(args))
+         LIVED INVERT_LOGICAL at internal/netcall/netcall.go:111:18 [internal/netcall/netcall.go:Name:INVERT_LOGICAL#3]
+           not caught by: github.com/ae-lexs/ai-software-factory/internal/netcall.TestBoundedEndsWithASignal, github.com
+          // can be long.
+          func Name(name string, args []string) string {
+          	base := filepath.Base(name)
+         -	if base == "gh" && len(args) > 1 && slices.Contains(ghGroups, args[0]) && !strings.HasPrefix(args[1], "-") {
+         +	if (base == "gh" || len(args) > 1) && slices.Contains(ghGroups, args[0]) && !strings.HasPrefix(args[1], "-") {
+          		return base + " " + args[0] + " " + args[1]
+          	}
+          	return strings.TrimSpace(base + " " + sub(args))
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:111:31 [internal/netcall/netcall.go:Name:CONDITIONALS_NEGATION#2]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:120:14 [internal/netcall/netcall.go:For:CONDITIONALS_NEGATION#1]
+        KILLED INVERT_LOGICAL at internal/netcall/netcall.go:122:26 [internal/netcall/netcall.go:For:INVERT_LOGICAL#1]
+        KILLED INVERT_LOGICAL at internal/netcall/netcall.go:122:17 [internal/netcall/netcall.go:For:INVERT_LOGICAL#2]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:122:10 [internal/netcall/netcall.go:For:CONDITIONALS_NEGATION#2]
+        KILLED CONDITIONALS_BOUNDARY at internal/netcall/netcall.go:122:22 [internal/netcall/netcall.go:For:CONDITIONALS_BOUNDARY#1]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:122:22 [internal/netcall/netcall.go:For:CONDITIONALS_NEGATION#3]
+        KILLED CONDITIONALS_BOUNDARY at internal/netcall/netcall.go:122:31 [internal/netcall/netcall.go:For:CONDITIONALS_BOUNDARY#2]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:122:31 [internal/netcall/netcall.go:For:CONDITIONALS_NEGATION#4]
+        KILLED ARITHMETIC_BASE at internal/netcall/netcall.go:125:28 [internal/netcall/netcall.go:For:ARITHMETIC_BASE#3]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:127:25 [internal/netcall/netcall.go:For:CONDITIONALS_NEGATION#5]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:127:47 [internal/netcall/netcall.go:For:CONDITIONALS_NEGATION#6]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:138:27 [internal/netcall/netcall.go:Run:CONDITIONALS_NEGATION#1]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:170:9 [internal/netcall/netcall.go:bounded:CONDITIONALS_NEGATION#1]
+        KILLED CONDITIONALS_NEGATION at internal/netcall/netcall.go:175:28 [internal/netcall/netcall.go:bounded:CONDITIONALS_NEGATION#2]
+         LIVED CONDITIONALS_BOUNDARY at internal/netcall/netcall.go:111:31 [internal/netcall/netcall.go:Name:CONDITIONALS_BOUNDARY#1]
+           not caught by: github.com/ae-lexs/ai-software-factory/internal/netcall.TestBoundedEndsWithASignal, github.com
+          // can be long.
+          func Name(name string, args []string) string {
+          	base := filepath.Base(name)
+         -	if base == "gh" && len(args) > 1 && slices.Contains(ghGroups, args[0]) && !strings.HasPrefix(args[1], "-") {
+         +	if base == "gh" && len(args) >= 1 && slices.Contains(ghGroups, args[0]) && !strings.HasPrefix(args[1], "-") {
+          		return base + " " + args[0] + " " + args[1]
+          	}
+          	return strings.TrimSpace(base + " " + sub(args))
+
+Shutting down gracefully...
+       SKIPPED INVERT_NEGATIVES at internal/netcall/netcall.go:198:19 [internal/netcall/netcall.go:bounded:INVERT_NEGATIVES#1]
+       SKIPPED ARITHMETIC_BASE at internal/netcall/netcall.go:211:63 [internal/netcall/netcall.go:short:ARITHMETIC_BASE#2]
+       SKIPPED INVERT_LOGICAL at internal/netcall/netcall.go:127:34 [internal/netcall/netcall.go:For:INVERT_LOGICAL#3]
+       SKIPPED INVERT_LOGICAL at internal/netcall/netcall.go:215:20 [internal/netcall/netcall.go:Main:INVERT_LOGICAL#1]
+       SKIPPED INVERT_NEGATIVES at internal/netcall/netcall.go:205:19 [internal/netcall/netcall.go:bounded:INVERT_NEGATIVES#2]
+ERROR: run interrupted: context canceled

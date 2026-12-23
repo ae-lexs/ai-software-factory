@@ -229,6 +229,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/manifest.sh` | Read and write manifest frontmatter and log rows; `set` refuses a key the schema lacks; `advance` validates the work dir first | `scripts/tests/claim.test.sh`, `scripts/tests/artifact-check.test.sh` |
 | `scripts/merge-eligible.sh` | The one check an agent merge needs (#104): the pull request is open and at the head named, every check `main` requires is green there, the branch is current with `main`, the head commit writes the item's `review.md`, and that review passes or meets the landing condition (#231). An input it can't read refuses. A `main` with no required check never passes, so protect `main` first (§3) | `scripts/tests/merge-eligible.test.sh`, `internal/mergeeligible` |
 | `scripts/merge-checks.sh` | Verify's check on a merge commit: every check run (every attempt) and status green; waits with the gate's backoff, 10-minute cap; a flaky re-run passes only when accepted citing its tracking issue; `--late NAME` lets execute's wait pass with NAME still pending (#207). A commit since `main` that isn't the agent account's fails it (#222) | `scripts/tests/merge-checks.test.sh` |
+| `scripts/mutation-report.sh` | Verify's mutation report (#83): the changes to a merge's Go lines that no test fails on. A section for the verify report; no threshold. gremlins, one release pinned by SHA-256 (upgrading is its own pull request), only in a container without network, 10-minute limit. It needs Docker and a `go.mod` at the repo's root, whose tests pass on linux in the factory's Go image | `scripts/tests/mutation-report.test.sh`, `go test ./internal/mutationreport` |
 | `scripts/factory-new.sh` | `/factory-new`: render a template into the work dir, validated, never overwriting | `scripts/tests/artifact-check.test.sh` |
 | `scripts/artifact-check.sh` | Validate artifacts against `schemas/` (gate, notes hook, by hand) | `scripts/tests/artifact-check.test.sh` |
 | `scripts/notes-hook.sh`, `hooks/notes-pre-commit` | Install and run the notes-repo artifact hook | `scripts/tests/artifact-check.test.sh` |
@@ -255,6 +256,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | §9: `scripts/mutation-report.sh`, the mutation report in verify (#83). |
 | 2026-12-22 | §9: `scripts/merge-eligible.sh` reads the review's verdict (#231). |
 | 2026-12-22 | §9: `scripts/merge-eligible.sh`, the check an agent merge needs (#104). |
 | 2026-12-22 | §3: the optional `skill:<name>` label, and a skill for one item (#222). |

@@ -1,0 +1,45 @@
+# factory#83: its tests on main's code (0f958b4)
+
+## go test ./internal/mutationreport
+# github.com/ae-lexs/ai-software-factory/internal/mutationreport [github.com/ae-lexs/ai-software-factory/internal/mutationreport.test]
+internal/mutationreport/mutationreport_test.go:48:24: undefined: Opts
+internal/mutationreport/mutationreport_test.go:49:9: undefined: Opts
+internal/mutationreport/mutationreport_test.go:126:10: undefined: Run
+internal/mutationreport/mutationreport_test.go:260:12: undefined: parseText
+internal/mutationreport/mutationreport_test.go:268:14: undefined: parseText
+internal/mutationreport/mutationreport_test.go:272:14: undefined: parseText
+internal/mutationreport/mutationreport_test.go:279:7: undefined: result
+internal/mutationreport/mutationreport_test.go:279:25: undefined: mutant
+internal/mutationreport/mutationreport_test.go:279:75: undefined: statusLived
+internal/mutationreport/mutationreport_test.go:301:29: undefined: Image
+internal/mutationreport/mutationreport_test.go:301:29: too many errors
+FAIL	github.com/ae-lexs/ai-software-factory/internal/mutationreport [build failed]
+FAIL
+
+## scripts/tests/mutation-report.test.sh
+FAIL a finished run: exit 0
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL a finished run says so
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL 4 mutants: 2 caught (one from another package), 1 survived, 1 on a line no test runs
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL the survivor is named with its line
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL the survivor's change is shown
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL the line no test runs is named
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL a red suite: exit 3
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL a red suite: not run, with the test's name
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL no Go change: exit 0
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL no Go change: nothing to mutate
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL past the limit: exit 3
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+FAIL past the limit: not finished
+    err: scripts/tests/mutation-report.test.sh: line 74: scripts/mutation-report.sh: No such file or directory
+mutation-report: 2 passed, 12 failed
+exit 1
