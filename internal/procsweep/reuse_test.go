@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand"
 	"slices"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -182,5 +183,76 @@ func TestTrackerSweepDoesNotWaitForAWatchRead(t *testing.T) {
 	}
 	if err := tr.WatchErr(); err != nil {
 		t.Errorf("WatchErr = %v", err)
+	}
+}
+
+// While a sweep is under way Watch starts no read, which would hold it up; after
+// it, Watch reads again.
+func TestTrackerNoWatchReadDuringASweep(t *testing.T) {
+	_, tr, _, _ := jobLeft(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	afterList(tr, 1, func() {
+		done := make(chan struct{})
+		go func() { defer close(done); tr.read(ctx) }()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Error("a read of Watch's waits for the sweep")
+		}
+	})
+	if n, err := tr.Sweep(t.Context(), syscall.SIGTERM); n != 1 || err != nil {
+		t.Errorf("Sweep = %d, %v", n, err)
+	}
+	if tr.Reads() != 0 {
+		t.Errorf("%d reads during the sweep, want 0", tr.Reads())
+	}
+	tr.read(ctx)
+	if tr.Reads() != 1 {
+		t.Errorf("%d reads after the sweep, want 1", tr.Reads())
+	}
+}
+
+// Reads don't overlap: the rule needs the looks in their order.
+func TestTrackerReadsTakeTurns(t *testing.T) {
+	_, tr, _, _ := jobLeft(t)
+	var under, overlaps atomic.Int32
+	list := tr.sys.list
+	tr.sys.list = func(ctx context.Context) ([]proc, error) {
+		if under.Add(1) > 1 {
+			overlaps.Add(1)
+		}
+		defer under.Add(-1)
+		time.Sleep(50 * time.Millisecond)
+		return list(ctx)
+	}
+	errs := make(chan error)
+	for range 2 {
+		go func() { _, _, err := tr.observe(t.Context()); errs <- err }()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	if overlaps.Load() != 0 {
+		t.Error("two reads ran at once")
+	}
+}
+
+// A session recorded twice while it is live has two spans; a reuse ends both.
+func TestTrackerRecordedTwiceThenReused(t *testing.T) {
+	f, tr, t0, dir := jobLeft(t)
+	record(t, dir, jobSession, at(t0, 20))
+	f.now = at(t0, 21)
+	observe(t, tr)
+	f.now = at(t0, 22)
+	observe(t, tr)
+	delete(f.procs, job)
+	f.procs[jobSession] = fakeProc{at(t0, 100), jobSession}
+	f.procs[stranger] = fakeProc{at(t0, 100), jobSession}
+	f.now = at(t0, 101)
+	if got := sweepKilled(t, tr, f); len(got) != 0 {
+		t.Errorf("killed %v of an unrelated session", got)
 	}
 }

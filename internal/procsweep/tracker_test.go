@@ -57,7 +57,6 @@ func (f *fakeSys) sys() sys {
 			return p.sid, nil
 		},
 		kill: func(pid int, _ syscall.Signal) error { f.killed = append(f.killed, pid); return nil },
-		now:  func() time.Time { return f.now },
 	}
 }
 

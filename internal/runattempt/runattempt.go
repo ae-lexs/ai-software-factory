@@ -156,12 +156,12 @@ its latest command's). A session id is a pid, so once a session's last process
 has exited the id can come back as an unrelated session: from the launch on,
 run-attempt reads the records and the process list once a second, and a
 recorded session is the child's from its record until no process was seen in
-it, or until its id was seen reused (a leader that is alive and started more
-than 5 s after the record). So a process that a background job starts long
-after its command returned is found too (factory#209). One case is taken for
-the child's and isn't: the session's last process exits, and before the next
-read the id goes to an unrelated session whose own leader has exited by then.
-When
+it, or until its id was seen reused (on a process that isn't the one that made
+the record). So a process that a background job starts long after its command
+returned is found too (factory#209). Two cases are taken for the child's and
+aren't: the session's last process exits, and before the next read the id goes
+to an unrelated session whose own leader has exited by then, or whose leader
+started within 5 s of the record. When
 the child exits, and at HARD and HARD + 10 s with the clock, it signals every
 process of a recorded session that started after the launch and while that
 session was the child's: never its own session. A sweep that fails (a record
@@ -1301,7 +1301,7 @@ const watchEvery = time.Second
 // sweeper follows and signals the sessions the child's Bash recorded (#192)
 // and keeps the sweeps' errors. The tracker reads them from the launch on,
 // so a session id that came back as an unrelated session is not read as the
-// child's (review 1 F1; the one exception is in procsweep.Tracker).
+// child's (review 1 F1; the two exceptions are in procsweep.Tracker).
 type sweeper struct {
 	t         *procsweep.Tracker
 	dir       string

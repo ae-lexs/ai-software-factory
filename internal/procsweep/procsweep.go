@@ -46,7 +46,8 @@ run-attempt follows each recorded session while the child runs (one read of
 the records and the process list a second) and, at the end, signals a
 process of a recorded session only if it started while that session was the
 child's: from the record until no process was seen in it, or until its id was
-seen reused (a live leader with that pid that started after the record).
+seen reused (on a process that isn't the one that made the record). Two rare
+reuses between two reads are taken for the child's: factory run-attempt --help.
 
 --tmp and --denied (factory#146) are for a sandboxed child, whose own temp
 folder DENIED (/tmp/claude-<uid>) the sandbox denies. Claude Code points
