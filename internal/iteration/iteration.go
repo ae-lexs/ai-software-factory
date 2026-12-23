@@ -453,6 +453,66 @@ func ReviewFindings(b []byte, item string) ([]Finding, error) {
 	return out, nil
 }
 
+// Verdict is what a review says of the merge (factory#231): its frontmatter's
+// attempt, verdict and safety, with its findings.
+type Verdict struct {
+	Attempt  int
+	Pass     bool
+	Safety   []string // the ids of the safety findings in the item's threat class
+	Findings []Finding
+}
+
+// ReviewVerdict reads a review's verdict from its frontmatter. It refuses what
+// ReviewFindings refuses; an attempt, a verdict or a safety list that is
+// missing, null or malformed; two findings with one id; and a verdict or a
+// safety list that contradicts the findings.
+func ReviewVerdict(b []byte, item string) (Verdict, error) {
+	var v Verdict
+	fs, err := ReviewFindings(b, item)
+	if err != nil {
+		return v, err
+	}
+	fm, err := manifest.Frontmatter("review.md", b)
+	if err != nil {
+		return v, err
+	}
+	var r struct{ Attempt, Verdict, Safety any }
+	if err = yamlio.Decode(fm, &r); err != nil {
+		return v, fmt.Errorf("review.md frontmatter can't be read: %w", err)
+	}
+	n, ok := r.Attempt.(int)
+	if !ok || n < 1 {
+		return v, errors.New("review.md has no attempt, a number from 1 on (review template v0.6)")
+	}
+	word, ok := r.Verdict.(string)
+	if !ok || (word != "pass" && word != "fail") {
+		return v, errors.New("review.md has no verdict, pass or fail (review template v0.6)")
+	}
+	ids, ok := r.Safety.([]any)
+	if !ok {
+		return v, errors.New("review.md has no safety list, [] for none (review template v0.6)")
+	}
+	v = Verdict{Attempt: n, Pass: word == "pass", Findings: fs}
+	known := map[string]bool{}
+	for _, f := range fs {
+		if known[f.ID] {
+			return Verdict{}, fmt.Errorf("review.md has two findings %s", f.ID)
+		}
+		known[f.ID] = true
+	}
+	for _, id := range ids {
+		s, ok := id.(string)
+		if !ok || !known[s] {
+			return Verdict{}, fmt.Errorf("review.md's safety list names %v, which is no finding of its list", id)
+		}
+		v.Safety = append(v.Safety, s)
+	}
+	if open, _ := Blocking(fs); v.Pass != (open == 0) {
+		return Verdict{}, fmt.Errorf("review.md contradicts itself: verdict %s with %d critical or important findings open", word, open)
+	}
+	return v, nil
+}
+
 // Blocking counts the open critical and important findings, and lists their
 // kinds.
 func Blocking(fs []Finding) (int, []string) {

@@ -20,6 +20,7 @@ case "${path}" in
   */pulls/9) f=pr ;; */rules/branches/main*) f=rules ;; */branches/main) f=branch ;;
   */check-runs*) f=runs ;; */statuses*) f=statuses ;; */compare/main...*) f=compare ;;
   */contents/docs/work/7/review.md\?ref=*) [[ ${raw} -eq 1 ]] || { echo "stub: contents not asked raw" >&2; exit 9; }; f=review ;;
+  */contents/docs/work/7\?ref=*) [[ ${raw} -eq 0 ]] || { echo "stub: a folder asked raw" >&2; exit 9; }; f=dir ;;
   */commits/*) f=commit ;;
   *) echo "stub: unexpected path ${path}" >&2; exit 9 ;;
 esac
@@ -36,7 +37,8 @@ fixtures() {
   echo '{"total_count":1,"check_runs":[{"id":1,"name":"test","status":"completed","conclusion":"success","completed_at":"2026-12-22T00:00:00Z","check_suite":{"id":1}}]}' >"${FIX}/runs"
   echo '{"status":"ahead","ahead_by":1,"behind_by":0,"total_commits":0,"commits":[]}' >"${FIX}/compare"
   echo '{"sha":"'"${SHA}"'","parents":[{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}],"files":[{"filename":"docs/work/7/review.md","status":"added"}]}' >"${FIX}/commit"
-  printf -- '---\ntype: review\nwork_item: o/r#7\nfindings: []\n---\n' >"${FIX}/review"
+  printf -- '---\ntype: review\nwork_item: o/r#7\nfindings: []\nattempt: 1\nverdict: pass\nsafety: []\n---\n' >"${FIX}/review"
+  echo '[{"name":"review-1.md","type":"file"},{"name":"review.md","type":"file"}]' >"${FIX}/dir"
 }
 pass=0; fail=0
 check() { # NAME WANT_EXIT WANT_TEXT [ARG...]
@@ -69,7 +71,14 @@ fixtures; change runs 's/"name":"test"/"name":"test (suite 5)"/'; check "test re
 fixtures; change runs 's/"name":"test"/"name":"test (suite integration)"/'; change branch 's/"test"/"test (suite integration)"/'; check "a name that holds (suite ...)" 0 "merge-eligible: yes" "${ask[@]}"
 fixtures; echo '{"total_count":2,"check_runs":[{"id":1,"name":"test","status":"completed","conclusion":"success","check_suite":{"id":1}},{"id":2,"name":"test","status":"completed","conclusion":"success","check_suite":{"id":2}}]}' >"${FIX}/runs"
 check "a required check in two suites" 0 "merge-eligible: yes" "${ask[@]}"
+# #231: what the review on the head found.
+important='findings: [{id: F1, severity: important, kind: fail-open, status: open}]'
+fixtures; change review "s/^findings.*/${important}/; s/pass/fail/"; check "a review that failed at attempt 1" 1 "F1" "${ask[@]}"
+change review 's/attempt: 1/attempt: 2/'; check "at attempt 2, no safety finding" 0 "merge-eligible: yes" "${ask[@]}"
+change review 's/safety: .*/safety: [F1]/'; check "at attempt 2, a safety finding" 1 "safety" "${ask[@]}"
+change review 's/safety: .*/safety: []/'; GONE=dir; check "the earlier reviews can't be read" 2 "merge-eligible: no" "${ask[@]}"; GONE=""
+fixtures; change review '/^verdict/d'; check "a review with no verdict" 2 "verdict" "${ask[@]}"
 fixtures
-check "usage" 2 "usage:" "o/r#7" 9; check "help" 0 "Four conditions" --help
+check "usage" 2 "usage:" "o/r#7" 9; check "help" 0 "Five conditions" --help
 echo "merge-eligible: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

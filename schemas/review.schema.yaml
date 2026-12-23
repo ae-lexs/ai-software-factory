@@ -21,6 +21,23 @@ properties:
     type: string
     pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 
+  attempt:
+    description: the review attempt on this pull request, 1 for the first (factory#231); null until it is filled in
+    type: [integer, 'null']
+    minimum: 1
+  verdict:
+    description: >-
+      pass when no critical or important finding is open, else fail (factory#231);
+      null until it is filled in. scripts/merge-eligible.sh refuses a review
+      without attempt, verdict and safety; one from before template v0.6 has
+      none and stays a valid artifact
+    enum: [pass, fail, null]
+  safety:
+    description: the ids of the findings that are safety findings in the item's threat class (stages/review.md, Standing rules), [] for none; null until it is filled in
+    type: [array, 'null']
+    items:
+      type: string
+      pattern: '^\S+$'
   findings:
     description: >-
       Every finding as a record a program reads (factory#139 D1): the Markdown

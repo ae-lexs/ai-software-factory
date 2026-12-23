@@ -29,7 +29,7 @@ func eligible() map[string]string {
 		rulesAt:   `[]`,
 		compareAt: `{"status":"ahead","ahead_by":3,"behind_by":0}`,
 		commitAt:  `{"sha":"` + sha + `","parents":[{"sha":"` + parent + `"}],"files":[{"filename":"docs/work/7/review-1.md","status":"added"},{"filename":"docs/work/7/review.md","status":"modified"}]}`,
-		reviewAt:  "---\ntype: review\nwork_item: o/r#7\nfindings: []\n---\n",
+		reviewAt:  "---\ntype: review\nwork_item: o/r#7\nfindings: []\nattempt: 1\nverdict: pass\nsafety: []\n---\n",
 	}
 }
 
@@ -143,7 +143,7 @@ func TestUnreadable(t *testing.T) {
 	for name, now := range map[string]string{"another item's": "o/r#8", "no findings list": "o/r#7\nx: 1\nno"} {
 		a := eligible()
 		a[reviewAt] = strings.Replace(strings.Replace(a[reviewAt], "o/r#7", now, 1), "\nno\nfindings: []", "", 1)
-		if code, _, errs := eval(a, checks{out: green}); code != 2 || !strings.Contains(errs, "review: ") {
+		if code, _, errs := eval(a, checks{out: green}); code != 2 || !strings.Contains(errs, "verdict: ") {
 			t.Errorf("a review.md that is %s: exit %d, %q", name, code, errs)
 		}
 	}

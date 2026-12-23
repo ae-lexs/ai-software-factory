@@ -266,7 +266,7 @@ The coordinator built it in %s, the folder above the current one:
 
 ## What review.md holds
 
-It opens with this frontmatter, exactly, one findings entry per finding:
+It opens with this frontmatter, exactly, but for the verdict (one word), the safety list (`+"`[]`"+` for none) and one findings entry per finding:
 
 `+"```"+`
 ---
@@ -274,6 +274,9 @@ type: review
 schema_version: 1
 work_item: %s
 created: %s
+attempt: %d
+verdict: pass|fail
+safety: [ids]
 findings: []
 ---
 `+"```"+`
@@ -282,6 +285,8 @@ findings: []
 - Severity: critical (wrong or unsafe), important (a spec promise not kept, a weakened check, a document left out of date), or nice-to-have. Critical and important block the merge.
 - Kind: one of fail-open, injection, claim-without-proof, docs-code-mismatch, test-gap, scope-drift, other.
 - Status: open, fixed (on this head), or deferred (under a written rule). A critical finding is never deferred. A review with no findings keeps the empty list.
+- Verdict: pass when no critical or important finding is open, else fail; the same as the verdict you end with.
+- Safety: the ids of the safety findings, as in `+"`[F1, F3]`"+`. A finding is safety only if it can lose data, leak a secret or credential, change repos or infrastructure destructively, or get around a protective guard, and only if it is in the item's threat class where the spec names one (mistakes: honest agents, not crafted input). An id stays in the list when its finding is fixed.
 
 Then these sections, in order: the spec's done-when, one row per item with its evidence and whether it is met; red first (the red commit, its failing output, and whether it comes before the change); claims in the pull request body checked against the diff; findings, one table row per list entry (number, severity, kind, finding, evidence); read scope (only the handed set, or each other source and why); and the verdict, PASS when no critical or important finding is open, else FAIL.
 
@@ -303,7 +308,7 @@ From the factory's review contract (%sstages/review.md), inline:
 2. Check each done-when item, the red commit and each claim of the body against the diff and the head's tree. Output: the rows and findings.
 3. Write `+"`review.md`"+` in the current folder as above. Output: the file.
 4. Stop, and print the verdict and the number of open findings by severity.
-`, in.Attempt, ref, in.Title, in.Folder, strings.Join(hand, "\n"), ref, in.Created, skillsText(in.Skills, "review", "the handed set"), factoryURL+in.FactoryRef+"/", lens)
+`, in.Attempt, ref, in.Title, in.Folder, strings.Join(hand, "\n"), ref, in.Created, in.Attempt, skillsText(in.Skills, "review", "the handed set"), factoryURL+in.FactoryRef+"/", lens)
 	return b.String()
 }
 
