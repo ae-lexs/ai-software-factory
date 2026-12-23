@@ -74,7 +74,10 @@ runs none of the repo's code.
 
 Not mutated: test files, and changed files that aren't built for linux (another
 system's, or behind a build tag) or aren't in a package of the module at the
-repo's root. The section names each of those but the test files. A test that
+repo's root. The section names each of those but the test files. A finished
+section also names a changed file gremlins didn't read, and one it read whose
+changed lines hold nothing it changes (that says nothing about its tests); a
+stopped one doesn't, as such a file may only be waiting for its turn. A test that
 fails in the container fails the run: "not run".
 
 The containers get half the usual share of the CPU when others want it. They

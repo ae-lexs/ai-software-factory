@@ -36,21 +36,47 @@ type result struct {
 // gap is a changed file that no mutant was made of.
 type gap struct{ file, why string }
 
-// gaps finds the changed files that got no look: the ones that aren't built,
-// by the container's go list, and in a finished run the ones gremlins doesn't
-// name. gremlins' own walked isn't enough: it is true for a file it passes over
-// because it isn't built (#237 review 1 F2).
+// gaps finds the changed files that no mutant was made of, so that no changed
+// Go file goes unnamed (#238):
+//   - the ones that aren't built, by the container's go list, however the run
+//     ended;
+//   - in a finished run, the built ones gremlins doesn't name. gremlins' own
+//     walked isn't enough: it is true for a file it passes over because it
+//     isn't built (#237 review 1 F2);
+//   - in a finished run, the built ones it read with no mutant on a changed
+//     line: none at all, or only ones outside the diff, which parseJSON drops.
+//     That says nothing about the file's tests, and the reason says so.
+//
+// A stopped run names neither of the last two: a file may only be waiting for
+// its turn.
 func (r *result) gaps(changed, built []string) {
 	for _, f := range changed {
 		if !slices.Contains(built, "/src/"+f) {
 			r.left = append(r.left, gap{f, "not built for linux, or not in the root module's packages"})
 		}
 	}
+	if r.stopped {
+		return
+	}
 	for _, f := range changed {
-		if !r.stopped && slices.Contains(built, "/src/"+f) && !slices.Contains(r.read, f) {
+		if slices.Contains(built, "/src/"+f) && !slices.Contains(r.read, f) {
 			r.left = append(r.left, gap{f, "gremlins didn't read it"})
 		}
 	}
+	for _, f := range changed {
+		if slices.Contains(built, "/src/"+f) && slices.Contains(r.read, f) && !r.mutated(f) {
+			r.left = append(r.left, gap{f, nothingToChange})
+		}
+	}
+}
+
+// nothingToChange is the reason for a file gremlins read and made no mutant
+// of: neither weak nor good tests, only no line it knows how to change.
+const nothingToChange = "nothing on its changed lines that gremlins changes; this says nothing about its tests"
+
+// mutated says whether a mutant of the run is in file f.
+func (r *result) mutated(f string) bool {
+	return slices.ContainsFunc(r.mutants, func(m mutant) bool { return m.file == f })
 }
 
 // gremlins' statuses. The rest (timed out, errored, flaky, ...) are mutants
