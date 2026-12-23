@@ -65,10 +65,11 @@ func TestCheckTakesACopyInOrdinaryWords(t *testing.T) {
 	}
 }
 
-// F4: which labels end what a Source label covers.
+// F4: which labels end what a Source label on a later line covers. One that
+// opens the block covers all of it, as before (review 2, N1).
 func TestCheckEndsASourceLabelAtACitationsLabel(t *testing.T) {
-	for _, l := range []string{"Issue", "PR", "Epic", "Context", "Discussion", "Tracked in", "Depends on", "Blocks", "Links", "Parent issue", "Related issues", "Follow-up of", "Owner (team)"} {
-		if _, ps := sourceProblems(shape("Source: the brief\n" + l + ": U")); len(ps) != 0 {
+	for _, l := range []string{"Issue", "PR", "Epic", "Context", "Discussion", "Tracked in", "Depends on", "Blocks", "Parent issue", "Related issues", "Follow-up of", "Owner (team)"} {
+		if _, ps := sourceProblems(shape("Size: small\nSource: the brief\n" + l + ": U")); len(ps) != 0 {
 			t.Errorf("%s: %v", l, ps)
 		}
 	}

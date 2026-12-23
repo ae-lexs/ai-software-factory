@@ -1,0 +1,45 @@
+# go test -run TestCheck ./internal/prompt, on the code of review 2 rebased on main d5e8124, 2026-12-23T02:15:37Z
+--- FAIL: TestCheckRefusesWhatItRefusedBefore (0.01s)
+    source228c_test.go:26: "Source: the Go handbook\nLink: U": []
+    source228c_test.go:26: "Source: the Go handbook\nLinks: U": []
+    source228c_test.go:26: "Source: the Go handbook\nLink (pinned): U": []
+    source228c_test.go:26: "Source: the Go handbook\nReference: U": []
+    source228c_test.go:26: "Source: the Go handbook\nSee also: U": []
+    source228c_test.go:26: "- **Source:** the Go handbook\n  **Link:** U": []
+    source228c_test.go:26: "**Source:** the Go handbook\n**Link:** U": []
+    source228c_test.go:26: "> Source: the Go handbook\n> Link: U": []
+    source228c_test.go:26: "Source:\nLink: U": []
+    source228c_test.go:26: "Sources:\nLinks: U": []
+    source228c_test.go:26: "Source: the Go handbook, v1.2\nOwner: b\nLink: U": []
+    source228c_test.go:26: "Source: the Go handbook. Link: U": []
+    source228c_test.go:26: "Source: the Go handbook. See also: U": []
+    source228c_test.go:26: "Source: the spike\nPR: U": []
+    source228c_test.go:26: "Source: the spike\nIssue: U": []
+    source228c_test.go:26: "Source: the design\nDecision: U": []
+    source228c_test.go:26: "Source: the thread\nContext: U": []
+    source228c_test.go:26: "Source: the thread\nDiscussion: U": []
+    source228c_test.go:26: "Source: the plan\nEpic: U": []
+    source228c_test.go:26: "Source: the plan\nRelated: U": []
+    source228c_test.go:26: "Source: the plan\nPart of: U": []
+    source228c_test.go:26: "Source: the brief. Parent: U": []
+    source228c_test.go:26: "Read the Go handbook:\nLink: U": []
+    source228c_test.go:26: "Read the Go handbook:\nIssue: U": []
+    source228c_test.go:26: "Read the rules,\nContext: U": []
+    source228c_test.go:26: "Read design questions in U first.": []
+    source228c_test.go:26: "Read design question 3 in U.": []
+    source228c_test.go:26: "Read access: U": []
+    source228c_test.go:26: "Open design question: U": []
+    source228c_test.go:26: "Source: `third_party/handbook/` (mirrored from U)": []
+    source228c_test.go:32: "Parent: #12\nSource: the Go handbook\nLink: U": []
+    source228c_test.go:32: "Parent: #12\nSource: the Go handbook\nSee also: U": []
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/prompt	0.108s
+FAIL
+
+# TestCheckRefusesWhatItRefusedBefore on main d5e8124: only the last two, which are new, fail
+--- FAIL: TestCheckRefusesWhatItRefusedBefore (0.01s)
+    source228c_test.go:32: "Parent: #12\nSource: the Go handbook\nLink: U": []
+    source228c_test.go:32: "Parent: #12\nSource: the Go handbook\nSee also: U": []
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/prompt	0.014s
+FAIL
