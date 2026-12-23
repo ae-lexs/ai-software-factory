@@ -1,0 +1,44 @@
+# factory#209 PR 2, red: PR 2's tests on main's code (a5738e9), go test -race -count=1 ./internal/procsweep
+
+## macOS 26.6.2, go version go1.26.11 darwin/arm64
+--- FAIL: TestParseEtime (0.00s)
+    procsweep_test.go:418: parseEtime("106751-23:47:17") = -2562047h47m16.709551616s, want an error
+    procsweep_test.go:418: parseEtime("106752-00:00:00") = -2562047h34m33.709551616s, want an error
+    procsweep_test.go:418: parseEtime("999999-23:59:59") = -1620477h52m49.54775808s, want an error
+--- FAIL: TestTrackerLateFork (10.12s)
+    tracker_test.go:255: Sweep = 0, <nil>
+    tracker_test.go:258: process 14314, forked after its session's leader exited, outlived the sweep
+--- FAIL: TestTrackerForkDuringRead (0.00s)
+    --- FAIL: TestTrackerForkDuringRead/while_the_child_runs (0.00s)
+        tracker_test.go:292: killed [5001], want [5001 5002]
+    --- FAIL: TestTrackerForkDuringRead/in_the_sweep's_own_read (0.00s)
+        tracker_test.go:298: killed [], want [5001]
+--- FAIL: TestTrackerUnreadableSession (0.00s)
+    tracker_test.go:312: observe = <nil>, want the failed read
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/procsweep	12.243s
+FAIL
+
+## Linux, the pinned go image
+--- FAIL: TestParseEtime (0.00s)
+    procsweep_test.go:418: parseEtime("106751-23:47:17") = -2562047h47m16.709551616s, want an error
+    procsweep_test.go:418: parseEtime("106752-00:00:00") = -2562047h34m33.709551616s, want an error
+    procsweep_test.go:418: parseEtime("999999-23:59:59") = -1620477h52m49.54775808s, want an error
+--- FAIL: TestTrackerLateFork (10.10s)
+    tracker_test.go:255: Sweep = 0, <nil>
+    tracker_test.go:258: process 493, forked after its session's leader exited, outlived the sweep
+--- FAIL: TestTrackerForkDuringRead (0.00s)
+    --- FAIL: TestTrackerForkDuringRead/while_the_child_runs (0.00s)
+        tracker_test.go:292: killed [5001], want [5001 5002]
+    --- FAIL: TestTrackerForkDuringRead/in_the_sweep's_own_read (0.00s)
+        tracker_test.go:298: killed [], want [5001]
+--- FAIL: TestTrackerUnreadableSession (0.00s)
+    tracker_test.go:312: observe = <nil>, want the failed read
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/procsweep	11.577s
+FAIL
+
+## A real claude -p child on the same commit (the probe leaves a job that starts a long process 8 s after its command returned)
+# factory#209 live check 'main-3': commit a5738e9c263a8c192a2ab9602756f6dc05c1b699, bin/factory 0.32.0, 2.1.357 (Claude Code), macOS 26.6.2
+started 2026-12-23T12:52:58Z, ended 2026-12-23T12:53:16Z; run-attempt exit=0
+RESULT: process 63659 OUTLIVED the attempt

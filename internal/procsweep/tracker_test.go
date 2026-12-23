@@ -3,7 +3,11 @@ package procsweep
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -79,10 +83,12 @@ func sweepKilled(t *testing.T, tr *Tracker, f *fakeSys) []int {
 	return f.killed
 }
 
-// Review 1 F1: the child's session leader has exited, its pid comes back as
-// the leader of an unrelated session, and that session backgrounds a process
-// and exits before the end. One read at the end sees only a recorded session
-// id; the tracker saw the leader gone and stops the child's span there.
+// Review 1 F1: the child's session has ended, its id comes back as an
+// unrelated session, and that session backgrounds a process and its leader
+// exits before the end. One read at the end sees only a recorded session id;
+// the tracker saw the session empty and stops the child's span there. The
+// child's process exits first: neither Linux nor macOS gives out the id of a
+// session that has a member (#209).
 func TestTrackerReusedAfterLeaderGone(t *testing.T) {
 	t0 := time.Now().Add(-time.Minute)
 	f := newFake(t0.Add(3 * time.Second))
@@ -91,10 +97,13 @@ func TestTrackerReusedAfterLeaderGone(t *testing.T) {
 	record(t, dir, sid, t0)
 	f.procs[orphanPid] = fakeProc{t0.Add(time.Second), sid} // the child's, leader exited
 	observe(t, tr)
+	delete(f.procs, orphanPid)
+	f.now = t0.Add(5 * time.Second)
+	observe(t, tr)
 	f.now = t0.Add(40 * time.Second)
 	f.procs[otherPid] = fakeProc{t0.Add(30 * time.Second), sid} // the reused session's
-	if got := sweepKilled(t, tr, f); !slices.Equal(got, []int{orphanPid}) {
-		t.Errorf("killed %v, want only the child's %d (not %d, of a session that reused the id)", got, orphanPid, otherPid)
+	if got := sweepKilled(t, tr, f); len(got) != 0 {
+		t.Errorf("killed %v, want none (not %d, of a session that reused the id)", got, otherPid)
 	}
 }
 
@@ -119,7 +128,8 @@ func TestTrackerReusedLeaderThenGone(t *testing.T) {
 
 // The child's own later command gets the same pid and records it again (its
 // time refreshed, review 1 F4): a new span opens, and the gap between the
-// two stays closed.
+// two stays closed. The child's first process exits before the id comes back
+// (#209, as in TestTrackerReusedAfterLeaderGone).
 func TestTrackerRecordedAgain(t *testing.T) {
 	t0 := time.Now().Add(-2 * time.Minute)
 	f := newFake(t0.Add(2 * time.Second))
@@ -128,14 +138,17 @@ func TestTrackerRecordedAgain(t *testing.T) {
 	record(t, dir, sid, t0)
 	f.procs[first] = fakeProc{t0.Add(time.Second), sid}
 	observe(t, tr)
+	delete(f.procs, first)
+	f.now = t0.Add(5 * time.Second)
+	observe(t, tr)
 	f.procs[other] = fakeProc{t0.Add(30 * time.Second), sid}
 	record(t, dir, sid, t0.Add(60*time.Second))
 	f.procs[sid] = fakeProc{t0.Add(60 * time.Second), sid}
 	f.procs[second] = fakeProc{t0.Add(61 * time.Second), sid}
 	f.now = t0.Add(62 * time.Second)
 	observe(t, tr)
-	if got := sweepKilled(t, tr, f); !slices.Equal(got, []int{sid, first, second}) {
-		t.Errorf("killed %v, want %v (not %d, started between the spans)", got, []int{sid, first, second}, other)
+	if got := sweepKilled(t, tr, f); !slices.Equal(got, []int{sid, second}) {
+		t.Errorf("killed %v, want %v (not %d, started between the spans)", got, []int{sid, second}, other)
 	}
 }
 
@@ -204,5 +217,98 @@ func TestTrackerSeen(t *testing.T) {
 	observe(t, tr)
 	if tr.Seen() != 1 {
 		t.Errorf("Seen %d, want 1", tr.Seen())
+	}
+}
+
+// #209: a job left in the background forks its long-running process after its
+// command's shell, the session's leader, has exited and been seen gone. That
+// process is the child's, and the sweep stops it. The first read's clock is ten
+// seconds slow, so the fork is far past a span that ended there, with no wait.
+func TestTrackerLateFork(t *testing.T) {
+	launched := time.Now().Add(-time.Minute)
+	dir, files := t.TempDir(), t.TempDir()
+	goFile, pidFile := filepath.Join(files, "go"), filepath.Join(files, "pid")
+	sid := session(t, "(while [ ! -e "+goFile+" ]; do sleep 0.05; done; sleep 30 & echo $! > "+pidFile+".tmp; mv "+pidFile+".tmp "+pidFile+") >/dev/null 2>&1 </dev/null &")
+	record(t, dir, sid, time.Now().Add(-10*time.Second))
+	tr := NewTracker(dir, launched)
+	tr.sys.now = func() time.Time { return time.Now().Add(-10 * time.Second) }
+	observe(t, tr)
+	tr.sys.now = time.Now
+	if err := os.WriteFile(goFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var pid int
+	for end := time.Now().Add(20 * time.Second); pid == 0; time.Sleep(10 * time.Millisecond) {
+		if b, err := os.ReadFile(pidFile); err == nil { //nolint:gosec // G304: the test's own file
+			if pid, err = strconv.Atoi(strings.TrimSpace(string(b))); err != nil {
+				t.Fatal(err)
+			}
+		} else if time.Now().After(end) {
+			t.Fatal("the background job never forked")
+		}
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	if got, err := getsid(pid); err != nil || got != sid {
+		t.Fatalf("the late process %d is in session %d (%v), want %d", pid, got, err, sid)
+	}
+	if n, err := tr.Sweep(t.Context(), syscall.SIGKILL); err != nil || n < 1 {
+		t.Errorf("Sweep = %d, %v", n, err)
+	}
+	if !waitGone(pid, 10*time.Second) {
+		t.Errorf("process %d, forked after its session's leader exited, outlived the sweep", pid)
+	}
+}
+
+// #209: a process that forks and exits between the process list and the read
+// of its session leaves the session looking empty while what it forked runs.
+// The tracker looks again before it ends the span, and the sweep itself
+// signals what the second look found.
+func TestTrackerForkDuringRead(t *testing.T) {
+	const sid, forker, forked, late = 4242, 5000, 5001, 5002
+	setup := func(t *testing.T) (*fakeSys, *Tracker, time.Time) {
+		t.Helper()
+		t0 := time.Now().Add(-time.Minute)
+		f := newFake(t0.Add(3 * time.Second))
+		tr, dir := fakeTracker(t, t0.Add(-10*time.Second), f)
+		record(t, dir, sid, t0)
+		f.procs[forker] = fakeProc{t0.Add(time.Second), sid}
+		list := tr.sys.list
+		tr.sys.list = func(ctx context.Context) ([]proc, error) {
+			ps, err := list(ctx)
+			if _, ok := f.procs[forker]; ok {
+				delete(f.procs, forker)
+				f.procs[forked] = fakeProc{t0.Add(3 * time.Second), sid}
+			}
+			return ps, err
+		}
+		return f, tr, t0
+	}
+	t.Run("while the child runs", func(t *testing.T) {
+		f, tr, t0 := setup(t)
+		observe(t, tr)
+		f.now = t0.Add(40 * time.Second)
+		f.procs[late] = fakeProc{t0.Add(30 * time.Second), sid}
+		if got := sweepKilled(t, tr, f); !slices.Equal(got, []int{forked, late}) {
+			t.Errorf("killed %v, want %v", got, []int{forked, late})
+		}
+	})
+	t.Run("in the sweep's own read", func(t *testing.T) {
+		f, tr, _ := setup(t)
+		if got := sweepKilled(t, tr, f); !slices.Equal(got, []int{forked}) {
+			t.Errorf("killed %v, want %v", got, []int{forked})
+		}
+	})
+}
+
+// Fail closed (K1): a process whose session can't be read, for any reason but
+// that it has gone, is a failed read, not an empty session.
+func TestTrackerUnreadableSession(t *testing.T) {
+	t0 := time.Now()
+	f := newFake(t0)
+	tr, _ := fakeTracker(t, t0, f)
+	f.procs[5000] = fakeProc{t0, 5000}
+	tr.sys.getsid = func(int) (int, error) { return 0, syscall.EPERM }
+	if _, _, err := tr.observe(t.Context()); err == nil || !errors.Is(err, syscall.EPERM) {
+		t.Errorf("observe = %v, want the failed read", err)
 	}
 }
