@@ -386,6 +386,25 @@ for w in "" --wait; do
   check "218 F1: a check read hangs${w:+ with ${w}}: 2, the reason on stderr" 2 'gh api: no answer in 4s' -- env PATH="${T}/hang2:${PATH}" FACTORY_NET_TIMEOUT=4 bash -c '"$@" 2>&1 >/dev/null' _ "${MC}" "${R}" "${SHA}" ${w}
 done
 check "no SHA: usage, 2"                                         2 -- "${MC}" "${R}"
+# #104, review 1 of PR 230: --require NAME, and a list that isn't whole.
+fixture rq; runs "${FIX}/runs.json" "1|test (suite integration)|completed|success" "2|go|completed|success"
+check "104: a required name that ran: 0"                          0 -- "${MC}" "${R}" "${SHA}" --require go --require "test (suite integration)"
+check "104: a required name that never ran: pending, 3"           3 'test[[:space:]]pending.*never ran' -- "${MC}" "${R}" "${SHA}" --require go --require test
+check "104: a required name is no pattern: 3"                     3 'g\.[[:space:]]pending' -- "${MC}" "${R}" "${SHA}" --require "g."
+check "104: --require with no name: usage, 2"                     2 'needs a check name' -- "${MC}" "${R}" "${SHA}" --require
+check "104: --require with an empty name: 2"                      2 'needs a check name' -- "${MC}" "${R}" "${SHA}" --require ""
+check "104: --require with an option: 2"                          2 'needs a check name' -- "${MC}" "${R}" "${SHA}" --require --wait
+check "104: --require with two lines: 2"                          2 'needs a check name' -- "${MC}" "${R}" "${SHA}" --require $'go\nx'
+fixture rq2; runs "${FIX}/runs.json" "1|go|completed|success|1" "2|go|completed|success|2"
+check "104: a required name in two suites: 0"                     0 'go \(suite 2\)' -- "${MC}" "${R}" "${SHA}" --require go
+fixture rqwait; runs "${FIX}/runs.json" "1|a|completed|success"; runs "${FIX}/runs-2.json" "1|a|completed|success" "2|go|completed|success"
+check "104: --wait waits for a required name: 0"                  0 -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" --wait --require go
+fixture part; runs "${FIX}/runs.json" "1|a|completed|success"; : >"${FIX}/statuses.json"
+check "104: an empty statuses answer: 2"                          2 'statuses' -- "${MC}" "${R}" "${SHA}"
+for b in 'null' '{"message":"x"}' '["x"]'; do echo "${b}" >"${FIX}/statuses.json"; check "104: statuses ${b}: 2" 2 'statuses' -- "${MC}" "${R}" "${SHA}"; done
+fixture short; runs "${FIX}/runs.json" "1|a|completed|success"; sed 's/"total_count":1/"total_count":2/' "${FIX}/runs.json" >"${FIX}/r"; cp "${FIX}/r" "${FIX}/runs.json"
+check "104: fewer check runs than counted: 2"                     2 '1 check runs listed, 2 counted' -- "${MC}" "${R}" "${SHA}"
+for b in '' 'null' '{"message":"x"}' '{"check_runs":[]}' '{"total_count":1,"check_runs":[null]}'; do echo "${b}" >"${FIX}/runs.json"; check "104: check runs '${b}': 2" 2 'check-runs' -- "${MC}" "${R}" "${SHA}"; done
 check "bad repo: usage, 2"                                       2 -- "${MC}" app "${SHA}"
 check "unknown option: usage, 2"                                 2 -- "${MC}" "${R}" "${SHA}" --nope
 

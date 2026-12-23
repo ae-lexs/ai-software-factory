@@ -100,7 +100,9 @@ parks the item, nothing committed), then factory iteration; a FAIL reopens to
 execute. An agent merge first checks the merge rules (origin's branch is the
 review commit, its one parent the reviewed head, and it changes only the
 item's review files; every check green on the head; the branch up to date
-with main; the PR body's link check), then advances to verify. The local
+with main; the PR body's link check) and then asks scripts/merge-eligible.sh,
+the one required check (#104; --help lists its conditions): it merges only on
+exit 0, then advances to verify. The local
 branch is moved to a new head by fast-forward only; a move that would drop
 commits, or of a branch checked out in a worktree, is refused and parks. next=stop, a review PASS without --agent-merge, a merge, or any
 step that fails parks the item: a decision table on the issue and a run

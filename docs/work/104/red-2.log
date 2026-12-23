@@ -1,0 +1,71 @@
+# the cases of review 1 of #230 on the code it reviewed, before the fix: go test ./internal/mergeeligible; then the failing lines of scripts/tests/merge-eligible.test.sh and merge-checks.test.sh
+--- FAIL: TestPartialAnswerRefuses (0.00s)
+    --- FAIL: TestPartialAnswerRefuses/a_rule_with_no_type (0.00s)
+        partial_test.go:40: exit 0, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/a_null_rule (0.00s)
+        partial_test.go:40: exit 0, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/a_rule's_check_with_no_name (0.00s)
+        partial_test.go:40: exit 1, "pull-request\tok\t-\nrequired-checks\tREFUSED\trequired, but not green on the head:\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: no: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/a_required_check_with_no_name (0.00s)
+        partial_test.go:40: exit 1, "pull-request\tok\t-\nrequired-checks\tREFUSED\trequired, but not green on the head:\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: no: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/a_parent_with_no_sha (0.00s)
+        partial_test.go:40: exit 0, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/an_empty_rule (0.00s)
+        partial_test.go:40: exit 0, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/a_null_parent (0.00s)
+        partial_test.go:40: exit 0, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/a_null_file (0.00s)
+        partial_test.go:40: exit 1, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tREFUSED\tthe head isn't a review commit:\nmerge-eligible: no: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/a_head_repo_with_no_name (0.00s)
+        partial_test.go:40: exit 1, "pull-request\tREFUSED\t#9 comes from another repo\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: no: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/an_empty_type (0.00s)
+        partial_test.go:40: exit 0, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/another_commit (0.00s)
+        partial_test.go:40: exit 1, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tREFUSED\tthe head isn't a review commit: it has 1 parents\nmerge-eligible: no: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/a_workflow_a_ruleset_requires (0.00s)
+        partial_test.go:40: exit 0, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    --- FAIL: TestPartialAnswerRefuses/code_scanning_a_ruleset_requires (0.00s)
+        partial_test.go:40: exit 0, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/mergeeligible	0.005s
+FAIL
+FAIL an empty statuses answer: exit 0, want 2 with 'merge-eligible: no': pull-request	ok	-
+FAIL fewer check runs than counted: exit 0, want 2 with 'merge-eligible: no': pull-request	ok	-
+FAIL check runs of another shape: exit 1, want 2 with 'merge-eligible: no': pull-request	ok	-
+FAIL a rule with no type: exit 0, want 2 with 'merge-eligible: no': pull-request	ok	-
+FAIL a null parent: exit 0, want 2 with 'merge-eligible: no': pull-request	ok	-
+FAIL test required, only test (suite integration) ran: exit 0, want 1 with 'test': pull-request	ok	-
+FAIL test required, only test (suite 5) ran: exit 0, want 1 with 'test': pull-request	ok	-
+FAIL a name that holds (suite ...): exit 1, want 0 with 'merge-eligible: yes': pull-request	ok	-
+merge-eligible: 17 passed, 8 failed
+PASS 207: a late check green: passed, 0 (want=0 got=0)
+PASS 207: only a late check, still queued: nothing passed, 3 (want=3 got=3)
+FAIL 104: a required name that ran: 0 (want=0 got=2)
+         else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
+FAIL 104: a required name that never ran: pending, 3 (want=3 got=2)
+         else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
+FAIL 104: a required name is no pattern: 3 (want=3 got=2)
+         else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
+FAIL 104: --require with no name: usage, 2 (want=2 got=2)
+         else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
+FAIL 104: --require with an empty name: 2 (want=2 got=2)
+         else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
+FAIL 104: --require with an option: 2 (want=2 got=2)
+         else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
+FAIL 104: --require with two lines: 2 (want=2 got=2)
+         else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
+FAIL 104: a required name in two suites: 0 (want=0 got=2)
+         else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
+FAIL 104: --wait waits for a required name: 0 (want=0 got=2)
+         else (passed, FAILED) is exit 2. The ACCEPTED line prints the issue link: verify
+FAIL 104: an empty statuses answer: 2 (want=2 got=0)
+FAIL 104: statuses null: 2 (want=2 got=0)
+FAIL 104: statuses {"message":"x"}: 2 (want=2 got=2)
+FAIL 104: statuses ["x"]: 2 (want=2 got=2)
+FAIL 104: fewer check runs than counted: 2 (want=2 got=0)
+FAIL 104: check runs '': 2 (want=2 got=3)
+FAIL 104: check runs 'null': 2 (want=2 got=3)
+FAIL 104: check runs '{"message":"x"}': 2 (want=2 got=3)
+FAIL 104: check runs '{"check_runs":[]}': 2 (want=2 got=3)
+FAIL 104: check runs '{"total_count":1,"check_runs":[null]}': 2 (want=2 got=2)
+merge-checks: 116 passed, 19 failed

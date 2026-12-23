@@ -69,6 +69,7 @@ func fixture201(t *testing.T) (*Exec, Item, string, string) {
 		filepath.Join(clone, "scripts", "manifest.sh"):              "#!/bin/sh\ncase \"$1\" in get) case \"$3\" in branch) echo " + br201 + ";; pr) echo https://github.com/o/r/pull/9;; esac;; advance) echo advance \"$@\" >>" + rec + ";; esac\n",
 		filepath.Join(clone, "scripts", "merge-checks.sh"):          "#!/bin/sh\nexit 0\n",
 		filepath.Join(clone, "scripts", "public-artifact-check.sh"): "#!/bin/sh\nexit 0\n",
+		filepath.Join(clone, "scripts", "merge-eligible.sh"):        "#!/bin/sh\nexit 0\n",
 		filepath.Join(bin, "gh"):                                    "#!/bin/sh\necho gh \"$@\" >>" + rec + "\ncase \"$1 $2\" in 'pr view') echo body;; esac\n",
 	}
 	for p, s := range stubs {

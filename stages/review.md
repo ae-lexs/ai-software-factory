@@ -32,7 +32,7 @@
 ## Permissions
 - **Read-only** toward code.
 - A reviewer child runs with the folder's `overlay.json`: Read and Edit denied on the notes repo, the coordinator scratch and the factory clone, Edit and Write allowed only in `out/`; launched with `run-attempt --overlay <folder>/overlay.json --workdir <folder>/out --sandbox reviewer --deny-file <folder>/deny.txt`, so its Bash is held to the same roots by the OS sandbox (#51) and its public check reads `deny.txt`. User settings are never written.
-- Writes only `review.md` and the manifest on the PR branch, plus tracker comments.
+- Writes only `review.md` on the PR branch, in a commit that holds nothing but the item's review files (`scripts/merge-eligible.sh` refuses any other head, #104), and the manifest where the item keeps it, plus tracker comments.
 - **Inside `factory run`** (factory#141 D13) the reviewer is always a new child, launched with `--no-session-persistence`; it writes only `out/review.md`, and the coordinator commits it to the PR branch as `docs/work/<id>/review.md` (an earlier one kept as `review-<k>.md`, in the same content commit) before it runs `factory iteration`. The commit sits **on the reviewed head** and is pushed without force: a branch that moved while the reviewer ran is refused, nothing committed, and the item parks. An agent merge in a run refuses unless origin's branch is that review commit, its one parent is the reviewed head, and it changes only the item's review files (factory#201).
 
 ## Gate
@@ -46,7 +46,7 @@
 - **Approver: Alexis, who merges**, except under the agent-merge policy below.
 
 **Agent merge** (Alexis, 2026-12-05, #125; replaces the 2026-11-29 "planned change, not active"). Only in a run whose prompt from Alexis allows it, as the agent identity (write access, no admin, no bypass; #105). Otherwise Alexis merges.
-- **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold:
+- **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold. **`scripts/merge-eligible.sh OWNER/REPO#<id> <pr> <head>` exits 0** right before the merge (#104): the one required check for the parts a program can read, which are the pull request itself, the required checks, the branch current with `main`, and `review.md` written by the head commit. A missing or unreadable input refuses. `factory run --agent-merge` runs it and can't merge without it; a session that merges by hand runs it too. The conditions:
   - all required checks are green on the head, the late checks included: execute's wait lets `stages.execute.late_checks` (`test-macos`) finish later, the merge doesn't (`merge-checks.sh` with no `--late`; branch protection's required checks also hold the merge on GitHub's side; #207);
   - every commit of the branch is the agent account's, author and committer (`merge-checks.sh`, #222);
   - the branch is up to date with `main`;
@@ -98,6 +98,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | Agent merge: `scripts/merge-eligible.sh` is the one required check before the merge (#104). |
 | 2026-12-22 | Skills: `factory run`'s reviewer prompt carries them (#222). |
 | 2026-12-22 | Agent merge: every commit of the branch is the agent account's (#222). |
 | 2026-12-22 | Skills: load each skill the repo's `standards:` block lists; the Go skill is lens L4 (#149). |

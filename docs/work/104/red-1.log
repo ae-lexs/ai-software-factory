@@ -1,0 +1,18 @@
+# go test ./internal/run -run Merge, then ./internal/mergeeligible: the tests of #104 before the check exists
+--- FAIL: TestMergeNeedsMergeEligible (0.59s)
+    --- FAIL: TestMergeNeedsMergeEligible/not_there (0.15s)
+        eligible104_test.go:41: err <nil>, merged true
+    --- FAIL: TestMergeNeedsMergeEligible/refused (0.12s)
+        eligible104_test.go:41: err <nil>, merged true
+    --- FAIL: TestMergeNeedsMergeEligible/unreadable (0.07s)
+        eligible104_test.go:41: err <nil>, merged true
+    --- FAIL: TestMergeNeedsMergeEligible/a_stale_pin (0.06s)
+        eligible104_test.go:41: err <nil>, merged true
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	1.216s
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/mergeeligible [build failed]
+FAIL
+# github.com/ae-lexs/ai-software-factory/internal/mergeeligible [github.com/ae-lexs/ai-software-factory/internal/mergeeligible.test]
+internal/mergeeligible/mergeeligible_test.go:47:10: undefined: Run
+internal/mergeeligible/mergeeligible_test.go:47:20: undefined: Opts

@@ -3,7 +3,7 @@
 # every check on the commit has finished green, except a check named with --late
 # (execute's wait, #207), which may still be pending.
 #
-# Usage: scripts/merge-checks.sh OWNER/REPO SHA [--wait] [--accept-flaky NAME=OWNER/REPO#N]... [--late NAME]...
+# Usage: scripts/merge-checks.sh OWNER/REPO SHA [--wait] [--accept-flaky NAME=OWNER/REPO#N]... [--late NAME]... [--require NAME]...
 #   Reads every check run on SHA, every attempt (check-runs?filter=all, all
 #   pages), and every commit status (statuses, all pages), through `gh api`.
 #   Whatever app or workflow made a check counts, not the branch protection list.
@@ -44,6 +44,12 @@
 #   factory.yaml stages.execute.late_checks (test-macos: the macOS runner queue
 #   stalls); the merge and verify pass none, so they wait for every check. NAME
 #   is non-empty and not an option.
+#   --require NAME (#104, scripts/merge-eligible.sh): a check run or a status
+#   named NAME, the whole name in any suite, must be there; without one NAME is
+#   pending ("required; it never ran here"). NAME is one line, non-empty and not
+#   an option.
+#   The two lists must be whole (#104): each answer in its shape, and as many
+#   check runs as GitHub counts. Anything else is exit 2.
 #   Who committed (#222): every commit of SHA that main doesn't have (compare/
 #   main...SHA, all pages) must have the agent account's email as author and
 #   committer (scripts/lib/agent-commits.sh). Any other is one more line,
@@ -77,7 +83,7 @@ usage() { sed -n '/^# Usage:/,/^# Prints one line/p' "$0" | sed '$d; s/^# \{0,1\
 repo="$1"; sha="$2"; shift 2
 [[ "${repo}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "merge-checks: not OWNER/REPO: ${repo}" >&2; exit 2; }
 [[ "${sha}" =~ ^[0-9a-fA-F]{7,40}$ ]] || { echo "merge-checks: not a commit sha: ${sha}" >&2; exit 2; }
-wait=0; acc_names=(); acc_refs=(); acc_urls=(); late_names=()
+wait=0; acc_names=(); acc_refs=(); acc_urls=(); late_names=(); req_names=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --wait) wait=1; shift ;;
@@ -89,6 +95,9 @@ while [[ $# -gt 0 ]]; do
     --late)
       [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || { echo "merge-checks: --late needs a check name" >&2; exit 2; }
       late_names+=("$2"); shift 2 ;;
+    --require)
+      [[ $# -ge 2 && -n "$2" && "$2" != -* && "$2" != *$'\n'* ]] || { echo "merge-checks: --require needs a check name" >&2; exit 2; }
+      req_names+=("$2"); shift 2 ;;
     *) echo "merge-checks: unknown option: $1" >&2; usage ;;
   esac
 done
@@ -135,10 +144,17 @@ read_checks() {
   jq -nr --slurpfile r <(printf '%s\n' "${runs}") --slurpfile s <(printf '%s\n' "${statuses}") '
     def pass_run: .status == "completed" and (.conclusion | IN("success", "skipped", "neutral"));
     def fail_run: .status == "completed" and ((.conclusion | IN("success", "skipped", "neutral")) | not);
-    ([ $r[].check_runs[]? | {name, key: ((.check_suite.id // "-" | tostring) + "/" + .name), suite: (.check_suite.id // "-" | tostring),
+    # Whole lists only (#104): an answer in part is never "no more checks".
+    ($r | if length > 0 and all(.[]; type == "object" and (.total_count | type) == "number" and (.check_runs | type) == "array"
+          and all(.check_runs[]; type == "object" and (.name | type) == "string" and .name != "")) then . else error("not a check-runs answer") end
+        | (map(.check_runs | length) | add) as $n | (map(.total_count) | max) as $t
+        | if $n < $t then error("\($n) check runs listed, \($t) counted") else . end) as $r
+    | ($s | if length > 0 and all(.[]; type == "array" and all(.[]; type == "object" and (.context | type) == "string" and .context != ""))
+          then . else error("not a statuses answer") end) as $s
+    | ([ $r[].check_runs[] | {name, key: ((.check_suite.id // "-" | tostring) + "/" + .name), suite: (.check_suite.id // "-" | tostring),
          id, pass: pass_run, fail: fail_run, latest: (.status + "/" + (.conclusion // "-")), done: (.completed_at // "-"),
          queue_cancel: (.conclusion == "cancelled" and (.app | type) == "object" and .app.slug == "github-actions")} ]
-     + [ $s[][]? | {name: .context, key: ("status/" + .context), suite: "status", id,
+     + [ $s[][] | {name: .context, key: ("status/" + .context), suite: "status", id,
          pass: (.state == "success"), fail: (.state | IN("failure", "error")), latest: ("status/" + .state), done: (.updated_at // "-"),
          queue_cancel: false} ])
     | (group_by(.name) | map({key: .[0].name, value: (map(.suite) | unique | length)}) | from_entries) as $suites
@@ -234,6 +250,12 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
     n_pend=$((n_pend+1)); out="${out:+${out}, }${name}"
     printf '%s\t%s\t%s\t%s\n' "${name}" pending - "cited by --accept-flaky; no check yet"
   done <<<"${missing}"
+  for name in ${req_names[@]+"${req_names[@]}"}; do
+    # Not a pipe: grep -q would end it early, and pipefail read that as missing.
+    grep -Fxq -- "${name}" <<<"$(cut -f1 <<<"${lines}")" && continue
+    n_pend=$((n_pend+1)); out="${out:+${out}, }${name}"
+    printf '%s\t%s\t%s\t%s\n' "${name}" pending - "required; it never ran here"
+  done
   if [[ -n "${bad_commits}" ]]; then
     n_fail=$((n_fail+1))
     printf '%s\t%s\t%s\t%s\n' "commit identity" FAILED - "not the agent account's (#222): ${bad_commits}"
