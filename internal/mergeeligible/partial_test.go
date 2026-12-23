@@ -21,6 +21,7 @@ func TestPartialAnswerRefuses(t *testing.T) {
 		"a page of rules that is full":     {rulesAt, `[]`, `[` + strings.Repeat(`{"type":"deletion"},`, 99) + `{"type":"deletion"}]`, "required-checks\tUNREADABLE", 2},
 		"protection with no check list":    {branchAt, `"required_status_checks":{"contexts":["gitleaks","test-macos"]}`, ``, "required-checks\tUNREADABLE", 2},
 		"a required check with no name":    {branchAt, `"test-macos"`, `null`, "required-checks\tUNREADABLE", 2},
+		"a required check, name empty":     {branchAt, `"test-macos"`, `""`, "required-checks\tUNREADABLE", 2},
 		"a null parent":                    {commitAt, `{"sha":"` + parent + `"}`, `null`, "review\tUNREADABLE", 2},
 		"a parent with no sha":             {commitAt, `{"sha":"` + parent + `"}`, `{}`, "review\tUNREADABLE", 2},
 		"a null file":                      {commitAt, `{"filename":"docs/work/7/review-1.md","status":"added"}`, `null`, "review\tUNREADABLE", 2},

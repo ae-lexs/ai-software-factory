@@ -33,9 +33,14 @@ UNREADABLE<TAB>why"):
   pull-request     open, not a draft, into main, from a branch of OWNER/REPO,
                    and its head is SHA
   required-checks  every check that main requires (branch protection, and any
-                   ruleset) ran on SHA and is green, and so is every other check
-                   there: scripts/merge-checks.sh OWNER/REPO SHA, no --late. A
-                   main with no required check is a refusal
+                   ruleset's required status checks) ran on SHA and is green,
+                   and so is every other check there: scripts/merge-checks.sh
+                   OWNER/REPO SHA with a --require for each, no --late. A main
+                   with no required check is a refusal, and so is a ruleset
+                   that requires workflows, code scanning, code quality or
+                   deployments, which this can't check. Names are compared,
+                   not the app a required check is tied to: GitHub holds the
+                   merge for that
   current          SHA has every commit of main
   review           SHA is a review commit: one parent, and it changes only
                    docs/work/ITEM/review.md and its review-<k>.md, review.md
@@ -57,8 +62,9 @@ make install). Every exit but 0 means no merge; the reasons are on stderr too.
 type Opts struct {
 	// Get is GitHub's answer to a GET of a REST path; review.md comes raw.
 	Get func(path string) ([]byte, error)
-	// Checks is merge-checks.sh's stdout, stderr and exit code for a commit.
-	Checks func(repo, sha string) (string, string, int, error)
+	// Checks is merge-checks.sh's stdout, stderr and exit code for a commit,
+	// with a --require for each name.
+	Checks func(repo, sha string, require []string) (string, string, int, error)
 }
 
 // New is the real reads: gh, and clone's merge-checks.sh.
@@ -77,8 +83,12 @@ func New(ctx context.Context, clone string) Opts {
 			}
 			return out.Bytes(), nil
 		},
-		Checks: func(repo, sha string) (string, string, int, error) {
-			cmd := exec.CommandContext(ctx, filepath.Join(clone, "scripts", "merge-checks.sh"), repo, sha) //nolint:gosec // G204: the clone's own script
+		Checks: func(repo, sha string, require []string) (string, string, int, error) {
+			args := []string{repo, sha}
+			for _, n := range require {
+				args = append(args, "--require", n)
+			}
+			cmd := exec.CommandContext(ctx, filepath.Join(clone, "scripts", "merge-checks.sh"), args...) //nolint:gosec // G204: the clone's own script
 			var out, errs bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &out, &errs
 			err := cmd.Run()
@@ -194,7 +204,9 @@ func (q query) pullRequest() error {
 		return refuse("#%s goes into %s, not main", q.pr, *p.Base.Ref)
 	case *p.Head.SHA != q.sha:
 		return refuse("the head of #%s is %s, not %s", q.pr, *p.Head.SHA, q.sha)
-	case p.Head.Repo == nil || p.Head.Repo.Name == nil || !strings.EqualFold(*p.Head.Repo.Name, q.repo):
+	case p.Head.Repo != nil && p.Head.Repo.Name == nil:
+		return missing("name for the head's repo")
+	case p.Head.Repo == nil || !strings.EqualFold(*p.Head.Repo.Name, q.repo):
 		return refuse("#%s comes from another repo", q.pr)
 	}
 	return nil
@@ -206,7 +218,7 @@ func (q query) required() ([]string, error) {
 		Protected  *bool
 		Protection *struct {
 			Checks *struct {
-				Contexts *[]string
+				Contexts *[]*string
 			} `json:"required_status_checks"`
 		}
 	}
@@ -216,7 +228,7 @@ func (q query) required() ([]string, error) {
 	if b.Protected == nil {
 		return nil, missing("protected for main")
 	}
-	var names []string
+	var names []*string
 	if *b.Protected {
 		if b.Protection == nil || b.Protection.Checks == nil || b.Protection.Checks.Contexts == nil {
 			return nil, missing("required status checks for main")
@@ -224,9 +236,9 @@ func (q query) required() ([]string, error) {
 		names = *b.Protection.Checks.Contexts
 	}
 	var rules *[]struct {
-		Type       string
+		Type       *string
 		Parameters struct {
-			Checks []struct{ Context string } `json:"required_status_checks"`
+			Checks []struct{ Context *string } `json:"required_status_checks"`
 		}
 	}
 	const page = 100
@@ -237,7 +249,14 @@ func (q query) required() ([]string, error) {
 		return nil, errors.New("main's rulesets can't be read whole")
 	}
 	for _, r := range *rules {
-		if r.Type != "required_status_checks" {
+		if r.Type == nil || *r.Type == "" {
+			return nil, missing("type for a rule of main's rulesets")
+		}
+		switch *r.Type {
+		case "required_status_checks":
+		case "workflows", "code_scanning", "code_quality", "required_deployments":
+			return nil, refuse("main's ruleset has a rule this can't check: %s", *r.Type)
+		default:
 			continue
 		}
 		if len(r.Parameters.Checks) == 0 {
@@ -250,7 +269,14 @@ func (q query) required() ([]string, error) {
 	if len(names) == 0 {
 		return nil, refuse("main requires no check")
 	}
-	return names, nil
+	out := make([]string, len(names))
+	for i, n := range names {
+		if n == nil || *n == "" {
+			return nil, missing("name for a check main requires")
+		}
+		out[i] = *n
+	}
+	return out, nil
 }
 
 func (q query) requiredChecks() error {
@@ -258,7 +284,7 @@ func (q query) requiredChecks() error {
 	if err != nil {
 		return err
 	}
-	out, errs, code, err := q.o.Checks(q.repo, q.sha)
+	out, errs, code, err := q.o.Checks(q.repo, q.sha, names)
 	if err != nil {
 		return fmt.Errorf("merge-checks.sh can't run: %w", err)
 	}
@@ -268,21 +294,10 @@ func (q query) requiredChecks() error {
 	if code != 0 {
 		return refuse("not every check is green: %s", strings.Join(iteration.CIFailing(out), ", "))
 	}
-	green := map[string]bool{}
-	for _, l := range strings.Split(out, "\n") {
-		if f := strings.Split(l, "\t"); len(f) == 4 && f[1] == "passed" {
-			name, _, _ := strings.Cut(f[0], " (suite ")
-			green[name] = true
-		}
-	}
-	var never []string
-	for _, n := range names {
-		if !green[n] {
-			never = append(never, n)
-		}
-	}
-	if len(never) > 0 {
-		return refuse("required, but not green on the head: %s", strings.Join(never, ", "))
+	// Exit 0 says every name in names is there and green. Its summary line has
+	// to say so too: a script that printed nothing checked nothing.
+	if !strings.Contains("\n"+out, "\nmerge-checks: "+q.repo+"@"+q.sha+": ") {
+		return errors.New("merge-checks.sh exit 0 without its summary line")
 	}
 	return nil
 }
@@ -307,8 +322,8 @@ func (q query) current() error {
 func (q query) review() error {
 	var c struct {
 		SHA     *string
-		Parents *[]struct{ SHA string }
-		Files   *[]struct{ Filename, Status string }
+		Parents *[]struct{ SHA *string }
+		Files   *[]struct{ Filename, Status *string }
 	}
 	if err := q.read("commits/"+q.sha, &c); err != nil {
 		return err
@@ -317,16 +332,27 @@ func (q query) review() error {
 		return missing("sha, parents or files for the head")
 	}
 	path := "docs/work/" + q.item + "/review.md"
-	if *c.SHA != q.sha || len(*c.Parents) != 1 {
+	for _, p := range *c.Parents {
+		if p.SHA == nil || !shaRE.MatchString(*p.SHA) {
+			return missing("sha for a parent of the head")
+		}
+	}
+	if *c.SHA != q.sha {
+		return refuse("GitHub answers for %s, not the head", *c.SHA)
+	}
+	if len(*c.Parents) != 1 {
 		return refuse("the head isn't a review commit: it has %d parents", len(*c.Parents))
 	}
 	ok := regexp.MustCompile(`^docs/work/` + q.item + `/review(-[0-9]+)?\.md$`)
 	found := false
 	for _, f := range *c.Files {
-		if !ok.MatchString(f.Filename) || (f.Status != "added" && f.Status != "modified") {
-			return refuse("the head isn't a review commit: %s %s", f.Status, f.Filename)
+		if f.Filename == nil || f.Status == nil {
+			return missing("name or status for a file of the head")
 		}
-		found = found || f.Filename == path
+		if !ok.MatchString(*f.Filename) || (*f.Status != "added" && *f.Status != "modified") {
+			return refuse("the head isn't a review commit: %s %s", *f.Status, *f.Filename)
+		}
+		found = found || *f.Filename == path
 	}
 	if !found {
 		return refuse("the head doesn't write %s", path)

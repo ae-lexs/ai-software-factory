@@ -49,7 +49,7 @@ ask=("o/r#7" 9 "${SHA}")
 fixtures; check "eligible" 0 "merge-eligible: yes" "${ask[@]}"
 change runs 's/"success"/"failure"/'; check "a red check" 1 "ci:test" "${ask[@]}"
 fixtures; echo '{"total_count":0,"check_runs":[]}' >"${FIX}/runs"; check "no check ran" 1 "no-check-runs" "${ask[@]}"
-fixtures; change branch 's/"test"/"test","go"/'; check "a required check never ran" 1 "not green on the head: go" "${ask[@]}"
+fixtures; change branch 's/"test"/"test","go"/'; check "a required check never ran" 1 "ci-pending:go" "${ask[@]}"
 fixtures; change compare 's/"ahead","ahead_by":1,"behind_by":0/"diverged","ahead_by":1,"behind_by":2/'; check "behind main" 1 "2 commits behind main" "${ask[@]}"
 fixtures; change commit 's/review.md/review-1.md/'; check "no review.md on the head" 1 "doesn't write docs/work/7/review.md" "${ask[@]}"
 fixtures

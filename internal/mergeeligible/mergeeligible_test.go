@@ -11,7 +11,7 @@ import (
 const (
 	sha    = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	parent = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	green  = "gitleaks\tpassed\tt\tcompleted/success\ntest-macos\tpassed\tt\tcompleted/success\nmerge-checks: o/r@a: 2 passed\n"
+	green  = "gitleaks\tpassed\tt\tcompleted/success\ntest-macos\tpassed\tt\tcompleted/success\nmerge-checks: o/r@" + sha + ": 2 passed\n"
 
 	prAt      = "repos/o/r/pulls/9"
 	branchAt  = "repos/o/r/branches/main"
@@ -51,9 +51,15 @@ func eval(answers map[string]string, c checks, args ...string) (int, string, str
 			}
 			return nil, errors.New("HTTP 404 " + path)
 		},
-		Checks: func(repo, s string) (string, string, int, error) {
+		Checks: func(repo, s string, require []string) (string, string, int, error) {
 			if repo != "o/r" || s != sha {
 				return "", "wrong arguments", 2, nil
+			}
+			// As the script does: a required name that isn't there is pending.
+			for _, n := range require {
+				if !strings.Contains("\n"+c.out, "\n"+n+"\t") && c.code == 0 && c.err == nil {
+					return c.out + n + "\tpending\t-\trequired\n", "why", 3, nil
+				}
 			}
 			return c.out, "why", c.code, c.err
 		},
@@ -129,7 +135,7 @@ func TestUnreadable(t *testing.T) {
 			})
 		}
 	}
-	for name, c := range map[string]checks{"exit 2": {code: 2}, "can't run": {err: errors.New("no such file")}, "green but says nothing": {out: "x\n"}} {
+	for name, c := range map[string]checks{"exit 2": {code: 2}, "can't run": {err: errors.New("no such file")}, "green but says nothing": {out: "gitleaks\tpassed\ntest-macos\tpassed\n"}} {
 		if code, out, _ := eval(eligible(), c); code == 0 || !strings.Contains(out, "required-checks\t") {
 			t.Errorf("%s: exit %d, %q", name, code, out)
 		}

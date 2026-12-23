@@ -32,7 +32,7 @@
 ## Permissions
 - **Read-only** toward code.
 - A reviewer child runs with the folder's `overlay.json`: Read and Edit denied on the notes repo, the coordinator scratch and the factory clone, Edit and Write allowed only in `out/`; launched with `run-attempt --overlay <folder>/overlay.json --workdir <folder>/out --sandbox reviewer --deny-file <folder>/deny.txt`, so its Bash is held to the same roots by the OS sandbox (#51) and its public check reads `deny.txt`. User settings are never written.
-- Writes only `review.md` and the manifest on the PR branch, plus tracker comments.
+- Writes only `review.md` on the PR branch, in a commit that holds nothing but the item's review files (`scripts/merge-eligible.sh` refuses any other head, #104), and the manifest where the item keeps it, plus tracker comments.
 - **Inside `factory run`** (factory#141 D13) the reviewer is always a new child, launched with `--no-session-persistence`; it writes only `out/review.md`, and the coordinator commits it to the PR branch as `docs/work/<id>/review.md` (an earlier one kept as `review-<k>.md`, in the same content commit) before it runs `factory iteration`. The commit sits **on the reviewed head** and is pushed without force: a branch that moved while the reviewer ran is refused, nothing committed, and the item parks. An agent merge in a run refuses unless origin's branch is that review commit, its one parent is the reviewed head, and it changes only the item's review files (factory#201).
 
 ## Gate
