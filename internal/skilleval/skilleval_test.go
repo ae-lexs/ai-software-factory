@@ -46,7 +46,7 @@ func cases() map[string]string {
 
 // agent is a stub agent command: it reports G-1 for a prompt that holds
 // "func Bad", and nothing otherwise.
-var agent = []string{"sh", "-c", `if grep -q "func Bad" ; then echo "I found it."; echo "FINDING: G-1"; else echo "Nothing to report."; fi`}
+var agent = []string{"sh", "-c", `if grep -q "func Bad" ; then echo "I found it."; echo "FINDING: G-1"; else echo "Nothing to report."; echo "FINDING: none"; fi`}
 
 func run(t *testing.T, dir string, without bool, cmd []string) (Result, string, error) {
 	t.Helper()
@@ -300,5 +300,64 @@ func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Only the exact form counts: any other line that names a finding, or an
+// answer with no FINDING line, is no verdict, never a clean file (#84 review
+// 1 F1, F2).
+func TestRunReadsOnlyTheExactForm(t *testing.T) {
+	for _, good := range []string{
+		"- FINDING: G-1", "**FINDING:** G-1", "`FINDING: G-1`", "Finding: G-1", "FINDING:G-1",
+		"FINDING: G-1: a reason", "FINDING: G-1 - a reason", "FINDING: G-1, line 3",
+		"Error: rate limited", "FINDING: none\nFINDING: G-1",
+	} {
+		dir := skill(t, t.TempDir(), "s", cases())
+		cmd := []string{"sh", "-c", `if grep -q "func Bad"; then echo "FINDING: G-1"; else printf '%b\n' "$0"; fi`, good}
+		r, _, err := run(t, dir, false, cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var c CaseResult
+		for _, x := range r.Cases {
+			if x.Name == "g-1/good.go" {
+				c = x
+			}
+		}
+		if r.Pass || c.Pass || c.NoVerdict == "" {
+			t.Errorf("%q on the good file: %+v, want no verdict and a failed run", good, c)
+		}
+	}
+	dir := skill(t, t.TempDir(), "s", cases())
+	cmd := []string{"sh", "-c", `if grep -q "func Bad"; then printf 'Some text first.\n  FINDING: G-1  \n'; else echo "FINDING: none"; fi`}
+	if r, _, err := run(t, dir, false, cmd); err != nil || !r.Pass {
+		t.Errorf("the exact form, with text around it: %+v, %v", r, err)
+	}
+}
+
+// check names the skills it passes with evals/NONE: they aren't evaluated
+// (#84 review 1 F3).
+func TestNotEvaluatedIsNamed(t *testing.T) {
+	root := t.TempDir()
+	skill(t, root, "b", map[string]string{"NONE": "#150\n"})
+	skill(t, root, "a", map[string]string{"NONE": "a reason\n"})
+	dir := skill(t, root, "c", cases())
+	if _, _, err := run(t, dir, false, agent); err != nil {
+		t.Fatal(err)
+	}
+	got, err := NotEvaluated(root)
+	if err != nil || strings.Join(got, " ") != "a b" {
+		t.Errorf("NotEvaluated = %v, %v, want [a b]", got, err)
+	}
+}
+
+// A zero Opts.Now is the wall clock, not a panic after every agent has run
+// (#84 review 1 F5).
+func TestRunWithoutAClock(t *testing.T) {
+	dir := skill(t, t.TempDir(), "s", cases())
+	var out bytes.Buffer
+	r, err := Run(context.Background(), dir, Opts{Agent: agent}, &out)
+	if err != nil || !r.Pass {
+		t.Errorf("Run with no Now: %+v, %v", r, err)
 	}
 }

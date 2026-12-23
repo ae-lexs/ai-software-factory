@@ -462,6 +462,9 @@ func verdictLine(r Result) string {
 	return "verdict fail"
 }
 
+// NotEvaluated is a red stub.
+func NotEvaluated(_ string) ([]string, error) { return nil, errors.New("not built") }
+
 // Check checks every skill under root, and names each one that fails.
 func Check(root string) error {
 	ents, err := os.ReadDir(root)
