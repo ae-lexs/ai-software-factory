@@ -395,6 +395,7 @@ func TestParseEtime(t *testing.T) {
 		{"1-00:00:00", "exactly one day", 24 * h},
 		{"2-01:02:03", "procps", 49*h + 2*mi + 3*s},
 		{"99-20:28:50", "procps", 99*24*h + 20*h + 28*mi + 50*s},
+		{"106751-23:47:16", "the longest time.Duration, in whole seconds", 106751*24*h + 23*h + 47*mi + 16*s},
 		{"104-23:54:49", "macOS", 104*24*h + 23*h + 54*mi + 49*s},
 		// procps-ng 4.0.4 prints this one value for a process that started
 		// after ps took its time (CI run 50523048087; reproduced in the go
@@ -413,6 +414,9 @@ func TestParseEtime(t *testing.T) {
 		"1-24:00:00", // hours past 23 with a day field
 		"1234567:00", // a part too long to be a real age
 		"1-1234567:00:00",
+		"106751-23:47:17", // one second more than a time.Duration holds (#209)
+		"106752-00:00:00",
+		"999999-23:59:59",
 		"441077235-00:18:40", // not procps's value: a day count no real age has
 		"441077234-00:18:41",
 	} {
@@ -450,6 +454,7 @@ func TestParsePS(t *testing.T) {
 		{"  712\n", `"712"`},
 		{"  x 00:05\n", `"x"`},
 		{"  712 00:05 extra\n", `"712 00:05 extra"`},
+		{"  712 200000-00:00:00\n", `"200000-00:00:00"`}, // past a time.Duration (#209)
 	} {
 		_, err := parsePS([]byte(c.out), now)
 		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "can't read the ps line") {
