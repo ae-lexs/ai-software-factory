@@ -29,9 +29,12 @@ func realSys() sys {
 }
 
 // span is a stretch of time in which a recorded session id was the child's
-// session: from its record's time until the tracker saw that session's
-// leader dead, or saw a live leader with that pid that started after the
-// record (the pid reused). until is zero while the span is open.
+// session: from its record's time until the tracker saw no process in that
+// session, or saw a live leader with that pid that started after the record
+// (the pid reused). A session whose leader has exited goes on while a process
+// is in it: a job left in the background can still fork (#209), and neither
+// Linux nor macOS gives a new process the id of a session that has a member,
+// so the id can't have come back. until is zero while the span is open.
 type span struct{ from, until time.Time }
 
 type track struct {
@@ -41,11 +44,12 @@ type track struct {
 
 // Tracker follows the sessions the child's Bash records in dir over the
 // whole attempt (review 1 F1). A session id is a pid, so once a session's
-// leader has exited its id can come back as an unrelated session: one read
-// at the end can't tell that session's processes from the child's. Watch
+// last process has exited its id can come back as an unrelated session: one
+// read at the end can't tell that session's processes from the child's. Watch
 // reads the records and the process list every interval and closes a
-// session's span when it sees the leader gone or reused; Sweep signals a
-// process only when its start time falls inside a span of its session.
+// session's span when it sees the session empty or its id reused; Sweep
+// signals a process only when its start time falls inside a span of its
+// session.
 type Tracker struct {
 	dir      string
 	launched time.Time
@@ -116,23 +120,70 @@ func (t *Tracker) Seen() int {
 }
 
 // observe reads the records, then the process list (a record is written by
-// its leader, so a leader the list doesn't hold had exited by then), and
+// its leader, so a session the list doesn't hold had ended by then), and
 // updates the spans. It returns the list and the records' own errors; err
-// is a failed list.
+// is a failed list, or a session that can't be read.
 func (t *Tracker) observe(ctx context.Context) (ps []proc, recErrs []error, err error) {
 	recs, recErrs := records(t.dir, t.launched)
-	ps, err = t.sys.list(ctx)
+	ps, live, now, err := t.look(ctx)
 	if err != nil {
 		return nil, recErrs, err
 	}
-	now := t.sys.now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.update(recs, ps, now)
+	if t.ending(recs, live) {
+		// A process that forked and exited between the list and the read of
+		// its session is in neither, and what it forked isn't listed yet: a
+		// second look finds that one, so only a session empty twice ends.
+		ps2, live2, _, err := t.look(ctx)
+		if err != nil {
+			return nil, recErrs, err
+		}
+		ps = ps2
+		for sid := range live2 {
+			live[sid] = true
+		}
+	}
+	t.update(recs, ps, live, now)
 	return ps, recErrs, nil
 }
 
-func (t *Tracker) update(recs map[int]time.Time, ps []proc, now time.Time) {
+// look lists the processes and the sessions they are in, and gives the time
+// the list was taken.
+func (t *Tracker) look(ctx context.Context) ([]proc, map[int]bool, time.Time, error) {
+	ps, err := t.sys.list(ctx)
+	if err != nil {
+		return nil, nil, time.Time{}, err
+	}
+	now := t.sys.now()
+	live := map[int]bool{}
+	for _, p := range ps {
+		if p.pid <= 1 {
+			continue // 0 would read as the caller's own session; neither is a child's
+		}
+		switch sid, err := t.sys.getsid(p.pid); {
+		case err == nil:
+			live[sid] = true
+		case !errors.Is(err, syscall.ESRCH): // ESRCH: gone since the list
+			return nil, nil, time.Time{}, fmt.Errorf("can't read the session of process %d: %w", p.pid, err)
+		}
+	}
+	return ps, live, now, nil
+}
+
+// ending reports whether a recorded session is about to be read as ended: its
+// span is open, or its record is new, and no process is in it.
+func (t *Tracker) ending(recs map[int]time.Time, live map[int]bool) bool {
+	for sid, mt := range recs {
+		tr := t.sess[sid]
+		if !live[sid] && (tr == nil || !mt.Equal(tr.rec) || tr.spans[len(tr.spans)-1].until.IsZero()) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *Tracker) update(recs map[int]time.Time, ps []proc, live map[int]bool, now time.Time) {
 	start := make(map[int]time.Time, len(ps))
 	for _, p := range ps {
 		start[p.pid] = p.start
@@ -146,7 +197,7 @@ func (t *Tracker) update(recs map[int]time.Time, ps []proc, now time.Time) {
 		if !mt.Equal(tr.rec) {
 			// A new record, or the child's own command recorded this id
 			// again (the pid came back to the child): a new span. An open
-			// span ends there, since its leader exited before the pid came back.
+			// span ends there, since its session ended before the pid came back.
 			if n := len(tr.spans); n > 0 && tr.spans[n-1].until.IsZero() {
 				tr.spans[n-1].until = mt
 			}
@@ -158,13 +209,13 @@ func (t *Tracker) update(recs map[int]time.Time, ps []proc, now time.Time) {
 			continue
 		}
 		switch st, alive := start[sid]; {
-		case !alive:
-			// The leader exited at or before now; a process ps dates up to
-			// slack later started before it did.
-			s.until = now.Add(slack)
-		case st.After(s.from.Add(leaderSlack)):
+		case alive && st.After(s.from.Add(leaderSlack)):
 			// The pid was reused: the child's processes started before it.
 			s.until = st
+		case !live[sid]:
+			// The session's last process exited at or before now; a process ps
+			// dates up to slack later started before it did.
+			s.until = now.Add(slack)
 		}
 	}
 }

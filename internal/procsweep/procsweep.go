@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,8 +45,8 @@ SHELL is unset), so COMMAND runs as the same process, the session's leader.
 run-attempt follows each recorded session while the child runs (one read of
 the records and the process list a second) and, at the end, signals a
 process of a recorded session only if it started while that session was the
-child's: from the record until its leader was seen gone, or seen reused (a
-live leader with that pid that started after the record).
+child's: from the record until no process was seen in it, or until its id was
+seen reused (a live leader with that pid that started after the record).
 
 --tmp and --denied (factory#146) are for a sandboxed child, whose own temp
 folder DENIED (/tmp/claude-<uid>) the sandbox denies. Claude Code points
@@ -230,7 +231,8 @@ func parsePS(out []byte, now time.Time) ([]proc, error) {
 }
 
 // etimeRE is ps's elapsed time: mm:ss, hh:mm:ss or dd-hh:mm:ss, each part
-// at most six digits so no value overflows.
+// at most six digits, so its seconds can't overflow an int64. Six digits of
+// days can still be more than a time.Duration holds: parseEtime refuses that.
 var etimeRE = regexp.MustCompile(`^(?:([0-9]{1,6})-)?(?:([0-9]{1,6}):)?([0-9]{1,6}):([0-9]{2})$`)
 
 // procpsStartedDuringRead is the elapsed time procps-ng 4.0.4 (the go image's
@@ -240,6 +242,9 @@ var etimeRE = regexp.MustCompile(`^(?:([0-9]{1,6})-)?(?:([0-9]{1,6}):)?([0-9]{1,
 // listings, always this value). Only this exact value is read; any other day
 // count past six digits is still refused.
 const procpsStartedDuringRead = "441077234-00:18:40"
+
+// maxAge is the longest time.Duration in whole seconds: 106751-23:47:16.
+const maxAge = int64(math.MaxInt64 / time.Second)
 
 // parseEtime reads ps's elapsed time in every form macOS and Linux (procps)
 // print:
@@ -254,7 +259,8 @@ const procpsStartedDuringRead = "441077234-00:18:40"
 // started, so a sweep sees it as the new process it is).
 //
 // Anything else is an error that names the raw value: days without an hour
-// field, a part out of its range, a sign, a space or any other text.
+// field, a part out of its range, a sign, a space or any other text; and an age
+// past maxAge, which would wrap to a negative one (#209).
 func parseEtime(s string) (time.Duration, error) {
 	if s == procpsStartedDuringRead {
 		return 0, nil
@@ -279,5 +285,9 @@ func parseEtime(s string) (time.Duration, error) {
 	case hasDays && h > 23:
 		return 0, fmt.Errorf("elapsed time %q: hours %d are out of range with a day field", s, h)
 	}
-	return time.Duration(d)*24*time.Hour + time.Duration(h)*time.Hour + time.Duration(mi)*time.Minute + time.Duration(sec)*time.Second, nil
+	age := int64(d)*86400 + int64(h)*3600 + int64(mi)*60 + int64(sec)
+	if age > maxAge {
+		return 0, fmt.Errorf("elapsed time %q is longer than any age that can be read (%d seconds)", s, maxAge)
+	}
+	return time.Duration(age) * time.Second, nil
 }

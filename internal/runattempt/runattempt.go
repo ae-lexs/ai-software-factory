@@ -152,17 +152,19 @@ prefix as one executable and does not shell-parse it (factory#210). That
 wrapper runs ` + "`bin/factory shell-prefix --record REC`" + `, which records each command's session
 as REC/<sid> before it runs the command (REC is OUT/sessions, or
 OUT/scratch/sessions with --sandbox, a fresh 0700 folder; a record's time is
-its latest command's). A session id is a pid, so once a session's leader has
-exited the id can come back as an unrelated session: from the launch on,
+its latest command's). A session id is a pid, so once a session's last process
+has exited the id can come back as an unrelated session: from the launch on,
 run-attempt reads the records and the process list once a second, and a
-recorded session is the child's from its record until its leader was seen
-gone, or seen reused (alive, and started more than 5 s after its record). When
+recorded session is the child's from its record until no process was seen in
+it, or until its id was seen reused (a leader that is alive and started more
+than 5 s after the record). So a process that a background job starts long
+after its command returned is found too (factory#209). When
 the child exits, and at HARD and HARD + 10 s with the clock, it signals every
 process of a recorded session that started after the launch and while that
 session was the child's: never its own session. A sweep that fails (a record
 that is not a session id above 1, not a regular file, or older than the
-launch; the folder gone; ps unreadable, then or in a read while the child
-ran) refuses the attempt, exit 3, nothing recorded; the end row keeps the
+launch; the folder gone; ps or a process's session unreadable, then or in a read
+while the child ran) refuses the attempt, exit 3, nothing recorded; the end row keeps the
 child's own outcome. So does a child that exits 0 having left no record: the
 SessionStart canary runs through the prefix in every session, so no record
 means the prefix was not in effect and the child's Bash went unfollowed. User settings whose env sets CLAUDE_CODE_SHELL_PREFIX, or that
