@@ -74,6 +74,18 @@ func observe(t *testing.T, tr *Tracker) {
 	}
 }
 
+// afterList runs f once, right after the nth process list from now on.
+func afterList(tr *Tracker, n int, f func()) {
+	list := tr.sys.list
+	tr.sys.list = func(ctx context.Context) ([]proc, error) {
+		ps, err := list(ctx)
+		if n--; n == 0 {
+			f()
+		}
+		return ps, err
+	}
+}
+
 func sweepKilled(t *testing.T, tr *Tracker, f *fakeSys) []int {
 	t.Helper()
 	if _, err := tr.Sweep(t.Context(), syscall.SIGKILL); err != nil {
@@ -298,6 +310,114 @@ func TestTrackerForkDuringRead(t *testing.T) {
 			t.Errorf("killed %v, want %v", got, []int{forked})
 		}
 	})
+}
+
+// The same for a session followed for a while, whose first process is gone.
+func TestTrackerForkDuringALaterRead(t *testing.T) {
+	const sid, forker, forked, late = 4242, 5000, 5001, 5002
+	t0 := time.Now().Add(-time.Minute)
+	f := newFake(t0.Add(2 * time.Second))
+	tr, dir := fakeTracker(t, t0.Add(-10*time.Second), f)
+	record(t, dir, sid, t0)
+	f.procs[forker] = fakeProc{t0.Add(time.Second), sid}
+	observe(t, tr)
+	f.now = t0.Add(20 * time.Second)
+	afterList(tr, 1, func() {
+		delete(f.procs, forker)
+		f.procs[forked] = fakeProc{t0.Add(20 * time.Second), sid}
+	})
+	observe(t, tr)
+	f.now = t0.Add(40 * time.Second)
+	f.procs[late] = fakeProc{t0.Add(30 * time.Second), sid}
+	if got := sweepKilled(t, tr, f); !slices.Equal(got, []int{forked, late}) {
+		t.Errorf("killed %v, want %v", got, []int{forked, late})
+	}
+}
+
+// Review 1 F1 of #236: when another session's end causes the second look, an
+// id seen reused in the first one stays reused, though its new leader is gone
+// from the second.
+func TestTrackerReuseSeenInTheFirstLook(t *testing.T) {
+	const ends, sid, worker, late = 4300, 4242, 6000, 6001
+	t0 := time.Now().Add(-time.Minute)
+	f := newFake(t0.Add(2 * time.Second))
+	tr, dir := fakeTracker(t, t0.Add(-10*time.Second), f)
+	record(t, dir, ends, t0)
+	record(t, dir, sid, t0)
+	f.procs[ends] = fakeProc{t0, ends}
+	f.procs[sid] = fakeProc{t0, sid}
+	observe(t, tr)
+	delete(f.procs, ends)
+	f.procs[sid] = fakeProc{t0.Add(20 * time.Second), sid} // an unrelated session's leader
+	f.procs[worker] = fakeProc{t0.Add(20 * time.Second), sid}
+	f.now = t0.Add(20 * time.Second)
+	afterList(tr, 1, func() { delete(f.procs, sid) })
+	observe(t, tr)
+	f.now = t0.Add(40 * time.Second)
+	f.procs[late] = fakeProc{t0.Add(30 * time.Second), sid}
+	if got := sweepKilled(t, tr, f); len(got) != 0 {
+		t.Errorf("killed %v of an unrelated session", got)
+	}
+}
+
+// Fail closed (K1): a second look that fails is a failed read, and the session
+// is still followed.
+func TestTrackerSecondLookFails(t *testing.T) {
+	const sid, forked = 4242, 5001
+	t0 := time.Now().Add(-time.Minute)
+	f := newFake(t0.Add(2 * time.Second))
+	tr, dir := fakeTracker(t, t0.Add(-10*time.Second), f)
+	record(t, dir, sid, t0)
+	f.procs[sid] = fakeProc{t0, sid}
+	observe(t, tr)
+	delete(f.procs, sid)
+	afterList(tr, 1, func() { f.listOK = false })
+	if _, _, err := tr.observe(t.Context()); err == nil {
+		t.Error("observe = nil, want the failed second look")
+	}
+	f.listOK = true
+	f.now = t0.Add(20 * time.Second)
+	f.procs[forked] = fakeProc{t0.Add(15 * time.Second), sid}
+	if got := sweepKilled(t, tr, f); !slices.Equal(got, []int{forked}) {
+		t.Errorf("killed %v, want %v", got, []int{forked})
+	}
+}
+
+// A live session recorded twice keeps what it started before the second
+// record.
+func TestTrackerRecordedTwiceWhileLive(t *testing.T) {
+	const sid, first, second = 4242, 5000, 7000
+	t0 := time.Now().Add(-2 * time.Minute)
+	f := newFake(t0.Add(2 * time.Second))
+	tr, dir := fakeTracker(t, t0.Add(-10*time.Second), f)
+	record(t, dir, sid, t0)
+	f.procs[sid] = fakeProc{t0, sid}
+	f.procs[first] = fakeProc{t0.Add(time.Second), sid}
+	observe(t, tr)
+	record(t, dir, sid, t0.Add(60*time.Second))
+	f.procs[second] = fakeProc{t0.Add(61 * time.Second), sid}
+	f.now = t0.Add(62 * time.Second)
+	observe(t, tr)
+	if got := sweepKilled(t, tr, f); !slices.Equal(got, []int{sid, first, second}) {
+		t.Errorf("killed %v, want %v", got, []int{sid, first, second})
+	}
+}
+
+// Processes 0 and 1 are never asked for their session: getsid(0) is the
+// caller's own.
+func TestTrackerSkipsZeroAndOne(t *testing.T) {
+	t0 := time.Now()
+	f := newFake(t0)
+	tr, _ := fakeTracker(t, t0, f)
+	f.procs[0], f.procs[1] = fakeProc{t0, 0}, fakeProc{t0, 1}
+	getsid := tr.sys.getsid
+	tr.sys.getsid = func(pid int) (int, error) {
+		if pid <= 1 {
+			t.Errorf("getsid(%d)", pid)
+		}
+		return getsid(pid)
+	}
+	observe(t, tr)
 }
 
 // Fail closed (K1): a process whose session can't be read, for any reason but

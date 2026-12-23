@@ -1,0 +1,8 @@
+# factory#209 PR 2, attempt 2, red: the tests for review 1 on 2f9f146, go test -race -count=1 (macOS)
+# Only F1's fails: the others cover code that was right and untested (F4, F6).
+
+--- FAIL: TestTrackerReuseSeenInTheFirstLook (0.00s)
+    tracker_test.go:359: killed [6000 6001] of an unrelated session
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/procsweep	0.301s
+FAIL
