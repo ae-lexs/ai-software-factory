@@ -1,0 +1,198 @@
+# factory#83, attempt 2: its tests on attempt 1's code (19241b3)
+
+## go test ./internal/mutationreport
+--- FAIL: TestStoppedSaysSoAndListsWhatItHad (0.00s)
+    mutationreport_test.go:197: no "- `a_darwin.go` (not built for linux" in:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `1492375aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Stopped at the 600 s limit, so the lists below are incomplete.**
+        13 mutants to run had no verdict yet. Lines no test runs may be missing too.
+        
+        | Mutants | Caught | Survived | On a line no test runs | Don't compile | No verdict |
+        |---|---|---|---|---|---|
+        | 37 | 32 | 5 | 0 | 0 | 0 |
+        
+        ### Survived: no test fails with this change
+        
+        `internal/netcall/netcall.go:42` (ARITHMETIC_BASE)
+        
+        ```diff
+        -	stopGrace  = 1 * time.Second
+        +	stopGrace  = 1 / time.Second
+        ```
+        
+        `internal/netcall/netcall.go:90` (CONDITIONALS_BOUNDARY)
+        
+        ```diff
+        -	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+        +	for len(args) >= 0 && strings.HasPrefix(args[0], "-") {
+        ```
+        
+        `internal/netcall/netcall.go:111` (INVERT_LOGICAL)
+        
+        ```diff
+        -	if base == "gh" && len(args) > 1 && slices.Contains(ghGroups, args[0]) && !strings.HasPrefix(args[1], "-") {
+        +	if (base == "gh" && len(args) > 1 || slices.Contains(ghGroups, args[0])) && !strings.HasPrefix(args[1], "-") {
+        ```
+        
+        `internal/netcall/netcall.go:111` (INVERT_LOGICAL)
+        
+        ```diff
+        -	if base == "gh" && len(args) > 1 && slices.Contains(ghGroups, args[0]) && !strings.HasPrefix(args[1], "-") {
+        +	if (base == "gh" || len(args) > 1) && slices.Contains(ghGroups, args[0]) && !strings.HasPrefix(args[1], "-") {
+        ```
+        
+        `internal/netcall/netcall.go:111` (CONDITIONALS_BOUNDARY)
+        
+        ```diff
+        -	if base == "gh" && len(args) > 1 && slices.Contains(ghGroups, args[0]) && !strings.HasPrefix(args[1], "-") {
+        +	if base == "gh" && len(args) >= 1 && slices.Contains(ghGroups, args[0]) && !strings.HasPrefix(args[1], "-") {
+        ```
+--- FAIL: TestNothingToMutate (0.00s)
+    mutationreport_test.go:258: no "**Nothing to mutate:** the commit adds or changes no line of Go code outside test files." in:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `1492375aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Nothing to mutate:** the commit changes no Go code outside test files.
+--- FAIL: TestEveryGapIsNamed (0.00s)
+    mutationreport_test.go:280: no "\n### Changed, not mutated\n\n- `a_darwin.go` (not built for linux, or not in the root module's packages)\n- `nested/n.go` (not built for linux, or not in the root module's packages)\n- `b.go` (gremlins didn't read it)\n- `c.go` (gremlins didn't read it)\n" in:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `1492375aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Finished** in 0 s (limit 600 s).
+        
+        | Mutants | Caught | Survived | On a line no test runs | Don't compile | No verdict |
+        |---|---|---|---|---|---|
+        | 7 | 0 | 0 | 1 | 1 | 5 |
+        
+        ### On a line no test runs
+        
+        - `a.go:3` (A)
+        
+        ### No verdict
+        
+        - `a.go:4` (B, timed out)
+        - `a.go:5` (C, skipped (excluded))
+        - `a.go:8` (F, run timed out)
+        - `a.go:9` (G, errored)
+        - `a.go:10` (H, flaky)
+        
+        ### Changed, not mutated: not built for linux
+        
+        - `nested/n.go`
+        - `c.go`
+--- FAIL: TestContainers (0.00s)
+    mutationreport_test.go:335: the download: run --rm --init --name factory-mutation-mod-24923-1797984000000000000 --platform linux/arm64 -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false -v factory-mutation-mod:/go/pkg/mod -v TMP/src:/src:ro -w /src golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62 go mod download
+--- FAIL: TestKillThatFails (0.00s)
+    mutationreport_test.go:406: no "couldn't be killed: exit 1: Error response from daemon: permission denied" in:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `1492375aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Not run**, after 0 s. This says nothing about the tests. Why: docker: interrupted; the container was killed
+--- FAIL: TestWhatCountsAsChanged (1.57s)
+    mutationreport_test.go:469: a.go | 2 --
+         1 file changed, 2 deletions(-) from 001: no "**Nothing to mutate:**" in:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `2bdf5b321165462df44d8b42448165f652aca060`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Not run**, after 0 s. This says nothing about the tests. Why: the tool: refused here
+    mutationreport_test.go:469: a.go => b.go | 0
+         1 file changed, 0 insertions(+), 0 deletions(-) from 001: no "**Nothing to mutate:**" in:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `30149ce538a35e7b092a1ce99b9aee18910036cb`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Not run**, after 0 s. This says nothing about the tests. Why: the tool: refused here
+    mutationreport_test.go:469: a.go | 2 +-
+         1 file changed, 1 insertion(+), 1 deletion(-) from docs: no "the tool: refused here" in:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `b737b31b3eea04631b72769d3a6531167234fe72`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Nothing to mutate:** the commit changes no Go code outside test files.
+    mutationreport_test.go:469: quiet.go | Bin 10 -> 37 bytes
+         1 file changed, 0 insertions(+), 0 deletions(-) from docs: no "the tool: refused here" in:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `851c06df99cbf179a84ebe8cf221f9cc4c33d34c`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Nothing to mutate:** the commit changes no Go code outside test files.
+--- FAIL: TestNoLocalPathInTheReason (0.00s)
+    mutationreport_test.go:483: no "open ~/.cache/x: and REPO/y" in:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `1492375aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Not run**, after 0 s. This says nothing about the tests. Why: the tool: open ~/.cache/x: and /repo/y
+    mutationreport_test.go:485: no "SCRATCH/out/report.json" in:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `1492375aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Not run**, after 0 s. This says nothing about the tests. Why: gremlins ended (exit 0) without its report: open TMP/report.json: no such file or directory
+    mutationreport_test.go:487: a local path:
+        ## Mutation report
+        
+        gremlins v0.10.1 on `1492375aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+        
+        **Not run**, after 0 s. This says nothing about the tests. Why: gremlins ended (exit 0) without its report: open TMP/report.json: no such file or directory
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/mutationreport
+FAIL
+
+## scripts/tests/mutation-report.test.sh
+FAIL from a folder below the top: the same mutants
+    ## Mutation report
+    
+    gremlins v0.10.1 on `7d879439dcca25feb7941ecdd10611d42e1ab33f`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+    
+    **Nothing to mutate:** the commit changes no Go code outside test files.
+FAIL not built, or not in the module: each named
+    ## Mutation report
+    
+    gremlins v0.10.1 on `3bd10e01e2812c9a9b2638039ca439e70090d92b`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+    
+    **Finished** in 1 s (limit 600 s).
+    
+    | Mutants | Caught | Survived | On a line no test runs | Don't compile | No verdict |
+    |---|---|---|---|---|---|
+    | 0 | 0 | 0 | 0 | 0 | 0 |
+    
+    No mutant could be made of the changed lines, so this says nothing about their tests.
+    
+    ### Changed, not mutated: not built for linux
+    
+    - `nested/nested.go`
+    err: Killed: 0, Lived: 0, Not covered: 0
+    err: Timed out: 0, Run timed out: 0, Not viable: 0, Skipped: 6, Errored: 0
+    err: Test efficacy: 0.00% (0/0)
+    err: Mutator coverage: 0.00% (0/0)
+    err: No mutant was tested.
+FAIL a file hidden from git diff has its mutant
+    ## Mutation report
+    
+    gremlins v0.10.1 on `3bd10e01e2812c9a9b2638039ca439e70090d92b`: the Go lines it changed against its first parent. No threshold: a survivor doesn't fail verify.
+    
+    **Finished** in 1 s (limit 600 s).
+    
+    | Mutants | Caught | Survived | On a line no test runs | Don't compile | No verdict |
+    |---|---|---|---|---|---|
+    | 0 | 0 | 0 | 0 | 0 | 0 |
+    
+    No mutant could be made of the changed lines, so this says nothing about their tests.
+    
+    ### Changed, not mutated: not built for linux
+    
+    - `nested/nested.go`
+    err: Killed: 0, Lived: 0, Not covered: 0
+    err: Timed out: 0, Run timed out: 0, Not viable: 0, Skipped: 6, Errored: 0
+    err: Test efficacy: 0.00% (0/0)
+    err: Mutator coverage: 0.00% (0/0)
+    err: No mutant was tested.
+mutation-report: 14 passed, 3 failed

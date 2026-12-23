@@ -32,7 +32,11 @@ func golden(t *testing.T, name string) string {
 // world fakes git, docker and the tool. The clock moves only when docker runs.
 type world struct {
 	now      time.Time
-	changed  string // git diff's answer
+	changed  string // the Go files git says changed, each ended by a NUL
+	built    string // the ones go list says are built, one a line; every changed one by default
+	killCode int
+	killSays string
+	gitCalls []string
 	noParent bool
 	noModule bool
 	toolErr  error
@@ -53,7 +57,14 @@ func (w *world) opts() Opts {
 			return filepath.Join(dir, "gremlins"), w.toolErr
 		},
 		Git: func(_ context.Context, _ string, args ...string) (string, error) {
+			w.gitCalls = append(w.gitCalls, strings.Join(args, " "))
 			switch {
+			case args[0] == "diff" && slices.Contains(args, "--numstat"):
+				var b strings.Builder
+				for n := range strings.SplitSeq(strings.TrimSuffix(w.changed, "\x00"), "\x00") {
+					b.WriteString("1\t0\t" + n + "\x00")
+				}
+				return b.String(), nil
 			case args[0] == "rev-parse" && w.noParent && args[1] == "--verify":
 				return "", errors.New("unknown revision")
 			case args[0] == "rev-parse":
@@ -74,7 +85,8 @@ func (w *world) opts() Opts {
 			until, _ := ctx.Deadline()
 			w.allowed = append(w.allowed, time.Until(until))
 			if args[0] == "kill" {
-				return 0, nil
+				_, err := io.WriteString(out, w.killSays)
+				return w.killCode, err
 			}
 			if slices.Contains(args, "download") {
 				_, err := io.WriteString(out, "go: no such host\n")
@@ -87,6 +99,13 @@ func (w *world) opts() Opts {
 			}
 			for _, a := range args {
 				if dir, ok := strings.CutSuffix(a, ":/out"); ok {
+					built := w.built
+					if built == "" {
+						built = "/src/" + strings.ReplaceAll(strings.TrimSuffix(w.changed, "\x00"), "\x00", "\n/src/") + "\n"
+					}
+					if err := os.WriteFile(filepath.Join(dir, "built.txt"), []byte(built), 0o600); err != nil {
+						return 125, err
+					}
 					return w.run(out, dir), nil
 				}
 			}
@@ -137,7 +156,7 @@ func wantAll(t *testing.T, got string, want ...string) {
 }
 
 func TestFinished(t *testing.T) {
-	w := &world{took: 69 * time.Second, run: ended(t, 0, golden(t, "finished.json"))}
+	w := &world{took: 69 * time.Second, run: ended(t, 0, golden(t, "finished.json")), changed: "internal/iteration/iteration.go\x00internal/mergeeligible/mergeeligible.go\x00"}
 	code, out, _ := report(t, w)
 	if code != 0 {
 		t.Errorf("exit %d", code)
@@ -145,7 +164,7 @@ func TestFinished(t *testing.T) {
 	wantAll(t, out, "**Finished** in 69 s (limit 600 s)", "| 31 | 29 | 2 | 0 | 0 | 0 |",
 		"`internal/iteration/iteration.go:488` (INVERT_LOGICAL)\n\n```diff\n-\tif !ok || (word",
 		"\n+\tif !ok && (word", "`internal/mergeeligible/mergeeligible.go:392`")
-	for _, s := range []string{"SKIPPED", "No verdict\n", "No mutant could be made"} {
+	for _, s := range []string{"SKIPPED", "No verdict\n", "No mutant could be made", "not mutated"} {
 		if strings.Contains(out, s) {
 			t.Errorf("%q in:\n%s", s, out)
 		}
@@ -171,6 +190,11 @@ func TestStoppedSaysSoAndListsWhatItHad(t *testing.T) {
 	w = &world{took: 620 * time.Second, run: said(137, golden(t, "stopped.txt"))}
 	_, out, _ = report(t, w)
 	wantAll(t, out, "**Stopped at the 600 s limit")
+
+	// What isn't built is known however the run ends.
+	w = &world{took: 600 * time.Second, run: said(124, golden(t, "stopped.txt")), changed: "a.go\x00a_darwin.go\x00", built: "/src/a.go\n"}
+	_, out, _ = report(t, w)
+	wantAll(t, out, "- `a_darwin.go` (not built for linux")
 }
 
 // The container's limit is whole seconds: a run stopped at it, a fraction
@@ -202,6 +226,9 @@ func TestNotRun(t *testing.T) {
 		"an unknown status":           {&world{run: ended(t, 0, strings.Replace(fin, `"LIVED"`, `"SURVIVED"`, 1))}, `"SURVIVED"`},
 		"a total that differs":        {&world{run: ended(t, 0, strings.Replace(fin, `"mutants_total": 33`, `"mutants_total": 34`, 1))}, "says 34 mutants and lists 33"},
 		"tests not seen green":        {&world{run: ended(t, 0, strings.Replace(fin, `"baseline_verified": true`, `"baseline_verified": false`, 1))}, "weren't seen green"},
+		"no total":                    {&world{run: ended(t, 0, strings.Replace(fin, `"mutants_total": 33`, `"total": 33`, 1))}, "shape of its pinned release"},
+		"no diff":                     {&world{run: ended(t, 0, strings.Replace(fin, `"diff": {`, `"other": {`, 1))}, "shape of its pinned release"},
+		"no walked":                   {&world{run: ended(t, 0, strings.Replace(fin, `"walked": `, `"seen": `, 1))}, "doesn't say whether it read"},
 		"no verdict on any":           {&world{run: ended(t, 19, fin)}, "none got a verdict"},
 		"no file for linux":           {&world{run: ended(t, 20, fin)}, "aren't built for linux"},
 		"stopped before a mutant":     {&world{took: 600 * time.Second, run: said(124, "ok \tm\t1s\nERROR: run interrupted\n")}, "no result"},
@@ -228,7 +255,7 @@ func TestNothingToMutate(t *testing.T) {
 	if code != 0 || len(w.calls) != 0 {
 		t.Errorf("exit %d, %d docker calls", code, len(w.calls))
 	}
-	wantAll(t, out, "**Nothing to mutate:**")
+	wantAll(t, out, "**Nothing to mutate:** the commit adds or changes no line of Go code outside test files.")
 
 	const none = `{"schema_version":1,"mutants_total":0,"baseline_verified":false,"files":null,"diff":{"files":[{"file_name":"a.go","walked":true}]}}`
 	code, out, _ = report(t, &world{run: ended(t, 0, none)})
@@ -239,15 +266,21 @@ func TestNothingToMutate(t *testing.T) {
 }
 
 // Everything that isn't a plain catch is named: a line no test runs, a mutant
-// without a verdict, one the tool skipped, a file not built for linux.
+// without a verdict, one the tool skipped, a changed file with no mutant made.
+// The file list is as gremlins v0.10.1 writes it: walked is true for a file it
+// saw and left out because it isn't built (#237 review 1 F2).
 func TestEveryGapIsNamed(t *testing.T) {
-	const js = `{"schema_version":1,"mutants_total":5,"baseline_verified":true,"files":[{"file_name":"a.go","mutations":[
+	const js = `{"schema_version":1,"mutants_total":8,"baseline_verified":true,"files":[{"file_name":"a.go","mutations":[
 {"type":"A","status":"NOT COVERED","line":3},{"type":"B","status":"TIMED OUT","line":4},{"type":"C","status":"SKIPPED","reason":"excluded","line":5},
-{"type":"D","status":"NOT VIABLE","line":6},{"type":"E","status":"SKIPPED","reason":"not_in_diff","line":7}]}],
-"diff":{"files":[{"file_name":"a.go","walked":true},{"file_name":"a_darwin.go","walked":false},{"file_name":"a_test.go","walked":false}]}}`
-	_, out, _ := report(t, &world{run: ended(t, 0, js)})
-	wantAll(t, out, "| 4 | 0 | 0 | 1 | 1 | 2 |", "- `a.go:3` (A)", "- `a.go:4` (B, timed out)", "- `a.go:5` (C, skipped (excluded))", "not built for linux\n\n- `a_darwin.go`\n")
-	if strings.Contains(out, "a.go:7") || strings.Contains(out, "a_test.go") {
+{"type":"D","status":"NOT VIABLE","line":6},{"type":"E","status":"SKIPPED","reason":"not_in_diff","line":7},
+{"type":"F","status":"RUN TIMED OUT","line":8},{"type":"G","status":"ERRORED","line":9},{"type":"H","status":"FLAKY","line":10}]}],
+"diff":{"files":[{"file_name":"a.go","walked":true},{"file_name":"a_darwin.go","walked":true},{"file_name":"nested/n.go","walked":false},{"file_name":"c.go","walked":false}]}}`
+	w := &world{run: ended(t, 0, js), changed: "a.go\x00a_darwin.go\x00nested/n.go\x00b.go\x00c.go\x00", built: "/src/a.go\n/src/b.go\n/src/c.go\n/src/same.go\n"}
+	_, out, _ := report(t, w)
+	wantAll(t, out, "| 7 | 0 | 0 | 1 | 1 | 5 |", "- `a.go:3` (A)", "- `a.go:4` (B, timed out)", "- `a.go:5` (C, skipped (excluded))",
+		"- `a.go:8` (F, run timed out)", "- `a.go:9` (G, errored)", "- `a.go:10` (H, flaky)",
+		"\n### Changed, not mutated\n\n- `a_darwin.go` (not built for linux, or not in the root module's packages)\n- `nested/n.go` (not built for linux, or not in the root module's packages)\n- `b.go` (gremlins didn't read it)\n- `c.go` (gremlins didn't read it)\n")
+	if strings.Contains(out, "a.go:7") || strings.Contains(out, "same.go") {
 		t.Errorf("named what it shouldn't:\n%s", out)
 	}
 }
@@ -298,10 +331,10 @@ func TestContainers(t *testing.T) {
 		t.Fatalf("%d docker calls", len(w.calls))
 	}
 	mod, run := strings.Join(w.calls[0], " "), strings.Join(w.calls[1], " ")
-	if !strings.HasSuffix(mod, Image+" go mod download") || !strings.Contains(mod, "/src:/src:ro") {
+	if !strings.HasSuffix(mod, Image+" timeout -k 20 90 go mod download") || !strings.Contains(mod, "/src:/src:ro") {
 		t.Errorf("the download: %s", mod)
 	}
-	wantAll(t, run, "--rm ", "--network none ", "--platform linux/"+runtime.GOARCH+" ", modVolume+":/go/pkg/mod:ro ", "/src:/in:ro ", "/gremlins:/tool/gremlins:ro ",
+	wantAll(t, run, "--rm ", "--init ", "GOTOOLCHAIN=local ", "timeout -s TERM -k 20 ", "--network none ", "--platform linux/"+runtime.GOARCH+" ", modVolume+":/go/pkg/mod:ro ", "/src:/in:ro ", "/gremlins:/tool/gremlins:ro ",
 		" "+Image+" sh -c ", " sh 90 "+sha, "--config /tool/gremlins.yaml", "--cross-package --coverpkg ./...")
 	var writable []string
 	for i, a := range w.calls[1] {
@@ -311,6 +344,9 @@ func TestContainers(t *testing.T) {
 	}
 	if len(writable) != 2 || writable[0] != buildVolume+":/root/.cache/go-build" || !strings.HasSuffix(writable[1], "/out:/out") {
 		t.Errorf("writable mounts: %v", writable)
+	}
+	if !slices.Contains(w.gitCalls, "fetch --quiet origin "+sha) {
+		t.Errorf("a commit no branch holds isn't fetched: %q", w.gitCalls)
 	}
 	if strings.Contains(run, "docker.sock") || strings.Contains(run, "--privileged") {
 		t.Error("the container can reach the host")
@@ -343,6 +379,113 @@ func TestInterruptKillsTheContainer(t *testing.T) {
 		t.Errorf("the kill has %s", left)
 	}
 	wantAll(t, out.String(), "**Not run**", "interrupted; the container was killed")
+}
+
+// A kill that failed isn't reported as done; a container that had ended by
+// itself is no failure.
+func TestKillThatFails(t *testing.T) {
+	for says, want := range map[string]string{
+		"Error response from daemon: permission denied\n":          "couldn't be killed: exit 1: Error response from daemon: permission denied",
+		"Error response from daemon: No such container: x\n":       "interrupted; the container was killed",
+		"Error response from daemon: container x is not running\n": "interrupted; the container was killed",
+	} {
+		w := &world{hang: true, changed: "a.go\x00", now: time.Now(), killCode: 1, killSays: says}
+		ctx, cancel := context.WithCancel(t.Context())
+		o := w.opts()
+		docker := o.Docker
+		o.Docker = func(c context.Context, out io.Writer, args ...string) (int, error) {
+			if strings.Contains(strings.Join(args, " "), "--network none") {
+				cancel()
+			}
+			return docker(c, out, args...)
+		}
+		var out bytes.Buffer
+		if code := Run(ctx, []string{sha}, o, &out, io.Discard); code != 3 {
+			t.Errorf("exit %d, want 3", code)
+		}
+		wantAll(t, out.String(), want)
+	}
+}
+
+// With the real git: what counts as a changed Go line, from the repo's top
+// folder and from one below it (#237 review 1 F1). The tool is refused, so a
+// commit with something to mutate gets that far and no further.
+func TestWhatCountsAsChanged(t *testing.T) {
+	repo := t.TempDir()
+	o := New()
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := o.Git(t.Context(), repo, append([]string{"-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(out)
+	}
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(repo, name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := func() string {
+		t.Helper()
+		git("add", "-A")
+		git("commit", "-q", "-m", "x")
+		return git("rev-parse", "HEAD")
+	}
+	git("init", "-q")
+	write("docs/notes.md", "x\n")
+	write("a.go", "package m\n\nfunc A() int { return 1 }\n\nfunc B() int { return 2 }\n")
+	write("quiet.go", "package m\n")
+	write(".gitattributes", "quiet.go -diff\n")
+	commit()
+	const refused = "the tool: refused here"
+	const nothing = "**Nothing to mutate:**"
+	want := map[string]string{}
+	write("a.go", "package m\n\nfunc A() int { return 3 }\n\nfunc B() int { return 2 }\n")
+	want[commit()] = refused
+	write("quiet.go", "package m\n\nfunc Q() int { return 1 }\n")
+	want[commit()] = refused
+	write("a.go", "package m\n\nfunc A() int { return 3 }\n")
+	want[commit()] = nothing // lines only removed
+	git("mv", "a.go", "b.go")
+	want[commit()] = nothing // only renamed
+	write("b_test.go", "package m\n")
+	want[commit()] = nothing
+	if err := os.Remove(filepath.Join(repo, "b.go")); err != nil {
+		t.Fatal(err)
+	}
+	want[commit()] = nothing // only deleted
+
+	o.Tool = func(context.Context, string) (string, error) { return "", errors.New("refused here") }
+	for commit, w := range want {
+		for _, dir := range []string{repo, filepath.Join(repo, "docs")} {
+			var out bytes.Buffer
+			Run(t.Context(), []string{"--repo", dir, commit}, o, &out, io.Discard)
+			if !strings.Contains(out.String(), w) {
+				t.Errorf("%s from %s: no %q in:\n%s", git("log", "-1", "--stat", "--format=", commit), filepath.Base(dir), w, out.String())
+			}
+		}
+	}
+}
+
+// The section goes into a public file, so a reason holds no path of this
+// machine.
+func TestNoLocalPathInTheReason(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, out, _ := report(t, &world{toolErr: errors.New("open " + home + "/.cache/x: and /repo/y")})
+	wantAll(t, out, "open ~/.cache/x: and REPO/y")
+	_, out, _ = report(t, &world{run: ended(t, 0, "")})
+	wantAll(t, out, "SCRATCH/out/report.json")
+	if strings.Contains(out, os.TempDir()) {
+		t.Errorf("a local path:\n%s", out)
+	}
 }
 
 func TestUsage(t *testing.T) {
