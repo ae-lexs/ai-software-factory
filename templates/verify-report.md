@@ -8,7 +8,7 @@ created: <YYYY-MM-DD>
 # Work item <id>: verify report
 
 <!--
-Verify report template v0.2. Lives at docs/work/<id>/verify.md (stages/verify.md).
+Verify report template v0.3 (v0.3: Mutation report, #83). Lives at docs/work/<id>/verify.md (stages/verify.md).
 Frontmatter: checked against schemas/verify-report.schema.yaml (standards/artifacts.md).
 Create the file with /factory-new (scripts/factory-new.sh verify-report OWNER/REPO#N),
 never by hand.
@@ -48,6 +48,12 @@ Rules:
 | # | Item | Verdict | Evidence or deferral |
 |---|---|---|---|
 | | | | <evidence, or Alexis's deferral note and follow-up issue> |
+
+## Mutation report
+
+<!-- A merge that changes Go code: the section scripts/mutation-report.sh prints
+for the merge commit, as it is (stages/verify.md), in place of this heading.
+Stopped or not run is recorded too. No Go change: one line that says so. -->
 
 ## Unknowns closed and still open
 
