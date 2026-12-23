@@ -1,0 +1,83 @@
+# go test ./internal/mergeeligible at d5e8124 plus the tests, 2026-12-23T02:34:23Z
+--- FAIL: TestReviewVerdict (0.00s)
+    --- FAIL: TestReviewVerdict/fail_with_nothing_open (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "verdict": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/verdict_in_capitals (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "verdict": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/safety_that_is_a_word (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "safety": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/attempt_2,_fail,_critical (0.00s)
+        verdict_test.go:79: exit 0, want 1 naming "critical": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/attempt_2,_fail,_a_safety_finding (0.00s)
+        verdict_test.go:79: exit 0, want 1 naming "safety": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/pass_with_a_critical_open (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "verdict": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/safety_names_no_finding (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "F9": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/safety_that_holds_a_null (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "safety": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/attempt_1,_fail,_critical (0.00s)
+        verdict_test.go:79: exit 0, want 1 naming "F1": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/pass_with_an_important_open (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "verdict": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/two_findings_with_one_id (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "F1": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/safety_that_holds_a_number (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "safety": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/attempt_1,_fail (0.00s)
+        verdict_test.go:79: exit 0, want 1 naming "F1": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/attempt_1,_a_safety_finding,_nice (0.00s)
+        verdict_test.go:79: exit 0, want 1 naming "safety": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/attempt_2,_the_second_is_safety (0.00s)
+        verdict_test.go:79: exit 0, want 1 naming "F2": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/no_attempt (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "attempt": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/an_attempt_in_quotes (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "attempt": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/empty_verdict (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "verdict": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/empty_safety (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "safety": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/another_verdict (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "verdict": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/a_verdict_that_is_a_list (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "verdict": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/attempt_-1 (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "attempt": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/fail_with_an_empty_list (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "verdict": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/attempt_0 (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "attempt": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/an_attempt_in_words (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "attempt": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/attempt_2,_a_safety_finding,_deferred (0.00s)
+        verdict_test.go:79: exit 0, want 1 naming "safety": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/no_safety_list (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "safety": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/no_verdict (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "verdict": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestReviewVerdict/null_fields,_as_the_template (0.00s)
+        verdict_test.go:79: exit 0, want 2 naming "attempt": "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+--- FAIL: TestLandingNeedsTheEarlierReview (0.00s)
+    --- FAIL: TestLandingNeedsTheEarlierReview/a_folder_of_the_name (0.00s)
+        verdict_test.go:108: exit 0, want 1: "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestLandingNeedsTheEarlierReview/null (0.00s)
+        verdict_test.go:108: exit 0, want 2: "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestLandingNeedsTheEarlierReview/an_entry_of_no_name (0.00s)
+        verdict_test.go:108: exit 0, want 2: "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestLandingNeedsTheEarlierReview/not_there (0.00s)
+        verdict_test.go:108: exit 0, want 1: "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestLandingNeedsTheEarlierReview/another_name (0.00s)
+        verdict_test.go:108: exit 0, want 1: "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestLandingNeedsTheEarlierReview/empty (0.00s)
+        verdict_test.go:108: exit 0, want 2: "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestLandingNeedsTheEarlierReview/another_shape (0.00s)
+        verdict_test.go:108: exit 0, want 2: "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestLandingNeedsTheEarlierReview/an_entry_of_no_type (0.00s)
+        verdict_test.go:108: exit 0, want 2: "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    --- FAIL: TestLandingNeedsTheEarlierReview/a_null_entry (0.00s)
+        verdict_test.go:108: exit 0, want 2: "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", ""
+    verdict_test.go:115: missing: exit 0, "pull-request\tok\t-\nrequired-checks\tok\t-\ncurrent\tok\t-\nreview\tok\t-\nmerge-eligible: yes: o/r#9@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/mergeeligible	0.006s
+FAIL

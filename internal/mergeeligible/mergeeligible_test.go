@@ -29,7 +29,7 @@ func eligible() map[string]string {
 		rulesAt:   `[]`,
 		compareAt: `{"status":"ahead","ahead_by":3,"behind_by":0}`,
 		commitAt:  `{"sha":"` + sha + `","parents":[{"sha":"` + parent + `"}],"files":[{"filename":"docs/work/7/review-1.md","status":"added"},{"filename":"docs/work/7/review.md","status":"modified"}]}`,
-		reviewAt:  "---\ntype: review\nwork_item: o/r#7\nfindings: []\n---\n",
+		reviewAt:  "---\ntype: review\nwork_item: o/r#7\nfindings: []\nattempt: 1\nverdict: pass\nsafety: []\n---\n",
 	}
 }
 
