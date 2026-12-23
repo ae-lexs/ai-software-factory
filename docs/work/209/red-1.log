@@ -1,0 +1,40 @@
+# factory#209 PR 1, red: TestSweepRefuses on main a5738e9, its test unchanged.
+# Is the test or the sweep nondeterministic? The test: a bad record's name is a
+# fixed number, and some run's orphan gets that number as its process id.
+#
+# The go image (golang:1.26.11, linux/arm64), test binary built with -race.
+# Each case runs 40 times in a container of its own. Before run k (1 to 40) the
+# next process id is set to TARGET-k (/proc/sys/kernel/ns_last_pid), so that in
+# some run the case's orphan gets TARGET.
+#
+# go test -race -c -o ps.linux ./internal/procsweep
+# docker run --rm --init --cap-add CHECKPOINT_RESTORE --cap-add SYS_ADMIN --security-opt systempaths=unconfined ... force.sh ps.linux CASE TARGET
+
+## force.sh
+#!/bin/sh
+# force.sh BINARY CASE TARGET: run one case 40 times, the next process id set to
+# TARGET-k (k=1..40), so that in some runs the case's own orphan gets id TARGET.
+b=$1; c=$2; t=$3; p=0; f=0; k=1
+while [ $k -le 40 ]; do
+  echo $((t-k)) > /proc/sys/kernel/ns_last_pid
+  if o=$("$b" -test.count=1 -test.run "^TestSweepRefuses\$/^$c\$" 2>&1); then p=$((p+1)); else f=$((f+1)); echo "$o" | grep -E '_test.go:' | sed "s/^ */  start $((t-k)): /"; fi
+  k=$((k+1))
+done
+echo "case=$c target=$t: pass $p, fail $f"
+
+## The two fixed numbers of the test: 1 failure each
+  start 4231: procsweep_test.go:344: mkdir /tmp/TestSweepRefusesa_folder3215612020/001/4242: file exists
+case=a_folder target=4242: pass 39, fail 1
+  start 4232: procsweep_test.go:358: a bad record stopped the sweep of the valid ones
+case=older_than_the_launch target=4243: pass 39, fail 1
+
+## The same cases, the ids moved away from those numbers: none
+case=a_folder target=14242: pass 40, fail 0
+case=older_than_the_launch target=14243: pass 40, fail 0
+
+## No id forced, whole test
+linux container, -test.count=150: PASS
+macOS arm64, 2 x -test.count=75: PASS PASS
+
+## CI, 2026-12-23, https://github.com/ae-lexs/ai-software-factory/actions/jobs/158234638502
+procsweep_test.go:344: mkdir /tmp/TestSweepRefusesa_folder1198640169/001/4242: file exists
