@@ -221,8 +221,8 @@ check (internal/prompt) refuses, exit 3 naming each problem, a prompt with
     only lists references (References, Links, Related, See also, Changelog), in
     the list right under a bold line that says the same, or in a code fence;
     one whose copy in the tree the same sentence names as the copy (URL, copied
-    to PATH in backticks; not a folder the work goes in); and one to a file of
-    the item's repo that the tree holds;
+    to PATH in backticks; not a folder the work goes in, or where a copy is
+    still to be made); and one to a file of the item's repo that the tree holds;
   - a placeholder (<text>, other than the one Ran in session placeholder);
   - an absolute path outside the child's roots (DIR; with --sandbox reviewer
     also DIR's parent, the handed set), a relative path that leaves them, or a
