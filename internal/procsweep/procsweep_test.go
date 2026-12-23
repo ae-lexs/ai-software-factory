@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -312,7 +313,10 @@ func TestSweepSkips(t *testing.T) {
 
 // Fail closed (K1): a record folder that is missing or not a folder, a record
 // that is not a session id above 1 or not a regular file, or one older than
-// the launch is an error; the valid records are still swept.
+// the launch is an error; the valid records are still swept. A bad record that
+// looks like a session id is the orphan's id plus one, never a fixed number: a
+// fixed one is some run's orphan id, and then the bad record replaces the valid
+// one, or can't be made (#209).
 func TestSweepRefuses(t *testing.T) {
 	if _, err := NewTracker(filepath.Join(t.TempDir(), "none"), time.Now()).Sweep(t.Context(), syscall.SIGKILL); err == nil {
 		t.Error("a missing record folder swept nothing and no error")
@@ -324,35 +328,38 @@ func TestSweepRefuses(t *testing.T) {
 	if _, err := NewTracker(file, time.Now()).Sweep(t.Context(), syscall.SIGKILL); err == nil {
 		t.Error("a record folder that is a file: no error")
 	}
-	for _, c := range []struct{ name, entry, want string }{
-		{"not a number", "abc", "abc"},
-		{"negative", "-5", "-5"},
-		{"leading zero", "012", "012"},
-		{"session 1", "1", "1"},
-		{"session 0", "0", "0"},
-		{"a folder", "dir:4242", "4242"},
-		{"older than the launch", "old:4243", "4243"},
+	for _, c := range []struct{ name, entry string }{
+		{"not a number", "abc"},
+		{"negative", "-5"},
+		{"leading zero", "012"},
+		{"session 1", "1"},
+		{"session 0", "0"},
+		{"a folder", ""},
+		{"older than the launch", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			launched := time.Now().Add(-time.Second)
 			dir := t.TempDir()
 			sid, pid := orphan(t)
 			record(t, dir, sid, time.Now())
-			switch {
-			case strings.HasPrefix(c.entry, "dir:"):
-				if err := os.Mkdir(filepath.Join(dir, strings.TrimPrefix(c.entry, "dir:")), 0o700); err != nil {
+			entry := c.entry
+			switch c.name {
+			case "a folder":
+				entry = strconv.Itoa(sid + 1)
+				if err := os.Mkdir(filepath.Join(dir, entry), 0o700); err != nil {
 					t.Fatal(err)
 				}
-			case strings.HasPrefix(c.entry, "old:"):
-				record(t, dir, 4243, launched.Add(-time.Hour))
+			case "older than the launch":
+				entry = strconv.Itoa(sid + 1)
+				record(t, dir, sid+1, launched.Add(-time.Hour))
 			default:
-				if err := os.WriteFile(filepath.Join(dir, c.entry), nil, 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, entry), nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
 			_, err := NewTracker(dir, launched).Sweep(t.Context(), syscall.SIGKILL)
-			if err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Errorf("err %v, want one naming %q", err, c.want)
+			if want := fmt.Sprintf("the record %q", entry); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("err %v, want one naming %s", err, want)
 			}
 			if !waitGone(pid, 2*time.Second) {
 				t.Error("a bad record stopped the sweep of the valid ones")
