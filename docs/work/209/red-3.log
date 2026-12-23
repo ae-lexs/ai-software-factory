@@ -1,0 +1,11 @@
+# red: go test -run 'TestParseEtime|TestParsePS' ./internal/procsweep, golang:1.26.11 (pinned), on main c7290ec + the test rows only, 2026-12-23T19:05:29Z
+--- FAIL: TestParseEtime (0.00s)
+    procsweep_test.go:425: parseEtime("106751-23:47:17") = -2562047h47m16.709551616s, want an error
+    procsweep_test.go:425: parseEtime("106752-00:00:00") = -2562047h34m33.709551616s, want an error
+    procsweep_test.go:425: parseEtime("999999-23:59:59") = -1620477h52m49.54775808s, want an error
+--- FAIL: TestParsePS (0.00s)
+    procsweep_test.go:461: parsePS("  712 200000-00:00:00\n") = <nil>, want an error naming "200000-00:00:00"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/procsweep	0.002s
+FAIL
+exit=1
