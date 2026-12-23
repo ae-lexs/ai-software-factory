@@ -1,0 +1,32 @@
+# factory#209 PR 2, attempt 3: its tests on attempt 2's code (178def7)
+# Command: go test -count=1 -run Tracker ./internal/procsweep
+
+## macOS
+--- FAIL: TestTrackerReusedJustAfterItWasSeenEmpty (0.00s)
+    reuse_test.go:46: killed [4242 6000] of an unrelated session
+--- FAIL: TestTrackerReusedLeaderDatedEarlierLater (0.00s)
+    reuse_test.go:58: killed [4242] of an unrelated session
+--- FAIL: TestTrackerReusedLeaderDatedEarlierInTheSweep (0.00s)
+    reuse_test.go:74: killed [4242] of an unrelated session
+--- FAIL: TestTrackerReusedSoonAfterTheRecord (0.00s)
+    reuse_test.go:89: killed [4242 6000] of an unrelated session
+--- FAIL: TestTrackerReuseAtRandomTimes (0.00s)
+    reuse_test.go:133: run 1: killed [6000]; job ended 5.20, id reused 5.83, its leader left 6.12
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/procsweep
+FAIL
+
+## Linux (the pinned golang:1.26.11 image)
+--- FAIL: TestTrackerReusedJustAfterItWasSeenEmpty (0.00s)
+    reuse_test.go:46: killed [4242 6000] of an unrelated session
+--- FAIL: TestTrackerReusedLeaderDatedEarlierLater (0.00s)
+    reuse_test.go:58: killed [4242] of an unrelated session
+--- FAIL: TestTrackerReusedLeaderDatedEarlierInTheSweep (0.00s)
+    reuse_test.go:74: killed [4242] of an unrelated session
+--- FAIL: TestTrackerReusedSoonAfterTheRecord (0.00s)
+    reuse_test.go:89: killed [4242 6000] of an unrelated session
+--- FAIL: TestTrackerReuseAtRandomTimes (0.00s)
+    reuse_test.go:133: run 1: killed [6000]; job ended 5.20, id reused 5.83, its leader left 6.12
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/procsweep
+FAIL

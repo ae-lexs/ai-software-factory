@@ -13,7 +13,9 @@ import (
 	"time"
 )
 
-// fakeSys is a process table the test sets: pid -> (start, session).
+// fakeSys is a process table the test sets: pid -> (start, session). As ps
+// does, it gives a start by an age in whole seconds at now, so one process reads
+// up to a second later at one time than at another.
 type fakeSys struct {
 	now    time.Time
 	procs  map[int]fakeProc
@@ -40,7 +42,7 @@ func (f *fakeSys) sys() sys {
 			}
 			var ps []proc
 			for pid, p := range f.procs {
-				ps = append(ps, proc{pid, p.start})
+				ps = append(ps, proc{pid, f.now.Add(-f.now.Sub(p.start).Truncate(time.Second))})
 			}
 			return ps, nil
 		},
@@ -234,8 +236,7 @@ func TestTrackerSeen(t *testing.T) {
 
 // #209: a job left in the background forks its long-running process after its
 // command's shell, the session's leader, has exited and been seen gone. That
-// process is the child's, and the sweep stops it. The first read's clock is ten
-// seconds slow, so the fork is far past a span that ended there, with no wait.
+// process is the child's, and the sweep stops it.
 func TestTrackerLateFork(t *testing.T) {
 	launched := time.Now().Add(-time.Minute)
 	dir, files := t.TempDir(), t.TempDir()
@@ -243,9 +244,7 @@ func TestTrackerLateFork(t *testing.T) {
 	sid := session(t, "(while [ ! -e "+goFile+" ]; do sleep 0.05; done; sleep 30 & echo $! > "+pidFile+".tmp; mv "+pidFile+".tmp "+pidFile+") >/dev/null 2>&1 </dev/null &")
 	record(t, dir, sid, time.Now().Add(-10*time.Second))
 	tr := NewTracker(dir, launched)
-	tr.sys.now = func() time.Time { return time.Now().Add(-10 * time.Second) }
 	observe(t, tr)
-	tr.sys.now = time.Now
 	if err := os.WriteFile(goFile, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
