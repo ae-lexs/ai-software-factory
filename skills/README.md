@@ -13,4 +13,6 @@ A repo's work loads the skills its `standards:` block lists (`skills`, read with
 
 **Evals** (#84). Each skill has `evals/`: cases with fixed inputs and the IDs an agent must report for each (`expect.txt`), the task, a bar (`bar.txt`), and the recorded result (`result.txt`). `factory skill-eval run skills/<name> -- AGENT...` runs them with a model and judges by exact match; `factory skill-eval check`, run by `go test ./internal/skilleval` in CI, fails a skill that changed since its result was recorded or misses its bar. A skill with no cases yet has `evals/NONE`, one line: the issue that adds them, or the reason it has none. Today all four have `NONE`; the Go skill's cases are #150's. `factory skill-eval --help` gives the format.
 
+**A case never gives its answer away.** The model sees an input file's name and text, so the files are named `case-01.go`, `case-02.go` and so on, and `factory skill-eval` refuses any other name. Which ones are good or bad is only in `expect.txt`, which never goes in the prompt. Two things no check sees, so the author and the review do: the numbers are in shuffled order, and no comment or name in a file hints at the answer.
+
 Planned: the communication skill (factory#14).

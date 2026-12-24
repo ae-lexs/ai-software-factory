@@ -6,7 +6,8 @@
 //
 //	task.txt         what the agent is asked of each input file
 //	bar.txt          "recall <0..1>" and "false-flags <n>", one a line
-//	<case>/          one folder a case: expect.txt and its input files
+//	<case>/          one folder a case: its input files, case-<nn>.<ext>, and
+//	                 expect.txt, the labels, which never go in the prompt
 //	result.txt       written by Run, never by hand
 //	NONE             in place of all of it: one line, the issue that will add
 //	                 the skill's evals or the reason it has none
@@ -72,7 +73,14 @@ The format of SKILL_DIR/evals/:
   bar.txt      two lines: "recall <0..1>" and "false-flags <n>"
   <case>/      a folder a case: expect.txt and one or more input files.
                expect.txt has one line an input file, "<file>: <ID> [<ID>...]"
-               or "<file>: none", and no other line
+               or "<file>: none", and no other line. Only expect.txt says what
+               a file is expected to give; it and the folder's name never go
+               in the prompt. An input file is named case-<nn>.<ext>
+               (case-01.go), any other name is refused, as the name does go in
+               the prompt. Not checked, so for the author and the review:
+               number the files in shuffled order, so that a number says
+               nothing about the answer, and leave no comment or name in a
+               file that hints at it
   result.txt   written by run; the fingerprint is SHA-256 over SKILL.md and
                every file under evals/ but result.txt
 
@@ -125,6 +133,10 @@ type evals struct {
 const resultFile = "result.txt"
 
 var idRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// inputRE is an input file's name. The name goes into the prompt, so it can't
+// say whether the file is a good or a bad example.
+var inputRE = regexp.MustCompile(`^case-[0-9]{2,}\.[A-Za-z0-9]+$`)
 
 // Fingerprint is SHA-256 over the skill's SKILL.md and every file under
 // evals/ but result.txt, in path order, each after its path and its length.
@@ -229,8 +241,8 @@ func readBar(p string) (bar, error) {
 	return b, nil
 }
 
-// readCase reads one case folder: every input file has exactly one line of
-// expect.txt, and every line names an input file.
+// readCase reads one case folder: every input file has a neutral name and
+// exactly one line of expect.txt, and every line names an input file.
 func readCase(ev, c string) ([]input, []string) {
 	dir := filepath.Join(ev, c)
 	where := "evals/" + c + "/expect.txt"
@@ -242,10 +254,12 @@ func readCase(ev, c string) ([]input, []string) {
 	for _, d := range ents {
 		switch {
 		case d.Name() == "expect.txt":
-		case d.Type().IsRegular():
-			files = append(files, d.Name())
-		default:
+		case !d.Type().IsRegular():
 			return nil, []string{"evals/" + c + "/" + d.Name() + ": not a regular file"}
+		case !inputRE.MatchString(d.Name()):
+			return nil, []string{"evals/" + c + "/" + d.Name() + ": an input file is named case-<nn>.<ext>, as the model sees the name"}
+		default:
+			files = append(files, d.Name())
 		}
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "expect.txt")) //nolint:gosec // G304: the skill's own file
