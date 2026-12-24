@@ -2,144 +2,185 @@
 type: review
 schema_version: 1
 work_item: ae-lexs/ai-software-factory#84
-created: 2026-12-23
-attempt: 1
+created: 2026-12-24
+attempt: 2
 verdict: fail
 safety: []
 findings:
-  - {id: F1, severity: important, kind: fail-open, status: open}
-  - {id: F2, severity: important, kind: other, status: open}
-  - {id: F3, severity: important, kind: other, status: open}
-  - {id: F4, severity: important, kind: docs-code-mismatch, status: open}
-  - {id: F5, severity: important, kind: other, status: open}
+  - {id: F1, severity: important, kind: fail-open, status: fixed}
+  - {id: F2, severity: important, kind: other, status: fixed}
+  - {id: F3, severity: important, kind: other, status: fixed}
+  - {id: F4, severity: important, kind: docs-code-mismatch, status: fixed}
+  - {id: F5, severity: important, kind: other, status: fixed}
   - {id: F6, severity: nice-to-have, kind: claim-without-proof, status: open}
   - {id: F7, severity: nice-to-have, kind: test-gap, status: open}
   - {id: F8, severity: nice-to-have, kind: other, status: open}
   - {id: F9, severity: nice-to-have, kind: other, status: open}
   - {id: F10, severity: nice-to-have, kind: other, status: open}
-  - {id: F11, severity: nice-to-have, kind: other, status: open}
-  - {id: F12, severity: nice-to-have, kind: docs-code-mismatch, status: open}
+  - {id: F11, severity: nice-to-have, kind: other, status: fixed}
+  - {id: F12, severity: nice-to-have, kind: docs-code-mismatch, status: fixed}
+  - {id: N1, severity: important, kind: other, status: open}
+  - {id: N2, severity: important, kind: test-gap, status: open}
+  - {id: N3, severity: nice-to-have, kind: other, status: open}
+  - {id: N4, severity: nice-to-have, kind: other, status: open}
+  - {id: N5, severity: nice-to-have, kind: other, status: open}
+  - {id: N6, severity: nice-to-have, kind: other, status: open}
+  - {id: N7, severity: nice-to-have, kind: claim-without-proof, status: open}
 ---
 
 # Work item 84: review against the ticket
 
-**Spec source:** issue #84, the spec comment as handed in `spec.md`. **Diff:** PR #240, `origin/main...ef8e0dd5e6a7c96d1c1fc51555f80c02c8b83b96`.
-**Reviewer:** fresh-context reviewer child, 2026-12-23. Context: the handed set only (`spec.md`, `pr-body.md`, `diff.patch`, `head/`, `checks/`; `earlier/` is empty). **Attempt:** 1
+**Spec source:** issue #84, the spec comment and the spec addition of 2026-12-24, as handed in `spec.md`. **Diff:** PR #240, `origin/main...0c58eebb27a34be97b43a7f051d376dba6a3b38e`.
+**Reviewer:** fresh-context reviewer child, 2026-12-24. Context: the handed set only (`spec.md`, `pr-body.md`, `diff.patch`, `head/`, `earlier/review-1.md`, `checks/`). **Attempt:** 2
 
 Threat class: `mistakes`.
+
+**In short:** review 1's five important findings are fixed, and the case-naming rule is enforced in `run` and `check`. Two important findings are open, neither a safety finding: the `--without-skill` baseline measures nothing unless `task.txt` lists the IDs (N1), and no test covers the recall bar (N2).
 
 ## Step zero: grade the spec
 
 | Check | Result |
 |---|---|
-| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Yes. Problem, the constraint that shapes the design (the context), Proposed solution 1-6, Decision, Test plan, Measurement plan, Definition of done. |
-| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | Scope and lane are cited. Three rows are marked **design choice, recorded for the orchestrator** (exact-match judging; the model run off CI with the check in the `go` job; `evals/NONE` for skills with no cases). Nothing is left as needs-human-approval, but those three are not yet confirmed by anyone. |
-| Definition of done: each item tagged and naming an artifact; Documents row present | Yes. Items 1-4 each name an artifact; item 4 is the Documents row (`skills/README.md`, `docs/ADOPTING.md` §9, `stages/execute.md` Skills, `factory skill-eval --help`). |
+| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Yes, plus the dated addition on case names. |
+| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | As in review 1: three rows are marked "design choice, recorded for the orchestrator". The case-name rule is the orchestrator's, dated and linked. |
+| Definition of done: each item tagged and naming an artifact; Documents row present | Yes, items 1-4; item 4 is the Documents row. |
 
-**Grade:** usable with the gaps below. (a) The spec was edited after execute, and the edit is marked inline: Proposed solution 1 says "Execute dropped a bare one-line form". (b) The prompt the spec asks for includes "the file's name", and #79's case names are `bad.go` and `good.go`, so the name gives the model the label (F11). (c) The answer format sets no rule for anything after the ID on a `FINDING:` line, and no rule for a line that looks like a finding but isn't in the exact form (F1, F2).
+**Grade:** usable with one gap. Proposed solution 3 compares runs with and without the skill, but doesn't say how a model that never saw the skill can know its IDs (N1).
 
 ## Diff stat
 
-12 files (`diff.patch`).
+15 files (`diff.patch`).
 
 | Area | Files | Inside the predicted set? |
 |---|---|---|
-| Runner and check | `internal/skilleval/skilleval.go`, `internal/skilleval/skilleval_test.go` | yes (DoD 1) |
+| Runner, check, tests | `internal/skilleval/skilleval.go`, `internal/skilleval/skilleval_test.go` | yes (DoD 1, 2) |
 | CLI | `cmd/factory/main.go` | yes (DoD 1) |
-| Pin | `factory.yaml` (0.33.0 to 0.34.0) | yes (CONTRIBUTING: a Go change bumps the pin) |
 | `NONE` files | `skills/{factory-new,factory-run,go,repo-standards}/evals/NONE` | yes (DoD 3) |
 | Documents | `skills/README.md`, `docs/ADOPTING.md`, `stages/execute.md` | yes (DoD 4) |
-| Red proof | `docs/work/84/red-1.log` | yes |
+| Pin | `factory.yaml` (0.33.2 to 0.34.0) | yes |
+| Records | `docs/work/84/red-1.log`, `red-2.log`, `red-3.log`, `review.md` (review 1) | yes |
 
 ## Red-first proof
 
+The handed set has no git history, so the order of the commits rests on the PR body and the log headers.
+
 | Red commit | Failing output | Precedes the first implementation commit? |
 |---|---|---|
-| `9a214ce` | `docs/work/84/red-1.log`: all 9 top-level tests fail against stubs that return "skilleval: not built", on `main` c7290ec with the pinned golang:1.26.11 | yes, by the PR body and the log header. The handed set has no git history, so the order is not checked here. See F6: the log leaves out the subtest lines, and the test file grew by 25 lines after the red run. |
+| `7dc9eb6` | `docs/work/84/red-1.log`: all 9 tests fail against stubs (F6 still applies) | yes, by the log header |
+| `6260952` | `docs/work/84/red-2.log`: ten malformed answers misread, `NotEvaluated` not built, a nil clock panics | yes, by the log header |
+| `1e22155` | `docs/work/84/red-3.log`: `run` and `check` accept seven names that aren't neutral | yes, by the log header |
+
+## Review 1's findings on this head
+
+| # | On this head | Evidence |
+|---|---|---|
+| F1 | **fixed** | All six forms probed again (`- FINDING: G-1`, bold, backticks, `Finding:`, no space, an error message with exit 0): each gives no verdict and fails the run. Also no verdict: `FINDING:` with the ID on the next line, two spaces or a tab, `[G-1]`, `<none>`, `FINDINGS: none`, a lone carriage return between two findings, `none` together with an ID. Left by design: prose that names a rule without the word FINDING, followed by `FINDING: none`, reads as none. |
+| F2 | **fixed** | The three forms probed again (`G-1: reason`, `G-1 - reason`, `G-1, line 3`): no verdict. The prompt and `--help` now say one ID and nothing else on the line. A narrower rest of the same kind is N3. |
+| F3 | **fixed** | `factory skill-eval check` prints `not evaluated (evals/NONE): factory-new, factory-run, go, repo-standards`; `TestNotEvaluatedIsNamed`. |
+| F4 | **fixed** | `stages/execute.md` limits the rule to a skill with cases and says a `NONE` skill passes and `run` refuses it with exit 2. Probed: `run skills/go -- true` exits 2. |
+| F5 | **fixed** | A nil `Now` is `time.Now` (`skilleval.go:365-368`); `TestRunWithoutAClock`. |
+| F6 | open | `red-1.log` is unchanged, `TestCheckRefuses` still has no subtest lines, and the PR body doesn't note it. |
+| F7 | open | Still no fixture for a missing `bar.txt` or `expect.txt`, an empty file, or an unreadable `NONE`, and no CLI test in `cmd/factory`. |
+| F8 | open | Probed: a run with a cancelled context reports `past the 5m0s limit` for each file and replaces a passing `result.txt` with a failing one. |
+| F9 | open, half fixed | An input file with a space is now refused. A case **folder** with a space still passes `run` and is refused by `check` (`can't read the line "case g 1/case-01.go ..."`). A `.DS_Store` still stops `run`, now with a clear message. |
+| F10 | open | Probed: `--api-key sk-xyz` in the agent command is written to `result.txt`, and no document warns of it. |
+| F11 | **fixed** | The case-naming rule, below. |
+| F12 | **fixed** | The PR body lists four changes from the spec, the command form and `--limit` included. |
+
+## The case-naming rule, and whether an eval in this format is valid
+
+| Rule | Result |
+|---|---|
+| 1. Neutral names, refused in `run` and in `check` | holds: both go through `load` and `readCase` (`inputRE`, `skilleval.go:139,259`); `TestCaseNamesAreNeutral`. The extension is free text (N4). |
+| 2. The label is only in `expect.txt`; it and the folder's name never go in the prompt | holds: the prompt is `SKILL.md`, `task.txt`, the file's base name and its text (`skilleval.go:352,377-384`), confirmed by capturing it; `TestThePromptHoldsNoLabel`. |
+| 3. Shuffled order, stated for authors | holds: `--help` and `skills/README.md`. Each file is a separate agent call, so the model never sees the order. |
+| 4. No hinting comment or name, stated for authors | holds: same two places. |
+
+**Other ways an answer could reach the model.** The working folder is empty and its name is neutral. The agent isn't isolated from the rest of the machine (N5).
+
+**Is an eval in this format a valid measurement?**
+
+- **With the skill: yes**, for an agent with no file access, if the author follows rules 3 and 4. The prompt gives no answer away, and an unreadable answer never passes.
+- **With against without the skill: no, not as documented.** The baseline prompt never names an ID, so its recall is about 0 whatever the model can see (N1). It becomes valid once `task.txt` lists the allowed IDs, and the baseline runs without the user's own skills and instructions (N5).
 
 ## Claims checked against the diff
 
-| Ticket claim | Where it holds | Result |
+| Claim | Where it holds | Result |
 |---|---|---|
-| Format: `task.txt`, `bar.txt`, `<case>/` with `expect.txt` and input files, `result.txt`, or `NONE` alone; plain text, no YAML | `skilleval.go` `load`, `readBar`, `readCase`, `checkOne` | holds |
-| `expect.txt`: one line per input file, `<file>: <ID>...` or `<file>: none`, no other line | `readCase` (each line, each file has a line, no duplicates, no unknown file) | holds |
-| Judged only by lines that start `FINDING: `, exactly the expected set | `ask` lines 393-406, `Run` line 336 | holds as written, but plausible honest answers are misread (F1, F2) |
-| Recall is the share of expected IDs; a false flag is any unexpected reported ID, `none` cases included | `Result.score` | holds |
-| A CMD that fails, times out or prints nothing gives no verdict and fails the run, never skipped (K1) | `ask` lines 385-392; `score` (`verdicts`) | holds (`TestRunNoVerdictFails`; probe: an agent past a 300 ms limit with a grandchild holding stdout returns after limit + `WaitDelay`, 2.6 s for two files) |
-| No shell, prompt on stdin, empty temporary folder, default 300 s per file | `ask` (`exec.CommandContext`, `cmd.Dir = tmp`, `cmd.Stdin`); `main.go` `--limit` default 300 | holds |
-| `--without-skill` leaves the skill out and writes no `result.txt`, prints the table | `Run` lines 320-345 | holds (`TestRunWithoutTheSkill`) |
-| `result.txt`: fingerprint, agent command, time, one line per file, totals, verdict | `Run` lines 346-352 | holds |
-| Fingerprint: SHA-256 over `SKILL.md` and every file under `evals/` but `result.txt`, path order, each after its path and length; a link is an error | `Fingerprint` | holds (`TestFingerprint`; the path/length framing makes it unambiguous) |
-| `check` requires `NONE` or a current, passing `result.txt`; anything missing, unreadable or another shape refuses and names the skill and the file | `Check`, `checkOne`, `readResult` | holds. Probed: missing `bar.txt`, missing `expect.txt` and an empty `result.txt` each refuse with their own message. A hand-edited `got` that contradicts `pass` refuses. The verdict is recomputed against the current bar. |
-| `NONE`: "the check accepts it, and names the skill as not evaluated" | `checkOne` returns nil; `main.go:381` prints `skill-eval: every skill passes` | **does not hold** (F3) |
-| The check runs in the required `go` check and in `gate-check.sh`, with no new job | `TestTheRepoSkills` (`Check("../../skills")`); `Makefile` `go-test` runs `go test -race ./...`; `.github/workflows/ci.yaml` job `go` runs `make go`; gate log `targets: install test lint go scan`, `ok .../internal/skilleval` | holds |
-| `factory skill-eval run SKILL --agent CMD [--without-skill]` | `main.go` `skillEval`: `run SKILL_DIR [--without-skill] [--limit SECONDS] -- AGENT...` | changed while building; the PR body lists it in Summary but not among the "two details changed" (F12). The parsing is right. Probed with the built binary: no `--`, a bare `--`, `--limit 0`, a non-flag before `--`, `check --root` with no value, and `check extra` each exit 2 with the usage; `-- sh -c ...` runs. |
-| `evals/NONE` for the four skills; `go` names #150 | `skills/*/evals/NONE` | holds |
-| A changed skill fails CI (DoD 2) | `TestCheckFailsAChangedSkill` (fixture: pass, edit `SKILL.md`, fail, run, pass, edit a case, fail) | holds for a fixture. With all four real skills on `NONE`, no real skill change fails CI today: this is the spec's recorded design choice, not a defect, but see F4. |
+| Judged only by exact `FINDING:` lines; any other line with the word, or none at all, is no verdict | `read`, `findingRE` | holds, but `None`, `NONE` and `none.` count as IDs (N3) |
+| No shell, empty temporary folder, prompt on stdin, limit per file | `ask` | holds |
+| Recall, false flags and a verdict against `bar.txt` | `score` | holds in the code; the recall bar is untested (N2) |
+| `--without-skill` leaves the skill out and writes nothing | `Run`; `TestRunWithoutTheSkill` | holds |
+| "that is the baseline #150 measures against" | `prompt` | **does not hold as documented** (N1) |
+| `check` fails a changed skill, a missed bar, a result that doesn't match its cases, or neither evals nor `NONE` | `checkOne`; `TestCheckFailsAChangedSkill`, `TestCheckRefuses` | holds |
+| Runs in the required `go` check, with no new job | `TestTheRepoSkills`; `Makefile` `go-test`; gate log `ok .../internal/skilleval` | holds |
+| "ten malformed answers each read as a clean file" | `red-2.log` | **does not hold**: six did, four were read as IDs (N7) |
+| `run` and `check` accepted `bad.go`, `case-02-bad.go` and five more | `red-3.log` | holds (seven names) |
+| The gate and macOS pass on the head | gate log `gate-check: PASS`; native log `native-macos: PASS`, both on `0c58eeb` | holds |
+| The CI checks | `merge-checks-0c58eeb.log`: 5 passed, `test-macos` still queued | the merge waits for `test-macos` |
+| The live run in the PR body | `live-3.log` | the same text; the shown folder is shortened from the script's |
+| `--help` against the code | `Help`; probed exit codes 0, 1 and 2 | matches, N1 and N3 aside |
 
 ## Definition of done (pre-merge items)
 
 | # | Item | Evidence | Met? |
 |---|---|---|---|
-| 1 | Format, runner and check, with the tests above red first | `internal/skilleval`, `cmd/factory/main.go`; `red-1.log` | partly. The code is there; F6 and F7 cover the red proof and the test plan. |
-| 2 | A changed skill fails CI (fixture, in the `go` job) | `TestCheckFailsAChangedSkill`; gate log line `ok .../internal/skilleval` | yes |
-| 3 | `evals/NONE` for each current skill | four `NONE` files | yes |
-| D | Documents: `skills/README.md`, `docs/ADOPTING.md` §9, `stages/execute.md` Skills, `factory skill-eval --help` | All four are in the diff. README, ADOPTING and `--help` match the code. `stages/execute.md` contradicts it for skills with `NONE` (F4). | no (F4) |
+| 1 | Format, runner and check, with the test plan's tests red first | `internal/skilleval`, `cmd/factory/main.go`; focused tests pass here | partly: "a result below the bar" and "a missing ID lowers recall" aren't tested (N2) |
+| 2 | A changed skill fails CI (fixture, in the `go` job) | `TestCheckFailsAChangedSkill` | yes |
+| 3 | `evals/NONE` for each current skill | four files | yes |
+| D | Documents: `skills/README.md`, `docs/ADOPTING.md` §9, `stages/execute.md` Skills, `factory skill-eval --help` | all in the diff and matching the code; what they leave out is N1, N5 and N6 | yes |
 
 ## Lenses
 
 | Lens | Hit? | Where |
 |---|---|---|
 | L1 Generic equality on crypto key types | no | no key types in the diff |
-| L2 A PR claim without a link to its source | no | The gate, macOS and live-run claims carry `(no link: ...)` reasons a reader can judge; the red commit, red log, green commit and spec are linked. One claim is inaccurate rather than unlinked (F12). `scripts/public-artifact-check.sh` with `deny.txt` on `pr-body.md`: clean. |
-| L3 Reading outside the handed set | no | see Read scope |
-| L4 Go that breaks a rule of the Go skill | yes | `internal/skilleval/skilleval.go:82-87,347`: G-PHIL-3 (F5). Checked with no hit: G-CTX-2 (`defer cancel()` right after `WithTimeout`, line 371-372); G-TEST-3 (the clock is injected as `Opts.Now`); G-ERR-4 (`%w` in `Check` follows the repo's own use, 167 non-test sites); G-TEST-2 (the timeout test bounds a wait, no `time.Sleep`). |
+| L2 A PR claim without a link to its source | no | claims carry a link, a commit or a `(no link: ...)` reason. One linked claim is inaccurate (N7). `scripts/public-artifact-check.sh` with the deny file is clean on `pr-body.md`. |
+| L3 Reading outside the handed set | no | Read scope |
+| L4 Go that breaks a rule of the Go skill | no | G-PHIL-3 is fixed (F5). Also walked: G-CTX-2, G-ERR-3, G-ERR-4, G-TEST-2, G-TEST-3, G-TEST-4, G-CONC-1. |
 
-ADR amendments: the diff touches no file under `docs/adr/`. `scripts/adr-amendment-check.sh` needs git history, which the handed set doesn't have, so it was not run.
+ADR amendments: no file under `docs/adr/` is in the diff. `scripts/adr-amendment-check.sh` needs git history, so it was not run.
 
 ## Findings
 
+F6 to F10 are in the table above. New on this head:
+
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | important | fail-open | `run` records a pass for a `none` file the agent flagged, whenever the flag isn't in the exact form `FINDING: <ID>` at the start of the trimmed line. Six instances, each probed with a stub that says `FINDING: G-1` on `bad.go` and the line shown on `good.go`; every one recorded `good.go ... got none pass`, `false-flags 0`, `verdict pass`: (1) `- FINDING: G-1` (a list item); (2) `**FINDING:** G-1`; (3) `` `FINDING: G-1` ``; (4) `Finding: G-1`; (5) `FINDING:G-1`; (6) an error printed on stdout with exit 0 (`Error: rate limited`), which counts as an answer of "none". So a false flag, the measure #150 needs, is lost, and a broken agent passes every `none` case. | `skilleval.go:390-404` (`CutPrefix(TrimSpace(l), "FINDING: ")`; only an all-blank stdout is no verdict); probe `out/head/internal/skilleval/probe_test.go` `TestProbeDecoratedFalseFlag` | Back to execute. A line that holds `FINDING` (any case) but isn't in the exact form should be a no-verdict (K1: an unexpected shape refuses), not ignored. |
-| F2 | important | other | Text after the ID on a `FINDING:` line is read as more IDs, and an ID with punctuation attached is dropped. The prompt (`skilleval.go:360`) doesn't say the line holds nothing else, so a correct answer with a reason misjudges. Three instances, probed: (1) `FINDING: G-1: the function is named Bad` gives `got Bad,function,is,named,the`, recall 0, 5 false flags (`G-1:` fails `idRE`); (2) `FINDING: G-1 - the function is named Bad` gives `G-1` plus 5 false flags; (3) `FINDING: G-1, line 3` gives `got 3,line`, recall 0, 2 false flags. | `skilleval.go:398-402` (`strings.Fields(rest)`, each token that matches `idRE` is an ID); probe `TestProbeReasonAfterID` | Back to execute. Read one ID per line (the first token, trailing `:`/`,`/`.` trimmed), or refuse the line as above, and say the rule in the prompt and in `--help`. |
-| F3 | important | other | The spec's `NONE` rule is not kept: "The check accepts it, and names the skill as not evaluated" (Proposed solution 1). `check` returns nil for a `NONE` skill and the command prints `skill-eval: every skill passes`, so today all four skills, none with cases, read as passing. The PR body doesn't list this as a change. | `skilleval.go:500-509`; `main.go:377-382`; `checks/live-1.log` last block (`check` on the repo's skills: "every skill passes") | Back to execute: print each `NONE` skill and its line, for example `go: not evaluated (#150: ...)`. |
-| F4 | important | docs-code-mismatch | `stages/execute.md` Skills says "a diff that changes `skills/<name>/SKILL.md` or its `evals/` fails the `go` check until `factory skill-eval run skills/<name> -- AGENT...` records a passing `evals/result.txt`". All four skills have `evals/NONE`, so a change to any of their `SKILL.md` files does not fail the check, and following the line fails: `factory skill-eval run skills/go -- true` exits 2 with `evals/task.txt: no such file or directory`, `evals/bar.txt: ...`, `evals/NONE: not a file of the format`. The next sentence ("A skill with `evals/NONE` has no cases yet") doesn't say that such a skill passes unchanged or that `run` refuses it. | `head/stages/execute.md` Skills, third bullet; probe with the built binary | Back to execute: say that the rule applies to a skill with cases, and that a skill with `NONE` passes the check whatever its `SKILL.md` says. |
-| F5 | important | other | L4, **G-PHIL-3** (invariant: make the zero value useful, or at least safe). `Opts` has no constructor, and its doc doesn't say `Now` is required. `Limit` falls back to 300 s when zero, but a nil `Now` panics at `o.Now()` after every agent has run, so the run's work is lost and no `result.txt` is written. Probe: `Run(ctx, dir, Opts{Agent: agent}, ...)` panics with a nil pointer dereference. There is no `// go-skill:` departure line. `internal/mutationreport` documents its `Opts` and gives a constructor (`New`). | `skilleval.go:80-87,347`; probe `TestProbeNilNow` | Back to execute: default `Now` to `time.Now` as `Limit` defaults, or document it and add a constructor (G-PHIL-4). |
-| F6 | nice-to-have | claim-without-proof | The red log doesn't show the tests as they merge. (a) `TestCheckRefuses` has no subtest lines; `go test` prints each failed subtest, so the log was trimmed. (b) Its line numbers for the later tests are 25 lower than the head's (`TestCheckReadsNONE` 237/243 against 262/268, `TestFingerprint` 254 against 280, `TestTheRepoSkills` 269 against 294), while the earlier ones match (62, 83, 109, 135, 159). So about 25 lines were added between line 159 and `TestCheckReadsNONE` after the red run, and those cases were never shown red. | `head/docs/work/84/red-1.log`; `head/internal/skilleval/skilleval_test.go` | Note the trim and the added lines in the PR body, or re-run red on the final tests. |
-| F7 | nice-to-have | test-gap | Fixtures that the spec's test plan and K1's test column name are missing: a missing `bar.txt`, a missing `expect.txt`, an empty `task.txt`, `expect.txt` or `result.txt`, an unparseable `case` line, an unreadable file, and an unreadable `NONE`. There is also no CLI test of `factory skill-eval`'s argument parsing or exit codes (`cmd/factory` has none). Probed here: the missing and empty cases refuse correctly, so this is a gap in the tests, not in the behaviour. | `skilleval_test.go` `TestCheckRefuses`; probe `TestProbeMissingBarExpect`; `cmd/factory/*_test.go` | Add the fixtures. |
-| F8 | nice-to-have | other | An interrupted run (Ctrl-C or SIGTERM cancels the context from `signal.NotifyContext`) goes on through every remaining file. Each one is reported as `past the 300s limit`, which is wrong, and the run then overwrites a passing `result.txt` with `verdict fail`. Probe: a passing result, then `Run` with a cancelled context, rewrote `result.txt` with two `no verdict: past the 20s limit` lines. Git keeps the old file, so nothing is lost for good. | `skilleval.go:329-352,386-387`; `main.go:110`; probe `TestProbeCancelOverwrites` | Stop on the parent context's cancellation and write nothing. |
-| F9 | nice-to-have | other | `run` accepts names that `check` can never read, and refuses an ordinary stray file. (1) A case folder or input file whose name has a space: `run` passes and writes the result, but `check` refuses `can't read the line "case my case/bad.go ..."` because `caseRE` is `\S+`. (2) A `.DS_Store` (macOS Finder) in a case folder is taken as an input file, so `run` refuses `no line for .DS_Store`. | `skilleval.go:241-242,551`; probes `TestProbeSpaceName`, `TestProbeDSStore` | Refuse names with whitespace in `load`, with their own message; decide on dotfiles. |
-| F10 | nice-to-have | other | `result.txt` records the agent's whole argv (`agent <args...>`), and that file is committed to a public repo. A key passed as an argument (`--api-key ...`) ends up in it, and neither `--help` nor `skills/README.md` warns about this. Not counted as a safety finding: the secret gets there only if the person puts it in argv, and the gate's `scan` target (gitleaks) runs over the tree. A newline in an argument also adds lines to `result.txt`, and these fail closed. | `skilleval.go:347` | Say so in `--help`, or record only `argv[0]`. |
-| F11 | nice-to-have | other | The prompt gives the input file's name, and #79's cases are named `bad.go` and `good.go`. That tells the model which file is expected to break a rule, with or without the skill, and so biases #150's with/without comparison. The code follows the spec's text, so this is for the orchestrator before #150 adds cases. | `skilleval.go:334,360`; spec Proposed solution 1 and 3 | For the orchestrator: a neutral name in the prompt (for example `input.go`), or rename the cases. |
-| F12 | nice-to-have | docs-code-mismatch | The PR body says "Two details changed while building; both are listed under Summary". At least four things differ from the spec: (1) the bare one-line `expect.txt` form; (2) the empty folder; (3) the command form, `-- AGENT...` in place of `--agent CMD`, and the new `--limit` flag; (4) `NONE` skills not named by `check` (F3). | `pr-body.md` first line and "Changed from the spec"; `spec.md` Proposed solution 3; `main.go` `skillEval` | Fix the PR body (no new commit needed). |
+| N1 | important | other | The `--without-skill` baseline can't score. The IDs are defined only in `SKILL.md`, which that run leaves out, so a model that sees the mistake can't name its ID: recall is about 0 by construction, and "with against without" measures who was given the ID list. The spec's own `task.txt` text also says "with the skill" in a run that has none. `--help` ("the comparison #150 measures") and the PR body ("the baseline #150 measures against") present it as ready, and no document tells the author to list the IDs. The code follows the spec, so this is a spec gap too. | `skilleval.go:377-384`; probe: a `G-TEST-3` case with the spec's task text, `--without-skill`, prompts captured: no `G-` ID in them. `TestThePromptHoldsNoLabel` itself asserts that `G-1` is absent. | Say in `--help` and `skills/README.md` that `task.txt` must list the allowed IDs, each with a neutral name, and must not mention the skill. Settle it before #150 writes its cases. |
+| N2 | important | test-gap | No test covers the recall bar. With the recall comparison removed from `score`, the whole package still passes, so a skill that misses its mistakes could pass `run` and `check` unnoticed. Two tests meant to cover it stopped doing so in attempt 2, because their stub answers with no `FINDING` line, which is now no verdict: (1) `TestRunCountsMissesAndFalseFlags`, `never`, `echo "all fine"`; (2) `TestCheckRefuses`, `below the bar`, `echo ok`. The spec's test plan names both behaviours. | Mutation `verdicts && r.Recall >= b.recall` to `verdicts` in `skilleval.go:476`: `ok`. The same change to the false-flag bar, to the no-verdict rule and to the recall ratio each fails a test. | Make both stubs answer `FINDING: none`. |
+| N3 | nice-to-have | other | Near-forms of a right answer still read as an ID: `FINDING: None`, `FINDING: NONE`, `FINDING: none.`, `FINDING: nothing` (each a false flag on a clean file), and `FINDING: G-1.`, `FINDING: g-1`, `FINDING: G-` (each a miss and a false flag). It never turns a fail into a pass, and the table shows it (`expected none got None fail`), but it distorts the false-flag count. `expect.txt` accepts `None` as an ID the same way. | `idRE`, `skilleval.go:135,436,315`; probe: `None` on the clean file gives `false-flags 1` | Refuse "none" in any other case or with punctuation, and an ID that ends in punctuation. |
+| N4 | nice-to-have | other | The name pattern leaves the extension free, so it accepts `case-01.bad`, `case-01.good`, `case-01.violation` and `case-02.G1`; `run` and `check` both pass a skill with `case-02.bad`. It refuses some neutral names a skill may need: `case-01_test.go` (the Go skill has five testing rules), `case-01.d.ts`, `case-01.go.txt`. | `inputRE`, `skilleval.go:139`; probes on the pattern and end to end | Refuse a label as the extension, or require one extension across a skill's cases; decide on `_test.go` before #150. |
+| N5 | nice-to-have | other | Nothing says the agent must be isolated. It inherits the whole environment (`HOME`, and `FACTORY_CLONE`, the path of a clone that holds `expect.txt`), so an agent with file tools could read the labels. A model CLI may also load the user's own skills and instructions, which would put the skill back into a `--without-skill` run. | `ask`, `skilleval.go:400-405` (`cmd.Env` not set); probe: the agent saw `HOME` and `FACTORY_CLONE` | State it in `--help`: an agent with no tools and no user configuration. |
+| N6 | nice-to-have | other | Go cases named as documented break the repo's build. A folder with `case-01.go` and `case-02.go`, the bad and good version of one function, is a Go package under `skills/`, so `go build ./...` fails with `Expired redeclared in this block`. A folder whose name starts with `_` is skipped by the Go tool and accepted by `skill-eval`. | probe: `skills/go/evals/G-TEST-3/` fails `go build ./...`; `skills/go/evals/_G-TEST-3/` builds and runs | Document the `_` prefix for Go cases, before #150. It fails loudly, so nothing is lost. |
+| N7 | nice-to-have | claim-without-proof | The PR body says attempt 2's red log shows "ten malformed answers each read as a clean file". Six did (`Got:[] Pass:true`); the other four were read as IDs and failed. | `docs/work/84/red-2.log` | Fix the PR body (no commit needed). |
 
-No critical findings. Five important findings are open (F1 to F5). None is a safety finding: none can lose data, leak a secret (F10 is explained above), change repos or infrastructure, or get around a guard. **Never worse than `main`:** the command and the check are new, `main` has no skill evals, and no existing check is weakened.
+No critical findings. Two important findings are open (N1, N2).
+
+**Safety and landing.** None of the findings can lose data, leak a secret by itself, change repos or infrastructure, or get around a guard, so `safety` is `[]`. F10 stays as review 1 judged it: a secret gets there only if a person puts it in the agent command.
+
+**Never worse than `main`:** holds. `main` has no skill evals; the command and the check are new, and no existing check is weakened.
 
 ## Read scope
 
-| Source | Why read | Relied on (finding or verdict) |
-|---|---|---|
-| Only the handed set (`spec.md`, `pr-body.md`, `diff.patch`, `head/`, `checks/`, `deny.txt`) | the review | yes; every finding rests on it and on probes run on a copy of `head/` in `out/head/` |
-| Module downloads by `go build ./cmd/factory` (`mvdan.cc/sh/v3`, `go.yaml.in/yaml/v4`, pinned by `head/go.sum`) | building the binary for the CLI probes. This was network access the brief didn't intend; it read no content beyond the pinned modules. | no; only the CLI probes in the Claims table and F4 used the binary, and their results come from `head/cmd/factory/main.go` |
+Only the handed set. The probes ran on a copy of `head/` under `out/`, with a local Go toolchain and module cache the brief named, no network and stub agents only.
 
 ## Raise the bar (not blocking)
 
-- On a timeout, kill the agent's process group, not just its direct child. Today a grandchild that a real model CLI spawns outlives the run; `WaitDelay` only stops the run from hanging (`skilleval.go:378-383`).
-- Keep a short tail of the agent's stderr in the no-verdict reason. `cmd.Stderr` is nil, so "the agent failed: exit status 1" says nothing about why.
-- `check` could require the `agent` and `time` lines. Today a hand-written `result.txt` with only a fingerprint, case lines and `verdict pass` passes (probe `TestProbeMinimalResult`). A deterministic check can't prove a model ran, but it can refuse a file `run` would never write.
-- `Check` skips a skill folder that is a symlink (`d.IsDir()` is false for it), so a linked skill with no evals passes (probe `TestProbeSymlinkSkill`). This is out of the `mistakes` class (it needs a deliberate symlink) and goes to the follow-up if anywhere.
-- `--limit 9999999999` overflows `time.Duration` and silently falls back to 300 s. `recall NaN` in `bar.txt` is accepted, and every run then fails. Both fail closed, but both should be refused.
+- The word "finding" anywhere else in an answer ("No findings.") voids it, and one voided file fails the run. The Go skill's text uses the word on seven lines, so a model may well repeat it. A rarer marker, or one retry for an answer with no verdict, would save paid runs.
+- The fingerprint doesn't cover the prompt's wrapper or the judging rule, so a change to either leaves old results current.
+- `NotEvaluated` also names a folder that has `evals/NONE` but no `SKILL.md`, which `check` skips.
+- From review 1, still true: a timeout kills only the agent, not its children; the agent's stderr is dropped; `recall NaN` is accepted in `bar.txt` and then fails every run.
 
 ## Gate
 
 - [ ] `review.md` committed on the PR head
-- [ ] No open critical or important findings (F1 to F5 are open)
-- [ ] Every document in the definition of done updated and matching the code (F4)
-- [ ] Head still green after this commit: <check run link>
+- [ ] No open critical or important findings (N1 and N2 are open)
+- [x] Every document in the definition of done updated and matching the code
+- [ ] Head still green after this commit, `test-macos` included
 
 ## Changelog
 
 | Date | Change |
 |---|---|
-| 2026-12-23 | Review attempt 1 of PR #240 against #84. |
+| 2026-12-24 | Review attempt 2 of PR #240 against #84. |
