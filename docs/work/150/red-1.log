@@ -1,0 +1,14 @@
+# #150, red: the tests on da8eb07, where the Go skill has evals/NONE. 2026-12-24T23:19:29Z
+--- FAIL: TestGoCases (0.00s)
+    gocases_test.go:47: evals/task.txt: no such file or directory
+        evals/bar.txt: no such file or directory
+        evals/NONE: not a file of the format (task.txt, bar.txt or a case folder)
+        skill-labels/go/labels.txt: no such file or directory
+--- FAIL: TestGoCasesCompile (0.00s)
+    gocases_test.go:97: evals/task.txt: no such file or directory
+        evals/bar.txt: no such file or directory
+        evals/NONE: not a file of the format (task.txt, bar.txt or a case folder)
+        skill-labels/go/labels.txt: no such file or directory
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skilleval	0.251s
+FAIL
