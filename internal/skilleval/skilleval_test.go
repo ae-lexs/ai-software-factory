@@ -32,15 +32,15 @@ func write(t *testing.T, p, s string) {
 	}
 }
 
-// cases is a skill with one case folder: bad.go breaks G-1, good.go breaks
-// nothing (the Go skill's shape, #79 Proposed solution 7).
+// cases is a skill with one case folder: case-02.go breaks G-1, case-01.go
+// breaks nothing. Only expect.txt says which; the names don't (#84).
 func cases() map[string]string {
 	return map[string]string{
 		"task.txt":       "Review this file with the skill. Report each rule it breaks.\n",
 		"bar.txt":        "recall 0.9\nfalse-flags 0\n",
-		"g-1/bad.go":     "package x\n\nfunc Bad() {}\n",
-		"g-1/good.go":    "package x\n\nfunc Good() {}\n",
-		"g-1/expect.txt": "bad.go: G-1\ngood.go: none\n",
+		"g-1/case-02.go": "package x\n\nfunc Bad() {}\n",
+		"g-1/case-01.go": "package x\n\nfunc Good() {}\n",
+		"g-1/expect.txt": "case-01.go: none\ncase-02.go: G-1\n",
 	}
 }
 
@@ -68,7 +68,7 @@ func TestRunJudgesByExactIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no result.txt: %v", err)
 	}
-	for _, s := range []string{"case g-1/bad.go expected G-1 got G-1 pass", "case g-1/good.go expected none got none pass", "verdict pass"} {
+	for _, s := range []string{"case g-1/case-02.go expected G-1 got G-1 pass", "case g-1/case-01.go expected none got none pass", "verdict pass"} {
 		if !strings.Contains(string(b), s) {
 			t.Errorf("no %q in result.txt:\n%s", s, b)
 		}
@@ -141,7 +141,7 @@ func TestRunWithoutTheSkill(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "evals", "result.txt")); err == nil {
 		t.Error("a run without the skill wrote result.txt")
 	}
-	if !strings.Contains(out, "g-1/bad.go") {
+	if !strings.Contains(out, "g-1/case-02.go") {
 		t.Errorf("stdout:\n%s", out)
 	}
 	_, _, _ = run(t, dir, false, cmd)
@@ -172,7 +172,7 @@ func TestCheckFailsAChangedSkill(t *testing.T) {
 	if err := Check(root); err != nil {
 		t.Errorf("after the eval ran again: %v", err)
 	}
-	write(t, filepath.Join(dir, "evals", "g-1", "good.go"), "package x\n\nfunc Good() { _ = 1 }\n")
+	write(t, filepath.Join(dir, "evals", "g-1", "case-01.go"), "package x\n\nfunc Good() { _ = 1 }\n")
 	if err := Check(root); err == nil || !strings.Contains(err.Error(), "changed since its eval ran") {
 		t.Errorf("a changed case: %v", err)
 	}
@@ -215,18 +215,18 @@ func TestCheckRefuses(t *testing.T) {
 		"bad expect": {func(t *testing.T, dir string) {
 			t.Helper()
 
-			write(t, filepath.Join(dir, "evals", "g-1", "expect.txt"), "bad.go G-1\n")
+			write(t, filepath.Join(dir, "evals", "g-1", "expect.txt"), "case-02.go G-1\n")
 		}, "s: evals/g-1/expect.txt"},
 		"expect a file that isn't there": {func(t *testing.T, dir string) {
 			t.Helper()
 
-			write(t, filepath.Join(dir, "evals", "g-1", "expect.txt"), "bad.go: G-1\nugly.go: none\ngood.go: none\n")
-		}, "ugly.go"},
+			write(t, filepath.Join(dir, "evals", "g-1", "expect.txt"), "case-02.go: G-1\ncase-09.go: none\ncase-01.go: none\n")
+		}, "case-09.go"},
 		"an input file with no line": {func(t *testing.T, dir string) {
 			t.Helper()
 
-			write(t, filepath.Join(dir, "evals", "g-1", "extra.go"), "package x\n")
-		}, "extra.go"},
+			write(t, filepath.Join(dir, "evals", "g-1", "case-03.go"), "package x\n")
+		}, "case-03.go"},
 		"no task": {func(t *testing.T, dir string) {
 			t.Helper()
 			must(t, os.Remove(filepath.Join(dir, "evals", "task.txt")))
@@ -320,7 +320,7 @@ func TestRunReadsOnlyTheExactForm(t *testing.T) {
 		}
 		var c CaseResult
 		for _, x := range r.Cases {
-			if x.Name == "g-1/good.go" {
+			if x.Name == "g-1/case-01.go" {
 				c = x
 			}
 		}
@@ -359,5 +359,55 @@ func TestRunWithoutAClock(t *testing.T) {
 	r, err := Run(context.Background(), dir, Opts{Agent: agent}, &out)
 	if err != nil || !r.Pass {
 		t.Errorf("Run with no Now: %+v, %v", r, err)
+	}
+}
+
+// An input file's name goes into the prompt, so it can't say what the file is
+// for: only case-<nn>.<ext> is read, by run and by check (#84, the
+// orchestrator's rule of 2026-12-24).
+func TestCaseNamesAreNeutral(t *testing.T) {
+	for _, name := range []string{"bad.go", "good.go", "case-1.go", "case-02-bad.go", "case-02.bad.go", "case-02", "Case-02.go"} {
+		root := t.TempDir()
+		files := cases()
+		files["g-1/"+name] = files["g-1/case-02.go"]
+		delete(files, "g-1/case-02.go")
+		files["g-1/expect.txt"] = "case-01.go: none\n" + name + ": G-1\n"
+		dir := skill(t, root, "s", files)
+		want := "evals/g-1/" + name + ": an input file is named case-<nn>.<ext>"
+		if _, _, err := run(t, dir, false, agent); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("run with %s: %v, want %q", name, err, want)
+		}
+		if err := Check(root); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("check with %s: %v, want %q", name, err, want)
+		}
+	}
+}
+
+// The model gets the file's own name and text, never its folder's name, its
+// label or another case (#84).
+func TestThePromptHoldsNoLabel(t *testing.T) {
+	files := cases()
+	for _, f := range []string{"case-01.go", "case-02.go", "expect.txt"} {
+		files["label-g-1/"+f] = files["g-1/"+f]
+		delete(files, "g-1/"+f)
+	}
+	dir := skill(t, t.TempDir(), "s", files)
+	saw := filepath.Join(t.TempDir(), "prompts")
+	if _, _, err := run(t, dir, true, []string{"sh", "-c", `cat >> "$0"; echo "=====" >> "$0"; echo "FINDING: none"`, saw}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(saw) //nolint:gosec // G304: the test's own temp folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"label-g-1", "expect", "G-1"} {
+		if strings.Contains(string(b), s) {
+			t.Errorf("%q in the prompts:\n%s", s, b)
+		}
+	}
+	for i, one := range strings.Split(strings.TrimSuffix(string(b), "=====\n"), "=====\n") {
+		if strings.Count(one, "case-0") != 1 || strings.Count(one, "package x") != 1 {
+			t.Errorf("prompt %d doesn't hold exactly one case:\n%s", i+1, one)
+		}
 	}
 }

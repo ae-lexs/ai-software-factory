@@ -1,0 +1,23 @@
+# red: go test -run 'TestCaseNamesAreNeutral|TestThePromptHoldsNoLabel' ./internal/skilleval, go1.26.11 darwin/arm64, on attempt 2's b5879e4 + the test changes only, 2026-12-24T15:41:49Z
+# TestThePromptHoldsNoLabel passes there: the label and the folder's name were never in the prompt.
+=== RUN   TestCaseNamesAreNeutral
+    skilleval_test.go:378: run with bad.go: <nil>, want "evals/g-1/bad.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:381: check with bad.go: <nil>, want "evals/g-1/bad.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:378: run with good.go: <nil>, want "evals/g-1/good.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:381: check with good.go: <nil>, want "evals/g-1/good.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:378: run with case-1.go: <nil>, want "evals/g-1/case-1.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:381: check with case-1.go: <nil>, want "evals/g-1/case-1.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:378: run with case-02-bad.go: <nil>, want "evals/g-1/case-02-bad.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:381: check with case-02-bad.go: <nil>, want "evals/g-1/case-02-bad.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:378: run with case-02.bad.go: <nil>, want "evals/g-1/case-02.bad.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:381: check with case-02.bad.go: <nil>, want "evals/g-1/case-02.bad.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:378: run with case-02: <nil>, want "evals/g-1/case-02: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:381: check with case-02: <nil>, want "evals/g-1/case-02: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:378: run with Case-02.go: <nil>, want "evals/g-1/Case-02.go: an input file is named case-<nn>.<ext>"
+    skilleval_test.go:381: check with Case-02.go: <nil>, want "evals/g-1/Case-02.go: an input file is named case-<nn>.<ext>"
+--- FAIL: TestCaseNamesAreNeutral (0.11s)
+=== RUN   TestThePromptHoldsNoLabel
+--- PASS: TestThePromptHoldsNoLabel (0.02s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skilleval	1.648s
+FAIL
