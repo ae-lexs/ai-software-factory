@@ -18,6 +18,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -356,7 +357,7 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 }
 
 // skillEval is factory skill-eval check|run (factory#84): exit 0 pass, 1 fail,
-// 2 usage or evals that can't be read.
+// 2 usage or evals that can't be read, 3 a run that didn't start (#242).
 func skillEval(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	usage := func() int {
 		fmt.Fprint(stderr, "skill-eval: usage: factory skill-eval check [--root DIR] | run SKILL_DIR [--without-skill] [--limit SECONDS] -- AGENT...\n")
@@ -404,6 +405,9 @@ func skillEval(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		r, err := skilleval.Run(ctx, dir, o, stdout)
 		if err != nil {
 			fmt.Fprintf(stderr, "skill-eval: %v\n", err)
+			if errors.Is(err, skilleval.ErrWall) {
+				return config.Refused
+			}
 			return config.Usage
 		}
 		if !r.Pass {
