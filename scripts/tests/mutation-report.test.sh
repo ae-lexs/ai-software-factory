@@ -103,6 +103,7 @@ ok "4 mutants: 2 caught (one from another package), 1 survived, 1 on a line no t
 ok "the survivor is named with its line" "$(has code 'calc/calc.go:8')" code
 ok "the survivor's change is shown" "$(has code '-func Weak(a, b int) int { return a * b }')" code
 ok "the line no test runs is named" "$(has code 'calc/calc.go:12')" code
+ok "a changed file with nothing to mutate is named, beside a mutated one" "$(has code "- \`other/other.go\` (nothing on its changed lines that gremlins changes; this says nothing about its tests)")" code
 ok "a red suite: exit 3" "$(rc red 3)" red
 ok "a red suite: not run, with the test's name" "$([[ "$(has red '**Not run**')$(has red 'TestBroken')" == 11 ]] && echo 1 || echo 0)" red
 ok "no Go change: exit 0" "$(rc docs 0)" docs

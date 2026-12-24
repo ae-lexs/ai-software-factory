@@ -1,0 +1,63 @@
+# red: go test -run 'TestFinished|TestAFileWithNothingToMutateIsNamed' ./internal/mutationreport, golang:1.26.11 (pinned), on main c7290ec + the test changes only, 2026-12-23T19:35:53Z
+--- FAIL: TestFinished (0.00s)
+    mutationreport_test.go:166: no "\n### Changed, not mutated\n\n- `internal/prompt/prompt.go` (nothing on its changed lines that gremlins changes; this says nothing about its tests)\n" in:
+        ## Mutation report
+        gremlins v0.10.1 on `1492375aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`: the Go lines it added or changed against its first parent. No threshold: a survivor doesn't fail verify.
+        **Finished** in 69 s (limit 600 s).
+        | Mutants | Caught | Survived | On a line no test runs | Don't compile | No verdict |
+        |---|---|---|---|---|---|
+        | 31 | 29 | 2 | 0 | 0 | 0 |
+        ### Survived: no test fails with this change
+        `internal/iteration/iteration.go:488` (INVERT_LOGICAL)
+        ```diff
+        -	if !ok || (word != "pass" && word != "fail") {
+        +	if !ok && (word != "pass" && word != "fail") {
+        ```
+        `internal/mergeeligible/mergeeligible.go:392` (INVERT_LOGICAL)
+        ```diff
+        -		if f.Status == "open" && f.Severity != "nice-to-have" {
+        +		if (f.Status == "open" || f.Severity != "nice-to-have") {
+        ```
+--- FAIL: TestAFileWithNothingToMutateIsNamed (0.00s)
+    mutationreport_test.go:216: no "\n### Changed, not mutated\n\n- `b.go` (nothing on its changed lines that gremlins changes; this says nothing about its tests)\n- `c.go` (nothing on its changed lines that gremlins changes; this says nothing about its tests)\n" in:
+        ## Mutation report
+        gremlins v0.10.1 on `1492375aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`: the Go lines it added or changed against its first parent. No threshold: a survivor doesn't fail verify.
+        **Finished** in 0 s (limit 600 s).
+        | Mutants | Caught | Survived | On a line no test runs | Don't compile | No verdict |
+        |---|---|---|---|---|---|
+        | 1 | 1 | 0 | 0 | 0 | 0 |
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/mutationreport	0.006s
+FAIL
+
+# red: scripts/tests/mutation-report.test.sh (the real gremlins v0.10.1 in its container), on main c7290ec + the test changes only, 2026-12-23T19:36:20Z
+FAIL a changed file with nothing to mutate is named, beside a mutated one
+    ## Mutation report
+    
+    gremlins v0.10.1 on `dc4cfdf1cd2b355abbcb359a19429b8167c11753`: the Go lines it added or changed against its first parent. No threshold: a survivor doesn't fail verify.
+    
+    **Finished** in 2 s (limit 600 s).
+    
+    | Mutants | Caught | Survived | On a line no test runs | Don't compile | No verdict |
+    |---|---|---|---|---|---|
+    | 4 | 2 | 1 | 1 | 0 | 0 |
+    
+    ### Survived: no test fails with this change
+    
+    `calc/calc.go:8` (ARITHMETIC_BASE)
+    
+    ```diff
+    -func Weak(a, b int) int { return a * b }
+    +func Weak(a, b int) int { return a / b }
+    ```
+    
+    ### On a line no test runs
+    
+    - `calc/calc.go:12` (ARITHMETIC_BASE)
+    err: Mutation testing completed in 130 milliseconds 349 microseconds
+    err: Killed: 2, Lived: 1, Not covered: 1
+    err: Timed out: 0, Run timed out: 0, Not viable: 0, Skipped: 1, Errored: 0
+    err: Test efficacy: 66.67% (2/3)
+    err: Mutator coverage: 75.00% (3/4)
+mutation-report: 17 passed, 1 failed
+exit: not captured (zsh has no PIPESTATUS); the script exits non-zero when any check fails, here 1 of 18
