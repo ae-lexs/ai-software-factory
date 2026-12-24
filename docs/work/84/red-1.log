@@ -1,0 +1,22 @@
+# red: go test ./internal/skilleval, golang:1.26.11 (pinned), on main c7290ec + the tests and stubs that return errors, 2026-12-23T20:02:01Z
+--- FAIL: TestRunJudgesByExactIDs (0.00s)
+    skilleval_test.go:62: run: skilleval: not built
+--- FAIL: TestRunCountsMissesAndFalseFlags (0.00s)
+    skilleval_test.go:83: skilleval: not built
+--- FAIL: TestRunNoVerdictFails (0.00s)
+    skilleval_test.go:109: missing: skilleval: not built
+--- FAIL: TestRunWithoutTheSkill (0.00s)
+    skilleval_test.go:135: skilleval: not built
+--- FAIL: TestCheckFailsAChangedSkill (0.00s)
+    skilleval_test.go:159: skilleval: not built
+--- FAIL: TestCheckRefuses (0.01s)
+--- FAIL: TestCheckReadsNONE (0.00s)
+    skilleval_test.go:237: Check = skilleval: not built, want only b refused
+    skilleval_test.go:243: two lines in NONE: skilleval: not built
+--- FAIL: TestFingerprint (0.00s)
+    skilleval_test.go:254: Fingerprint = "", skilleval: not built
+--- FAIL: TestTheRepoSkills (0.00s)
+    skilleval_test.go:269: skilleval: not built
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skilleval	0.012s
+FAIL
