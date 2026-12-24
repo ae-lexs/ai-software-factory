@@ -1,0 +1,63 @@
+# #242, red: the tests and the live suite on 734479a's code, with Opts.Wall and ErrWall as stubs. macOS, 2026-12-24T22:15:07Z
+
+$ go test ./internal/skilleval
+    --- FAIL: TestCheckRefuses/a_result_beside_the_cases (0.00s)
+    --- FAIL: TestCheckRefuses/an_input_file_with_no_line (0.00s)
+    --- FAIL: TestCheckRefuses/another_file_with_the_labels (0.00s)
+    --- FAIL: TestCheckRefuses/bad_bar (0.00s)
+    --- FAIL: TestCheckRefuses/bad_expect (0.00s)
+    --- FAIL: TestCheckRefuses/below_the_bar (0.00s)
+    --- FAIL: TestCheckRefuses/changed_labels (0.00s)
+    --- FAIL: TestCheckRefuses/edited_result (0.00s)
+    --- FAIL: TestCheckRefuses/expect_a_file_that_isn't_there (0.00s)
+    --- FAIL: TestCheckRefuses/labels_beside_the_cases (0.00s)
+    --- FAIL: TestCheckRefuses/no_evals (0.00s)
+    --- FAIL: TestCheckRefuses/no_labels (0.00s)
+    --- FAIL: TestCheckRefuses/no_result (0.00s)
+    --- FAIL: TestCheckRefuses/no_task (0.00s)
+    --- FAIL: TestCheckRefuses/NONE_and_cases (0.00s)
+    --- FAIL: TestRunRefusesToStart/a_probe_that_fails_another_way (0.00s)
+    --- FAIL: TestRunRefusesToStart/a_probe_that_reads,_then_fails (0.00s)
+    --- FAIL: TestRunRefusesToStart/a_wall_that_can't_be_made (0.00s)
+    --- FAIL: TestRunRefusesToStart/a_wall_that_doesn't_run (0.00s)
+    --- FAIL: TestRunRefusesToStart/a_wall_that_lets_everything_through (0.00s)
+    --- FAIL: TestRunRefusesToStart/a_wall_that_stops_every_read (0.00s)
+    --- FAIL: TestRunRefusesToStart/no_wall:_the_child_reads_the_labels (0.00s)
+--- FAIL: TestCheckFailsAChangedSkill (0.00s)
+--- FAIL: TestCheckRefuses (0.02s)
+--- FAIL: TestNotEvaluatedIsNamed (0.00s)
+--- FAIL: TestRunCountsMissesAndFalseFlags (0.00s)
+--- FAIL: TestRunJudgesByExactIDs (0.00s)
+--- FAIL: TestRunNoVerdictFails (0.00s)
+--- FAIL: TestRunReadsOnlyTheExactForm (0.00s)
+--- FAIL: TestRunRecordsRecall (0.00s)
+--- FAIL: TestRunRefusesAReadableResult (0.00s)
+--- FAIL: TestRunRefusesToStart (0.01s)
+--- FAIL: TestRunWithoutAClock (0.00s)
+--- FAIL: TestRunWithoutTheSkill (0.00s)
+--- FAIL: TestThePromptHoldsNoLabel (0.00s)
+--- FAIL: TestTheSystemWall (0.00s)
+--- FAIL: TestTheWallHidesTheRepo (0.07s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skilleval	0.325s
+
+$ scripts/tests/skill-eval-wall.test.sh
+ok 1 with no wall the thief reads the labels, 4 ways
+FAIL 2 a walled run runs: got '2', want '0'
+FAIL 3 the child ran for each file: got '', want '2'
+ok 4 the child read nothing
+FAIL 5 a second run, with a recorded result: got '2', want '0'
+ok 6 nor the recorded result
+FAIL 7 a wall that can't be put up: refused: got '2', want '3'
+ok 8 and the child never started
+FAIL 9 and it says why: got '0', want '1'
+skill-eval-wall: 9 checks, 5 failed
+
+# The hole, on main's 0.34.0: an agent with a shell reads its label and passes
+$ factory skill-eval run skills/demo -- sh -c <an agent that reads expect.txt>
+case g-1/case-01.go expected G-1 got G-1 pass
+recall 1.0000 false-flags 0
+verdict pass
+exit 0
+
+# The recall mutants survive main's tests: the mutation report on 734479a (the vault's work/84/mutation-734479a.log), skilleval.go:462, 473, 474, 476

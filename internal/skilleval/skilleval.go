@@ -93,10 +93,16 @@ evals can't be read.
 // of the prompt, the limit per input file, and the clock.
 type Opts struct {
 	Agent   []string
+	Wall    Wall
 	Without bool
 	Limit   time.Duration
 	Now     func() time.Time
 }
+
+// Wall and ErrWall are stubs for the red run (#242).
+type Wall func(hide []string) (prefix []string, err error)
+
+var ErrWall = errors.New("the child isn't walled off from the labels")
 
 // CaseResult is one input file's verdict.
 type CaseResult struct {
