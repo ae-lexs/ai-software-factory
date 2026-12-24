@@ -1,0 +1,43 @@
+Review one Go file. It is a whole file from a larger program, which you can't see: take what its comments say about the rest of the program as true. It has a build tag that you can ignore. A file whose functions take a *testing.T is a test file, whatever its name.
+
+It breaks one of the rules below, or none. Decide which. Report a rule only when the file clearly breaks it; a file that could be better in some other way breaks none. When two rules could fit, report the one that names the cause.
+
+The rules, each by its ID and its subject:
+
+G-PHIL-1 readable code
+G-PHIL-2 adding a dependency
+G-PHIL-3 zero values
+G-PHIL-4 constructors and their documentation
+G-TYPE-1 the size of an interface
+G-TYPE-2 when to define an interface
+G-TYPE-3 parameter types
+G-DATA-1 copying maps
+G-DATA-2 append and shared arrays
+G-DATA-3 handing out internal slices and maps
+G-ERR-1 where an error is handled
+G-ERR-2 errors shown to outside users
+G-ERR-3 context added to an error
+G-ERR-4 wrapping with %w
+G-ERR-5 exported errors as an API
+G-CTX-2 who cancels a context
+G-CTX-3 the direction of cancellation
+G-CTX-4 nested deadlines
+G-CTX-6 what cancellation undoes
+G-CONC-1 who owns a goroutine
+G-CONC-2 how goroutines hand over data
+G-CONC-3 how long a goroutine lives
+G-CONC-4 guarding a value
+G-CONC-5 who closes a channel
+G-SHUT-1 a way to stop a component
+G-SHUT-2 the order of shutdown
+G-SHUT-3 how long shutdown may take
+G-SHUT-4 closing twice
+G-TEST-1 what a test asserts
+G-TEST-2 tests of concurrent code
+G-TEST-3 the current time
+G-TEST-4 tests that depend on each other
+G-TEST-5 test doubles
+G-PKG-1 the direction of imports
+G-PKG-2 what a module exposes
+G-PKG-4 what a package is for
+G-PKG-5 package names
