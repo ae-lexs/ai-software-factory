@@ -1,0 +1,19 @@
+# #242, green: the recall mutants, each put into skilleval.go in a copy, then go test ./internal/skilleval
+none (control)   survives
+hit * want       caught by TestRecallIsTheShareReported, TestRunRecordsRecall
+want = not +=    caught by TestRecallIsTheShareReported, TestRunRecordsRecall
+want >= 0        caught by TestRecallIsTheShareReported
+recall > bar     caught by TestRecallIsTheShareReported, TestRunRecordsRecall
+no recall bar    caught by TestRecallIsTheShareReported, TestRunRecordsRecall, TestRunCountsMissesAndFalseFlags, TestCheckRefuses
+
+$ scripts/tests/skill-eval-wall.test.sh   (macOS)
+ok 1 with no wall the thief reads the labels, 4 ways
+ok 2 a walled run runs
+ok 3 the child ran for each file
+ok 4 the child read nothing
+ok 5 a second run, with a recorded result
+ok 6 nor the recorded result
+ok 7 a wall that can't be put up: refused
+ok 8 and the child never started
+ok 9 and it says why
+skill-eval-wall: 9 checks, 0 failed

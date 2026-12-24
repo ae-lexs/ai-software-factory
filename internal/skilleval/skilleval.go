@@ -1,16 +1,22 @@
 // Package skilleval runs a skill's evals and checks that each skill's
 // recorded result is current and passes (factory#84).
 //
-// A skill's evals are plain files under skills/<name>/evals/ (no YAML,
-// ADR-001 D4), the format #150 shares:
+// A skill's evals are plain files (no YAML, ADR-001 D4), the format #150
+// shares, under skills/<name>/evals/:
 //
 //	task.txt         what the agent is asked of each input file
 //	bar.txt          "recall <0..1>" and "false-flags <n>", one a line
-//	<case>/          one folder a case: its input files, case-<nn>.<ext>, and
-//	                 expect.txt, the labels, which never go in the prompt
-//	result.txt       written by Run, never by hand
+//	<case>/          one folder a case: its input files, case-<nn>.<ext>
 //	NONE             in place of all of it: one line, the issue that will add
 //	                 the skill's evals or the reason it has none
+//
+// and, outside the skill, under skill-labels/<name>/ beside skills/ (#242):
+//
+//	labels.txt       what each input file is expected to give
+//	result.txt       written by Run, never by hand; it repeats the labels
+//
+// Neither goes in a prompt, and Run walls the child off from both, tries the
+// wall, and doesn't start when the child could read them (wall.go).
 //
 // Run needs a model, so it runs on a maintainer's machine or in a coordinator
 // run, never in CI. Check needs none: it fails a skill whose SKILL.md or cases
@@ -28,7 +34,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -46,10 +51,10 @@ const Help = `factory skill-eval: run a skill's evals, and check every skill's r
 
 check reads every folder of DIR (default: skills) that holds a SKILL.md. Each
 needs evals/NONE (one line: the issue that will add its evals, or the reason it
-has none, and nothing else in evals/), or evals/ in the format below with a
-result.txt whose fingerprint is the skill's current one and whose verdict
-passes its bar. So a skill whose SKILL.md or cases changed since its eval ran
-fails, until run records a passing result again. A skill with evals/NONE has
+has none, and nothing else in evals/), or evals/ and its labels in the format
+below, with a result.txt whose fingerprint is the skill's current one and whose
+verdict passes its bar. So a skill whose SKILL.md, cases or labels changed
+since its eval ran fails, until run records a passing result again. A skill with evals/NONE has
 no eval, so a change to it doesn't fail: check names those skills. It needs no
 model: the repo's Go tests run it over skills/ (internal/skilleval), in the go
 check.
@@ -59,38 +64,53 @@ an empty folder, the prompt on stdin: SKILL.md (left out with --without-skill),
 evals/task.txt, the file's name and its text, and the answer format. The
 answer is judged only by its lines "FINDING: <ID>", one ID a line and nothing
 else on it, or the one line "FINDING: none": the IDs must be exactly the ones
-the case's expect.txt gives for the file. An answer with no such line, or with
+the skill's labels.txt gives for the file. An answer with no such line, or with
 any other line that holds the word FINDING (in any case or markup), and an
 AGENT that fails, prints nothing or runs past --limit (default 300 s a file),
 give that file no verdict, which fails the run. Recall is the share of
 expected IDs reported; a false flag is a reported ID that wasn't expected. The
 run passes when every file has a verdict and both meet evals/bar.txt. It
-prints one line a file and writes evals/result.txt; with --without-skill it
-only prints (the comparison #150 measures).
+prints one line a file and writes result.txt; with --without-skill it only
+prints (the comparison #150 measures).
+
+run keeps the labels from AGENT (#242). It runs AGENT behind macOS's
+sandbox-exec, which denies it and every process it starts the skill's folder,
+its labels, and the git repo they are in: the git data and every worktree. So
+AGENT itself can't live in that repo. Before the first file, run tries it: a
+child launched the same way must read a control file and must fail to read
+labels.txt, result.txt and the git data. If it reads one of them, or run can't
+tell (another system, a sandbox inside a sandbox, git data that can't be read),
+nothing is run: exit 3. Not covered: a copy of the labels somewhere else, such
+as another clone, and a process outside the sandbox that AGENT asks to read for
+it (Docker, a service).
 
 The format of SKILL_DIR/evals/:
   task.txt     what the agent is asked of each input file, the same for all
   bar.txt      two lines: "recall <0..1>" and "false-flags <n>"
-  <case>/      a folder a case: expect.txt and one or more input files.
-               expect.txt has one line an input file, "<file>: <ID> [<ID>...]"
-               or "<file>: none", and no other line. Only expect.txt says what
-               a file is expected to give; it and the folder's name never go
-               in the prompt. An input file is named case-<nn>.<ext>
+  <case>/      a folder a case: one or more input files, and nothing else. Its
+               name never goes in the prompt. An input file is named case-<nn>.<ext>
                (case-01.go), any other name is refused, as the name does go in
                the prompt. Not checked, so for the author and the review:
                number the files in shuffled order, so that a number says
                nothing about the answer, and leave no comment or name in a
                file that hints at it
-  result.txt   written by run; the fingerprint is SHA-256 over SKILL.md and
-               every file under evals/ but result.txt
+
+The labels, in skill-labels/<name>/ beside the folder that holds SKILL_DIR
+(skills/go: skill-labels/go/). Labels beside the cases are refused:
+  labels.txt   one line an input file, "<case>/<file>: <ID> [<ID>...]" or
+               "<case>/<file>: none", and no other line
+  result.txt   written by run; the fingerprint is SHA-256 over SKILL.md, every
+               file under evals/ and labels.txt
 
 Exit 0: check, every skill passes; run, the run passes. Exit 1: a skill fails
 the check (each one named), or the run fails. Exit 2: usage, or SKILL_DIR's
-evals can't be read.
+evals can't be read. Exit 3: run didn't start, as the child could read the
+labels or that can't be told.
 `
 
-// Opts are what Run needs: the agent command, whether to leave the skill out
-// of the prompt, the limit per input file, and the clock.
+// Opts are what Run needs: the agent command, the wall it runs behind (nil: the
+// system's), whether to leave the skill out of the prompt, the limit per input
+// file, and the clock.
 type Opts struct {
 	Agent   []string
 	Wall    Wall
@@ -98,11 +118,6 @@ type Opts struct {
 	Limit   time.Duration
 	Now     func() time.Time
 }
-
-// Wall and ErrWall are stubs for the red run (#242).
-type Wall func(hide []string) (prefix []string, err error)
-
-var ErrWall = errors.New("the child isn't walled off from the labels")
 
 // CaseResult is one input file's verdict.
 type CaseResult struct {
@@ -136,7 +151,16 @@ type evals struct {
 	inputs []input
 }
 
-const resultFile = "result.txt"
+const (
+	labelsFile = "labels.txt"
+	resultFile = "result.txt"
+)
+
+// labelsDir is the folder of a skill's labels and recorded result: outside the
+// skill, in skill-labels/ beside the skills folder.
+func labelsDir(skill string) string {
+	return filepath.Join(filepath.Dir(filepath.Dir(skill)), "skill-labels", filepath.Base(skill))
+}
 
 var idRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
@@ -144,12 +168,17 @@ var idRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // say whether the file is a good or a bad example.
 var inputRE = regexp.MustCompile(`^case-[0-9]{2,}\.[A-Za-z0-9]+$`)
 
-// Fingerprint is SHA-256 over the skill's SKILL.md and every file under
-// evals/ but result.txt, in path order, each after its path and its length.
-// A link or any other file that isn't regular is an error.
+// Fingerprint is SHA-256 over the skill's SKILL.md, every file under evals/
+// and its labels.txt, in path order, each after its path and its length. A
+// link or any other file that isn't regular is an error.
 func Fingerprint(dir string) (string, error) {
-	files := []string{"SKILL.md"}
-	err := filepath.WalkDir(filepath.Join(dir, "evals"), func(p string, d fs.DirEntry, err error) error {
+	dir, err := realPath(dir)
+	if err != nil {
+		return "", err
+	}
+	labels := path.Join("skill-labels", labelsFile)
+	files := []string{"SKILL.md", labels}
+	err = filepath.WalkDir(filepath.Join(dir, "evals"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -163,9 +192,7 @@ func Fingerprint(dir string) (string, error) {
 		if err != nil {
 			return err
 		}
-		if rel = filepath.ToSlash(rel); rel != "evals/"+resultFile {
-			files = append(files, rel)
-		}
+		files = append(files, filepath.ToSlash(rel))
 		return nil
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -174,7 +201,11 @@ func Fingerprint(dir string) (string, error) {
 	slices.Sort(files)
 	h := sha256.New()
 	for _, f := range files {
-		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f))) //nolint:gosec // G304: a file of the skill being checked
+		p := filepath.Join(dir, filepath.FromSlash(f))
+		if f == labels {
+			p = filepath.Join(labelsDir(dir), labelsFile)
+		}
+		b, err := os.ReadFile(p) //nolint:gosec // G304: a file of the skill being checked
 		if err != nil {
 			return "", err
 		}
@@ -188,6 +219,10 @@ func Fingerprint(dir string) (string, error) {
 func load(dir string) (evals, []string) {
 	var e evals
 	var bad []string
+	dir, err := realPath(dir)
+	if err != nil {
+		return e, []string{"its folder: " + short(err)}
+	}
 	ev := filepath.Join(dir, "evals")
 	task, err := os.ReadFile(filepath.Join(ev, "task.txt")) //nolint:gosec // G304: the skill's own file
 	switch {
@@ -209,17 +244,22 @@ func load(dir string) (evals, []string) {
 	for _, d := range ents {
 		switch {
 		case d.IsDir():
-			in, errs := readCase(ev, d.Name())
+			in, errs := readCase(ev, d.Name(), labelsName(dir))
 			e.inputs = append(e.inputs, in...)
 			bad = append(bad, errs...)
-		case !slices.Contains([]string{"task.txt", "bar.txt", resultFile}, d.Name()):
-			bad = append(bad, "evals/"+d.Name()+": not a file of the format (task.txt, bar.txt, result.txt or a case folder)")
+		case !slices.Contains([]string{"task.txt", "bar.txt"}, d.Name()):
+			bad = append(bad, "evals/"+d.Name()+": not a file of the format (task.txt, bar.txt or a case folder)")
 		}
 	}
 	if len(e.inputs) == 0 && len(bad) == 0 {
 		bad = append(bad, "evals/ has no case")
 	}
-	return e, bad
+	return e, append(bad, readLabels(dir, e.inputs)...)
+}
+
+// labelsName is how messages name a skill's labels file.
+func labelsName(dir string) string {
+	return path.Join("skill-labels", filepath.Base(dir), labelsFile)
 }
 
 func readBar(p string) (bar, error) {
@@ -247,65 +287,77 @@ func readBar(p string) (bar, error) {
 	return b, nil
 }
 
-// readCase reads one case folder: every input file has a neutral name and
-// exactly one line of expect.txt, and every line names an input file.
-func readCase(ev, c string) ([]input, []string) {
+// readCase reads one case folder: input files with neutral names, and nothing
+// else. labels names the file the labels belong in.
+func readCase(ev, c, labels string) ([]input, []string) {
 	dir := filepath.Join(ev, c)
-	where := "evals/" + c + "/expect.txt"
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, []string{"evals/" + c + "/: " + short(err)}
 	}
-	var files []string
+	var in []input
 	for _, d := range ents {
+		where := "evals/" + c + "/" + d.Name()
 		switch {
 		case d.Name() == "expect.txt":
+			return nil, []string{where + ": the labels live outside the skill, in " + labels + ", where the child can't read them"}
 		case !d.Type().IsRegular():
-			return nil, []string{"evals/" + c + "/" + d.Name() + ": not a regular file"}
+			return nil, []string{where + ": not a regular file"}
 		case !inputRE.MatchString(d.Name()):
-			return nil, []string{"evals/" + c + "/" + d.Name() + ": an input file is named case-<nn>.<ext>, as the model sees the name"}
-		default:
-			files = append(files, d.Name())
+			return nil, []string{where + ": an input file is named case-<nn>.<ext>, as the model sees the name"}
 		}
+		in = append(in, input{name: c + "/" + d.Name(), path: filepath.Join(dir, d.Name())})
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "expect.txt")) //nolint:gosec // G304: the skill's own file
-	if err != nil {
-		return nil, []string{where + ": " + short(err)}
-	}
-	if len(files) == 0 {
+	if len(in) == 0 {
 		return nil, []string{"evals/" + c + "/ has no input file"}
 	}
-	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
-	want := map[string][]string{}
+	return in, nil
+}
+
+// readLabels gives each input its expected IDs: every input file has exactly
+// one line of labels.txt, and every line names an input file.
+func readLabels(dir string, inputs []input) []string {
+	where := labelsName(dir)
+	ents, err := os.ReadDir(labelsDir(dir))
+	if err != nil {
+		return []string{where + ": " + short(err)}
+	}
+	for _, d := range ents {
+		if name := path.Join(path.Dir(where), d.Name()); !d.Type().IsRegular() || (d.Name() != labelsFile && d.Name() != resultFile) {
+			return []string{name + ": not a file of the format (a regular labels.txt or result.txt)"}
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(labelsDir(dir), labelsFile)) //nolint:gosec // G304: the skill's own labels
+	if err != nil {
+		return []string{where + ": " + short(err)}
+	}
 	var bad []string
-	for i, l := range lines {
+	for i, l := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+		line := fmt.Sprintf("%s: line %d", where, i+1)
 		f, rest, ok := strings.Cut(l, ": ")
 		if !ok {
-			bad = append(bad, fmt.Sprintf("%s: line %d %q isn't \"<file>: <ID>...\" or \"<file>: none\"", where, i+1, l))
+			bad = append(bad, fmt.Sprintf("%s: %q isn't \"<case>/<file>: <ID>...\" or \"<case>/<file>: none\"", line, l))
 			continue
 		}
 		ids, err := parseIDs(rest)
+		n := slices.IndexFunc(inputs, func(in input) bool { return in.name == f })
 		switch {
 		case err != nil:
-			bad = append(bad, fmt.Sprintf("%s: line %d: %v", where, i+1, err))
-		case !slices.Contains(files, f):
-			bad = append(bad, fmt.Sprintf("%s: line %d names %s, which isn't in the folder", where, i+1, f))
-		case want[f] != nil:
-			bad = append(bad, fmt.Sprintf("%s: %s has two lines", where, f))
+			bad = append(bad, line+": "+err.Error())
+		case n < 0:
+			bad = append(bad, line+" names "+f+", which isn't an input file")
+		case inputs[n].want != nil:
+			bad = append(bad, line+": "+f+" has two lines")
 		default:
-			want[f] = ids
+			inputs[n].want = ids
 		}
 	}
-	var in []input
-	for _, f := range files {
-		ids, ok := want[f]
-		if !ok {
-			bad = append(bad, fmt.Sprintf("%s: no line for %s", where, f))
-			continue
+	for _, in := range inputs {
+		if in.want == nil {
+			bad = append(bad, where+": no line for "+in.name)
 		}
-		in = append(in, input{c + "/" + f, filepath.Join(dir, f), ids})
 	}
-	return in, bad
+	return bad
 }
 
 // parseIDs reads "none" or one or more IDs; "none" is an empty, non-nil list.
@@ -327,8 +379,9 @@ func parseIDs(s string) ([]string, error) {
 }
 
 // Run runs the skill's evals with the agent and judges each answer. It
-// writes evals/result.txt unless o.Without. An error means the evals can't be
-// read or the result can't be written; a failed run is Result.Pass false.
+// writes result.txt beside the labels unless o.Without. An error means the
+// evals can't be read, the result can't be written or, with ErrWall, that the
+// run didn't start; a failed run is Result.Pass false.
 func Run(ctx context.Context, dir string, o Opts, out io.Writer) (Result, error) {
 	if len(o.Agent) == 0 {
 		return Result{}, errors.New("no agent command")
@@ -343,19 +396,23 @@ func Run(ctx context.Context, dir string, o Opts, out io.Writer) (Result, error)
 	}
 	text := ""
 	if !o.Without {
-		b, err := os.ReadFile(filepath.Join(dir, "SKILL.md")) //nolint:gosec // G304: the skill being run
-		if err != nil {
-			return Result{}, err
+		b, readErr := os.ReadFile(filepath.Join(dir, "SKILL.md")) //nolint:gosec // G304: the skill being run
+		if readErr != nil {
+			return Result{}, readErr
 		}
 		text = string(b)
 	}
+	prefix, err := wallOff(ctx, dir, o)
+	if err != nil {
+		return Result{}, err
+	}
 	var r Result
 	for _, in := range e.inputs {
-		src, err := os.ReadFile(in.path) //nolint:gosec // G304: the skill's own case
-		if err != nil {
-			return Result{}, err
+		src, readErr := os.ReadFile(in.path) //nolint:gosec // G304: the skill's own case
+		if readErr != nil {
+			return Result{}, readErr
 		}
-		got, why := ask(ctx, o, prompt(text, e.task, path.Base(in.name), string(src)))
+		got, why := ask(ctx, o, prefix, prompt(text, e.task, path.Base(in.name), string(src)))
 		c := CaseResult{Name: in.name, Expected: in.want, Got: got, NoVerdict: why}
 		c.Pass = why == "" && slices.Equal(got, in.want)
 		r.Cases = append(r.Cases, c)
@@ -377,7 +434,11 @@ func Run(ctx context.Context, dir string, o Opts, out io.Writer) (Result, error)
 		b.WriteString(caseLine(c) + "\n")
 	}
 	b.WriteString(totalsLine(r) + "\n" + verdictLine(r) + "\n")
-	return r, os.WriteFile(filepath.Join(dir, "evals", resultFile), []byte(b.String()), 0o600)
+	real, err := realPath(dir)
+	if err != nil {
+		return r, err
+	}
+	return r, os.WriteFile(filepath.Join(labelsDir(real), resultFile), []byte(b.String()), 0o600)
 }
 
 func prompt(skill, task, name, src string) string {
@@ -389,9 +450,9 @@ func prompt(skill, task, name, src string) string {
 	return b.String()
 }
 
-// ask runs the agent once, with no shell, in an empty folder, and reads its
-// FINDING lines. why says why there is no verdict.
-func ask(ctx context.Context, o Opts, p string) (got []string, why string) {
+// ask runs the agent once, behind the wall, with no shell, in an empty folder,
+// and reads its FINDING lines. why says why there is no verdict.
+func ask(ctx context.Context, o Opts, prefix []string, p string) (got []string, why string) {
 	limit := o.Limit
 	if limit <= 0 {
 		limit = 300 * time.Second
@@ -403,12 +464,10 @@ func ask(ctx context.Context, o Opts, p string) (got []string, why string) {
 		return nil, "no folder to run in: " + short(err)
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	cmd := exec.CommandContext(ctx, o.Agent[0], o.Agent[1:]...) //nolint:gosec // G204: the agent command the caller named
-	cmd.Dir = tmp
+	cmd := child(ctx, prefix, tmp, o.Agent)
 	cmd.Stdin = strings.NewReader(p)
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
-	cmd.WaitDelay = time.Second
 	err = cmd.Run()
 	switch {
 	case ctx.Err() != nil:
@@ -548,6 +607,11 @@ func Check(root string) error {
 			continue
 		}
 		n++
+		dir, err := realPath(dir)
+		if err != nil {
+			bad = append(bad, d.Name()+": its folder: "+short(err))
+			continue
+		}
 		for _, p := range checkOne(dir) {
 			bad = append(bad, d.Name()+": "+p)
 		}
@@ -561,8 +625,10 @@ func Check(root string) error {
 	return nil
 }
 
+// checkOne checks the skill in dir, a real path.
 func checkOne(dir string) []string {
 	ev := filepath.Join(dir, "evals")
+	result := path.Join("skill-labels", filepath.Base(dir), resultFile)
 	if _, err := os.Stat(ev); errors.Is(err, fs.ErrNotExist) {
 		return []string{"no evals/ and no evals/NONE"}
 	}
@@ -575,6 +641,9 @@ func checkOne(dir string) []string {
 		case len(lines) != 1 || strings.TrimSpace(lines[0]) == "":
 			return []string{"evals/NONE: want one line, the issue that will add the evals or the reason there are none"}
 		}
+		if _, statErr := os.Lstat(labelsDir(dir)); !errors.Is(statErr, fs.ErrNotExist) {
+			return []string{"evals/NONE: with it, there is no " + path.Dir(result) + "/"}
+		}
 		return nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return []string{"evals/NONE: " + short(err)}
@@ -583,9 +652,9 @@ func checkOne(dir string) []string {
 	if len(bad) > 0 {
 		return bad
 	}
-	raw, err := os.ReadFile(filepath.Join(ev, resultFile)) //nolint:gosec // G304: the skill's own file
+	raw, err := os.ReadFile(filepath.Join(labelsDir(dir), resultFile)) //nolint:gosec // G304: the skill's own result
 	if err != nil {
-		return []string{"evals/result.txt: " + short(err) + "; run factory skill-eval run"}
+		return []string{result + ": " + short(err) + "; run factory skill-eval run"}
 	}
 	fp, err := Fingerprint(dir)
 	if err != nil {
@@ -594,17 +663,17 @@ func checkOne(dir string) []string {
 	r, recorded, err := readResult(string(raw))
 	switch {
 	case err != nil:
-		return []string{"evals/result.txt: " + err.Error()}
+		return []string{result + ": " + err.Error()}
 	case recorded != fp:
-		return []string{"changed since its eval ran (SKILL.md or evals/); run factory skill-eval run, and record a passing result"}
+		return []string{"changed since its eval ran (SKILL.md, evals/ or labels.txt); run factory skill-eval run, and record a passing result"}
 	}
 	if len(r.Cases) != len(e.inputs) {
-		return []string{"evals/result.txt doesn't match the cases; run factory skill-eval run"}
+		return []string{result + " doesn't match the cases; run factory skill-eval run"}
 	}
 	for i, in := range e.inputs {
 		c := r.Cases[i]
 		if c.Name != in.name || !slices.Equal(c.Expected, in.want) || c.Pass != (c.NoVerdict == "" && slices.Equal(c.Got, c.Expected)) {
-			return []string{"evals/result.txt doesn't match the cases at " + in.name + "; run factory skill-eval run"}
+			return []string{result + " doesn't match the cases at " + in.name + "; run factory skill-eval run"}
 		}
 	}
 	r.score(e.bar)
@@ -612,7 +681,7 @@ func checkOne(dir string) []string {
 		return []string{fmt.Sprintf("its eval fails: %s against the bar recall %.4f, false-flags %d", totalsLine(r), e.bar.recall, e.bar.falseFlags)}
 	}
 	if !strings.Contains(string(raw), "\n"+verdictLine(r)+"\n") {
-		return []string{"evals/result.txt: its verdict line doesn't match its cases"}
+		return []string{result + ": its verdict line doesn't match its cases"}
 	}
 	return nil
 }

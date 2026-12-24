@@ -17,7 +17,7 @@
 ## Skills
 - **The repo's skills** (#149): `scripts/repo-standards.sh OWNER/REPO skills` prints the names its `standards:` block lists, one a line; load `skills/<name>/SKILL.md` for each before writing code, and follow its execute process. A refusal stops the run. The repo's own rules win where they differ. Today: [`go`](../skills/go/SKILL.md) for a Go repo. The compiled prompt lists them ([`templates/compiled-prompt.md`](../templates/compiled-prompt.md)); the prompt `factory run` renders (`internal/prompt`) carries them (#222): the repo's list, a `skill:<name>` label's, and each one the spec names, by path when the child's tree holds it, else its whole text. A spec names a skill by path (`skills/<name>`, in the factory's own URLs too) or by backticked names, one or a list, beside the word "skill" or "skills"; the prompt check refuses one the prompt doesn't carry. An item that creates a skill says so in its issue: ``New skill: `<name>` ``.
 - [`repo-standards`](../skills/repo-standards/SKILL.md), always: the branch name, commits and PR body.
-- **A change to a skill with eval cases re-runs its evals** (#84): a diff that changes `skills/<name>/SKILL.md` or its `evals/` fails the `go` check until `factory skill-eval run skills/<name> -- AGENT...` records a passing `evals/result.txt`, committed with the change. A skill with `evals/NONE` has no cases yet: a change to it doesn't fail, `factory skill-eval check` names it as not evaluated, and `run` refuses it (exit 2). Today all four skills have `NONE`. `factory skill-eval --help` gives the format.
+- **A change to a skill with eval cases re-runs its evals** (#84): a diff that changes `skills/<name>/SKILL.md`, its `evals/` or `skill-labels/<name>/labels.txt` fails the `go` check until `factory skill-eval run skills/<name> -- AGENT...` records a passing `skill-labels/<name>/result.txt`, committed with the change. A skill with `evals/NONE` has no cases yet: a change to it doesn't fail, `factory skill-eval check` names it as not evaluated, and `run` refuses it (exit 2). `run` needs macOS: it walls the agent off from the labels and doesn't start when it can't (exit 3, #242). Today all four skills have `NONE`. `factory skill-eval --help` gives the format.
 - Smell review (Refactoring Guru). Skill: to be written.
 
 ## Permissions
@@ -58,6 +58,7 @@ review, on a head green except the late checks (#207). **Never merge from execut
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Skills: the labels and the result live in `skill-labels/<name>/`; `run` doesn't start when the agent could read them (#242). |
 | 2026-12-23 | Skills: a change to a skill re-runs its evals, and the `go` check fails it until the result passes (#84). |
 | 2026-12-22 | Rule 6: the prompt check refuses a source the child can't open (#218). |
 | 2026-12-22 | Skills: `factory run`'s prompt carries the skills that apply, and the prompt check refuses a named one it doesn't (#222). |

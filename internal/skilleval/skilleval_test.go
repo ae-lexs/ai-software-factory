@@ -280,6 +280,11 @@ func TestCheckRefuses(t *testing.T) {
 			t.Helper()
 			write(t, labelFile(dir, "notes.txt"), "x\n")
 		}, "s: skill-labels/s/notes.txt"},
+		"NONE and labels": {func(t *testing.T, dir string) {
+			t.Helper()
+			must(t, os.RemoveAll(filepath.Join(dir, "evals")))
+			write(t, filepath.Join(dir, "evals", "NONE"), "#150\n")
+		}, "s: evals/NONE: with it, there is no skill-labels/s/"},
 		"NONE and cases": {func(t *testing.T, dir string) {
 			t.Helper()
 			write(t, filepath.Join(dir, "evals", "NONE"), "#150\n")
