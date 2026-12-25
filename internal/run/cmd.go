@@ -110,7 +110,9 @@ step that fails parks the item: a decision table on the issue and a run
 Stop-the-line (D9): origin/main red; a child whose session id is not U; a
 claim that can't be released; a diff that touches .github/workflows/,
 .gitleaks*, Makefile or factory.yaml's gate: line, or deletes a test file (a
-heuristic; rule 1 stops for Alexis). A resumed child that reports another id
+heuristic; rule 1 stops for Alexis). A diff that can't be read parks its item,
+which then goes no further in the run: no gate, review or merge (#246); the
+next item runs. A resumed child that reports another id
 parks its item and turns continuation off for the rest of the run (D6).
 Every gh and git network call the loop or its scripts make has a limit (#218):
 120 s, or FACTORY_NET_TIMEOUT (1 to 600); a git push has 30 minutes, since the

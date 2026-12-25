@@ -138,6 +138,9 @@ func (e stopError) Error() string { return e.why }
 
 func stopf(format string, a ...any) error { return stopError{fmt.Sprintf(format, a...)} }
 
+// errParked ends an item that d9 parked: the run goes on to the next one.
+var errParked = errors.New("the item is parked")
+
 type loop struct {
 	env       Env
 	o         Opts
@@ -200,11 +203,16 @@ func (l *loop) park(out *Outcome, why string) error {
 	return nil
 }
 
-// d9 is the stop-the-line check on head's diff (D9).
+// d9 is the stop-the-line check on head's diff (D9). Nil means only that the
+// diff was read and is clean. A diff that can't be read parks the item and is
+// errParked, never park's nil: the item would go on to the merge (#246).
 func (l *loop) d9(out *Outcome, head string) error {
 	paths, err := l.env.ChecksTouched(out.Item, head)
 	if err != nil {
-		return l.park(out, fmt.Sprintf("the diff can't be read: %v", err))
+		if perr := l.park(out, fmt.Sprintf("the diff can't be read: %v", err)); perr != nil {
+			return perr
+		}
+		return errParked
 	}
 	if len(paths) > 0 {
 		out.Result, out.Why = "stopped", fmt.Sprintf("the diff touches check configuration or deletes a test: %v", paths)

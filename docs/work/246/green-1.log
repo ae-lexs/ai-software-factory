@@ -1,0 +1,67 @@
+# #246, green: the same tests with the fix (factory 0.35.2), 2026-12-25
+
+$ go test -race -v -run "TestUnreadableDiff|TestParkIsThe" ./internal/run
+=== RUN   TestUnreadableDiffNeverMerges
+=== RUN   TestUnreadableDiffNeverMerges/execute
+=== RUN   TestUnreadableDiffNeverMerges/review
+--- PASS: TestUnreadableDiffNeverMerges (0.00s)
+    --- PASS: TestUnreadableDiffNeverMerges/execute (0.00s)
+    --- PASS: TestUnreadableDiffNeverMerges/review (0.00s)
+=== RUN   TestParkIsTheItemsLastStep
+=== RUN   TestParkIsTheItemsLastStep/execute_launch
+=== RUN   TestParkIsTheItemsLastStep/resumed_child_with_another_session
+=== RUN   TestParkIsTheItemsLastStep/head_after_execute
+=== RUN   TestParkIsTheItemsLastStep/head_at_review
+=== RUN   TestParkIsTheItemsLastStep/pending_checks
+=== RUN   TestParkIsTheItemsLastStep/execute_iteration
+=== RUN   TestParkIsTheItemsLastStep/execute_stop
+=== RUN   TestParkIsTheItemsLastStep/advance_to_review
+=== RUN   TestParkIsTheItemsLastStep/review_launch
+=== RUN   TestParkIsTheItemsLastStep/review_iteration
+=== RUN   TestParkIsTheItemsLastStep/review_stop
+=== RUN   TestParkIsTheItemsLastStep/reopen
+=== RUN   TestParkIsTheItemsLastStep/continuation_record
+=== RUN   TestParkIsTheItemsLastStep/refused_merge
+=== RUN   TestParkIsTheItemsLastStep/unknown_stage
+--- PASS: TestParkIsTheItemsLastStep (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/execute_launch (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/resumed_child_with_another_session (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/head_after_execute (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/head_at_review (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/pending_checks (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/execute_iteration (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/execute_stop (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/advance_to_review (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/review_launch (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/review_iteration (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/review_stop (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/reopen (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/continuation_record (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/refused_merge (0.00s)
+    --- PASS: TestParkIsTheItemsLastStep/unknown_stage (0.00s)
+PASS
+ok  	github.com/ae-lexs/ai-software-factory/internal/run	1.033s
+
+$ scripts/tests/run-parked.test.sh   # macOS, the real bin/factory
+ok a diff that can be read: the reviewer runs
+ok a diff that can be read: it merges
+ok a diff that can be read: the report says merged
+ok the file list fails: the run ends well
+ok the file list fails: the report says parked
+ok the file list fails: the issue is told why
+ok the file list fails: no reviewer starts
+ok the file list fails: nothing merges
+ok the file list fails: the item stays at review, unclaimed
+ok the factory.yaml read fails: the run ends well
+ok the factory.yaml read fails: the report says parked
+ok the factory.yaml read fails: the issue is told why
+ok the factory.yaml read fails: no reviewer starts
+ok the factory.yaml read fails: nothing merges
+ok the factory.yaml read fails: the item stays at review, unclaimed
+ok no common history: the run ends well
+ok no common history: the report says parked
+ok no common history: the issue is told why
+ok no common history: no reviewer starts
+ok no common history: nothing merges
+ok no common history: the item stays at review, unclaimed
+run-parked: 21 of 21 checks passed
