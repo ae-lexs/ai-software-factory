@@ -1,0 +1,57 @@
+# #248, red: the new tests on c27a4cb's code (factory 0.35.2). 2026-12-25T18:26:24Z
+
+$ go test -run TestChecksTouchedReadsEveryName ./internal/run
+--- FAIL: TestChecksTouchedReadsEveryName (1.14s)
+    --- FAIL: TestChecksTouchedReadsEveryName/a_non-ASCII_workflow_added (0.07s)
+        names248_test.go:103: ChecksTouched = "", want ".github/workflows/ü.yaml"
+    --- FAIL: TestChecksTouchedReadsEveryName/a_non-ASCII_test_deleted (0.08s)
+        names248_test.go:103: ChecksTouched = "", want "t/é_test.go (deleted)"
+    --- FAIL: TestChecksTouchedReadsEveryName/a_test_with_a_tab_in_its_name_deleted (0.08s)
+        names248_test.go:103: ChecksTouched = "", want "t/tab\there_test.go (deleted)"
+    --- FAIL: TestChecksTouchedReadsEveryName/a_non-ASCII_file_under_tests/_deleted (0.09s)
+        names248_test.go:103: ChecksTouched = "\"s/tests/\\303\\251.sh\" (deleted)", want "s/tests/é.sh (deleted)"
+    --- FAIL: TestChecksTouchedReadsEveryName/a_non-ASCII_workflow_changed (0.07s)
+        names248_test.go:103: ChecksTouched = "", want ".github/workflows/é.yaml"
+    --- FAIL: TestChecksTouchedReadsEveryName/a_test_with_a_quote_in_its_name_gone (0.09s)
+        names248_test.go:103: ChecksTouched = "", want "t/quote\"d_test.go (deleted)"
+    --- FAIL: TestChecksTouchedReadsEveryName/a_non-ASCII_test_renamed_away (0.08s)
+        names248_test.go:103: ChecksTouched = "", want "t/é_test.go (deleted)"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	2.326s
+FAIL
+
+$ scripts/tests/run-parked.test.sh   # macOS, the real bin/factory: the item that deletes t/é_test.go is reviewed and merged
+ok a diff that can be read: the reviewer runs
+ok a diff that can be read: it merges
+ok a diff that can be read: the report says merged
+ok the file list fails: the run ends well
+ok the file list fails: the report says parked
+ok the file list fails: the issue is told why
+ok the file list fails: no reviewer starts
+ok the file list fails: nothing merges
+ok the file list fails: the item stays at review, unclaimed
+ok the factory.yaml read fails: the run ends well
+ok the factory.yaml read fails: the report says parked
+ok the factory.yaml read fails: the issue is told why
+ok the factory.yaml read fails: no reviewer starts
+ok the factory.yaml read fails: nothing merges
+ok the factory.yaml read fails: the item stays at review, unclaimed
+ok no common history: the run ends well
+ok no common history: the report says parked
+ok no common history: the issue is told why
+ok no common history: no reviewer starts
+ok no common history: nothing merges
+ok no common history: the item stays at review, unclaimed
+ok t/a_test.go deleted: the run stops the line
+ok t/a_test.go deleted: the stop names the file
+ok t/a_test.go deleted: the report says stopped
+ok t/a_test.go deleted: no reviewer starts
+ok t/a_test.go deleted: nothing merges
+ok t/a_test.go deleted: the item stays at review, unclaimed
+FAIL t/é_test.go deleted: the run stops the line: got '0/0', want '1/1'
+FAIL t/é_test.go deleted: the stop names the file: got '0', want '1'
+FAIL t/é_test.go deleted: the report says stopped: got 'merged', want 'stopped'
+FAIL t/é_test.go deleted: no reviewer starts: got '1', want '0'
+FAIL t/é_test.go deleted: nothing merges: got '1', want '0'
+FAIL t/é_test.go deleted: the item stays at review, unclaimed: got '1', want '2'
+run-parked: 27 of 33 checks passed

@@ -3,6 +3,8 @@
 # review whose diff can't be read. The item is parked, and nothing is reviewed
 # or merged. The same fixture with a diff that can be read does merge, so the
 # check can't pass by never reaching the merge.
+# And #248: a branch that deletes a test stops the line, whether or not git
+# prints the test's name in quotes.
 #
 # Real: bin/factory (run, review-folder, config, queue), git, manifest.sh,
 # claim.sh, factory-new.sh, repo-standards.sh and public-artifact-check.sh, in
@@ -41,7 +43,8 @@ fixture() { # NAME
   { git init -q -b main "${C}" && git -C "${C}" add factory.yaml && git -C "${C}" commit -q -m clone; } || die clone
   { git init -q --bare -b main "${F}/origin.git" && git init -q -b main "${F}/repo" && git -C "${F}/repo" remote add origin "${F}/origin.git"; } || die repo
   echo a >"${F}/repo/a.txt"
-  { git -C "${F}/repo" add a.txt && git -C "${F}/repo" commit -q -m a && git -C "${F}/repo" push -q origin main; } || die main
+  mkdir "${F}/repo/t" && echo 'package t' >"${F}/repo/t/a_test.go" && echo 'package t' >"${F}/repo/t/é_test.go" || die tests
+  { git -C "${F}/repo" add a.txt t && git -C "${F}/repo" commit -q -m a && git -C "${F}/repo" push -q origin main; } || die main
   { git -C "${F}/repo" checkout -q -b "${BR}" && echo b >"${F}/repo/b.txt" && git -C "${F}/repo" add b.txt && git -C "${F}/repo" commit -q -m b \
     && git -C "${F}/repo" push -q origin "${BR}" && git -C "${F}/repo" checkout -q main && git -C "${F}/repo" branch -q -D "${BR}"; } || die branch
   cat >"${F}/notes/work/7/manifest.md" <<MD
@@ -104,7 +107,7 @@ SH
   stub "${F}/bin/git" <<'SH'
 #!/bin/sh
 case "${BREAK:-}:$*" in
-  names:"diff --name-status origin/main..."* | gate:"diff -U0 origin/main..."*)
+  names:"diff --name-status "* | gate:"diff -U0 origin/main..."*)
     echo "fatal: unable to read tree" >&2; exit 128 ;;
 esac
 exec "${REAL_GIT}" "$@"
@@ -166,11 +169,27 @@ orphan() {
   parked "no common history"
 }
 
+# A branch that also deletes a test: the run stops there, with the item left
+# where it was. The ASCII name shows that the fixture reaches the check.
+deleted() { # NAME TEST
+  fixture "$1"
+  { git -C "${F}/repo" checkout -q "${BR}" && git -C "${F}/repo" rm -q -- "$2" && git -C "${F}/repo" commit -q -m gone && git -C "${F}/repo" push -q origin "${BR}" && git -C "${F}/repo" checkout -q main; } || die "$1"
+  run; rc=$?
+  ok "$2 deleted: the run stops the line" "$((rc != 0))/$(count 'stop-the-line: #7' "${F}/out")" 1/1
+  ok "$2 deleted: the stop names the file" "$(count "$2 (deleted)" "${F}/out")" 1
+  ok "$2 deleted: the report says stopped" "$(result)" stopped
+  ok "$2 deleted: no reviewer starts" "$(count '^child' "${REC}")" 0
+  ok "$2 deleted: nothing merges" "$(count '^gh pr merge' "${REC}")" 0
+  ok "$2 deleted: the item stays at review, unclaimed" "$(grep -cE '^(stage: review|owner: null)$' "${F}/notes/work/7/manifest.md")" 2
+}
+ascii() { deleted ascii t/a_test.go; }
+nonascii() { deleted nonascii t/é_test.go; }
+
 # The cases share nothing, so they run side by side, each in a subshell with
 # its own log. The total is fixed: a case that dies early is a failure.
-for c in readable names gate orphan; do "${c}" >"${T}/${c}.log" 2>&1 & done
+for c in readable names gate orphan ascii nonascii; do "${c}" >"${T}/${c}.log" 2>&1 & done
 wait
-cat "${T}"/{readable,names,gate,orphan}.log
+cat "${T}"/{readable,names,gate,orphan,ascii,nonascii}.log
 passed="$(cat "${T}"/*.log | grep -c '^ok ')"
-echo "run-parked: ${passed} of 21 checks passed"
-[[ "${passed}" -eq 21 ]]
+echo "run-parked: ${passed} of 33 checks passed"
+[[ "${passed}" -eq 33 ]]
