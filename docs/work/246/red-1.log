@@ -1,0 +1,35 @@
+# #246, red: the new tests on e9f5af0's code (factory 0.35.1). 2026-12-25T16:39:15Z
+
+$ go test -run "TestUnreadableDiff|TestParkIsThe" ./internal/run
+--- FAIL: TestUnreadableDiffNeverMerges (0.00s)
+    --- FAIL: TestUnreadableDiffNeverMerges/execute (0.00s)
+        parked246_test.go:97: #7 went on after its park, with "gate #7": ["main" "queue" "claim #7 s1" "prompt #7 s1 continues=\"\"" "execute #7 s1 resume=false" "release #7 s1" "park #7: the diff can't be read: scripted failure" "gate #7" "wait #7" "iterate #7 execute done" "advance #7 review" "park #7: the diff can't be read: scripted failure" "claim #7 s2" "review #7 s2" "release #7 s2" "iterate #7 review done" "merge #7" "advance #7 verify" "park #7: review PASS, squash merged by the agent (--agent-merge); left at verify" "main" "claim #8 s3" "review #8 s3" "release #8 s3" "iterate #8 review done" "merge #8" "advance #8 verify" "park #8: review PASS, squash merged by the agent (--agent-merge); left at verify"]
+    --- FAIL: TestUnreadableDiffNeverMerges/review (0.00s)
+        parked246_test.go:97: #7 went on after its park, with "claim #7 s1": ["main" "queue" "park #7: the diff can't be read: scripted failure" "claim #7 s1" "review #7 s1" "release #7 s1" "iterate #7 review done" "merge #7" "advance #7 verify" "park #7: review PASS, squash merged by the agent (--agent-merge); left at verify" "main" "claim #8 s2" "review #8 s2" "release #8 s2" "iterate #8 review done" "merge #8" "advance #8 verify" "park #8: review PASS, squash merged by the agent (--agent-merge); left at verify"]
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	0.003s
+FAIL
+
+$ scripts/tests/run-parked.test.sh   # macOS, the real bin/factory: the item is parked, then reviewed and merged
+ok a diff that can be read: the reviewer runs
+ok a diff that can be read: it merges
+ok a diff that can be read: the report says merged
+ok the file list fails: the run ends well
+FAIL the file list fails: the report says parked: got 'merged', want 'parked'
+FAIL the file list fails: the issue is told why: got '2/1', want '1/1'
+FAIL the file list fails: no reviewer starts: got '1', want '0'
+FAIL the file list fails: nothing merges: got '1', want '0'
+FAIL the file list fails: the item stays at review, unclaimed: got '1', want '2'
+ok the factory.yaml read fails: the run ends well
+FAIL the factory.yaml read fails: the report says parked: got 'merged', want 'parked'
+FAIL the factory.yaml read fails: the issue is told why: got '2/1', want '1/1'
+FAIL the factory.yaml read fails: no reviewer starts: got '1', want '0'
+FAIL the factory.yaml read fails: nothing merges: got '1', want '0'
+FAIL the factory.yaml read fails: the item stays at review, unclaimed: got '1', want '2'
+ok no common history: the run ends well
+ok no common history: the report says parked
+FAIL no common history: the issue is told why: got '2/1', want '1/1'
+ok no common history: no reviewer starts
+ok no common history: nothing merges
+ok no common history: the item stays at review, unclaimed
+run-parked: 10 of 21 checks passed
