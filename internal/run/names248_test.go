@@ -105,3 +105,38 @@ func TestChecksTouchedReadsEveryName(t *testing.T) {
 		})
 	}
 }
+
+// nameStatus is the changes of a `git diff --name-status` written with tabs
+// and newlines, for a test that is easier to read that way.
+func nameStatus(t *testing.T, lines string) []change {
+	t.Helper()
+	cs, err := changes(strings.NewReplacer("\t", "\x00", "\n", "\x00").Replace(lines) + "\x00")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cs
+}
+
+// A record the check doesn't know is an error, which parks the item (#246),
+// never a change that is left out (K1).
+func TestChangesRefusesWhatItCannotRead(t *testing.T) {
+	for name, out := range map[string]string{
+		"not ended":              "M\x00a.go",
+		"quoted lines, no -z":    "D\t\"t/\\303\\251_test.go\"\n",
+		"an unknown status":      "X\x00a.go\x00",
+		"an unmerged path":       "U\x00a.go\x00",
+		"a rename with no score": "R\x00a.go\x00b.go\x00",
+		"a rename with one path": "R100\x00a.go\x00",
+		"a status with no path":  "M\x00a.go\x00D\x00",
+		"an empty path":          "D\x00\x00",
+		"only a NUL":             "\x00",
+		"a path out of step":     "M\x00a.go\x00b.go\x00D\x00c_test.go\x00",
+	} {
+		if cs, err := changes(out); err == nil {
+			t.Errorf("%s: read as %v, want an error", name, cs)
+		}
+	}
+	if cs, err := changes(""); err != nil || len(cs) != 0 {
+		t.Errorf("no change: %v, %v", cs, err)
+	}
+}

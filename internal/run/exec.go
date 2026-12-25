@@ -465,20 +465,56 @@ func (e *Exec) Gate(it Item, head string) error {
 // review lens is still the main check for rule 1).
 var checkPaths = []string{".github/workflows/", ".gitleaks", "Makefile"}
 
-// touched is D9's heuristic over `git diff --name-status` and the factory.yaml
-// hunks: a check path changed, a test file deleted, or a gate: line changed.
-func touched(nameStatus, yamlDiff string) []string {
-	var hit []string
-	for _, l := range strings.Split(strings.TrimSpace(nameStatus), "\n") {
-		f := strings.Split(l, "\t")
-		if len(f) < 2 {
-			continue
+// change is one record of `git diff --name-status -z`: its status, and its
+// path, or the old and the new path of a rename or copy.
+type change struct {
+	status string
+	paths  []string
+}
+
+// statusRE is each status a diff of two commits gives; R and C carry a score.
+var statusRE = regexp.MustCompile(`^(?:[ADMT]|[RC][0-9]{1,3})$`)
+
+// changes reads the output of `git diff --name-status -z`: a status, then one
+// path or, for a rename or copy, two, each ended by a NUL. With -z git prints
+// a path as it is. Without it, one with a non-ASCII character or a tab comes
+// in quotes, and the check missed it (#248). A record of any other shape is an
+// error, never a clean diff (K1). No output is a diff with no change.
+func changes(out string) ([]change, error) {
+	if out == "" {
+		return nil, nil
+	}
+	body, ended := strings.CutSuffix(out, "\x00")
+	if !ended {
+		return nil, errors.New("git diff --name-status -z: the last record isn't ended")
+	}
+	var cs []change
+	for f := strings.Split(body, "\x00"); len(f) > 0; {
+		st, n := f[0], 1
+		if !statusRE.MatchString(st) {
+			return nil, fmt.Errorf("git diff --name-status -z: %q isn't a status this check knows", st)
 		}
-		st := f[0]
-		// A rename or copy names both paths (R<score> OLD NEW): either one
+		if st[0] == 'R' || st[0] == 'C' {
+			n = 2
+		}
+		if len(f) < 1+n || slices.Contains(f[1:1+n], "") {
+			return nil, fmt.Errorf("git diff --name-status -z: a %s record lacks a path", st)
+		}
+		cs = append(cs, change{status: st, paths: f[1 : 1+n]})
+		f = f[1+n:]
+	}
+	return cs, nil
+}
+
+// touched is D9's heuristic over a diff's changes and the factory.yaml hunks:
+// a check path changed, a test file deleted, or a gate: line changed.
+func touched(cs []change, yamlDiff string) []string {
+	var hit []string
+	for _, ch := range cs {
+		// A rename or copy names both paths, old then new: either one
 		// on a check path counts, and a test renamed away counts as deleted
 		// (review 1 F8).
-		for _, p := range f[1:] {
+		for _, p := range ch.paths {
 			for _, c := range checkPaths {
 				if strings.HasPrefix(p, c) {
 					hit = append(hit, p)
@@ -486,9 +522,9 @@ func touched(nameStatus, yamlDiff string) []string {
 			}
 		}
 		isTest := func(p string) bool { return strings.HasSuffix(p, "_test.go") || strings.Contains(p, "/tests/") }
-		gone := strings.HasPrefix(st, "D") || (strings.HasPrefix(st, "R") && len(f) > 2 && !isTest(f[2]))
-		if gone && isTest(f[1]) {
-			hit = append(hit, f[1]+" (deleted)")
+		gone := ch.status == "D" || (ch.status[0] == 'R' && !isTest(ch.paths[1]))
+		if gone && isTest(ch.paths[0]) {
+			hit = append(hit, ch.paths[0]+" (deleted)")
 		}
 	}
 	for _, l := range strings.Split(yamlDiff, "\n") {
@@ -503,7 +539,11 @@ func touched(nameStatus, yamlDiff string) []string {
 
 // ChecksTouched is touched over origin/main...head.
 func (e *Exec) ChecksTouched(_ Item, head string) ([]string, error) {
-	ns, err := must(e.RepoDir, "git", "diff", "--name-status", "origin/main..."+head)
+	names, err := must(e.RepoDir, "git", "diff", "--name-status", "-z", "origin/main..."+head)
+	if err != nil {
+		return nil, err
+	}
+	cs, err := changes(names)
 	if err != nil {
 		return nil, err
 	}
@@ -511,7 +551,7 @@ func (e *Exec) ChecksTouched(_ Item, head string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return touched(ns, y), nil
+	return touched(cs, y), nil
 }
 
 // Review builds the handed set, launches the reviewer, and commits its

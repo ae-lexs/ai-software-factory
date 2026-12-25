@@ -88,7 +88,7 @@ func TestReviewReproTouchedRenames(t *testing.T) {
 		"R100\t.github/workflows/ci.yaml\tdisabled/ci.yaml",
 		"R100\tinternal/x/x_test.go\tinternal/x/x_test.go.off",
 	} {
-		if hit := touched(ns, ""); len(hit) == 0 {
+		if hit := touched(nameStatus(t, ns), ""); len(hit) == 0 {
 			t.Errorf("%q: not caught", ns)
 		}
 	}

@@ -40,7 +40,7 @@ func TestMainUsage(t *testing.T) {
 func TestTouched(t *testing.T) {
 	ns := "M\t.github/workflows/ci.yaml\nM\tinternal/run/run.go\nD\tinternal/x/x_test.go\nD\tscripts/tests/a.test.sh\nM\tMakefile\nR100\told.go\t.gitleaks.toml\nD\tinternal/x/x.go"
 	y := "@@ -10 +10 @@\n-    gate: [test, lint]\n+    gate: [test]\n"
-	got := strings.Join(touched(ns, y), ",")
+	got := strings.Join(touched(nameStatus(t, ns), y), ",")
 	for _, w := range []string{".github/workflows/ci.yaml", "internal/x/x_test.go (deleted)", "scripts/tests/a.test.sh (deleted)", "Makefile", ".gitleaks.toml", "factory.yaml (gate:)"} {
 		if !strings.Contains(got, w) {
 			t.Fatalf("touched %q lacks %q", got, w)
@@ -49,7 +49,7 @@ func TestTouched(t *testing.T) {
 	if strings.Contains(got, "run.go") || strings.Contains(got, "x.go (deleted)") {
 		t.Fatalf("touched %q holds an ordinary change", got)
 	}
-	if h := touched("M\tinternal/run/run.go", "@@ -1 +1 @@\n-  name: a\n+  name: b\n"); len(h) != 0 {
+	if h := touched(nameStatus(t, "M\tinternal/run/run.go"), "@@ -1 +1 @@\n-  name: a\n+  name: b\n"); len(h) != 0 {
 		t.Fatalf("an ordinary diff: %v", h)
 	}
 }
