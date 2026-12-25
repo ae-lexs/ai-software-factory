@@ -1,8 +1,8 @@
-# #249, green: 68a037d with run 4's result.txt. 2026-12-25T18:46:53Z
+# #249, green: 7e4e878 with run 4's result.txt. 2026-12-25T20:05:39Z
 
 $ go test -count=1 ./internal/skilleval ./cmd/factory
-ok  	github.com/ae-lexs/ai-software-factory/internal/skilleval	7.088s
-ok  	github.com/ae-lexs/ai-software-factory/cmd/factory	2.227s
+ok  	github.com/ae-lexs/ai-software-factory/internal/skilleval	3.922s
+ok  	github.com/ae-lexs/ai-software-factory/cmd/factory	0.388s
 
 $ scripts/tests/skill-eval-wall.test.sh
 ok 1 with no wall the thief reads the labels, 4 ways
