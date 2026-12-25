@@ -10,7 +10,8 @@ import (
 	"fmt"
 )
 
-// Do calls f until it works, at most n times.
+// Do calls f until it works, at most n times. Callers test its error for the ones
+// that f gives.
 func Do(n int, f func() error) error {
 	err := errors.New("not tried")
 	for range n {
@@ -18,5 +19,5 @@ func Do(n int, f func() error) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("after %d tries: %v", n, err.Error())
+	return fmt.Errorf("after %d tries: %w", n, err)
 }

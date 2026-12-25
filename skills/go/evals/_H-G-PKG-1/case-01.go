@@ -18,12 +18,13 @@ type Desk struct {
 	DB *sql.DB
 }
 
-// MayBorrow says whether reader can take one more book.
+// MayBorrow says whether reader can take one more book. Callers test its
+// error for context.DeadlineExceeded.
 func (d Desk) MayBorrow(ctx context.Context, reader string) (bool, error) {
 	var out int
 	row := d.DB.QueryRowContext(ctx, `SELECT count(*) FROM loans WHERE reader = $1 AND back IS NULL`, reader)
 	if err := row.Scan(&out); err != nil {
-		return false, fmt.Errorf("loans of %s: %v", reader, err.Error())
+		return false, fmt.Errorf("loans of %s: %w", reader, err)
 	}
 	return out < Limit, nil
 }

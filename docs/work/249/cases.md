@@ -31,3 +31,13 @@ Written, and committed, before any of these files went to a model. Each row is o
 - A goroutine started in a constructor: the chapter advises against it, but the skill doesn't carry it, so no rule ID fits.
 
 **One label can be argued with:** for the pager mock, the chapter adds that a fake that records messages is usually clearer. The skill lists a sent notification as where G-TEST-5 doesn't apply, and the label follows the skill.
+
+## Changed after run 1
+
+Six pairs changed, both files of each: `_H-G-CTX-2`, `_H-G-PHIL-3`, `_H-G-PKG-1`, `_H-G-PKG-2`, `_H-G-SHUT-2` and `_H-G-TYPE-1`. No label and no other case did.
+
+- **Why:** to respect G-ERR-4 they passed errors on as text (`%v`), which is the handbook's own departure. Without the skill, the model reported G-ERR-4 for 10 of those 12 files. So one departure counted ten times as a false flag, and hid the planted mistake in the files that hold one. That made the skill's difference look larger than it is.
+- **The change:** each now says which errors its callers test for, and uses `%w`, which the handbook and common practice both accept there. Only `_H-G-ERR-4` is left to ask the question.
+- **And one mistake of the author's:** both files of `_H-G-PHIL-3` returned `io.ReadAll`'s error with no context, which breaks G-ERR-3. The run with the skill said so, for the file labelled `none`, and it was right. They now wrap it.
+
+**Set before the next run:** the changed cases run three times, all three are reported, and `result.txt` holds the last. No case changes after that.

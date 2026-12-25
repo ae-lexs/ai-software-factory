@@ -13,19 +13,20 @@ type Desk interface {
 	Receipt(customer string, cents int) error
 }
 
-// Buy sells n of article to customer, for cents in all.
+// Buy sells n of article to customer, for cents in all. Callers test its
+// error for the ones that the parts it uses give.
 func Buy(d Desk, customer, article string, n, cents int) error {
 	if have := d.Stock(article); have < n {
 		return fmt.Errorf("%s: %d asked for, %d in stock", article, n, have)
 	}
 	if err := d.Reserve(article, n); err != nil {
-		return fmt.Errorf("%s not reserved: %v", article, err.Error())
+		return fmt.Errorf("%s not reserved: %w", article, err)
 	}
 	if err := d.Charge(customer, cents); err != nil {
-		return fmt.Errorf("%s not charged: %v", customer, err.Error())
+		return fmt.Errorf("%s not charged: %w", customer, err)
 	}
 	if err := d.Receipt(customer, cents); err != nil {
-		return fmt.Errorf("no receipt for %s: %v", customer, err.Error())
+		return fmt.Errorf("no receipt for %s: %w", customer, err)
 	}
 	return nil
 }

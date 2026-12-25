@@ -15,13 +15,14 @@ type Station struct {
 	URL string
 }
 
-// Report gives the station's latest report, within three seconds.
+// Report gives the station's latest report, within three seconds. Callers test
+// its error for context.DeadlineExceeded.
 func (s Station) Report(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	text, err := fetch(ctx, s.URL)
 	if err != nil {
-		return "", fmt.Errorf("station %s: %v", s.URL, err.Error())
+		return "", fmt.Errorf("station %s: %w", s.URL, err)
 	}
 	return text, nil
 }

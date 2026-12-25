@@ -15,11 +15,12 @@ type Client struct {
 	HTTP *http.Client // nil: http.DefaultClient
 }
 
-// Tile gives the picture of one tile.
+// Tile gives the picture of one tile. Callers test its error for
+// context.DeadlineExceeded.
 func (c Client) Tile(ctx context.Context, id string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+"/"+id, nil)
 	if err != nil {
-		return nil, fmt.Errorf("tile %s: %v", id, err.Error())
+		return nil, fmt.Errorf("tile %s: %w", id, err)
 	}
 	h := c.HTTP
 	if h == nil {
@@ -27,8 +28,12 @@ func (c Client) Tile(ctx context.Context, id string) ([]byte, error) {
 	}
 	resp, err := h.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("tile %s: %v", id, err.Error())
+		return nil, fmt.Errorf("tile %s: %w", id, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	return io.ReadAll(resp.Body)
+	picture, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("tile %s: %w", id, err)
+	}
+	return picture, nil
 }

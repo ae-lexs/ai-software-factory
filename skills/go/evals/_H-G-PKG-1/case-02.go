@@ -23,11 +23,12 @@ type Desk struct {
 	Loans Loans
 }
 
-// MayBorrow says whether reader can take one more book.
+// MayBorrow says whether reader can take one more book. Callers test its
+// error for context.DeadlineExceeded.
 func (d Desk) MayBorrow(ctx context.Context, reader string) (bool, error) {
 	out, err := d.Loans.Out(ctx, reader)
 	if err != nil {
-		return false, fmt.Errorf("loans of %s: %v", reader, err.Error())
+		return false, fmt.Errorf("loans of %s: %w", reader, err)
 	}
 	return out < Limit, nil
 }

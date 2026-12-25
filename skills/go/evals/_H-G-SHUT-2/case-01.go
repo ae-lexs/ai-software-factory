@@ -20,11 +20,12 @@ type App struct {
 }
 
 // Stop stops the parts, the last one started first. ctx holds the budget.
+// The caller tests its error for context.DeadlineExceeded.
 func (a App) Stop(ctx context.Context) error {
 	var errs []error
 	for i := len(a.Parts) - 1; i >= 0; i-- {
 		if err := a.Parts[i].Stop(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("part %d: %v", i, err.Error()))
+			errs = append(errs, fmt.Errorf("part %d: %w", i, err))
 		}
 	}
 	return errors.Join(errs...)
