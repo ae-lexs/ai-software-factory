@@ -1,7 +1,6 @@
 package skilleval
 
 import (
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,19 +88,21 @@ func TestGoCases(t *testing.T) {
 }
 
 // Every case compiles and passes go vet, with its build tag (#150). The go
-// command skips a folder that starts with _, so an overlay gives each file a
-// package of its own.
+// command skips a folder that starts with _, so each file is copied to a
+// package of its own, in a module with the repo's own requirements.
 func TestGoCasesCompile(t *testing.T) {
 	e, bad := load(goSkill)
 	if len(bad) > 0 {
 		t.Fatal(strings.Join(bad, "\n"))
 	}
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
+	root := t.TempDir()
+	for _, f := range []string{"go.mod", "go.sum"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(root, f), string(b))
 	}
-	replace := map[string]string{}
-	args := []string{"vet", "-tags", "skilleval"}
 	for _, in := range e.inputs {
 		b, err := os.ReadFile(in.path)
 		if err != nil {
@@ -110,32 +111,28 @@ func TestGoCasesCompile(t *testing.T) {
 		if !strings.HasPrefix(string(b), "//go:build skilleval\n") {
 			t.Errorf("%s doesn't start with its build tag", in.name)
 		}
-		file, err := filepath.Abs(in.path)
-		if err != nil {
-			t.Fatal(err)
-		}
 		pkg := strings.NewReplacer("/", "-", "_", "", ".go", "").Replace(in.name)
-		replace[filepath.Join(root, "evalcases", pkg, "case.go")] = file
-		args = append(args, "./evalcases/"+pkg)
+		write(t, filepath.Join(root, pkg, filepath.Base(in.path)), string(b))
 	}
-	js, err := json.Marshal(map[string]map[string]string{"Replace": replace})
-	if err != nil {
-		t.Fatal(err)
-	}
-	overlay := filepath.Join(t.TempDir(), "overlay.json")
-	write(t, overlay, string(js))
-	vet := func(args ...string) (string, error) {
+	run := func(args ...string) (stdout, stderr string, err error) {
 		cmd := exec.Command("go", args...) //nolint:gosec // G204: the test's own arguments
 		cmd.Dir = root
-		b, err := cmd.CombinedOutput()
-		return string(b), err
+		cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=") // the caller's have no part here
+		var o, e strings.Builder
+		cmd.Stdout, cmd.Stderr = &o, &e
+		err = cmd.Run()
+		return o.String(), e.String(), err
 	}
-	args = slices.Insert(args, 1, "-overlay="+overlay, "-buildvcs=false")
-	if out, err := vet(args...); err != nil {
-		t.Errorf("go vet: %v\n%s", err, out)
+	const files = "{{range .GoFiles}}{{.}} {{end}}" // the files a build takes
+	out, msg, err := run("list", "-tags", "skilleval", "-f", files, "./...")
+	if n := len(strings.Fields(out)); err != nil || n != len(e.inputs) {
+		t.Fatalf("a build takes %d files for %d cases: %v\n%s", n, len(e.inputs), err, msg)
+	}
+	if _, msg, err := run("vet", "-tags", "skilleval", "./..."); err != nil {
+		t.Errorf("go vet: %v\n%s", err, msg)
 	}
 	// Without the tag there is nothing to build, so the tag is what hides them.
-	if out, err := vet("vet", "-overlay="+overlay, "-buildvcs=false", args[len(args)-1]); err == nil || !strings.Contains(out, "build constraints exclude all Go files") {
-		t.Errorf("a case builds without its tag: %v\n%s", err, out)
+	if out, msg, err := run("list", "-f", files, "./..."); err != nil || strings.TrimSpace(out) != "" {
+		t.Errorf("a case builds without its tag: %v\n%s%s", err, out, msg)
 	}
 }
