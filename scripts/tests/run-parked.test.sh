@@ -43,7 +43,7 @@ fixture() { # NAME
   { git init -q -b main "${C}" && git -C "${C}" add factory.yaml && git -C "${C}" commit -q -m clone; } || die clone
   { git init -q --bare -b main "${F}/origin.git" && git init -q -b main "${F}/repo" && git -C "${F}/repo" remote add origin "${F}/origin.git"; } || die repo
   echo a >"${F}/repo/a.txt"
-  mkdir "${F}/repo/t" && echo 'package t' >"${F}/repo/t/a_test.go" && echo 'package t' >"${F}/repo/t/é_test.go" || die tests
+  { mkdir "${F}/repo/t" && echo 'package t' >"${F}/repo/t/a_test.go" && echo 'package t' >"${F}/repo/t/é_test.go"; } || die tests
   { git -C "${F}/repo" add a.txt t && git -C "${F}/repo" commit -q -m a && git -C "${F}/repo" push -q origin main; } || die main
   { git -C "${F}/repo" checkout -q -b "${BR}" && echo b >"${F}/repo/b.txt" && git -C "${F}/repo" add b.txt && git -C "${F}/repo" commit -q -m b \
     && git -C "${F}/repo" push -q origin "${BR}" && git -C "${F}/repo" checkout -q main && git -C "${F}/repo" branch -q -D "${BR}"; } || die branch
