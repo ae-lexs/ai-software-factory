@@ -55,7 +55,8 @@ OUT="${T}/walled"
 evalrun walled env; rc=$?
 if [[ "$(uname -s)" == Darwin ]]; then
   ok "a walled run runs" "${rc}" 0
-  ok "the child ran for each file" "$(grep -c ran "${OUT}/mark" 2>/dev/null)" 2
+  ok "the child ran for each file, with the skill and without" "$(grep -c ran "${OUT}/mark" 2>/dev/null)" 4
+  ok "and the run says what the skill adds" "$(grep -c '^the skill adds: catch rate +0.0000, false flags +0$' "${OUT}/out" "${R}/skill-labels/demo/result.txt" | sed 's/.*://' | paste -sd/ -)" 1/1
   ok "the child read nothing" "$(cat "${OUT}/loot" 2>/dev/null)" ""
   OUT="${T}/again"
   evalrun again env; rc=$?

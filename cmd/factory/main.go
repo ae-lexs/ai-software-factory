@@ -360,7 +360,7 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 // 2 usage or evals that can't be read, 3 a run that didn't start (#242).
 func skillEval(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	usage := func() int {
-		fmt.Fprint(stderr, "skill-eval: usage: factory skill-eval check [--root DIR] | run SKILL_DIR [--without-skill] [--limit SECONDS] -- AGENT...\n")
+		fmt.Fprint(stderr, "skill-eval: usage: factory skill-eval check [--root DIR] | run SKILL_DIR [--without-skill] [--limit SECONDS] [--jobs N] -- AGENT...\n")
 		return config.Usage
 	}
 	if len(args) == 0 {
@@ -398,10 +398,11 @@ func skillEval(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fs.SetOutput(io.Discard)
 		without := fs.Bool("without-skill", false, "")
 		limit := fs.Int("limit", 300, "")
-		if err := fs.Parse(args[2:]); err != nil || *limit < 1 || fs.NArg() == 0 || len(args) < 3 || args[len(args)-fs.NArg()-1] != "--" {
+		jobs := fs.Int("jobs", 4, "")
+		if err := fs.Parse(args[2:]); err != nil || *limit < 1 || *jobs < 1 || fs.NArg() == 0 || len(args) < 3 || args[len(args)-fs.NArg()-1] != "--" {
 			return usage()
 		}
-		o := skilleval.Opts{Agent: fs.Args(), Without: *without, Limit: time.Duration(*limit) * time.Second, Now: time.Now}
+		o := skilleval.Opts{Agent: fs.Args(), Without: *without, Limit: time.Duration(*limit) * time.Second, Jobs: *jobs, Now: time.Now}
 		r, err := skilleval.Run(ctx, dir, o, stdout)
 		if err != nil {
 			fmt.Fprintf(stderr, "skill-eval: %v\n", err)
