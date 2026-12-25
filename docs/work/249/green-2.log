@@ -1,0 +1,18 @@
+# #249, attempt 2, green. 2026-12-25T20:30:31Z
+
+$ go test -race -count=1 ./internal/skilleval ./cmd/factory
+ok  	github.com/ae-lexs/ai-software-factory/internal/skilleval	7.185s
+ok  	github.com/ae-lexs/ai-software-factory/cmd/factory	1.319s
+
+$ scripts/tests/skill-eval-wall.test.sh
+ok 1 with no wall the thief reads the labels, 4 ways
+ok 2 a walled run runs
+ok 3 the child ran for each file, with the skill and without
+ok 4 and the run says what the skill adds
+ok 5 the child read nothing
+ok 6 a second run, with a recorded result
+ok 7 nor the recorded result
+ok 8 a wall that can't be put up: refused
+ok 9 and the child never started
+ok 10 and it says why
+skill-eval-wall: 10 checks, 0 failed

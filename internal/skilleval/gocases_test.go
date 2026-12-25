@@ -80,9 +80,10 @@ func TestHandbookCasesCiteTheHandbook(t *testing.T) {
 
 // Every judgment rule has one case: a folder _<ID> with a file that breaks the
 // rule and one that breaks none, and the task names every rule and no other
-// (#150). Each rule of handbookCases has a second one, _H-<ID>. Nothing in a case names a rule or says what it is for. That the
-// numbers say nothing is checked as far as counting can: the file that breaks
-// the rule is the first in about half the folders.
+// (#150). Each rule of handbookCases has a second one, _H-<ID>. Nothing in a case names a rule or says what it
+// is for. That the numbers say nothing is checked as far as counting can: the
+// file that breaks the rule is the first in about half the folders, of each of
+// the two sets by itself (#249 review 1 F1).
 func TestGoCases(t *testing.T) {
 	rules := goRules(t)
 	if len(rules) != 37 {
@@ -93,13 +94,13 @@ func TestGoCases(t *testing.T) {
 		t.Fatal(strings.Join(bad, "\n"))
 	}
 	labels := map[string][]string{}
-	first := 0
+	first := map[bool]int{} // by whether the folder is a handbook case
 	for _, in := range e.inputs {
 		dir, file := filepath.Split(in.name)
 		dir = strings.TrimSuffix(dir, "/")
 		labels[dir] = append(labels[dir], strings.Join(in.want, " "))
 		if file == "case-01.go" && len(in.want) > 0 {
-			first++
+			first[strings.HasPrefix(dir, "_H-")]++
 		}
 		b, err := os.ReadFile(in.path)
 		if err != nil {
@@ -109,7 +110,6 @@ func TestGoCases(t *testing.T) {
 			t.Errorf("%s says %q, which can hint at its label", in.name, hint)
 		}
 	}
-	pairs := len(rules) + len(handbookCases)
 	pair := func(dir, id string) {
 		got := labels[dir]
 		slices.Sort(got)
@@ -136,8 +136,10 @@ func TestGoCases(t *testing.T) {
 	if n := len(regexp.MustCompile(`(?m)^G-`).FindAllString(e.task, -1)); n != len(rules) {
 		t.Errorf("task.txt lists %d rules, want %d", n, len(rules))
 	}
-	if first < pairs/3 || first > pairs-pairs/3 {
-		t.Errorf("the first file breaks the rule in %d of %d folders: the numbers aren't shuffled", first, pairs)
+	for handbook, n := range map[bool]int{false: len(rules), true: len(handbookCases)} {
+		if f := first[handbook]; f < n/3 || f > n-n/3 {
+			t.Errorf("the first file breaks the rule in %d of %d folders (handbook cases: %v): the numbers aren't shuffled", f, n, handbook)
+		}
 	}
 	if strings.Contains(strings.ToLower(e.task), "skill") {
 		t.Error("task.txt mentions the skill, which a run without it doesn't have")

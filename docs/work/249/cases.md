@@ -39,5 +39,13 @@ Six pairs changed, both files of each: `_H-G-CTX-2`, `_H-G-PHIL-3`, `_H-G-PKG-1`
 - **Why:** to respect G-ERR-4 they passed errors on as text (`%v`), which is the handbook's own departure. Without the skill, the model reported G-ERR-4 for 10 of those 12 files. So one departure counted ten times as a false flag, and hid the planted mistake in the files that hold one. That made the skill's difference look larger than it is.
 - **The change:** each now says which errors its callers test for, and uses `%w`, which the handbook and common practice both accept there. Only `_H-G-ERR-4` is left to ask the question.
 - **And one mistake of the author's:** both files of `_H-G-PHIL-3` returned `io.ReadAll`'s error with no context, which breaks G-ERR-3. The run with the skill said so, for the file labelled `none`, and it was right. They now wrap it.
+- **What it cost the skill:** in run 1 the skill's arm caught the planted mistake in `_H-G-PHIL-3/case-01.go`. In the three runs after the change it misses it each time. So the change took one catch from the skill (13 of 14 to 12), and gave one to the arm without it (7 to 8).
 
 **Set before the next run:** the changed cases run three times, all three are reported, and `result.txt` holds the last. No case changes after that.
+
+## Seen after the runs, and left as they are
+
+Review 1 found two files labelled `none` that aren't clean by the letter. Neither arm reported the fault in any run, so no number moves:
+
+- `_H-G-PKG-1/case-02.go`: a `Desk` with no `Loans` panics, as in the G-PHIL-3 mistake.
+- `_H-G-SHUT-3/case-02.go`: it returns `Shutdown`'s error with no context, a weak instance of G-ERR-3.

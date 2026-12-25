@@ -21,7 +21,7 @@ All of the gain is in the 14 handbook cases: 12 caught with the skill, 8 without
 
 Each file is a fresh `claude -p` with no tools, behind `skill-eval`'s wall. Each run puts 102 files to the model in each arm. Logs: `run-<n>.log`; recorded results: `run-<n>.result.txt`. Every run made is in the table.
 
-**Run 1 isn't the headline.** Ten of its 11 false flags without the skill were one objection, G-ERR-4, raised on files that weren't about it. [`cases.md`](cases.md) says what changed after it, and why. The three runs after that were fixed in advance, with the last one recorded.
+**Run 1 isn't the headline.** Ten of its 11 false flags without the skill were one objection, G-ERR-4, raised on files that weren't about it. [`cases.md`](cases.md) says what changed after it, and why. The change also cost the skill one catch, G-PHIL-3, which it made in run 1 and in no run since. The three runs after that were fixed in advance, with the last one recorded.
 
 ## The same files each time
 
@@ -36,10 +36,11 @@ Each file is a fresh `claude -p` with no tools, behind `skill-eval`'s wall. Each
 
 The other 8 handbook cases are caught with and without the skill, so the author's guess that they depart from what the model does by default was wrong. They stay in.
 
-Two misses with the skill: its text states both rules, and the model doesn't apply them here. The skill isn't changed in this item.
+Two misses with the skill: its text states both rules, and the model doesn't apply them here. It did catch G-PHIL-3 in run 1, before that pair changed. The skill isn't changed in this item.
 
 ## Limits
 
+- **Two files labelled `none` aren't clean by the letter** ([`cases.md`](cases.md), the last section). Neither arm reported the fault.
 - **14 cases, one a rule.** +0.29 is 4 files. Three runs show that the model answers these files the same way each time, not that other files would give the same number.
 - **The cases were chosen to look for a difference.** The +0.08 depends on the mix of 37 and 14, so it isn't what the skill adds to an ordinary review.
 - **The task helps both arms.** It lists every rule's ID and subject, and says a file breaks one rule or none.

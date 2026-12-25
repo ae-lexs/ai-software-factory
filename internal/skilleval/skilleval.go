@@ -434,15 +434,14 @@ func Run(ctx context.Context, dir string, o Opts, out io.Writer) (Result, error)
 	}
 	r := Result{Cases: cases[1], Base: &base}
 	r.score(e.bar)
-	summary := totalsLine(r) + "\n" + withoutMark + totalsLine(base) + "\n" + addsLine(r) + "\n" + verdictLine(r) + "\n"
-	fmt.Fprint(out, summary)
+	fmt.Fprint(out, summary(r))
 	var b strings.Builder
 	now := o.Now
 	if now == nil {
 		now = time.Now
 	}
 	fmt.Fprintf(&b, "# written by factory skill-eval run; never by hand\nfingerprint %s\nagent %s\ntime %s\n", fp, strings.ReplaceAll(strings.Join(o.Agent, " "), "\n", " "), now().UTC().Format(time.RFC3339))
-	b.WriteString(summary)
+	b.WriteString(summary(r))
 	for _, c := range r.Cases {
 		b.WriteString(caseLine(c) + "\n")
 	}
@@ -632,6 +631,28 @@ func addsLine(r Result) string {
 	return fmt.Sprintf("the skill adds: catch rate %+.4f, false flags %+d", r.Recall-r.Base.Recall, r.FalseFlags-r.Base.FalseFlags)
 }
 
+// summary is what a run with both arms comes to: each arm's totals, what the
+// skill adds, and the verdict.
+func summary(r Result) string {
+	return totalsLine(r) + "\n" + withoutMark + totalsLine(*r.Base) + "\n" + addsLine(r) + "\n" + verdictLine(r) + "\n"
+}
+
+// recordedSummary is the lines of a result.txt that are neither its header nor
+// a case, whatever they say.
+func recordedSummary(raw string) string {
+	var b strings.Builder
+	for l := range strings.Lines(raw) {
+		known := false
+		for _, start := range []string{"#", "fingerprint ", "agent ", "time ", "case ", withoutMark + "case "} {
+			known = known || strings.HasPrefix(l, start)
+		}
+		if !known {
+			b.WriteString(l)
+		}
+	}
+	return b.String()
+}
+
 func verdictLine(r Result) string {
 	if r.Pass {
 		return "verdict pass"
@@ -751,11 +772,8 @@ func checkOne(dir string) []string {
 	if !r.Pass {
 		return []string{fmt.Sprintf("its eval fails: %s against the bar recall %.4f, false-flags %d", totalsLine(r), e.bar.recall, e.bar.falseFlags)}
 	}
-	if !strings.Contains(string(raw), "\n"+verdictLine(r)+"\n") {
-		return []string{result + ": its verdict line doesn't match its cases"}
-	}
-	if !strings.Contains(string(raw), "\n"+addsLine(r)+"\n") {
-		return []string{result + ": its line for what the skill adds doesn't follow from its cases"}
+	if recordedSummary(string(raw)) != summary(r) {
+		return []string{result + ": its totals, what the skill adds and its verdict don't follow from its cases; run factory skill-eval run"}
 	}
 	return nil
 }

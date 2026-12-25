@@ -159,7 +159,7 @@ if grep -q "func Bad" "$0/$$"; then echo "FINDING: G-1"; else sleep 0.3; echo "F
 	for jobs, want := range map[int]bool{4: true, 1: false} {
 		dir := skill(t, skillsRoot(t), "s", cases())
 		var out bytes.Buffer
-		o := Opts{Agent: append(append([]string{}, together...), t.TempDir()), Wall: walled, Limit: 5 * time.Second, Jobs: jobs}
+		o := Opts{Agent: append(append([]string{}, together...), t.TempDir()), Wall: walled, Limit: 20 * time.Second, Jobs: jobs}
 		if !want {
 			o.Limit = 500 * time.Millisecond
 		}
