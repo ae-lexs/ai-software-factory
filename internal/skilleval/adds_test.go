@@ -1,9 +1,13 @@
 package skilleval
 
 import (
+	"bytes"
+	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // taught is a stub agent that needs the skill: with it in the prompt it finds
@@ -100,6 +104,18 @@ func TestCheckRefusesADifferenceThatDoesntFollow(t *testing.T) {
 		"a pass that isn't one": func(s string) string {
 			return strings.Replace(s, "without case g-1/case-02.go expected G-1 got none fail", "without case g-1/case-02.go expected G-1 got none pass", 1)
 		},
+		"a second, better headline": func(s string) string {
+			return strings.Replace(s, "the skill adds:", "the skill adds: catch rate +9.0000, false flags -9\nthe skill adds:", 1)
+		},
+		"better totals with the skill": func(s string) string {
+			return strings.Replace(s, "\nrecall 1.0000 false-flags 0\n", "\nrecall 2.0000 false-flags 0\n", 1)
+		},
+		"worse totals without the skill": func(s string) string {
+			return strings.Replace(s, "without recall 0.0000 false-flags 1", "without recall 0.0000 false-flags 7", 1)
+		},
+		"a line of its own": func(s string) string {
+			return strings.Replace(s, "\nverdict pass\n", "\nverdict pass\nthe skill is excellent\n", 1)
+		},
 		"only the run with the skill": func(s string) string {
 			var keep []string
 			for l := range strings.SplitSeq(s, "\n") {
@@ -130,5 +146,29 @@ func TestCheckRefusesADifferenceThatDoesntFollow(t *testing.T) {
 				t.Errorf("Check = %v, want result.txt refused", err)
 			}
 		})
+	}
+}
+
+// --jobs agents run at a time (#249 review 1 F6): each of the four waits until
+// all four have started, so with fewer at a time none gets past the limit. The
+// verdicts come back in the cases' order whichever ends first.
+func TestJobsRunAtTheSameTime(t *testing.T) {
+	together := []string{"sh", "-c", `cat >"$0/$$"
+while [ "$(ls "$0" | wc -l)" -lt 4 ]; do sleep 0.05; done
+if grep -q "func Bad" "$0/$$"; then echo "FINDING: G-1"; else sleep 0.3; echo "FINDING: none"; fi`}
+	for jobs, want := range map[int]bool{4: true, 1: false} {
+		dir := skill(t, skillsRoot(t), "s", cases())
+		var out bytes.Buffer
+		o := Opts{Agent: append(append([]string{}, together...), t.TempDir()), Wall: walled, Limit: 5 * time.Second, Jobs: jobs}
+		if !want {
+			o.Limit = 500 * time.Millisecond
+		}
+		r, err := Run(context.Background(), dir, o, &out)
+		if err != nil || r.Pass != want {
+			t.Errorf("jobs %d: %+v, %v, want pass %v\n%s", jobs, r, err, want, out.String())
+		}
+		if err := Check(filepath.Dir(dir)); (err == nil) != want {
+			t.Errorf("jobs %d: Check = %v, want pass %v", jobs, err, want)
+		}
 	}
 }

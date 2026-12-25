@@ -1,0 +1,15 @@
+# #249, attempt 2, red: review 1's F5 as tests, on 9893f84's code. 2026-12-25T20:30:02Z
+
+$ go test ./internal/skilleval
+--- FAIL: TestCheckRefusesADifferenceThatDoesntFollow (0.42s)
+    --- FAIL: TestCheckRefusesADifferenceThatDoesntFollow/a_line_of_its_own (0.04s)
+        adds_test.go:146: Check = <nil>, want result.txt refused
+    --- FAIL: TestCheckRefusesADifferenceThatDoesntFollow/a_second,_better_headline (0.04s)
+        adds_test.go:146: Check = <nil>, want result.txt refused
+    --- FAIL: TestCheckRefusesADifferenceThatDoesntFollow/better_totals_with_the_skill (0.03s)
+        adds_test.go:146: Check = <nil>, want result.txt refused
+    --- FAIL: TestCheckRefusesADifferenceThatDoesntFollow/worse_totals_without_the_skill (0.03s)
+        adds_test.go:146: Check = <nil>, want result.txt refused
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skilleval	5.934s
+FAIL
