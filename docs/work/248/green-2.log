@@ -1,0 +1,43 @@
+# #248, attempt 2, green. 2026-12-25T19:04:28Z
+
+$ go test ./internal/run
+ok  	github.com/ae-lexs/ai-software-factory/internal/run	86.483s
+
+$ scripts/tests/run-parked.test.sh
+ok a diff that can be read: the reviewer runs
+ok a diff that can be read: it merges
+ok a diff that can be read: the report says merged
+ok the file list fails: the run ends well
+ok the file list fails: the report says parked
+ok the file list fails: the issue is told why
+ok the file list fails: no reviewer starts
+ok the file list fails: nothing merges
+ok the file list fails: the item stays at review, unclaimed
+ok the factory.yaml read fails: the run ends well
+ok the factory.yaml read fails: the report says parked
+ok the factory.yaml read fails: the issue is told why
+ok the factory.yaml read fails: no reviewer starts
+ok the factory.yaml read fails: nothing merges
+ok the factory.yaml read fails: the item stays at review, unclaimed
+ok no common history: the run ends well
+ok no common history: the report says parked
+ok no common history: the issue is told why
+ok no common history: no reviewer starts
+ok no common history: nothing merges
+ok no common history: the item stays at review, unclaimed
+ok t/a_test.go deleted: the run stops the line
+ok t/a_test.go deleted: the stop names the file
+ok t/a_test.go deleted: the report says stopped
+ok t/a_test.go deleted: no reviewer starts
+ok t/a_test.go deleted: nothing merges
+ok t/a_test.go deleted: the item stays at review, unclaimed
+ok t/é_test.go deleted: the run stops the line
+ok t/é_test.go deleted: the stop names the file
+ok t/é_test.go deleted: the report says stopped
+ok t/é_test.go deleted: no reviewer starts
+ok t/é_test.go deleted: nothing merges
+ok t/é_test.go deleted: the item stays at review, unclaimed
+ok a gate: line changed, in colour: the run stops the line
+ok a gate: line changed, in colour: the report says stopped
+ok a gate: line changed, in colour: no reviewer, no merge
+run-parked: 36 of 36 checks passed

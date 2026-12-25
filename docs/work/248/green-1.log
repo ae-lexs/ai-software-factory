@@ -1,0 +1,75 @@
+# #248, green: the names read with -z (factory 0.35.3). 2026-12-25T18:26:58Z
+
+$ go test -v -run 'Touched|ChangesRefuses' ./internal/run
+=== RUN   TestTouched
+--- PASS: TestTouched (0.00s)
+=== RUN   TestChecksTouchedReadsEveryName
+=== RUN   TestChecksTouchedReadsEveryName/a_workflow_renamed_to_a_non-ASCII_name
+=== RUN   TestChecksTouchedReadsEveryName/a_non-ASCII_test_renamed_to_a_test
+=== RUN   TestChecksTouchedReadsEveryName/a_test_deleted
+=== RUN   TestChecksTouchedReadsEveryName/a_test_with_a_quote_in_its_name_gone
+=== RUN   TestChecksTouchedReadsEveryName/a_non-ASCII_file_under_tests/_deleted
+=== RUN   TestChecksTouchedReadsEveryName/a_non-ASCII_workflow_changed
+=== RUN   TestChecksTouchedReadsEveryName/ordinary_files_changed
+=== RUN   TestChecksTouchedReadsEveryName/a_non-ASCII_test_deleted
+=== RUN   TestChecksTouchedReadsEveryName/a_test_with_a_tab_in_its_name_deleted
+=== RUN   TestChecksTouchedReadsEveryName/a_non-ASCII_test_renamed_away
+=== RUN   TestChecksTouchedReadsEveryName/a_test_renamed_to_a_non-ASCII_non-test
+=== RUN   TestChecksTouchedReadsEveryName/a_workflow_changed
+=== RUN   TestChecksTouchedReadsEveryName/a_non-ASCII_workflow_added
+--- PASS: TestChecksTouchedReadsEveryName (1.74s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_workflow_renamed_to_a_non-ASCII_name (0.16s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_non-ASCII_test_renamed_to_a_test (0.18s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_test_deleted (0.10s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_test_with_a_quote_in_its_name_gone (0.09s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_non-ASCII_file_under_tests/_deleted (0.09s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_non-ASCII_workflow_changed (0.08s)
+    --- PASS: TestChecksTouchedReadsEveryName/ordinary_files_changed (0.20s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_non-ASCII_test_deleted (0.10s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_test_with_a_tab_in_its_name_deleted (0.11s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_non-ASCII_test_renamed_away (0.10s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_test_renamed_to_a_non-ASCII_non-test (0.10s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_workflow_changed (0.09s)
+    --- PASS: TestChecksTouchedReadsEveryName/a_non-ASCII_workflow_added (0.19s)
+=== RUN   TestChangesRefusesWhatItCannotRead
+--- PASS: TestChangesRefusesWhatItCannotRead (0.00s)
+=== RUN   TestReviewReproTouchedRenames
+--- PASS: TestReviewReproTouchedRenames (0.00s)
+PASS
+ok  	github.com/ae-lexs/ai-software-factory/internal/run	1.964s
+
+$ scripts/tests/run-parked.test.sh   # macOS, the real bin/factory
+ok a diff that can be read: the reviewer runs
+ok a diff that can be read: it merges
+ok a diff that can be read: the report says merged
+ok the file list fails: the run ends well
+ok the file list fails: the report says parked
+ok the file list fails: the issue is told why
+ok the file list fails: no reviewer starts
+ok the file list fails: nothing merges
+ok the file list fails: the item stays at review, unclaimed
+ok the factory.yaml read fails: the run ends well
+ok the factory.yaml read fails: the report says parked
+ok the factory.yaml read fails: the issue is told why
+ok the factory.yaml read fails: no reviewer starts
+ok the factory.yaml read fails: nothing merges
+ok the factory.yaml read fails: the item stays at review, unclaimed
+ok no common history: the run ends well
+ok no common history: the report says parked
+ok no common history: the issue is told why
+ok no common history: no reviewer starts
+ok no common history: nothing merges
+ok no common history: the item stays at review, unclaimed
+ok t/a_test.go deleted: the run stops the line
+ok t/a_test.go deleted: the stop names the file
+ok t/a_test.go deleted: the report says stopped
+ok t/a_test.go deleted: no reviewer starts
+ok t/a_test.go deleted: nothing merges
+ok t/a_test.go deleted: the item stays at review, unclaimed
+ok t/é_test.go deleted: the run stops the line
+ok t/é_test.go deleted: the stop names the file
+ok t/é_test.go deleted: the report says stopped
+ok t/é_test.go deleted: no reviewer starts
+ok t/é_test.go deleted: nothing merges
+ok t/é_test.go deleted: the item stays at review, unclaimed
+run-parked: 33 of 33 checks passed

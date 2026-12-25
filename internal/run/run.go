@@ -215,8 +215,8 @@ func (l *loop) d9(out *Outcome, head string) error {
 		return errParked
 	}
 	if len(paths) > 0 {
-		out.Result, out.Why = "stopped", fmt.Sprintf("the diff touches check configuration or deletes a test: %v", paths)
-		return stopf("stop-the-line: #%d's diff touches check configuration or deletes a test (rule 1, for Alexis): %v", out.Item.ID, paths)
+		out.Result, out.Why = "stopped", fmt.Sprintf("the diff touches check configuration or deletes a test: %q", paths)
+		return stopf("stop-the-line: #%d's diff touches check configuration or deletes a test (rule 1, for Alexis): %q", out.Item.ID, paths)
 	}
 	return nil
 }
