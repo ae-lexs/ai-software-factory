@@ -75,5 +75,5 @@ case _G-TYPE-3/case-01.go expected none got none pass
 case _G-TYPE-3/case-02.go expected G-TYPE-3 got G-TYPE-3 pass
 recall 1.0000 false-flags 1
 verdict pass
-~/ae-aelexs/ai-software-factory/bin/factory skill-eval run skills/go --limit   12.87s user 6.34s system 9% cpu 3:20.89 total
+bin/factory skill-eval run skills/go --limit   12.87s user 6.34s system 9% cpu 3:20.89 total
 exit 0
