@@ -40,6 +40,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -47,21 +48,23 @@ import (
 const Help = `factory skill-eval: run a skill's evals, and check every skill's result (factory#84).
 
   factory skill-eval check [--root DIR]
-  factory skill-eval run SKILL_DIR [--without-skill] [--limit SECONDS] -- AGENT...
+  factory skill-eval run SKILL_DIR [--without-skill] [--limit SECONDS] [--jobs N] -- AGENT...
 
 check reads every folder of DIR (default: skills) that holds a SKILL.md. Each
 needs evals/NONE (one line: the issue that will add its evals, or the reason it
 has none, and nothing else in evals/), or evals/ and its labels in the format
-below, with a result.txt whose fingerprint is the skill's current one and whose
-verdict passes its bar. So a skill whose SKILL.md, cases or labels changed
-since its eval ran fails, until run records a passing result again. A skill with evals/NONE has
-no eval, so a change to it doesn't fail: check names those skills. It needs no
-model: the repo's Go tests run it over skills/ (internal/skilleval), in the go
-check.
+below, with a result.txt whose fingerprint is the skill's current one, whose
+verdict passes its bar, and whose difference (below) follows from its cases. So
+a skill whose SKILL.md, cases or labels changed since its eval ran fails, until
+run records a passing result again. A skill with evals/NONE has no eval, so a
+change to it doesn't fail: check names those skills. It needs no model: the
+repo's Go tests run it over skills/ (internal/skilleval), in the go check.
 
-run puts each input file of each case to AGENT, a command run with no shell in
-an empty folder, the prompt on stdin: SKILL.md (left out with --without-skill),
-evals/task.txt, the file's name and its text, and the answer format. The
+run puts each input file of each case to AGENT twice, once with the skill and
+once without, as what counts is what the skill adds (#249). AGENT is a command
+run with no shell in an empty folder, the prompt on stdin: SKILL.md (left out
+without the skill), evals/task.txt, the file's name and its text, and the
+answer format. --jobs (default 4) is how many run at a time. The
 answer is judged only by its lines "FINDING: <ID>", one ID a line and nothing
 else on it, or the one line "FINDING: none": the IDs must be exactly the ones
 the skill's labels.txt gives for the file. An answer with no such line, or with
@@ -69,9 +72,11 @@ any other line that holds the word FINDING (in any case or markup), and an
 AGENT that fails, prints nothing or runs past --limit (default 300 s a file),
 give that file no verdict, which fails the run. Recall is the share of
 expected IDs reported; a false flag is a reported ID that wasn't expected. The
-run passes when every file has a verdict and both meet evals/bar.txt. It
-prints one line a file and writes result.txt; with --without-skill it only
-prints (the comparison #150 measures).
+headline is "the skill adds: catch rate <with minus without>, false flags <with
+minus without>". The run passes when every file has a verdict in both arms and,
+with the skill, both numbers meet evals/bar.txt; there is no bar on the
+difference. It prints one line a file and arm and writes result.txt. With
+--without-skill it runs that arm alone, and only prints.
 
 run keeps the labels from AGENT (#242). It runs AGENT behind macOS's
 sandbox-exec, which denies it and every process it starts the skill's folder,
@@ -99,8 +104,9 @@ The labels, in skill-labels/<name>/ beside the folder that holds SKILL_DIR
 (skills/go: skill-labels/go/). Labels beside the cases are refused:
   labels.txt   one line an input file, "<case>/<file>: <ID> [<ID>...]" or
                "<case>/<file>: none", and no other line
-  result.txt   written by run; the fingerprint is SHA-256 over SKILL.md, every
-               file under evals/ and labels.txt
+  result.txt   written by run: the difference, then each arm's cases, the ones
+               without the skill as "without case ..."; the fingerprint is
+               SHA-256 over SKILL.md, every file under evals/ and labels.txt
 
 Exit 0: check, every skill passes; run, the run passes. Exit 1: a skill fails
 the check (each one named), or the run fails. Exit 2: usage, or SKILL_DIR's
@@ -109,13 +115,14 @@ labels or that can't be told.
 `
 
 // Opts are what Run needs: the agent command, the wall it runs behind (nil: the
-// system's), whether to leave the skill out of the prompt, the limit per input
-// file, and the clock.
+// system's), whether to run only the arm without the skill, the limit per input
+// file, how many agents run at a time (under 1: one), and the clock.
 type Opts struct {
 	Agent   []string
 	Wall    Wall
 	Without bool
 	Limit   time.Duration
+	Jobs    int
 	Now     func() time.Time
 }
 
@@ -127,12 +134,14 @@ type CaseResult struct {
 	Pass          bool
 }
 
-// Result is one run.
+// Result is one arm of a run. Base is the arm without the skill, which the
+// result with it is measured against; nil on that arm itself.
 type Result struct {
 	Cases      []CaseResult
 	Recall     float64
 	FalseFlags int
 	Pass       bool
+	Base       *Result
 }
 
 type input struct {
@@ -378,8 +387,9 @@ func parseIDs(s string) ([]string, error) {
 	return slices.Compact(ids), nil
 }
 
-// Run runs the skill's evals with the agent and judges each answer. It
-// writes result.txt beside the labels unless o.Without. An error means the
+// Run runs the skill's evals with the agent, with the skill and without it, and
+// judges each answer. It writes result.txt beside the labels unless o.Without,
+// which runs only the arm without the skill and returns that. An error means the
 // evals can't be read, the result can't be written or, with ErrWall, that the
 // run didn't start; a failed run is Result.Pass false.
 func Run(ctx context.Context, dir string, o Opts, out io.Writer) (Result, error) {
@@ -394,51 +404,91 @@ func Run(ctx context.Context, dir string, o Opts, out io.Writer) (Result, error)
 	if err != nil {
 		return Result{}, err
 	}
-	text := ""
+	arms := []string{""} // each arm's skill text; none for the arm without it
 	if !o.Without {
 		b, readErr := os.ReadFile(filepath.Join(dir, "SKILL.md")) //nolint:gosec // G304: the skill being run
 		if readErr != nil {
 			return Result{}, readErr
 		}
-		text = string(b)
+		arms = append(arms, string(b))
+	}
+	srcs := make([]string, len(e.inputs))
+	for i, in := range e.inputs {
+		src, readErr := os.ReadFile(in.path) //nolint:gosec // G304: the skill's own case
+		if readErr != nil {
+			return Result{}, readErr
+		}
+		srcs[i] = string(src)
 	}
 	prefix, err := wallOff(ctx, dir, o)
 	if err != nil {
 		return Result{}, err
 	}
-	var r Result
-	for _, in := range e.inputs {
-		src, readErr := os.ReadFile(in.path) //nolint:gosec // G304: the skill's own case
-		if readErr != nil {
-			return Result{}, readErr
-		}
-		got, why := ask(ctx, o, prefix, prompt(text, e.task, path.Base(in.name), string(src)))
-		c := CaseResult{Name: in.name, Expected: in.want, Got: got, NoVerdict: why}
-		c.Pass = why == "" && slices.Equal(got, in.want)
-		r.Cases = append(r.Cases, c)
-		fmt.Fprintln(out, caseLine(c))
-	}
-	r.score(e.bar)
-	fmt.Fprintln(out, totalsLine(r))
-	fmt.Fprintln(out, verdictLine(r))
+	fmt.Fprintln(out, "fingerprint "+fp)
+	cases := askAll(ctx, o, prefix, e, srcs, arms, out)
+	base := Result{Cases: cases[0]}
+	base.score(e.bar)
 	if o.Without {
-		return r, nil
+		fmt.Fprint(out, withoutMark+totalsLine(base)+"\n"+verdictLine(base)+"\n")
+		return base, nil
 	}
+	r := Result{Cases: cases[1], Base: &base}
+	r.score(e.bar)
+	summary := totalsLine(r) + "\n" + withoutMark + totalsLine(base) + "\n" + addsLine(r) + "\n" + verdictLine(r) + "\n"
+	fmt.Fprint(out, summary)
 	var b strings.Builder
 	now := o.Now
 	if now == nil {
 		now = time.Now
 	}
-	fmt.Fprintf(&b, "# written by factory skill-eval run; never by hand\nfingerprint %s\nagent %s\ntime %s\n", fp, strings.Join(o.Agent, " "), now().UTC().Format(time.RFC3339))
+	fmt.Fprintf(&b, "# written by factory skill-eval run; never by hand\nfingerprint %s\nagent %s\ntime %s\n", fp, strings.ReplaceAll(strings.Join(o.Agent, " "), "\n", " "), now().UTC().Format(time.RFC3339))
+	b.WriteString(summary)
 	for _, c := range r.Cases {
 		b.WriteString(caseLine(c) + "\n")
 	}
-	b.WriteString(totalsLine(r) + "\n" + verdictLine(r) + "\n")
+	for _, c := range base.Cases {
+		b.WriteString(withoutMark + caseLine(c) + "\n")
+	}
 	real, err := realPath(dir)
 	if err != nil {
 		return r, err
 	}
 	return r, os.WriteFile(filepath.Join(labelsDir(real), resultFile), []byte(b.String()), 0o600)
+}
+
+// askAll puts every input file to the agent once an arm, o.Jobs at a time, and
+// gives the verdicts arm by arm, in the inputs' order. A file's arms run next
+// to each other, so that both meet the same conditions. It waits for every
+// agent it starts.
+func askAll(ctx context.Context, o Opts, prefix []string, e evals, srcs, arms []string, out io.Writer) [][]CaseResult {
+	res := make([][]CaseResult, len(arms))
+	for a := range arms {
+		res[a] = make([]CaseResult, len(e.inputs))
+	}
+	var running sync.WaitGroup
+	var printing sync.Mutex
+	slots := make(chan struct{}, max(o.Jobs, 1))
+	for i, in := range e.inputs {
+		for a, skill := range arms {
+			slots <- struct{}{}
+			running.Go(func() {
+				defer func() { <-slots }()
+				got, why := ask(ctx, o, prefix, prompt(skill, e.task, path.Base(in.name), srcs[i]))
+				c := CaseResult{Name: in.name, Expected: in.want, Got: got, NoVerdict: why}
+				c.Pass = why == "" && slices.Equal(got, in.want)
+				res[a][i] = c
+				line := caseLine(c)
+				if skill == "" {
+					line = withoutMark + line
+				}
+				printing.Lock()
+				defer printing.Unlock()
+				fmt.Fprintln(out, line)
+			})
+		}
+	}
+	running.Wait()
+	return res
 }
 
 func prompt(skill, task, name, src string) string {
@@ -518,7 +568,9 @@ func read(answer string) (got []string, why string) {
 	return slices.Compact(got), ""
 }
 
-// score sets recall, false flags and the verdict against b.
+// score sets recall, false flags and the verdict against b. A file with no
+// verdict in the arm without the skill fails the run too: the difference would
+// be wrong.
 func (r *Result) score(b bar) {
 	want, hit := 0, 0
 	r.FalseFlags = 0
@@ -533,6 +585,11 @@ func (r *Result) score(b bar) {
 			}
 		}
 		verdicts = verdicts && c.NoVerdict == ""
+	}
+	if r.Base != nil {
+		for _, c := range r.Base.Cases {
+			verdicts = verdicts && c.NoVerdict == ""
+		}
 	}
 	r.Recall = 1
 	if want > 0 {
@@ -565,6 +622,14 @@ func caseLine(c CaseResult) string {
 
 func totalsLine(r Result) string {
 	return fmt.Sprintf("recall %.4f false-flags %d", r.Recall, r.FalseFlags)
+}
+
+// withoutMark starts each line of the arm without the skill.
+const withoutMark = "without "
+
+// addsLine is the headline: what the skill adds, with it minus without it.
+func addsLine(r Result) string {
+	return fmt.Sprintf("the skill adds: catch rate %+.4f, false flags %+d", r.Recall-r.Base.Recall, r.FalseFlags-r.Base.FalseFlags)
 }
 
 func verdictLine(r Result) string {
@@ -667,15 +732,21 @@ func checkOne(dir string) []string {
 	case recorded != fp:
 		return []string{"changed since its eval ran (SKILL.md, evals/ or labels.txt); run factory skill-eval run, and record a passing result"}
 	}
-	if len(r.Cases) != len(e.inputs) {
-		return []string{result + " doesn't match the cases; run factory skill-eval run"}
-	}
-	for i, in := range e.inputs {
-		c := r.Cases[i]
-		if c.Name != in.name || !slices.Equal(c.Expected, in.want) || c.Pass != (c.NoVerdict == "" && slices.Equal(c.Got, c.Expected)) {
-			return []string{result + " doesn't match the cases at " + in.name + "; run factory skill-eval run"}
+	for _, arm := range []struct {
+		name  string
+		cases []CaseResult
+	}{{"with the skill", r.Cases}, {"without the skill", r.Base.Cases}} {
+		if len(arm.cases) != len(e.inputs) {
+			return []string{result + " doesn't match the cases " + arm.name + "; run factory skill-eval run"}
+		}
+		for i, in := range e.inputs {
+			c := arm.cases[i]
+			if c.Name != in.name || !slices.Equal(c.Expected, in.want) || c.Pass != (c.NoVerdict == "" && slices.Equal(c.Got, c.Expected)) {
+				return []string{result + " doesn't match the cases " + arm.name + " at " + in.name + "; run factory skill-eval run"}
+			}
 		}
 	}
+	r.Base.score(e.bar)
 	r.score(e.bar)
 	if !r.Pass {
 		return []string{fmt.Sprintf("its eval fails: %s against the bar recall %.4f, false-flags %d", totalsLine(r), e.bar.recall, e.bar.falseFlags)}
@@ -683,19 +754,26 @@ func checkOne(dir string) []string {
 	if !strings.Contains(string(raw), "\n"+verdictLine(r)+"\n") {
 		return []string{result + ": its verdict line doesn't match its cases"}
 	}
+	if !strings.Contains(string(raw), "\n"+addsLine(r)+"\n") {
+		return []string{result + ": its line for what the skill adds doesn't follow from its cases"}
+	}
 	return nil
 }
 
 var caseRE = regexp.MustCompile(`^case (\S+) expected (\S+) got (\S+) (pass|fail)( \(no verdict: .*\))?$`)
 
-// readResult reads result.txt's fingerprint and case lines.
+// readResult reads result.txt's fingerprint and the case lines of both arms.
 func readResult(s string) (Result, string, error) {
-	var r Result
+	r := Result{Base: &Result{}}
 	fp := ""
 	for l := range strings.SplitSeq(strings.TrimSuffix(s, "\n"), "\n") {
 		if v, ok := strings.CutPrefix(l, "fingerprint "); ok {
 			fp = v
 			continue
+		}
+		arm := &r
+		if v, ok := strings.CutPrefix(l, withoutMark); ok {
+			arm, l = r.Base, v
 		}
 		if !strings.HasPrefix(l, "case ") {
 			continue
@@ -714,7 +792,7 @@ func readResult(s string) (Result, string, error) {
 		} else if c.Got, err = readIDs(m[3]); err != nil {
 			return r, "", err
 		}
-		r.Cases = append(r.Cases, c)
+		arm.Cases = append(arm.Cases, c)
 	}
 	if fp == "" {
 		return r, "", errors.New("no fingerprint line")

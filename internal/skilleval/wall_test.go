@@ -127,7 +127,7 @@ func TestTheSystemWall(t *testing.T) {
 		}
 		return
 	}
-	if err != nil || len(r.Cases) != 2 || string(b) != "ran\nran\n" {
+	if err != nil || len(r.Cases) != 2 || string(b) != strings.Repeat("ran\n", 4) {
 		t.Errorf("Run = %+v, %v; the agent wrote %q, want it to run and read nothing", r, err, b)
 	}
 }
