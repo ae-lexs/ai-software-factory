@@ -1,0 +1,33 @@
+# #150, green: every judgment rule has a valid case, and every skill's result passes. 2026-12-25T05:23:49Z
+=== RUN   TestGoCases
+--- PASS: TestGoCases (0.02s)
+=== RUN   TestGoCasesCompile
+--- PASS: TestGoCasesCompile (0.33s)
+=== RUN   TestRecallIsTheShareReported
+=== RUN   TestRecallIsTheShareReported/2_of_3,_under_the_bar
+=== RUN   TestRecallIsTheShareReported/2_of_3,_over_the_bar
+=== RUN   TestRecallIsTheShareReported/one_false_flag_over_the_bar
+=== RUN   TestRecallIsTheShareReported/3_of_3,_at_the_bar
+=== RUN   TestRecallIsTheShareReported/0_of_3
+=== RUN   TestRecallIsTheShareReported/0_of_3,_a_bar_of_0
+=== RUN   TestRecallIsTheShareReported/a_wrong_ID_isn't_a_hit
+=== RUN   TestRecallIsTheShareReported/nothing_expected,_none_missed
+=== RUN   TestRecallIsTheShareReported/a_case_with_no_verdict_is_lost
+--- PASS: TestRecallIsTheShareReported (0.00s)
+    --- PASS: TestRecallIsTheShareReported/2_of_3,_under_the_bar (0.00s)
+    --- PASS: TestRecallIsTheShareReported/2_of_3,_over_the_bar (0.00s)
+    --- PASS: TestRecallIsTheShareReported/one_false_flag_over_the_bar (0.00s)
+    --- PASS: TestRecallIsTheShareReported/3_of_3,_at_the_bar (0.00s)
+    --- PASS: TestRecallIsTheShareReported/0_of_3 (0.00s)
+    --- PASS: TestRecallIsTheShareReported/0_of_3,_a_bar_of_0 (0.00s)
+    --- PASS: TestRecallIsTheShareReported/a_wrong_ID_isn't_a_hit (0.00s)
+    --- PASS: TestRecallIsTheShareReported/nothing_expected,_none_missed (0.00s)
+    --- PASS: TestRecallIsTheShareReported/a_case_with_no_verdict_is_lost (0.00s)
+=== RUN   TestTheRepoSkills
+--- PASS: TestTheRepoSkills (0.00s)
+=== RUN   TestTheWallHidesTheRepo
+--- PASS: TestTheWallHidesTheRepo (0.17s)
+PASS
+ok  	github.com/ae-lexs/ai-software-factory/internal/skilleval	0.843s
+skill-eval: every skill passes
+not evaluated (evals/NONE): factory-new, factory-run, repo-standards

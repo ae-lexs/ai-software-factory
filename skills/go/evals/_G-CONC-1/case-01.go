@@ -5,24 +5,23 @@ package audit
 import (
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sync"
 )
 
-// Log keeps the audit trail in one file.
+// Log keeps the audit trail, one file an entry.
 type Log struct {
-	Path string
+	Dir string
 
-	mu     sync.Mutex
 	writes sync.WaitGroup
 }
 
-// Record writes the trail's newest state, without holding up the caller.
-func (l *Log) Record(state []byte) {
+// Record writes one entry, without holding up the caller. No two entries have
+// the same id.
+func (l *Log) Record(id string, entry []byte) {
 	l.writes.Go(func() {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		if err := os.WriteFile(l.Path, state, 0o600); err != nil {
-			slog.Error("audit trail not written", "path", l.Path, "err", err)
+		if err := os.WriteFile(filepath.Join(l.Dir, id), entry, 0o600); err != nil {
+			slog.Error("audit entry not written", "id", id, "err", err)
 		}
 	})
 }
