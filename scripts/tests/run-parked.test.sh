@@ -107,7 +107,7 @@ SH
   stub "${F}/bin/git" <<'SH'
 #!/bin/sh
 case "${BREAK:-}:$*" in
-  names:"diff --name-status "* | gate:"diff -U0 origin/main..."*)
+  names:"diff --name-status "* | gate:"diff -U0 "*)
     echo "fatal: unable to read tree" >&2; exit 128 ;;
 esac
 exec "${REAL_GIT}" "$@"

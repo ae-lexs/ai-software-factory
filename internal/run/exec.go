@@ -547,7 +547,10 @@ func (e *Exec) ChecksTouched(_ Item, head string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	y, err := must(e.RepoDir, "git", "diff", "-U0", "origin/main..."+head, "--", "factory.yaml")
+	// touched looks for lines that start with + or -, so git's settings and
+	// attributes must not change how it prints them (#248 review 1 F1).
+	y, err := must(e.RepoDir, "git", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text",
+		"origin/main..."+head, "--", "factory.yaml")
 	if err != nil {
 		return nil, err
 	}
