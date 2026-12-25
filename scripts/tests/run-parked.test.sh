@@ -184,12 +184,23 @@ deleted() { # NAME TEST
 }
 ascii() { deleted ascii t/a_test.go; }
 nonascii() { deleted nonascii t/é_test.go; }
+# A changed gate: line, with git set to colour everything (#248 review 1 F1).
+gateline() {
+  fixture gateline
+  { git -C "${F}/repo" checkout -q "${BR}" && echo '  gate: "true"' >"${F}/repo/factory.yaml" && git -C "${F}/repo" add factory.yaml \
+    && git -C "${F}/repo" commit -q -m gate && git -C "${F}/repo" push -q origin "${BR}" && git -C "${F}/repo" checkout -q main \
+    && git -C "${F}/repo" config color.ui always; } || die gateline
+  run; rc=$?
+  ok "a gate: line changed, in colour: the run stops the line" "$((rc != 0))/$(count 'stop-the-line: #7' "${F}/out")" 1/1
+  ok "a gate: line changed, in colour: the report says stopped" "$(result)" stopped
+  ok "a gate: line changed, in colour: no reviewer, no merge" "$(count '^child' "${REC}")/$(count '^gh pr merge' "${REC}")" 0/0
+}
 
 # The cases share nothing, so they run side by side, each in a subshell with
 # its own log. The total is fixed: a case that dies early is a failure.
-for c in readable names gate orphan ascii nonascii; do "${c}" >"${T}/${c}.log" 2>&1 & done
+for c in readable names gate orphan ascii nonascii gateline; do "${c}" >"${T}/${c}.log" 2>&1 & done
 wait
-cat "${T}"/{readable,names,gate,orphan,ascii,nonascii}.log
+cat "${T}"/{readable,names,gate,orphan,ascii,nonascii,gateline}.log
 passed="$(cat "${T}"/*.log | grep -c '^ok ')"
-echo "run-parked: ${passed} of 33 checks passed"
-[[ "${passed}" -eq 33 ]]
+echo "run-parked: ${passed} of 36 checks passed"
+[[ "${passed}" -eq 36 ]]

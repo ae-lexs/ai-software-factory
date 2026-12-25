@@ -29,16 +29,25 @@ func gitRepo(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// #248 (#246 F1): git prints a path with a non-ASCII character, a tab or a
-// quote in quotes, and ChecksTouched read the quoted text: a deleted
-// t/é_test.go was a clean diff. Real git, one branch a case.
-func TestChecksTouchedReadsEveryName(t *testing.T) {
-	for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"} {
-		t.Setenv(v, "") // restored after the test; ChecksTouched inherits the environment
+// cleanGit keeps the caller's git environment and configuration from what
+// ChecksTouched runs, as it inherits both (#248 review 1 F2).
+func cleanGit(t *testing.T) {
+	t.Helper()
+	for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_EXTERNAL_DIFF", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"} {
+		t.Setenv(v, "") // restored after the test
 		if err := os.Unsetenv(v); err != nil {
 			t.Fatal(err)
 		}
 	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+}
+
+// #248 (#246 F1): git prints a path with a non-ASCII character, a tab or a
+// quote in quotes, and ChecksTouched read the quoted text: a deleted
+// t/é_test.go was a clean diff. Real git, one branch a case.
+func TestChecksTouchedReadsEveryName(t *testing.T) {
+	cleanGit(t)
 	dir := t.TempDir()
 	gitRepo(t, dir, "init", "-q", "-b", "main")
 	for _, p := range []string{
@@ -88,6 +97,7 @@ func TestChecksTouchedReadsEveryName(t *testing.T) {
 		"a non-ASCII workflow added":             {change(".github/workflows/ü.yaml"), ".github/workflows/ü.yaml"},
 		"a workflow renamed to a non-ASCII name": {move(".github/workflows/ci.yaml", "ü.yaml"), ".github/workflows/ci.yaml"},
 		"a non-ASCII test renamed to a test":     {move("t/é_test.go", "t/ü_test.go"), ""},
+		"a test renamed to a non-ASCII test":     {move("t/a_test.go", "t/ä_test.go"), ""},
 		"ordinary files changed":                 {func(t *testing.T) { t.Helper(); change("é.go")(t); change("a.go")(t) }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -139,4 +149,94 @@ func TestChangesRefusesWhatItCannotRead(t *testing.T) {
 	if cs, err := changes(""); err != nil || len(cs) != 0 {
 		t.Errorf("no change: %v, %v", cs, err)
 	}
+}
+
+// #248 review 1 F1: how git shows a diff depends on its settings, and the check
+// looks for lines that start with + or -. A changed gate: line is found
+// whatever they say.
+func TestChecksTouchedReadsTheGateLineUnderAnySetting(t *testing.T) {
+	cleanGit(t)
+	put := func(t *testing.T, f, text string) {
+		t.Helper()
+		if err := os.WriteFile(f, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, set := range map[string]func(t *testing.T, dir string){
+		"none":              func(*testing.T, string) {},
+		"color.ui":          func(t *testing.T, dir string) { t.Helper(); gitRepo(t, dir, "config", "color.ui", "always") },
+		"color.diff":        func(t *testing.T, dir string) { t.Helper(); gitRepo(t, dir, "config", "color.diff", "always") },
+		"diff.external":     func(t *testing.T, dir string) { t.Helper(); gitRepo(t, dir, "config", "diff.external", "true") },
+		"GIT_EXTERNAL_DIFF": func(t *testing.T, _ string) { t.Helper(); t.Setenv("GIT_EXTERNAL_DIFF", "true") },
+		"no diff, by attributes": func(t *testing.T, dir string) {
+			t.Helper()
+			put(t, filepath.Join(dir, ".git", "info", "attributes"), "factory.yaml -diff\n")
+		},
+		"a textconv": func(t *testing.T, dir string) {
+			t.Helper()
+			put(t, filepath.Join(dir, ".git", "info", "attributes"), "factory.yaml diff=x\n")
+			gitRepo(t, dir, "config", "diff.x.textconv", "wc -l <")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			gitRepo(t, dir, "init", "-q", "-b", "main")
+			f := filepath.Join(dir, "factory.yaml")
+			put(t, f, "a: 1\n  gate: make ci\n")
+			gitRepo(t, dir, "add", "-A")
+			gitRepo(t, dir, "commit", "-q", "-m", "main")
+			gitRepo(t, dir, "update-ref", "refs/remotes/origin/main", "main")
+			put(t, f, "a: 1\n  gate: true\n")
+			gitRepo(t, dir, "commit", "-q", "-a", "-m", "work")
+			head := gitRepo(t, dir, "rev-parse", "HEAD")
+			if err := os.MkdirAll(filepath.Join(dir, ".git", "info"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			set(t, dir)
+			hit, err := (&Exec{RepoDir: dir}).ChecksTouched(Item{}, head)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(hit, ","); got != "factory.yaml (gate:)" {
+				t.Errorf("ChecksTouched = %q, want the gate: line", got)
+			}
+		})
+	}
+}
+
+// A list of names that can't be read is ChecksTouched's error too, which parks
+// the item (#248 review 1 F3).
+func TestChecksTouchedGivesTheReadersError(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nprintf 'M\\000a.go'\n"), 0o700); err != nil { //nolint:gosec // G306: a stand-in that runs
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if hit, err := (&Exec{RepoDir: bin}).ChecksTouched(Item{}, "head"); err == nil {
+		t.Errorf("ChecksTouched = %v, want an error", hit)
+	}
+}
+
+// Copies and type changes are read, not refused (#248 review 1 F3).
+func TestChangesReadsCopiesAndTypeChanges(t *testing.T) {
+	got := touched(nameStatus(t, "C100\ta.go\t.github/workflows/b.yaml\nT\tt/a_test.go"), "")
+	if strings.Join(got, ",") != ".github/workflows/b.yaml" {
+		t.Errorf("touched = %q", got)
+	}
+}
+
+// The stop names a file on one line, whatever is in its name (#248 review 1 F4).
+func TestTheStopIsOneLine(t *testing.T) {
+	var out Outcome
+	err := (&loop{env: named{}}).d9(&out, "head")
+	if err == nil || strings.Contains(err.Error()+out.Why, "\n") {
+		t.Errorf("d9 = %v, Why %q, want one line", err, out.Why)
+	}
+}
+
+// named is an Env whose diff deletes a test with a newline in its name.
+type named struct{ Env }
+
+func (named) ChecksTouched(Item, string) ([]string, error) {
+	return []string{"t/a\nb_test.go (deleted)"}, nil
 }
