@@ -74,9 +74,14 @@ ok|REFUSED|UNREADABLE<TAB>why"):
                    - GitHub's: the rounds on every pull request of OWNER/REPO
                      linked to ITEM (named by its description or a comment, in
                      the issue's timeline), open, closed, merged or reverted,
-                     added up (factory#256). On each, the most of its commits
-                     that write docs/work/ITEM/review.md and the review files
-                     it adds (review.md, review-<k>.md).
+                     added up (factory#256). On each, the most of: its
+                     commits that write docs/work/ITEM/review.md; the review
+                     files they add (review.md, review-<k>.md); and the
+                     attempt its review.md states, which is the attempt on
+                     that pull request. Reviews that factory run launched are
+                     numbered across the item, so an attempt no higher than
+                     the manifest's review launches is not read as the pull
+                     request's. A commit on two pull requests counts once.
                    For an item that isn't split, the review files in the
                    head's tree and the head review's attempt count too, when
                    higher. A split item counts its current planned PR's rounds
@@ -85,7 +90,8 @@ ok|REFUSED|UNREADABLE<TAB>why"):
                    missing, a manifest of another item, or a pull request with
                    more commits or files than GitHub lists, can't be read.
                    Not seen: an earlier pull request that never named ITEM,
-                   and commits a force push took off its pull request
+                   commits a force push took off its pull request, and two
+                   rounds in one commit whose review states no higher attempt
 
 Not judged here: whether the review is right, and the pull request's text.
 main can still move between this check and the merge; the head can't, since the
@@ -515,7 +521,11 @@ func (q query) rounds() error {
 	if err != nil {
 		return err
 	}
-	earlier, prs, err := q.earlierRounds(sp)
+	rows, err := clock.Rows(mb)
+	if err != nil {
+		return fmt.Errorf("the manifest: %w", err)
+	}
+	own, earlier, prs, err := q.linkedRounds(sp, clock.Attempts(rows, "review"))
 	if err != nil {
 		return err
 	}
@@ -530,7 +540,7 @@ func (q query) rounds() error {
 		}
 		attempt = v.Attempt
 	}
-	n := max(entries, max(byCommits, byFiles)+earlier, inTree, attempt)
+	n := max(entries, max(byCommits, byFiles, own)+earlier, inTree, attempt)
 	var lack []string
 	for k := budget + 1; k <= n; k++ {
 		if !sp.HasOverride(mb, k) {
@@ -538,7 +548,7 @@ func (q query) rounds() error {
 		}
 	}
 	if len(lack) > 0 {
-		how := fmt.Sprintf("%d execute entries in the manifest, %d commits write review.md, %d review files added, %d rounds on %d other pull requests linked to the item", entries, byCommits, byFiles, earlier, prs)
+		how := fmt.Sprintf("%d execute entries in the manifest, %d commits write review.md, %d review files added, %d rounds by its commits, %d rounds on %d other pull requests linked to the item", entries, byCommits, byFiles, own, earlier, prs)
 		if sp.Planned == 0 {
 			how += fmt.Sprintf(", %d review files in the tree, the review says attempt %d", inTree, attempt)
 		} else {

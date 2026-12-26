@@ -106,7 +106,7 @@ func TestRoundsAcrossLinkedPullRequests(t *testing.T) {
 		why      string
 	}{
 		// #253 review 2, F5: 8 was merged and reverted, so the tree holds only 9's review.
-		"merged then reverted":               {reverted(), entries(2), 1, "3 review rounds"},
+		"merged then reverted":               {reverted(), entries(2), 1, "2 rounds on 1 other pull requests"},
 		"merged then reverted, the override": {reverted(), entries(2) + override(3), 0, ""},
 		// F5: 8 stays on main, and 9 overwrites its review.md, keeping no copy.
 		"review.md overwritten": {oneRound(twoPRs(), "modified", kept), entries(2), 1, "3 review rounds"},
@@ -128,12 +128,13 @@ func TestRoundsAcrossLinkedPullRequests(t *testing.T) {
 		"a split item, 8 was this planned PR's":     {reverted(), entries(1) + split("2026-12-21T12:00:00Z"), 1, "for PR 2"},
 
 		// Review 1 F1: a hand session ran two rounds and committed once, saying attempt 2.
-		"an earlier one's attempt":          {commit(oneEach(), a2, 1, 2, added), entries(1), 1, "3 review rounds"},
-		"this one's attempt, after a round": {set(commit(oneEach(), sha, 1, 2, added), reviewAt, attempt2), entries(1), 1, "3 review rounds"},
-		"factory run's attempt, item-wide":  {set(commit(oneEach(), sha, 1, 2, added), reviewAt, attempt2), entries(2) + launched(2), 0, ""},
-		"factory run's attempt, a third":    {set(commit(oneEach(), sha, 1, 3, added), reviewAt, strings.Replace(attempt2, "2", "3", 1)), entries(2) + launched(3), 1, "3 review rounds"},
-		"an old review with no attempt":     {set(oneEach(), textAt(a2), "---\ntype: review\n---\n"), entries(1), 0, ""},
-		"a split PR's attempt, no launch":   {set(commit(oneRound(eligible(), "added", bare), sha, 1, 3, added), reviewAt, strings.Replace(attempt2, "2", "3", 1)), entries(1) + split("2026-12-23T00:00:00Z"), 1, "for PR 2"},
+		"an earlier one's attempt":              {commit(oneEach(), a2, 1, 2, added), entries(1), 1, "3 review rounds"},
+		"this one's attempt, after a round":     {set(commit(oneEach(), sha, 1, 2, added), reviewAt, attempt2), entries(1), 1, "3 review rounds"},
+		"factory run's attempt, item-wide":      {set(commit(oneEach(), sha, 1, 2, added), reviewAt, attempt2), entries(2) + launched(2), 0, ""},
+		"this one's attempt, one launch before": {set(commit(oneEach(), sha, 1, 2, added), reviewAt, attempt2), entries(2) + launched(1), 1, "3 review rounds"},
+		"factory run's attempt, a third":        {set(commit(oneEach(), sha, 1, 3, added), reviewAt, strings.Replace(attempt2, "2", "3", 1)), entries(2) + launched(3), 1, "3 review rounds"},
+		"an old review with no attempt":         {set(oneEach(), textAt(a2), "---\ntype: review\n---\n"), entries(1), 0, ""},
+		"a split PR's attempt, no launch":       {set(commit(oneRound(eligible(), "added", bare), sha, 1, 3, added), reviewAt, strings.Replace(attempt2, "2", "3", 1)), entries(1) + split("2026-12-23T00:00:00Z"), 1, "for PR 2"},
 		// Review 1 F2: 9 ran round 1 (a4), merged main keeping its review.md, then ran round 2.
 		"a round behind a merge": {behindAMerge(), entries(1), 1, "3 review rounds"},
 		"a merge that brings main's review": {func() map[string]string {
@@ -162,7 +163,7 @@ func TestRoundsAcrossLinkedPullRequests(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c.answers[manifestAt] = c.manifest
-			code, out, errs := eval(before(c.answers), checks{out: green})
+			code, out, errs := eval(c.answers, checks{out: green})
 			if code != c.code || !strings.Contains(errs, c.why) || (code == 1 && !strings.Contains(out, "rounds\tREFUSED")) {
 				t.Fatalf("exit %d, want %d naming %q: %q, %q", code, c.code, c.why, out, errs)
 			}
@@ -248,20 +249,4 @@ func unreadable(t *testing.T, a map[string]string) {
 	if code, out, errs := eval(a, checks{out: green}); code != 2 || !strings.Contains(out, "rounds\tUNREADABLE") {
 		t.Fatalf("exit %d, %q, %q", code, out, errs)
 	}
-}
-
-// before adds the answers attempt 1's code asks for: 8's head, the path
-// history as GitHub simplifies it, and each commit. Red only.
-func before(a map[string]string) map[string]string {
-	a["repos/o/r/pulls/8"] = `{"head":{"sha":"` + a3 + `"}}`
-	if !strings.Contains(a[earlierAt], a3) {
-		a["repos/o/r/pulls/8"] = `{"head":{"sha":"` + a2 + `"}}`
-	}
-	for _, h := range []string{a2, a3} {
-		a["repos/o/r/commits?sha="+h+"&path=docs/work/7&per_page=100"] = a[earlierAt]
-	}
-	for _, c := range []string{a1, a2, a3} {
-		a["repos/o/r/commits/"+c] = a[filesAt(c)]
-	}
-	return a
 }

@@ -17,9 +17,9 @@ cat >"${T}/bin/gh" <<'SH'
 shift; raw=0; path=""
 for a in "$@"; do case "${a}" in *raw+json) raw=1 ;; -*) ;; *) path="${a}" ;; esac; done
 case "${path}" in
-  */issues/7/timeline\?*) f=timeline ;; */pulls/8/commits\?*) f=commits8 ;; */pulls/8) f=pr8 ;;
-  */commits\?sha=c*) [[ "${path}" == *"&path=docs/work/7&"* ]] || { echo "stub: history of another path" >&2; exit 9; }; f=history8 ;;
-  */commits/c*) f=commit8 ;;
+  */issues/7/timeline\?*) f=timeline ;; */pulls/8/commits\?*) f=commits8 ;; */pulls/9/commits\?*) f=commits9 ;;
+  */commits/c*) f=commit8 ;; */commits/[12]*) s="${path#*/commits/}"; echo '{"sha":"'"${s%%\?*}"'","parents":[],"files":[]}'; exit 0 ;;
+  */contents/docs/work/7/review.md\?ref=c*) f=review8 ;;
   */pulls/9) f=pr ;; */rules/branches/main*) f=rules ;; */branches/main) f=branch ;;
   */check-runs*) f=runs ;; */statuses*) f=statuses ;; */compare/main...*) f=compare ;;
   */commits\?sha=*) [[ "${path}" == *"&path=docs/work/7/review.md&"* ]] || { echo "stub: history of another path" >&2; exit 9; }; f=history ;;
@@ -44,7 +44,8 @@ fixtures() {
   echo '{"status":"ahead","ahead_by":1,"behind_by":0,"total_commits":1,"commits":['"$(by "${SHA}")"'],"files":[{"filename":"docs/work/7/review.md","status":"added"}]}' >"${FIX}/compare"
   echo '[{"sha":"'"${SHA}"'"}]' >"${FIX}/history"
   printf -- '---\nid: 7\nrepo: o/r\n---\n\n# Work item 7\n' >"${T}/manifest.md"
-  echo '{"sha":"'"${SHA}"'","parents":[{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}],"files":[{"filename":"docs/work/7/review.md","status":"added"}]}' >"${FIX}/commit"
+  echo '{"sha":"'"${SHA}"'","parents":[{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}],"files":[{"filename":"docs/work/7/review.md","status":"added","sha":"1"}]}' >"${FIX}/commit"
+  echo "[$(by "${SHA}")]" >"${FIX}/commits9"
   printf -- '---\ntype: review\nwork_item: o/r#7\nfindings: []\nattempt: 1\nverdict: pass\nsafety: []\n---\n' >"${FIX}/review"
   echo '[{"name":"review-1.md","type":"file"},{"name":"review.md","type":"file"}]' >"${FIX}/dir"
   echo "[$(link 9 null)]" >"${FIX}/timeline"
@@ -112,13 +113,13 @@ CC=cccccccccccccccccccccccccccccccccccccccc
 reverted() { # 8 added two review files and was closed; 9 shows one round
   fixtures; echo '[{"name":"review.md","type":"file"}]' >"${FIX}/dir"
   echo "[$(link 8 '"2026-12-22T00:00:00Z"'),$(link 9 null)]" >"${FIX}/timeline"
-  echo "[$(by "${CC}")]" >"${FIX}/commits8"; echo '{"head":{"sha":"'"${CC}"'"}}' >"${FIX}/pr8"; echo '[{"sha":"'"${CC}"'"}]' >"${FIX}/history8"
-  echo '{"sha":"'"${CC}"'","files":[{"filename":"docs/work/7/review-1.md","status":"added"},{"filename":"docs/work/7/review.md","status":"added"}]}' >"${FIX}/commit8"
+  echo "[$(by "${CC}")]" >"${FIX}/commits8"; cp "${FIX}/review" "${FIX}/review8"
+  echo '{"sha":"'"${CC}"'","parents":[],"files":[{"filename":"docs/work/7/review-1.md","status":"added","sha":"2"},{"filename":"docs/work/7/review.md","status":"added","sha":"3"}]}' >"${FIX}/commit8"
 }
 reverted; check "an earlier PR's rounds, reverted" 1 "2 rounds on 1 other pull requests" "${ask[@]}"
 printf '\n%s\n' "${override}" >>"${T}/manifest.md"; check "the same, the override line" 0 "merge-eligible: yes" "${ask[@]}"
 reverted
-for f in timeline commits8 pr8 history8 commit8; do GONE="${f}"; check "${f} can't be read" 2 "merge-eligible: no" "${ask[@]}"; done
+for f in timeline commits8 commits9 commit8 review8; do GONE="${f}"; check "${f} can't be read" 2 "merge-eligible: no" "${ask[@]}"; done
 GONE=""; fixtures; echo '[]' >"${FIX}/timeline"; check "a PR not linked to its item" 1 "isn't linked" "${ask[@]}"
 fixtures; rm -f "${T}/manifest.md"; check "no manifest" 2 "merge-eligible: no" "${ask[@]}"
 fixtures
