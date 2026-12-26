@@ -55,6 +55,17 @@ if grep -q 'run: make pin-bump-report$' <<<"${job}"; then ok; else bad "ci.yaml:
 if grep -q 'run: make pin-bump$' <<<"${job}"; then ok; else bad "ci.yaml: the pin-bump job still runs make pin-bump"; fi
 if grep -q '^    if:' <<<"${job}"; then bad "ci.yaml: the pin-bump job still skips pushes"; else ok; fi
 if [[ "$(grep -A1 'run: make pin-bump$' <<<"${job}"; grep -B8 'run: make pin-bump$' <<<"${job}")" == *"if: github.event_name == 'pull_request'"* ]]; then ok; else bad "ci.yaml: make pin-bump is for pull requests"; fi
+# #265: the commits the push job compares, and that a failed build on a push
+# leaves the report to say it could not check. step NAME: that step of the job.
+step() { awk -v n="      - name: $1" 'index($0,n)==1{on=1;print;next} on&&/^      - /{exit} on' <<<"${job}"; }
+has() { if grep -qxF -e "$2" <<<"$1"; then ok; else bad "ci.yaml: $3; the step is: $1"; fi; }
+report_step="$(step 'make pin-bump-report')"; install_step="$(step 'make install')"
+# shellcheck disable=SC2016  # GitHub's expressions, matched as they are written
+{
+  has "${report_step}" '          PIN_BUMP_BASE: ${{ github.event.before }}' "the report's base is the push's old tip"
+  has "${report_step}" '          PIN_BUMP_HEAD: ${{ github.sha }}' "the report's head is the push's new tip"
+  has "${install_step}" "        continue-on-error: \${{ github.event_name == 'push' }}" "a failed make install stops a pull request, not the report on a push"
+}
 
 echo "pin-bump-report: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
