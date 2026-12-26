@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,7 +39,7 @@ func write(t *testing.T, path, body string) {
 func (w *world) git(dir string, args ...string) string {
 	w.t.Helper()
 	args = append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)
-	out, err := Exec{}.Git(context.Background(), dir, args...)
+	out, err := git(context.Background(), dir, args...)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -80,6 +81,7 @@ func newWorld(t *testing.T) *world {
 	write(t, filepath.Join(w.factory, "deploys.yaml"), "deploys:\n  - repo: o/app\n    environment: dev\n    paths: [cmd, go.mod]\n")
 	write(t, filepath.Join(d, "config"), "FACTORY_REPOS=(\n  \"o/app|"+w.root+"|"+w.app+"\"\n  \"o/none|"+w.root+"|"+w.app+"\"\n)\n")
 	w.git(d, "init", "-q", "-b", "main", w.origin)
+	write(t, filepath.Join(w.origin, "go.mod"), "module x\n")
 	w.first = w.commit("cmd/a.go", "feat: a (#1) (#2)")
 	w.git(d, "clone", "-q", w.origin, w.app)
 	w.events(row(w.first, "2026-01-02T00:00:00Z", "success"))
@@ -92,7 +94,7 @@ func (w *world) run(args ...string) (code int, stdout, stderr string) {
 	w.t.Helper()
 	var out, errb bytes.Buffer
 	env := mapEnv{"FACTORY_CONFIG": filepath.Join(filepath.Dir(w.factory), "config")}
-	code = Run(context.Background(), args, Opts{Clone: w.factory, Env: env, Git: Exec{}}, &out, &errb)
+	code = Run(context.Background(), args, Opts{Clone: w.factory, Env: env}, &out, &errb)
 	return code, out.String(), errb.String()
 }
 
@@ -128,16 +130,20 @@ func TestPendingNothingWaits(t *testing.T) {
 // the declared paths only, newest first, each with its items.
 func TestPendingLists(t *testing.T) {
 	w := newWorld(t)
+	write(t, filepath.Join(w.origin, "cmd/e.go"), "e")
+	w.git(w.origin, "add", "-A")
+	w.git(w.origin, "commit", "-q", "--no-verify", "--allow-empty-message", "-m", "")
+	e := w.git(w.origin, "rev-parse", "HEAD")
 	b := w.commit("cmd/b.go", "feat: b (#3) (#4)")
 	docs := w.commit("docs/x.md", "docs: x (#5) (#6)")
 	near := w.commit("cmd2/x.go", "feat: near (#7) (#8)")
-	c := w.commit("go.mod", "chore: no item")
+	c := w.commit("go.mod", "chore: only its pull request (#9)")
 	w.item("9", "live_check: owed\n")
 	w.item("10", "live_check: done\n")
 	w.environment("{id: \"2026-01-03T00:00:00Z\", owner: s-1, commit: abc, started: \"x\", deadline: \"2026-01-03T03:00:00Z\", riders: []}", "2026-02-01")
 	w.want(0, []string{
 		"window: 2026-01-03T00:00:00Z, open by s-1 at abc, torn down from 2026-01-03T03:00:00Z\nnext window: 2026-02-01\n",
-		"merged, not deployed: 2 (since " + w.first[:7] + ", deployed 2026-01-02T00:00:00Z)\n  " + c[:7] + "  no item  chore: no item\n  " + b[:7] + "  #3  feat: b (#3) (#4)\n",
+		"merged, not deployed: 3 (since " + w.first[:7] + ", deployed 2026-01-02T00:00:00Z)\n  " + c[:7] + "  no item  chore: only its pull request (#9)\n  " + b[:7] + "  #3  feat: b (#3) (#4)\n  " + e[:7] + "  no item  \n",
 		"live checks owed: 1\n  #9  Item 9\n",
 	}, nil)
 	_, out, _ := w.run("pending", "o/app")
@@ -187,6 +193,30 @@ func TestPendingRefusals(t *testing.T) {
 		"no window key": {func(w *world) {
 			write(w.t, filepath.Join(w.root, "../env/dev.md"), "---\ntype: environment\nproject: o/app\nenvironment: dev\nevents: ../metrics/deploys.csv\nnext_window: null\n---\n")
 		}, "no window key"},
+		"no next_window key": {func(w *world) {
+			write(w.t, filepath.Join(w.root, "../env/dev.md"), "---\ntype: environment\nproject: o/app\nenvironment: dev\nevents: ../metrics/deploys.csv\nwindow: null\n---\n")
+		}, "no next_window key"},
+		"a next window that isn't a date": {func(w *world) { w.environment("null", "soon") }, `next_window "soon" is not a date`},
+		"an empty next window":            {func(w *world) { w.environment("null", `""`) }, "is not a date"},
+		"a row with no repo": {func(w *world) {
+			w.events(row(w.first, "2026-01-02T00:00:00Z", "success"), strings.Replace(row(w.first, "2026-01-03T00:00:00Z", "success"), "o/app", "", 1))
+		}, `line 3: "" is not OWNER/REPO`},
+		"a row with no environment": {func(w *world) {
+			w.events(row(w.first, "2026-01-02T00:00:00Z", "success"), strings.Replace(row(w.first, "2026-01-03T00:00:00Z", "success"), ",dev,", ",,", 1))
+		}, `line 3: "" is not an environment`},
+		"a declared path that is not on main": {func(w *world) {
+			w.git(w.origin, "mv", "cmd", "command")
+			w.git(w.origin, "commit", "-q", "--no-verify", "-m", "chore: rename")
+		}, "names cmd, which main doesn't have"},
+		"a log that fails": {func(w *world) {
+			b := w.commit("cmd/b.go", "feat: b (#3) (#4)")
+			w.commit("cmd/c.go", "feat: c (#5) (#6)")
+			w.git(w.app, "fetch", "-q", "origin")
+			tree := w.git(w.app, "rev-parse", b+"^{tree}")
+			if err := os.Remove(filepath.Join(w.app, ".git/objects", tree[:2], tree[2:])); err != nil {
+				w.t.Fatal(err)
+			}
+		}, "can't list the commits after"},
 		"half a window": {func(w *world) { w.environment("{id: x}", "null") }, "no id, owner, commit or deadline"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -203,7 +233,7 @@ func TestPendingRefusals(t *testing.T) {
 }
 
 func TestPendingAnUnreadableManifestMayOweACheck(t *testing.T) {
-	for name, extra := range map[string]string{"a wrong value": "live_check: maybe\n", "not YAML": "live_check: [\n"} {
+	for name, extra := range map[string]string{"a wrong value": "live_check: maybe\n", "not YAML": "live_check: [\n", "null": "live_check: null\n", "blank": "live_check:\n"} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			w.item("9", extra)
@@ -211,6 +241,37 @@ func TestPendingAnUnreadableManifestMayOweACheck(t *testing.T) {
 			w.want(3, []string{"merged, not deployed: 0", "live checks owed: 1\n  #11"}, []string{"may owe a check: #9: "})
 		})
 	}
+}
+
+// A folder of the work root that has no manifest, or that is a link, is an item too.
+func TestPendingEveryItemFolder(t *testing.T) {
+	w := newWorld(t)
+	if err := os.MkdirAll(filepath.Join(w.root, "9"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	w.item("../elsewhere/12", "live_check: owed\n")
+	if err := os.Symlink("../elsewhere/12", filepath.Join(w.root, "12")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(w.root, "README.md"), "not an item")
+	w.want(3, []string{"live checks owed: 1\n  #12"}, []string{"may owe a check: #9: "})
+	w = newWorld(t)
+	if err := os.RemoveAll(w.root); err != nil {
+		t.Fatal(err)
+	}
+	write(t, w.root, "a file")
+	w.want(3, nil, []string{"the work root"})
+	if _, out, _ := w.run("pending", "o/app"); strings.Contains(out, "live checks owed") {
+		t.Errorf("an unreadable work root is printed as a list:\n%s", out)
+	}
+}
+
+// A fetch that never answers ends at FACTORY_NET_TIMEOUT, as every network call does.
+func TestPendingFetchHasALimit(t *testing.T) {
+	w := newWorld(t)
+	w.git(w.app, "config", "remote.origin.uploadpack", "sleep 60; git-upload-pack")
+	t.Setenv("FACTORY_NET_TIMEOUT", "1")
+	w.want(3, []string{"live checks owed: 0"}, []string{"can't fetch main", "git fetch", "in 1s"})
 }
 
 func TestUsageAndConfig(t *testing.T) {
@@ -243,6 +304,7 @@ func TestReadDeclared(t *testing.T) {
 		"an absolute path":  {"deploys:\n  - {repo: o/app, environment: dev, paths: [/etc]}\n", ErrRecords},
 		"an environment ..": {"deploys:\n  - {repo: o/app, environment: ../x, paths: [cmd]}\n", ErrRecords},
 		"not YAML":          {"deploys: [\n", ErrRecords},
+		"two entries":       {"deploys:\n  - {repo: o/app, environment: dev, paths: [cmd]}\n  - {repo: O/App, environment: dev, paths: [api]}\n", ErrRecords},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := t.TempDir()
@@ -256,5 +318,13 @@ func TestReadDeclared(t *testing.T) {
 	d, err := ReadDeclared("../..", "ae-lexs/realtime-messaging-platform")
 	if err != nil || d.Environment != "dev" || len(d.Paths) == 0 {
 		t.Fatalf("deploys.yaml: %+v, %v", d, err)
+	}
+	// What its scripts/deploy.sh reads: the images' code and pins, the
+	// infrastructure, the manifests, and the scripts it runs.
+	for _, p := range []string{"go.mod", "go.sum", "cmd", "internal", "pkg", "proto", "docker", "docker-compose.yaml", "versions.env", "terraform", "k8s",
+		"scripts/deploy.sh", "scripts/proto-gen.sh", "scripts/auth-keys.sh", "scripts/schema.sh", "scripts/lib"} {
+		if !slices.Contains(d.Paths, p) {
+			t.Errorf("deploys.yaml: the pilot's paths lack %s", p)
+		}
 	}
 }
