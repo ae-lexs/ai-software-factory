@@ -1,4 +1,4 @@
-# attempt 2, red: go test -count=1 ./internal/skillcheck/ at the red commit's tree (golang:1.26.11, Docker), 2026-12-26T03:01:08Z
+# attempt 2, red: go test -count=1 ./internal/skillcheck/ on the tree of 9828e3d, the red commit (golang:1.26.11, Docker), 2026-12-26T03:01:08Z
 --- FAIL: TestTheTerraformSkill (0.01s)
     terraform_test.go:317: TF-DEP-2 "**An explicit `depends_on` has a comment that says why it is needed.**": the kind is recommended, but its quote "make sure add a comment on why the explicit dependency is needed" makes it must
     terraform_test.go:317: TF-FMT-1 "**The code is as `terraform fmt` writes it:** two-space indents, aligned `=`. `fmt` does a subset of the guide's layout; the rest is TF-ORDER-1 and TF-VAR-3.": the kind is must, but its quote "Indent two spaces for each nesting level" makes it recommended
