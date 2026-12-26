@@ -363,16 +363,20 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			fmt.Fprintln(stderr, "train: usage: run it through scripts/train.sh, which sets FACTORY_CLONE")
 			return config.Usage
 		}
-		if err := pin.Check(ctx, clone, version); err != nil {
-			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
-			return config.Refused
-		}
-		bin, err := os.Executable()
-		if err != nil {
-			fmt.Fprintf(stderr, "train: %v\n", err)
-			return config.Refused
-		}
 		sys := train.System{Home: env.Getenv("HOME")}
+		bin, err := os.Executable()
+		if err == nil {
+			err = pin.Check(ctx, clone, version)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+			if len(args) > 1 && args[1] == "tick" { // nobody reads its output
+				if nerr := sys.Notify(ctx, "The teardown job can't run: "+err.Error()); nerr != nil {
+					fmt.Fprintf(stderr, "train: the notification failed too: %v\n", nerr)
+				}
+			}
+			return config.Refused
+		}
 		return train.Run(ctx, args[1:], train.Opts{Clone: clone, Env: env, Binary: bin, Runner: sys, Scheduler: sys, Now: time.Now, Notify: sys.Notify}, stdout, stderr)
 	case "shell-prefix":
 		// No pin check: the child's environment has no FACTORY_CLONE, and

@@ -19,11 +19,35 @@ import (
 )
 
 // System is the real Runner and Scheduler.
-type System struct{ Home string }
+type System struct {
+	Home string
+	// Grace is what a command gets between being told to stop and being killed:
+	// two minutes when zero, so a deploy tool can finish its state file.
+	Grace time.Duration
+}
+
+func (s System) grace() time.Duration {
+	if s.Grace > 0 {
+		return s.Grace
+	}
+	return 2 * time.Minute
+}
 
 // Run starts argv in its own process group, so its limit, or the end of ctx,
-// stops every child it started too.
-func (System) Run(ctx context.Context, dir string, argv, env []string, limit time.Duration, log io.Writer) (string, error) {
+// stops every child it started too. The group holds a lock on the file hold,
+// which has its id, so Stop can find it when this process is gone.
+func (s System) Run(ctx context.Context, dir string, argv, env []string, limit time.Duration, log io.Writer, hold string) (string, error) {
+	if _, err := s.Stop(ctx, hold); err != nil {
+		return "", err
+	}
+	h, err := os.OpenFile(hold, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600) //nolint:gosec // G304: this environment's own folder
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = h.Close() }()
+	if err = syscall.Flock(int(h.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return "", fmt.Errorf("%s: %w", hold, err)
+	}
 	lctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	name := argv[0]
@@ -34,18 +58,81 @@ func (System) Run(ctx context.Context, dir string, argv, env []string, limit tim
 	cmd.Dir, cmd.Env = dir, env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
-	cmd.WaitDelay = 30 * time.Second
+	cmd.WaitDelay = s.grace()
+	cmd.ExtraFiles = []*os.File{h}
 	var out bytes.Buffer
 	both := &locked{w: log}
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, both), both
-	err := cmd.Run()
-	if lctx.Err() != nil && cmd.Process != nil {
+	if err = cmd.Start(); err != nil {
+		return "", err
+	}
+	_, werr := h.WriteString(strconv.Itoa(cmd.Process.Pid))
+	err = cmd.Wait()
+	if errors.Is(err, exec.ErrWaitDelay) && lctx.Err() == nil {
+		err = nil // it passed, and left a child behind that holds its output
+	}
+	if lctx.Err() != nil {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		if ctx.Err() == nil {
 			return out.String(), fmt.Errorf("%w (%s)", ErrStopped, limit)
 		}
 	}
-	return out.String(), err
+	return out.String(), errors.Join(err, werr)
+}
+
+// Stop ends the command that holds the file hold, if one still does: its
+// process group is told to stop, and killed when it doesn't in time.
+func (s System) Stop(ctx context.Context, hold string) (bool, error) {
+	f, err := os.Open(hold) //nolint:gosec // G304: this environment's own folder
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = f.Close() }()
+	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+		return false, nil // nobody is left
+	}
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return false, err
+	}
+	group, err := strconv.Atoi(string(b))
+	if err != nil || group < 2 {
+		return false, fmt.Errorf("%w: a command is still running and its id isn't on record; find it with `lsof %s` and stop it", ErrRefused, hold)
+	}
+	// A killed process that nobody has collected still has its group, and no lock.
+	alive := func() bool {
+		return !errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) && syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil
+	}
+	if !alive() { // a child in a group of its own has the file; it is no deploy
+		return false, os.Remove(hold)
+	}
+	for _, step := range []struct {
+		sig  syscall.Signal
+		wait time.Duration
+	}{{syscall.SIGTERM, s.grace()}, {syscall.SIGKILL, 10 * time.Second}} {
+		_ = syscall.Kill(-group, step.sig)
+		end := time.After(step.wait)
+		tick := time.NewTicker(50 * time.Millisecond)
+		for waiting := true; waiting; {
+			select {
+			case <-tick.C:
+				waiting = alive()
+			case <-end:
+				waiting = false
+			case <-ctx.Done():
+				tick.Stop()
+				return false, ctx.Err()
+			}
+		}
+		tick.Stop()
+		if !alive() {
+			return true, os.Remove(hold)
+		}
+	}
+	return false, fmt.Errorf("%w: process group %d is still running and can't be stopped", ErrRefused, group)
 }
 
 // locked lets a command's two streams, each copied by its own goroutine, share
@@ -123,19 +210,19 @@ func (s System) Disarm(ctx context.Context, label string) error {
 func (System) Awake(ctx context.Context) {
 	cmd := exec.CommandContext(ctx, "/usr/bin/caffeinate", "-i", "-s", "-w", strconv.Itoa(os.Getpid())) //nolint:gosec // G204: this process's own id
 	if cmd.Start() == nil {
-		go func() { _ = cmd.Wait() }()
+		go func() { _ = cmd.Wait() }() // go-skill: G-CONC-1: caffeinate ends when this process does, and nothing waits for it
 	}
 }
 
-// Notify shows a desktop notification; the log has the same words.
-func (System) Notify(ctx context.Context, text string) {
+// Notify shows a desktop notification.
+func (System) Notify(ctx context.Context, text string) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if len(text) > 200 {
 		text = text[:200]
 	}
 	script := "on run a\ndisplay notification (item 1 of a) with title \"factory train\"\nend run"
-	_ = exec.CommandContext(ctx, "/usr/bin/osascript", "-e", script, text).Run() //nolint:gosec // G204: the text is an argument, never script
+	return exec.CommandContext(ctx, "/usr/bin/osascript", "-e", script, text).Run() //nolint:gosec // G204: the text is an argument, never script
 }
 
 // Plist is the job as launchd reads it. A calendar job, not an interval one:

@@ -18,6 +18,8 @@ import (
 
 const mainRef = "refs/remotes/origin/main"
 
+var errBusy = errors.New("another factory train is working on this environment")
+
 var errDirty = errors.New("a teardown runs only the deployed commit's own code")
 
 // lock is held by the one command that may deploy, destroy or write the
@@ -29,7 +31,7 @@ func (k *desk) lock() (release func(), err error) {
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("%w: another factory train is working on this environment", ErrRefused)
+		return nil, fmt.Errorf("%w: %w", ErrRefused, errBusy)
 	}
 	return func() { _ = f.Close() }, nil
 }
@@ -38,25 +40,36 @@ func (k *desk) label() string {
 	return "com.github.ae-lexs.ai-software-factory.train." + strings.ReplaceAll(filepath.Base(k.dir), "__", ".")
 }
 
-// atCommit puts the checkout at commit: a worktree of the repo's clone.
+// atCommit puts the checkout at commit. It is a clone of its own, filled from
+// the repo's clone, so a teardown needs neither that clone nor a network.
 func (k *desk) atCommit(ctx context.Context, commit string) error {
 	dir := k.checkout()
-	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-		if _, err := git(ctx, k.repo.Clone, "worktree", "prune"); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, ".git")); errors.Is(err, os.ErrNotExist) {
+		if _, err := git(ctx, k.dir, "init", "--quiet", dir); err != nil {
 			return fmt.Errorf("%w: %w", ErrRefused, err)
 		}
-		if _, err := git(ctx, k.repo.Clone, "worktree", "add", "--quiet", "--detach", dir, commit); err != nil {
-			return fmt.Errorf("%w: %w", ErrRefused, err)
-		}
-		return nil
 	}
 	if out, err := git(ctx, dir, "status", "--porcelain"); err != nil || strings.TrimSpace(out) != "" {
-		return fmt.Errorf("%w: the checkout %s has changes, or can't be read: %s %w", ErrRefused, dir, strings.TrimSpace(out), errors.Join(err, errDirty))
+		return fmt.Errorf("%w: the checkout has changes, or can't be read: %s %w; look with `git -C %s status`, then move the changes out", ErrRefused, strings.TrimSpace(out), errors.Join(err, errDirty), dir)
+	}
+	if _, err := git(ctx, dir, "cat-file", "-e", commit+"^{commit}"); err != nil {
+		if _, err := git(ctx, dir, "fetch", "--quiet", k.repo.Clone, "+"+mainRef+":"+mainRef); err != nil {
+			return fmt.Errorf("%w: %w", ErrRefused, err)
+		}
 	}
 	if _, err := git(ctx, dir, "checkout", "--quiet", "--detach", commit); err != nil {
 		return fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	return nil
+}
+
+// mine refuses a window whose settings changed, and puts the checkout at its
+// commit.
+func (k *desk) mine(ctx context.Context, w *Window) error {
+	if w.Settings != k.hash {
+		return fmt.Errorf("%w: the settings are not the ones the window was opened with, so this may be another project; put %s back as it was", ErrRefused, k.file)
+	}
+	return k.atCommit(ctx, w.Commit)
 }
 
 // job is the teardown job. It runs copies kept in the environment's own
@@ -94,31 +107,27 @@ func (k *desk) job() (Job, error) {
 		Argv:  []string{bin, "train", "tick", k.repo.Name},
 		Env: map[string]string{
 			"HOME": k.o.Env.Getenv("HOME"), "PATH": k.o.Env.Getenv("PATH"), "USER": k.o.Env.Getenv("USER"),
-			"XDG_CACHE_HOME": filepath.Dir(filepath.Dir(filepath.Dir(k.dir))),
+			"XDG_STATE_HOME": filepath.Dir(filepath.Dir(filepath.Dir(k.dir))),
 			"FACTORY_CLONE":  k.dir, "FACTORY_CONFIG": cfg,
-			"FACTORY_TRAIN_SETTINGS": filepath.Join(filepath.Dir(config.Path(k.o.Env)), "deploy", filepath.Base(k.dir)+".env"),
+			"FACTORY_TRAIN_SETTINGS": k.file,
 		},
 		Log: filepath.Join(k.dir, "logs", "tick.log"),
 	}, nil
 }
 
 // open is `factory train open`. The teardown is armed before the deploy.
-func (k *desk) open(ctx context.Context, riders []Rider) error {
-	e, err := k.read()
-	if err != nil {
-		return err
-	}
+func (k *desk) open(ctx context.Context, e Environment, riders []Rider) error {
 	if e.Window != nil {
 		return fmt.Errorf("%w: the window %s is open, by %s", ErrRefused, e.Window.ID, e.Window.Owner)
 	}
-	if _, err = ReadEvents(e.Events, k.repo.Name, k.d.Environment); err != nil {
+	if _, err := ReadEvents(e.Events, k.repo.Name, k.d.Environment); err != nil {
 		return err // a deploy that couldn't be recorded isn't started
 	}
 	owner := k.o.Env.Getenv("FACTORY_SESSION_ID")
 	if owner == "" {
 		return fmt.Errorf("%w: FACTORY_SESSION_ID isn't set: a window has an owner", ErrRefused)
 	}
-	if _, err = git(ctx, k.repo.Clone, "fetch", "--quiet", "origin", "+refs/heads/main:"+mainRef); err != nil {
+	if _, err := git(ctx, k.repo.Clone, "fetch", "--quiet", "origin", "+refs/heads/main:"+mainRef); err != nil {
 		return fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	out, err := git(ctx, k.repo.Clone, "rev-parse", "--verify", mainRef+"^{commit}")
@@ -143,6 +152,9 @@ func (k *desk) open(ctx context.Context, riders []Rider) error {
 	if len(want) == 0 {
 		return fmt.Errorf("%w: the deploy is expected to create nothing", ErrRefused)
 	}
+	for i := range riders {
+		riders[i].Data = k.clean.Replace(riders[i].Data)
+	}
 	k.o.Scheduler.Awake(ctx)
 	limit := time.Duration(k.d.LimitMinutes) * time.Minute
 	start := k.now().Truncate(time.Second)
@@ -165,21 +177,22 @@ func (k *desk) open(ctx context.Context, riders []Rider) error {
 		return errors.Join(err, k.save(&e, nil, k.line("Closed: the teardown could not be armed; nothing was deployed.")))
 	}
 	k.say("teardown armed (%s)", j.Label)
-	began := k.now()
+	dep := deploying{Window: w.ID, Began: k.now().Truncate(time.Second)}
+	if err = k.note(dep); err != nil {
+		return errors.Join(err, k.save(&e, nil, k.line("Closed: the deploy could not be noted; nothing was deployed.")))
+	}
 	_, upErr := k.command(ctx, "up", k.d.Commands.Up, time.Duration(k.d.UpMinutes)*time.Minute)
-	outcome := "success"
+	dep.Outcome = "success"
 	switch {
 	case errors.Is(upErr, ErrStopped) || ctx.Err() != nil:
-		outcome = "stopped"
+		dep.Outcome = "stopped"
 	case upErr != nil:
-		outcome = "failed"
+		dep.Outcome = "failed"
 	}
 	// The rest is records of what is now there, so a signal doesn't cut it.
 	ctx = context.WithoutCancel(ctx)
-	evErr := k.event(e, w, began, outcome)
-	k.say("deploy: %s", outcome)
-	recErr := k.record(ctx, &e, fmt.Sprintf("Deploy: %s, %s to %s.", outcome, began.Format(stamp), k.now().Format(stamp)))
-	if err := errors.Join(upErr, evErr, recErr); err != nil {
+	k.say("deploy: %s", dep.Outcome)
+	if err := errors.Join(upErr, k.note(dep), k.finish(ctx, &e, dep)); err != nil {
 		return fmt.Errorf("the window stays open and its teardown armed; `factory train close` tears down now: %w", err)
 	}
 	return nil
@@ -203,7 +216,7 @@ func (k *desk) line(format string, a ...any) string {
 func (k *desk) record(ctx context.Context, e *Environment, note string) error {
 	live, err := k.inventory(ctx, "live", k.d.Commands.Live)
 	if err != nil {
-		return errors.Join(err, k.save(e, e.Window, k.line("%s What is live could not be read: only the expected resources are recorded.", note)))
+		return err
 	}
 	added := missing(live, e.Window.Resources)
 	w := *e.Window
@@ -220,18 +233,8 @@ func (k *desk) record(ctx context.Context, e *Environment, note string) error {
 // teardown is what the job runs at every tick and `close` runs on demand.
 // Before the deadline a tick does nothing. After it, or on demand, it destroys
 // what is live only when every bit of it is in the window's record.
-func (k *desk) teardown(ctx context.Context, onDemand bool) error {
-	e, err := k.read()
-	if err != nil {
-		return err
-	}
+func (k *desk) teardown(ctx context.Context, e Environment, onDemand bool) error {
 	w := e.Window
-	if w == nil {
-		if onDemand {
-			return fmt.Errorf("%w: no window is open", ErrRefused)
-		}
-		return k.o.Scheduler.Disarm(ctx, k.label())
-	}
 	deadline, err := time.Parse(stamp, w.Deadline)
 	if err != nil {
 		return fmt.Errorf("%w: the window's deadline %q is not a time", ErrRecords, w.Deadline)
@@ -246,10 +249,7 @@ func (k *desk) teardown(ctx context.Context, onDemand bool) error {
 	began := k.now()
 	k.say("teardown of window %s", w.ID)
 	k.o.Scheduler.Awake(ctx)
-	if w.Settings != k.hash {
-		return fmt.Errorf("%w: the settings are not the ones the window was opened with, so this may be another project", ErrRefused)
-	}
-	if err = k.atCommit(ctx, w.Commit); err != nil {
+	if err = k.mine(ctx, w); err != nil {
 		return err
 	}
 	live, err := k.inventory(ctx, "live", k.d.Commands.Live)
@@ -267,13 +267,17 @@ func (k *desk) teardown(ctx context.Context, onDemand bool) error {
 		if _, err = k.command(ctx, "down", k.d.Commands.Down, time.Duration(k.d.DownMinutes)*time.Minute); err != nil {
 			return errors.Join(err, k.save(&e, w, k.line("Teardown failed; it is tried again at the next tick.")))
 		}
+		// Its exit code isn't proof.
+		if live, err = k.inventory(ctx, "live", k.d.Commands.Live); err != nil {
+			return fmt.Errorf("the window stays open: %w", err)
+		}
 	}
-	left, err := k.command(ctx, "remaining", k.d.Commands.Remaining, readLimit)
+	left, err := k.inventory(ctx, "remaining", k.d.Commands.Remaining)
 	if err != nil {
-		return fmt.Errorf("can't tell whether anything is left, so the window stays open: %w", err)
+		return fmt.Errorf("the window stays open: %w", err)
 	}
-	if s := strings.Fields(strings.ReplaceAll(left, "resource\t", "")); len(s) > 0 {
-		return fmt.Errorf("the window stays open: still there after the teardown: %s", k.clean.Replace(strings.Join(s, ", ")))
+	if still := slices.Concat(live, left); len(still) > 0 {
+		return fmt.Errorf("the window stays open: still there after the teardown: %s", strings.Join(still, ", "))
 	}
 	end := k.now()
 	cost := end.Sub(started).Hours() * k.d.CostPerHour
@@ -282,6 +286,7 @@ func (k *desk) teardown(ctx context.Context, onDemand bool) error {
 		began.Format(stamp), end.Format(stamp), why(onDemand), end.Sub(started).Round(time.Second), cost, k.d.CostPerHour)); err != nil {
 		return err
 	}
+	_ = os.Remove(k.lastWindow())
 	return k.o.Scheduler.Disarm(ctx, k.label())
 }
 
@@ -312,24 +317,24 @@ func (k *desk) status(ctx context.Context, stdout io.Writer) error {
 		switch {
 		case left <= 0:
 			fmt.Fprintf(stdout, "PAST its limit since %s\n", w.Deadline)
+			if err := k.overdue(d); err != nil {
+				return err
+			}
 		case left <= 30*time.Minute:
 			fmt.Fprintf(stdout, "WARNING: torn down from %s, in %s\n", w.Deadline, left)
 		default:
 			fmt.Fprintf(stdout, "torn down from %s, in %s\n", w.Deadline, left)
 		}
 	}
-	if !k.o.Scheduler.Armed(ctx, k.label()) {
-		return fmt.Errorf("%w: the window is open and its teardown is NOT armed: close it", ErrRefused)
+	if !k.o.Scheduler.Armed(ctx, k.label()) || !k.jobFiles() {
+		return fmt.Errorf("%w: the window is open and its teardown is NOT armed, or its files are gone: close it", ErrRefused)
 	}
 	return nil
 }
 
 // join adds a rider to the open window.
-func (k *desk) join(r Rider) error {
-	e, err := k.read()
-	if err != nil {
-		return err
-	}
+func (k *desk) join(e Environment, r Rider) error {
+	r.Data = k.clean.Replace(r.Data)
 	if e.Window == nil {
 		return fmt.Errorf("%w: no window is open", ErrRefused)
 	}

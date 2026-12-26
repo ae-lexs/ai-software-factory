@@ -44,7 +44,8 @@ open      opens a window and deploys origin/main's tip. THIS COSTS MONEY. N is
           up_minutes is stopped. After a failed one the window stays open and
           its teardown armed.
 status    who is using the environment, at which commit, and the time left.
-          Exit 3 when a window is open and its teardown is not armed.
+          Exit 3 when a window is open and its teardown is not armed, or it is
+          past its limit and still there, with the last refusal.
 join      adds a rider to the open window.
 record    adds what is live now to the window's record, and names it. The
           teardown destroys only what is recorded: look at the names first.
@@ -54,18 +55,22 @@ tick      what the timer runs, every 5 minutes, and at the next wake when the
           does nothing. After it, it lists what is live and destroys it only
           when all of it is in the window's record and in the same project;
           anything else is named, nothing is destroyed, and it tries again at
-          the next tick. The window closes once the teardown passed and nothing
-          billable is left. Then the timer removes itself.
+          the next tick. The window closes once the teardown passed, nothing is
+          live and nothing billable is left. Then the timer removes itself. A
+          command left running by a session that died is stopped first, and
+          a deploy cut that way is recorded. A failed tick shows a notification.
 
 A repo has a train when deploys.yaml names its environment and those paths, and
 can open a window when it also has the commands and limits. The records are
 <work root>/../env/<environment>.md, the environment manifest, and the deploy
 events file it names (standards/artifacts.md). The settings, KEY=VALUE lines
 that name the cloud project, are in deploy/<owner>__<repo>.<environment>.env
-beside the local config, mode 600; no record or log line this command prints
-holds them. The timer is a launchd job of the user's (macOS). It works from
-${XDG_CACHE_HOME:-~/.cache}/ai-software-factory/train/, with its own copy of this
-binary, the config and the declaration; each command's output is in logs/ there.
+beside the local config, mode 600. In what this command prints and records, a
+value of four characters or more is replaced by its KEY, unless it is part of
+the repo's name; the raw output of each command, in logs/, may hold them. The timer is a launchd job of the user's (macOS). It works from
+${XDG_STATE_HOME:-~/.local/state}/ai-software-factory/train/, with its own clone
+of the repo, and its own copy of this binary, the config and the declaration; each command's
+output is in logs/ there.
 
 Exit 0: done, or the lists are whole. Exit 1: the repo is not in the local
 config. Exit 2: usage, no local config, or a repo with no train. Exit 3: refused
@@ -85,19 +90,24 @@ type Opts struct {
 	Runner    Runner
 	Scheduler Scheduler
 	Now       func() time.Time
-	Notify    func(context.Context, string)
+	Notify    func(context.Context, string) error
 }
+
+// gitLimit is for any git command: a hook that hangs would hold the teardown.
+const gitLimit = 2 * time.Minute
 
 // git runs git in dir, with no GIT_* variable of the caller's, and returns its
 // stdout. A fetch ends at the limit every network call has (netcall).
 func git(ctx context.Context, dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, gitLimit)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // G204: git, arguments as words
 	run := cmd.Run
 	if netcall.Is("git", args) {
 		cmd = exec.Command("git", args...) //nolint:gosec,noctx // G204: the same; netcall.Run ends it with ctx
 		run = func() error { return netcall.Run(ctx, cmd) }
 	}
-	cmd.Dir = dir
+	cmd.Dir, cmd.WaitDelay = dir, 5*time.Second
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "GIT_") {
 			cmd.Env = append(cmd.Env, kv)
@@ -120,23 +130,25 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 		return config.Usage
 	}
 	repo, err := locate(args[1], o.Env)
-	if err != nil {
-		return fail(stderr, err)
+	var d Declared
+	if err == nil {
+		d, err = ReadDeclared(o.Clone, repo.Name)
 	}
-	d, err := ReadDeclared(o.Clone, repo.Name)
-	if err != nil {
-		return fail(stderr, err)
-	}
-	if args[0] == "pending" {
-		return pending(ctx, repo, d, stdout, stderr)
-	}
-	if err = window(ctx, args[0], repo, d, riders, o, stdout); err != nil {
-		if args[0] == "tick" {
-			o.Notify(ctx, "Teardown of "+repo.Name+": "+err.Error())
+	if err == nil {
+		if args[0] == "pending" {
+			return pending(ctx, repo, d, stdout, stderr)
 		}
-		return fail(stderr, err)
+		err = window(ctx, args[0], repo, d, riders, o, stdout)
 	}
-	return config.OK
+	if err == nil {
+		return config.OK
+	}
+	if args[0] == "tick" { // nobody reads its output: whatever failed, tell someone
+		if nerr := o.Notify(ctx, "Teardown of "+args[1]+": "+err.Error()); nerr != nil {
+			fmt.Fprintf(stderr, "train: the notification failed too: %v\n", nerr)
+		}
+	}
+	return fail(stderr, err)
 }
 
 var riderRE = regexp.MustCompile(`^([1-9][0-9]{0,8})=(.*[^ ].*)$`)
@@ -183,36 +195,63 @@ func parse(args []string) ([]Rider, bool) {
 	return out, true
 }
 
-// window runs a command on the environment, one at a time.
+// window runs a command on the environment, one at a time. No error leaves here
+// with a setting's value in it.
 func window(ctx context.Context, name string, repo config.Repo, d Declared, riders []Rider, o Opts, stdout io.Writer) error {
 	k, err := newDesk(repo, d, o, stdout)
 	if err != nil {
 		return err
 	}
 	if name == "status" {
-		return k.status(ctx, stdout)
+		return k.mask(k.status(ctx, stdout))
 	}
 	release, err := k.lock()
+	if name == "tick" && errors.Is(err, errBusy) {
+		return nil // a deploy or a teardown is at work, and each has a limit
+	}
 	if err != nil {
 		return err
 	}
 	defer release()
-	switch name {
-	case "open":
-		return k.open(ctx, riders)
-	case "join":
-		return k.join(riders[0])
-	case "record":
-		e, err := k.read()
-		if err != nil {
-			return err
+	err = k.mask(k.locked(ctx, name, riders))
+	if name == "tick" {
+		err = errors.Join(err, k.remember(err))
+	}
+	return err
+}
+
+// locked runs one command that changes something, the lock held.
+func (k *desk) locked(ctx context.Context, name string, riders []Rider) error {
+	e, err := k.read()
+	if err != nil {
+		return err
+	}
+	if name == "record" || name == "close" {
+		// The window's own declaration, not what the clone has by now.
+		if d, derr := ReadDeclared(k.dir, k.repo.Name); derr == nil {
+			k.d = d
 		}
-		if e.Window == nil {
-			return fmt.Errorf("%w: no window is open", ErrRefused)
+	}
+	if name == "join" {
+		return k.join(e, riders[0])
+	}
+	if err = k.settle(ctx, &e); err != nil {
+		return err
+	}
+	switch {
+	case name == "open":
+		return k.open(ctx, e, riders)
+	case e.Window == nil && name == "tick":
+		return k.idle(ctx)
+	case e.Window == nil:
+		return fmt.Errorf("%w: no window is open", ErrRefused)
+	case name == "record":
+		if err = k.mine(ctx, e.Window); err != nil {
+			return err
 		}
 		return k.record(ctx, &e, "Recorded by hand.")
 	}
-	return k.teardown(ctx, name == "close")
+	return k.teardown(ctx, e, name == "close")
 }
 
 func fail(stderr io.Writer, err error) int {
