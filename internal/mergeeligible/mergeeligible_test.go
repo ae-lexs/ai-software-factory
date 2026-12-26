@@ -37,6 +37,7 @@ func eligible() map[string]string {
 		roundsAt: `{"total_commits":3,"commits":[{"sha":"` + c1 + `"},{"sha":"` + parent + `"},{"sha":"` + sha + `"}],` +
 			`"files":[{"filename":"main.go","status":"modified"},{"filename":"docs/work/7/review-1.md","status":"added"},{"filename":"docs/work/7/review.md","status":"added"}]}`,
 		historyAt:  `[{"sha":"` + sha + `"},{"sha":"` + c1 + `"},{"sha":"` + c0 + `"}]`,
+		dirAt:      `[{"name":"review-1.md","type":"file"},{"name":"review.md","type":"file"},{"name":"spec.md","type":"file"}]`,
 		manifestAt: "---\nid: 7\nrepo: o/r\n---\n\n# Work item 7\n",
 	}
 }

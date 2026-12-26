@@ -1,6 +1,7 @@
 package mergeeligible
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,7 +22,17 @@ func three() map[string]string {
 	a[roundsAt] = strings.Replace(a[roundsAt], `{"filename":"main.go","status":"modified"}`, `{"filename":"docs/work/7/review-2.md","status":"added"}`, 1)
 	a[historyAt] = `[{"sha":"` + sha + `"},{"sha":"` + parent + `"},{"sha":"` + c1 + `"},{"sha":"` + c0 + `"}]`
 	a[reviewAt] = strings.Replace(a[reviewAt], "attempt: 1", "attempt: 3", 1)
+	a[dirAt] = `[{"name":"review-1.md","type":"file"},{"name":"review-2.md","type":"file"},{"name":"review.md","type":"file"}]`
 	return a
+}
+
+// entries is a manifest frontmatter with n execute entries.
+func entries(n int) string {
+	s := "---\nid: 7\nrepo: o/r\nstages:\n"
+	for i := range n {
+		s += fmt.Sprintf("  - name: execute\n    entered: 2026-12-2%dT00:00:00Z\n    left: 2026-12-2%dT01:00:00Z\n", i+1, i+1)
+	}
+	return s + "---\n\n# Work item 7\n"
 }
 
 // factory#253: a review round past retry_budget (2) needs Alexis's override
@@ -30,7 +41,7 @@ func TestRoundsPastTheBudget(t *testing.T) {
 	alone := func(keep string) func() map[string]string {
 		return func() map[string]string {
 			a, e := three(), eligible()
-			for _, at := range []string{roundsAt, historyAt, reviewAt} {
+			for _, at := range []string{roundsAt, historyAt, reviewAt, dirAt} {
 				if at != keep {
 					a[at] = e[at]
 				}
@@ -77,6 +88,13 @@ func TestRoundsPastTheBudget(t *testing.T) {
 			a[roundsAt] = strings.Replace(a[roundsAt], `"main.go","status":"modified"`, `"docs/work/7/review-2.md","status":"modified"`, 1)
 			return a
 		}, "", 0, ""},
+		"the review files in the tree alone": {alone(dirAt), "", 1, "3 review files in the tree"},
+		// Review 1 F1: an earlier PR of the item merged; this one adds one round.
+		"an earlier PR's reviews in the tree": {func() map[string]string {
+			a := eligible()
+			a[dirAt] = three()[dirAt]
+			return a
+		}, "", 1, "3 review files in the tree"},
 		"main's commits that wrote review.md": {func() map[string]string {
 			a := eligible()
 			a[historyAt] = `[{"sha":"` + sha + `"},{"sha":"` + c0 + `"},{"sha":"` + strings.Repeat("3", 40) + `"}]`
@@ -123,6 +141,43 @@ func TestRoundsUnreadable(t *testing.T) {
 			a[c.at] = strings.Replace(a[c.at], c.old, c.now, 1)
 			if code, out, errs := eval(a, checks{out: green}); code != 2 || !strings.Contains(out, "rounds\tUNREADABLE") {
 				t.Fatalf("exit %d, %q, %q", code, out, errs)
+			}
+		})
+	}
+}
+
+// Review 1 F1: the manifest's execute entries count, as the attempt guard
+// counts them; review 1 F2: a split item's PR counts only its own rounds.
+func TestRoundsAcrossTheItem(t *testing.T) {
+	marker := func(when string) string {
+		return "\nSplit plan: 2 PRs, 2026-12-20, https://github.com/o/r/issues/7#issuecomment-2\n\n## Log\n\n| When (UTC) | Stage | Change |\n|---|---|---|\n| " + when + " | split (pr) | pr=2 |\n"
+	}
+	splitTree := func() map[string]string {
+		a := eligible()
+		a[dirAt] = three()[dirAt]
+		a[reviewAt] = strings.Replace(a[reviewAt], "attempt: 1", "attempt: 4", 1)
+		return a
+	}
+	for name, c := range map[string]struct {
+		manifest string
+		answers  func() map[string]string
+		code     int
+		why      string
+	}{
+		"three execute entries, one round on the PR": {entries(3), eligible, 1, "3 execute entries"},
+		"three entries and the override":             {entries(3) + override(3), eligible, 0, ""},
+		"two entries":                                {entries(2), eligible, 0, ""},
+		// PR 2 opened on 2026-12-23: entries 1 and 2 were PR 1's.
+		"a split PR: the item's tree and attempt don't count": {entries(3) + marker("2026-12-23T00:00:00Z"), splitTree, 0, ""},
+		"a split PR with three rounds of its own":             {entries(3) + marker("2026-12-23T00:00:00Z"), three, 1, "for PR 2"},
+		"a split PR, three execute entries of its own":        {entries(4) + marker("2026-12-22T00:30:00Z"), eligible, 1, "3 execute entries"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := c.answers()
+			a[manifestAt] = c.manifest
+			code, out, errs := eval(a, checks{out: green})
+			if code != c.code || !strings.Contains(errs, c.why) {
+				t.Fatalf("exit %d, want %d naming %q: %q, %q", code, c.code, c.why, out, errs)
 			}
 		})
 	}
