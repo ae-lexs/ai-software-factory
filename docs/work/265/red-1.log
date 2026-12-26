@@ -1,0 +1,60 @@
+# Red, #265: the new tests with one behaviour of 58244be removed at a time, each in its own copy.
+
+## 1. removed: factory run's fetch
+< 			return stale.FetchAndCheck(ctx, preflight.Exec{}, clone, commit)
+> 			return stale.Check(ctx, preflight.Exec{}, clone, commit)
+--
+--- FAIL: TestRunRefusesAGoChangeTheCloneHasNotFetched (0.10s)
+    --- FAIL: TestRunRefusesAGoChangeTheCloneHasNotFetched/clone (0.06s)
+        fresh265_test.go:101: exit 3, stderr "run: REFUSED the local config can't be read: factory-config: no local config at /tmp/TestRunRefusesAGoChangeTheCloneHasNotFetchedclone417251116/001/origin/none (see docs/ADOPTING.md §6)\n"; want 3, naming 585df1f6a24126981993f51a58eddc7ef25ab122 and daa6394d98477275aad0007dfbc3585676228c8b
+    --- FAIL: TestRunRefusesAGoChangeTheCloneHasNotFetched/worktree (0.04s)
+        fresh265_test.go:101: exit 3, stderr "run: REFUSED the local config can't be read: factory-config: no local config at /tmp/TestRunRefusesAGoChangeTheCloneHasNotFetchedworktree2626181580/001/origin/none (see docs/ADOPTING.md §6)\n"; want 3, naming 585df1f6a24126981993f51a58eddc7ef25ab122 and daa6394d98477275aad0007dfbc3585676228c8b
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/cmd/factory	0.166s
+FAIL
+
+## 2. removed: preflight getting the commit
+< 		return preflight.Run(ctx, args[1:], preflight.Opts{Clone: clone, Own: version, Commit: commit, Env: env, Runner: preflight.Exec{}}, stdout, stderr)
+> 		return preflight.Run(ctx, args[1:], preflight.Opts{Clone: clone, Own: version, Env: env, Runner: preflight.Exec{}}, stdout, stderr)
+--
+--- FAIL: TestPreflightGetsTheCommit (0.03s)
+    fresh265_test.go:131: a current binary: exit 3, stderr "preflight: not ready: can't tell whether bin/factory is older than main's last Go change: it was built from \"\", not from a clean commit; run make install in /tmp/TestPreflightGetsTheCommit175951708/001/clone\n"; want ready
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/cmd/factory	0.161s
+FAIL
+
+## 3. removed: cmd in build-commit.sh
+< changed="$(git -C "${clone}" status --porcelain --untracked-files=all -- ':(top,icase)cmd' ':(top,icase)internal' ':(top,icase)go.mod' ':(top,icase)go.sum')" \
+> changed="$(git -C "${clone}" status --porcelain --untracked-files=all -- ':(top,icase)internal' ':(top,icase)go.mod' ':(top,icase)go.sum')" \
+--
+FAIL a change under cmd/: -dirty (got a9fbe1837466c13c525063104233a9188279a590, want a9fbe1837466c13c525063104233a9188279a590-dirty)
+build-commit: 17 passed, 1 failed
+
+## 4. removed: go.sum in build-commit.sh
+< changed="$(git -C "${clone}" status --porcelain --untracked-files=all -- ':(top,icase)cmd' ':(top,icase)internal' ':(top,icase)go.mod' ':(top,icase)go.sum')" \
+> changed="$(git -C "${clone}" status --porcelain --untracked-files=all -- ':(top,icase)cmd' ':(top,icase)internal' ':(top,icase)go.mod')" \
+--
+FAIL a new go.sum: -dirty (got b1f7eb72709c4651ae63f41f9d6b3b93928f41f9, want b1f7eb72709c4651ae63f41f9d6b3b93928f41f9-dirty)
+FAIL a new GO.SUM: -dirty (got b1f7eb72709c4651ae63f41f9d6b3b93928f41f9, want b1f7eb72709c4651ae63f41f9d6b3b93928f41f9-dirty)
+build-commit: 16 passed, 2 failed
+
+## 5. removed: the any-case match in build-commit.sh
+< changed="$(git -C "${clone}" status --porcelain --untracked-files=all -- ':(top,icase)cmd' ':(top,icase)internal' ':(top,icase)go.mod' ':(top,icase)go.sum')" \
+> changed="$(git -C "${clone}" status --porcelain --untracked-files=all -- ':(top)cmd' ':(top)internal' ':(top)go.mod' ':(top)go.sum')" \
+--
+FAIL a new GO.SUM: -dirty (got 3c155554adecb31c946b9702a5522d92613f88ff, want 3c155554adecb31c946b9702a5522d92613f88ff-dirty)
+build-commit: 17 passed, 1 failed
+
+## 6. removed: the push's old tip as the base
+<           PIN_BUMP_BASE: ${{ github.event.before }}
+>           PIN_BUMP_BASE: ${{ github.sha }}
+--
+FAIL ci.yaml: the report's base is the push's old tip; the step is:       - name: make pin-bump-report (report-only)
+pin-bump-report: 14 passed, 1 failed
+
+## 7. removed: continue-on-error on make install
+<         continue-on-error: ${{ github.event_name == 'push' }}
+--
+FAIL ci.yaml: a failed make install stops a pull request, not the report on a push; the step is:       - name: make install (bin/factory reads both pins)
+pin-bump-report: 14 passed, 1 failed
+

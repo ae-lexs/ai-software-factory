@@ -1,0 +1,4 @@
+# Green, #265: the same suites on the unchanged code.
+ok github.com/ae-lexs/ai-software-factory/cmd/factory (golang:1.26.11 container)
+build-commit: 18 passed, 0 failed
+pin-bump-report: 15 passed, 0 failed

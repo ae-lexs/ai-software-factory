@@ -25,7 +25,7 @@ die() { echo "FAIL: no fixture: $*" >&2; exit 1; }
 R="${T}/r"
 mkdir -p "${R}/scripts" "${R}/internal/x" "${R}/cmd/factory" || die mkdir
 cp "${HERE}/scripts/build-commit.sh" "${R}/scripts/" || die copy
-printf 'module m\n' >"${R}/go.mod"; printf 'package x\n' >"${R}/internal/x/x.go"; printf 'x\n' >"${R}/README.md"
+printf 'module m\n' >"${R}/go.mod"; printf 'package x\n' >"${R}/internal/x/x.go"; printf 'package main\n' >"${R}/cmd/factory/main.go"; printf 'x\n' >"${R}/README.md"
 { git init -q -b main "${R}" && git -C "${R}" add -A && git -C "${R}" commit -q -m one; } || die commit
 sha="$(git -C "${R}" rev-parse HEAD)" || die sha
 stamp() { "${R}/scripts/build-commit.sh"; }
@@ -47,6 +47,19 @@ rm "${R}/internal/x/new.go"
 printf '\n' >>"${R}/go.mod"
 is "go.mod changed: -dirty" "$(stamp)" "${sha}-dirty"
 git -C "${R}" checkout -q go.mod || die checkout
+# #265: every Go path counts, not internal/ and go.mod alone.
+printf '// y\n' >>"${R}/cmd/factory/main.go"
+is "a change under cmd/: -dirty" "$(stamp)" "${sha}-dirty"
+git -C "${R}" checkout -q cmd || die checkout
+printf 'x\n' >"${R}/go.sum"
+is "a new go.sum: -dirty" "$(stamp)" "${sha}-dirty"
+rm "${R}/go.sum"
+# In any case, as pin-bump-check.sh counts them. The fixture has no go.sum, so git
+# lists this name as written on a file system that folds case too.
+printf 'x\n' >"${R}/GO.SUM"
+is "a new GO.SUM: -dirty" "$(stamp)" "${sha}-dirty"
+rm "${R}/GO.SUM"
+is "the tree clean again: the commit" "$(stamp)" "${sha}"
 
 # The caller's git environment doesn't choose the repo (K1).
 O="${T}/other"; { git init -q -b main "${O}" && git -C "${O}" commit -q --allow-empty -m other; } || die other
