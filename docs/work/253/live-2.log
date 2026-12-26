@@ -1,0 +1,19 @@
+# #253 attempt 2, live check: ae-lexs/factory-fixture#16 (item #15), head b621273e5300f18b43afd2130f087c369e95a33f, three review rounds. 2026-12-26T05:21:42Z
+== #253's check at 9669904 (0.35.6), the manifest with no override line
+pull-request	ok	-
+required-checks	ok	-
+current	ok	-
+review	ok	-
+verdict	ok	-
+rounds	REFUSED	3 review rounds (0 execute entries in the manifest, 3 commits write review.md, 3 review files added, 3 review files in the tree, the review says attempt 3); retry_budget is 2, and the manifest lacks 'Override: execute attempt 3, Alexis <YYYY-MM-DD>, <https link>'
+merge-eligible: no: ae-lexs/factory-fixture#16@b621273e5300f18b43afd2130f087c369e95a33f
+exit 1
+== the same, with the override line for attempt 3
+pull-request	ok	-
+required-checks	ok	-
+current	ok	-
+review	ok	-
+verdict	ok	-
+rounds	ok	-
+merge-eligible: yes: ae-lexs/factory-fixture#16@b621273e5300f18b43afd2130f087c369e95a33f
+exit 0
