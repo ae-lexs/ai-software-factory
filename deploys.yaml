@@ -1,0 +1,29 @@
+# Each repo with a paid environment, and the paths a deploy takes its code from
+# (#24 D4, #266; read by `factory train` through internal/train). A repo with no
+# entry here has no deploy train. The records are the environment manifest and
+# the deploy events (standards/artifacts.md). Its own file, because manifest.sh
+# refuses a factory.yaml that names a repo outside its repos: entry (#123).
+deploys:
+  - repo: ae-lexs/realtime-messaging-platform
+    environment: dev
+    # All that its scripts/deploy.sh reads. Not the Makefile, whose deploy
+    # target only calls that script. A script the deploy starts to call is added
+    # here in the same change.
+    paths:
+      - api
+      - cmd
+      - internal
+      - pkg
+      - proto
+      - go.mod
+      - go.sum
+      - versions.env           # the tools that generate code and build images
+      - docker
+      - docker-compose.yaml    # the toolbox every step runs in
+      - terraform
+      - k8s
+      - scripts/deploy.sh
+      - scripts/proto-gen.sh
+      - scripts/auth-keys.sh
+      - scripts/schema.sh
+      - scripts/lib

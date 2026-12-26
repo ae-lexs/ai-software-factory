@@ -57,6 +57,9 @@ properties:
   appetite:
     description: the time the item is worth
     enum: [half day, 1 day, 2 days]
+  live_check:
+    description: owed when the spec needs a check on a deployed environment (#24 D4); verify changes it to done
+    enum: [owed, done]
   threat_class:
     description: the class of threat the item's safety findings are judged against (Alexis, 2026-12-11, #177); optional here so existing manifests stay valid, required by manifest.sh advance to close spec
     enum: [mistakes, adversarial]

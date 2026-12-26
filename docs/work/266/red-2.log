@@ -1,0 +1,113 @@
+# Red, #266 attempt 2: the new tests on the code review 1 read (4fb97d3), with only the names they call added
+$ go test ./internal/train
+--- FAIL: TestPendingLists (0.25s)
+    train_test.go:144: stdout lacks "merged, not deployed: 3 (since 180ed03, deployed 2026-01-02T00:00:00Z)\n  4c80b37  no item  chore: only its pull request (#9)\n  8b8254f  #3  feat: b (#3) (#4)\n  910a0ca  no item  \n
+    train_test.go:144: stdout:
+        
+        
+        
+--- FAIL: TestPendingRefusals (0.81s)
+    --- FAIL: TestPendingRefusals/a_next_window_that_isn't_a_date (0.05s)
+        train_test.go:227: exit 0, want 3
+        train_test.go:227: stderr lacks "train: REFUSED"
+        train_test.go:227: stderr lacks "next_window \"soon\" is not a date"
+        train_test.go:227: stdout:
+            
+            
+            
+        train_test.go:229: a list that can't be told is printed:
+            
+            
+    --- FAIL: TestPendingRefusals/a_row_with_no_environment (0.06s)
+        train_test.go:227: exit 0, want 3
+        train_test.go:227: stderr lacks "train: REFUSED"
+        train_test.go:227: stderr lacks "line 3: \"\" is not an environment"
+        train_test.go:227: stdout:
+            
+            
+            
+        train_test.go:229: a list that can't be told is printed:
+            
+            
+    --- FAIL: TestPendingRefusals/an_empty_next_window (0.05s)
+        train_test.go:227: exit 0, want 3
+        train_test.go:227: stderr lacks "train: REFUSED"
+        train_test.go:227: stderr lacks "is not a date"
+        train_test.go:227: stdout:
+            
+            
+            
+        train_test.go:229: a list that can't be told is printed:
+            
+            
+    --- FAIL: TestPendingRefusals/a_row_with_no_repo (0.05s)
+        train_test.go:227: exit 0, want 3
+        train_test.go:227: stderr lacks "train: REFUSED"
+        train_test.go:227: stderr lacks "line 3: \"\" is not OWNER/REPO"
+        train_test.go:227: stdout:
+            
+            
+            
+        train_test.go:229: a list that can't be told is printed:
+            
+            
+    --- FAIL: TestPendingRefusals/a_declared_path_that_is_not_on_main (0.05s)
+        train_test.go:227: exit 0, want 3
+        train_test.go:227: stderr lacks "train: REFUSED"
+        train_test.go:227: stderr lacks "names cmd, which main doesn't have"
+        train_test.go:227: stdout:
+            
+            
+            
+        train_test.go:229: a list that can't be told is printed:
+            
+            
+--- FAIL: TestPendingAnUnreadableManifestMayOweACheck (0.13s)
+    --- FAIL: TestPendingAnUnreadableManifestMayOweACheck/null (0.03s)
+        train_test.go:241: exit 0, want 3
+        train_test.go:241: stderr lacks "may owe a check: #9: "
+        train_test.go:241: stdout:
+            
+            
+            
+    --- FAIL: TestPendingAnUnreadableManifestMayOweACheck/blank (0.03s)
+        train_test.go:241: exit 0, want 3
+        train_test.go:241: stderr lacks "may owe a check: #9: "
+        train_test.go:241: stdout:
+            
+            
+            
+--- FAIL: TestPendingEveryItemFolder (0.06s)
+    train_test.go:257: exit 0, want 3
+    train_test.go:257: stdout lacks "live checks owed: 1\n  #12"
+    train_test.go:257: stderr lacks "may owe a check: #9: "
+    train_test.go:257: stdout:
+        
+        
+        
+    train_test.go:263: stdout:
+        
+        
+        train: REFUSED the deploy records can't be trusted: the work root TMP: open TMP: not a directory
+--- FAIL: TestPendingFetchHasALimit (60.07s)
+    train_test.go:274: exit 0, want 3
+    train_test.go:274: stderr lacks "can't fetch main"
+    train_test.go:274: stderr lacks "git fetch"
+    train_test.go:274: stderr lacks "in 1s"
+    train_test.go:274: stdout:
+        
+        
+        
+--- FAIL: TestReadDeclared (0.00s)
+    --- FAIL: TestReadDeclared/two_entries (0.00s)
+        train_test.go:313: got <nil>, want the deploy records can't be trusted
+    train_test.go:327: deploys.yaml: the pilot's paths lack docker-compose.yaml
+    train_test.go:327: deploys.yaml: the pilot's paths lack versions.env
+    train_test.go:327: deploys.yaml: the pilot's paths lack scripts/deploy.sh
+    train_test.go:327: deploys.yaml: the pilot's paths lack scripts/proto-gen.sh
+    train_test.go:327: deploys.yaml: the pilot's paths lack scripts/auth-keys.sh
+    train_test.go:327: deploys.yaml: the pilot's paths lack scripts/schema.sh
+    train_test.go:327: deploys.yaml: the pilot's paths lack scripts/lib
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/train	61.619s
+FAIL

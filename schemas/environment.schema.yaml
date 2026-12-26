@@ -1,0 +1,75 @@
+# Frontmatter schema for an environment manifest (templates/environment.md,
+# standards/artifacts.md; #24 D6, #266). JSON Schema 2020-12, written as YAML.
+# Checked by scripts/artifact-check.sh; read by `factory train`.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://github.com/ae-lexs/ai-software-factory/blob/main/schemas/environment.schema.yaml
+title: environment
+description: Who is using a paid environment now. The body is the history, one section per window, appended and never rewritten.
+type: object
+additionalProperties: false
+required: [type, schema_version, project, environment, events, window, next_window]
+properties:
+  type:
+    const: environment
+  schema_version:
+    const: 1
+  project:
+    description: the repo, as OWNER/REPO
+    type: string
+    pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+  environment:
+    description: its name, as in deploys.yaml
+    type: string
+    pattern: '^[a-z][a-z0-9-]*$'
+  events:
+    description: the deploy events file (CSV), relative to this file
+    type: string
+    minLength: 1
+  window:
+    description: the open window, or null
+    oneOf:
+      - type: "null"
+      - $ref: '#/$defs/window'
+  next_window:
+    description: the date of the next window, or null when it isn't scheduled
+    oneOf:
+      - type: "null"
+      - type: string
+        pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+$defs:
+  timestamp:
+    type: string
+    pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
+  window:
+    type: object
+    additionalProperties: false
+    required: [id, owner, commit, started, deadline, riders]
+    properties:
+      id:
+        description: its start time in UTC, so two windows can't share one
+        $ref: '#/$defs/timestamp'
+      owner:
+        description: the session that opened it
+        type: string
+        minLength: 1
+      commit:
+        type: string
+        pattern: '^[0-9a-f]{40}$'
+      started:
+        $ref: '#/$defs/timestamp'
+      deadline:
+        description: when the teardown begins
+        $ref: '#/$defs/timestamp'
+      riders:
+        description: the items using it, each with the test data it owns
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [item, data]
+          properties:
+            item:
+              type: integer
+              minimum: 1
+            data:
+              type: string

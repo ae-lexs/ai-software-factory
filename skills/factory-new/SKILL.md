@@ -21,11 +21,12 @@ Agents create a work item's artifact files only this way, never by writing the f
 4. **Fill the body** in the file written: the template's sections and its HTML comments. The frontmatter keys come from the schema `schemas/<type>.schema.yaml`. Change them only with `scripts/manifest.sh set`, which refuses an unknown key, or by an edit that `scripts/artifact-check.sh <file>` then passes.
 5. **Check** with `"$FACTORY/scripts/artifact-check.sh" <file>` before the stage's gate. `manifest.sh advance` runs it again on the whole work directory.
 
-**Not through this command.** A phase `report` names a phase, not a work item: copy `templates/report.md`, fill it in, and run the validator on it. `escalation` has no template until factory#23.
+**Not through this command.** An `environment` manifest and a `baseline` belong to a repo's environment, not to a work item: copy `templates/environment.md` or `templates/baseline.md`, fill it in, and run the validator on it (#266). A phase `report` names a phase, not a work item: copy `templates/report.md`, fill it in, and run the validator on it. `escalation` has no template until factory#23.
 
 ## Changelog
 
 | Date | Change |
 |---|---|
+| 2026-12-26 | v0.3. `environment` and `baseline` are not made by this command (#266). |
 | 2026-12-11 | v0.2. Step 3a: the compiled-prompt refusals (#102 Q2, Q3, review I3). |
 | 2026-11-29 | v0.1. Created (factory#21). |

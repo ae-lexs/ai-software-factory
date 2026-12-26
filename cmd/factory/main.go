@@ -14,6 +14,7 @@
 // factory#104: `factory merge-eligible`, behind scripts/merge-eligible.sh.
 // factory#83: `factory mutation-report`, behind scripts/mutation-report.sh.
 // factory#263: `factory commit`, the commit make install stamped.
+// factory#266: `factory train`, behind scripts/train.sh.
 // factory#149: `factory skills`, behind scripts/repo-standards.sh OWNER/REPO skills.
 package main
 
@@ -49,6 +50,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/skilleval"
 	"github.com/ae-lexs/ai-software-factory/internal/skills"
 	"github.com/ae-lexs/ai-software-factory/internal/stale"
+	"github.com/ae-lexs/ai-software-factory/internal/train"
 )
 
 // version is stamped by `make install` (-ldflags "-X main.version=..."), from
@@ -66,6 +68,7 @@ const usage = `usage: factory version | factory commit | factory pin FACTORY_YAM
        factory skills FACTORY_YAML OWNER/REPO SKILLS_DIR | factory timeout COMMAND [ARG...]
        factory merge-eligible OWNER/REPO#ITEM PR SHA
        factory mutation-report [--repo DIR] [--limit SECONDS] SHA
+       factory train pending OWNER/REPO
 
   factory version            print this binary's version (no pin check)
   factory commit             print the git commit this binary was built from (no pin check);
@@ -87,6 +90,7 @@ const usage = `usage: factory version | factory commit | factory pin FACTORY_YAM
   factory merge-eligible ... may the agent merge this pull request; factory merge-eligible --help
   factory mutation-report ... the mutants of a merge its tests let through; factory
                              mutation-report --help
+  factory train ...          what is merged and not deployed; factory train --help
   factory timeout ...        one network command with a limit, for the scripts; factory timeout --help
   factory skill-eval ...     run a skill's evals, or check every skill's recorded result;
                              factory skill-eval --help
@@ -99,8 +103,8 @@ version, commit, pin, shell-prefix and timeout first reads $FACTORY_CLONE/factor
 versions, when its pin differs from this binary's or can't be read (ADR-001 D5).
 preflight runs that check itself, as its fourth check, and needs FACTORY_CLONE;
 preflight and run also refuse a binary older than main's last Go change, by commit (#263);
-run-attempt, iteration, review-folder, queue, merge-eligible and mutation-report
-need FACTORY_CLONE too.
+run-attempt, iteration, review-folder, queue, merge-eligible, mutation-report
+and train need FACTORY_CLONE too.
 `
 
 type osEnv struct{}
@@ -347,6 +351,22 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 		return runloop.Main(args[1:], runloop.CmdOpts{Clone: clone, Env: env, Fresh: func() error {
 			return stale.FetchAndCheck(ctx, preflight.Exec{}, clone, commit)
 		}}, stdout, stderr)
+	case "train":
+		// The pin first: exit 3 is also train's refusal (ADR-001 D5).
+		if config.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, train.Help)
+			return config.OK
+		}
+		clone := env.Getenv("FACTORY_CLONE")
+		if clone == "" {
+			fmt.Fprintln(stderr, "train: usage: run it through scripts/train.sh, which sets FACTORY_CLONE")
+			return config.Usage
+		}
+		if err := pin.Check(ctx, clone, version); err != nil {
+			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+			return config.Refused
+		}
+		return train.Run(ctx, args[1:], train.Opts{Clone: clone, Env: env}, stdout, stderr)
 	case "shell-prefix":
 		// No pin check: the child's environment has no FACTORY_CLONE, and
 		// this runs before every Bash and hook command of the child (#192).

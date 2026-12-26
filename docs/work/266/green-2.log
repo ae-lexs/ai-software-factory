@@ -1,0 +1,38 @@
+# Green, #266 attempt 2
+$ go test ./internal/train ./cmd/factory
+ok  	github.com/ae-lexs/ai-software-factory/internal/train	2.187s
+ok  	github.com/ae-lexs/ai-software-factory/cmd/factory	0.282s
+
+$ scripts/tests/train.test.sh
+train: 2 passed, 0 failed
+
+# Each fix removed in turn on a copy. The survivor changes nothing: the code no longer needs the tab that the trim drops.
+14 mutants
+red          F2 a path main lacks is fine: --- FAIL: TestPendingRefusals/a_declared_path_that_is_not_on_main
+red          F2 two entries are fine: --- FAIL: TestReadDeclared/two_entries
+red          F4 a null live_check owes nothing: --- FAIL: TestPendingAnUnreadableManifestMayOweACheck/blank
+red          F4 a row with no environment: --- FAIL: TestPendingRefusals/a_row_with_no_environment
+red          F4 a row with no repo: --- FAIL: TestPendingRefusals/a_row_with_no_repo
+red          F4 next_window is anything: --- FAIL: TestPendingRefusals/an_empty_next_window
+red          F4 no manifest is fine: --- FAIL: TestPendingEveryItemFolder
+red          F4 only real folders: --- FAIL: TestPendingEveryItemFolder
+red          F5 a lone number is an item: --- FAIL: TestPendingLists
+red          F6 a failed log is empty: --- FAIL: TestPendingRefusals/a_log_that_fails
+red          F6 a missing next_window key: --- FAIL: TestPendingRefusals/no_next_window_key
+red          F6 an unreadable root is empty: --- FAIL: TestPendingEveryItemFolder
+red          F8 the fetch has no limit: --- FAIL: TestPendingFetchHasALimit
+SURVIVED     F4 the last empty subject is lost
+
+$ scripts/train.sh pending ae-lexs/realtime-messaging-platform   (live: a copy of the pilot's records)
+ae-lexs/realtime-messaging-platform, environment dev
+window: none open
+next window: not scheduled
+
+merged, not deployed: 1 (since 8aa2c00, deployed 2026-12-12T05:38:43Z)
+  21870ac  #153  docs(dashboards): an idle quantile has no points on Managed Prometheus, not NaN (#153) (#154)
+
+live checks owed: 1
+  #100  Module upgrades: otel, x/net and grpc to the versions that fix govulncheck's 8 called vulnerabilities
+
+$ git log --oneline 8aa2c00..origin/main -- <the declared paths>   (by hand)
+21870ac docs(dashboards): an idle quantile has no points on Managed Prometheus, not NaN (#153) (#154)
