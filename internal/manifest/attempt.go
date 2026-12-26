@@ -54,45 +54,11 @@ func Attempt(clone, path string) (int, clock.Split, error) {
 	if err != nil {
 		return 0, clock.Split{}, fmt.Errorf("can't read stages.execute.retry_budget: %w", err)
 	}
-	fm, err := Frontmatter(path, b)
+	done, sp, err := ExecuteEntries(path, b)
 	if err != nil {
-		return 0, clock.Split{}, err
+		return 0, sp, err
 	}
-	var head struct {
-		Stages []struct {
-			Name    string `yaml:"name"`
-			Entered string `yaml:"entered"`
-			Left    string `yaml:"left"`
-		} `yaml:"stages"`
-	}
-	if err = yamlio.Decode(fm, &head); err != nil {
-		return 0, clock.Split{}, fmt.Errorf("%s: the frontmatter's stages can't be read: %w", path, err)
-	}
-	rows, err := clock.Rows(b)
-	if err != nil {
-		return 0, clock.Split{}, fmt.Errorf("%s: %w", path, err)
-	}
-	sp, err := clock.ReadSplit(b, rows)
-	if err != nil {
-		return 0, sp, fmt.Errorf("%s: the split plan: %w", path, err)
-	}
-	n := 1
-	for _, s := range head.Stages {
-		if s.Name != "execute" {
-			continue
-		}
-		if sp.Marker < 0 {
-			n++
-			continue
-		}
-		in, ierr := counts(s.Entered, s.Left, sp.Since)
-		if ierr != nil {
-			return 0, sp, fmt.Errorf("%s: an execute entry: %w", path, ierr)
-		}
-		if in {
-			n++
-		}
-	}
+	n := done + 1
 	if n > bud.RetryBudget && !sp.HasOverride(b, n) {
 		return n, sp, fmt.Errorf("this would open execute attempt %d%s; %d attempts per item (factory.yaml retry_budget; Alexis, 2026-12-11, #177%s). An attempt past it needs Alexis's override line in the manifest body: '%s'; otherwise park the item; stage not changed", n, sp.What(), bud.RetryBudget, splitNote(sp), sp.OverrideLine(n))
 	}
@@ -125,4 +91,51 @@ func splitNote(sp clock.Split) string {
 		return ""
 	}
 	return "; per planned PR, factory#141"
+}
+
+// ExecuteEntries counts the manifest's execute entries that are attempts:
+// every one for an item that isn't split, else the current PR's (entered at
+// or after its marker, or open at it). The attempt guard's next attempt is
+// that count plus one; merge-eligible reads it too (factory#253).
+func ExecuteEntries(path string, b []byte) (int, clock.Split, error) {
+	fm, err := Frontmatter(path, b)
+	if err != nil {
+		return 0, clock.Split{}, err
+	}
+	var head struct {
+		Stages []struct {
+			Name    string `yaml:"name"`
+			Entered string `yaml:"entered"`
+			Left    string `yaml:"left"`
+		} `yaml:"stages"`
+	}
+	if err = yamlio.Decode(fm, &head); err != nil {
+		return 0, clock.Split{}, fmt.Errorf("%s: the frontmatter's stages can't be read: %w", path, err)
+	}
+	rows, err := clock.Rows(b)
+	if err != nil {
+		return 0, clock.Split{}, fmt.Errorf("%s: %w", path, err)
+	}
+	sp, err := clock.ReadSplit(b, rows)
+	if err != nil {
+		return 0, sp, fmt.Errorf("%s: the split plan: %w", path, err)
+	}
+	n := 0
+	for _, s := range head.Stages {
+		if s.Name != "execute" {
+			continue
+		}
+		if sp.Marker < 0 {
+			n++
+			continue
+		}
+		in, ierr := counts(s.Entered, s.Left, sp.Since)
+		if ierr != nil {
+			return 0, sp, fmt.Errorf("%s: an execute entry: %w", path, ierr)
+		}
+		if in {
+			n++
+		}
+	}
+	return n, sp, nil
 }

@@ -67,13 +67,16 @@ ok|REFUSED|UNREADABLE<TAB>why"):
                    Alexis's override line for each round past it (factory#253):
                    Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>
                    (a split item's: Override: PR <k> execute attempt <n>, ...).
-                   The rounds are the most of: the PR's commits (those main
-                   doesn't have) that write docs/work/ITEM/review.md; the
-                   review files the PR adds (review.md, review-<k>.md); and
-                   the head review's attempt. So a round counts whether or not
-                   the session reopened execute. A manifest of another item, or
-                   a PR with more commits or files than GitHub lists, can't be
-                   read
+                   The rounds are the most of: the manifest's execute
+                   entries (as the attempt guard counts them); the PR's
+                   commits (those main doesn't have) that write
+                   docs/work/ITEM/review.md; the review files the PR adds
+                   (review.md, review-<k>.md); and, for an item that isn't
+                   split, the review files in the head's tree and the head
+                   review's attempt. A split item counts its current PR's
+                   rounds only. So a round counts whether or not the session
+                   reopened execute. A manifest of another item, or a PR with
+                   more commits or files than GitHub lists, can't be read
 
 Not judged here: whether the review is right, and the pull request's text.
 main can still move between this check and the merge; the head can't, since the
@@ -482,11 +485,7 @@ func (q query) rounds() error {
 	if id, ok := head.ID.(int); !ok || strconv.Itoa(id) != q.item || head.Repo != q.repo {
 		return fmt.Errorf("the manifest is for %v#%v, not %s#%s", head.Repo, head.ID, q.repo, q.item)
 	}
-	rows, err := clock.Rows(mb)
-	if err != nil {
-		return fmt.Errorf("the manifest: %w", err)
-	}
-	sp, err := clock.ReadSplit(mb, rows)
+	entries, sp, err := manifest.ExecuteEntries(q.manifest, mb)
 	if err != nil {
 		return fmt.Errorf("the manifest: %w", err)
 	}
@@ -506,7 +505,19 @@ func (q query) rounds() error {
 	if err != nil {
 		return err
 	}
-	n := max(byCommits, byFiles, v.Attempt)
+	// A split item's budget is its current PR's (clock.Split): only what this
+	// PR wrote counts, as the tree holds the earlier PRs' reviews and factory
+	// run numbers a review across the whole item (review 1 F2). Any other
+	// item counts across the item: the review files in the head's tree, kept
+	// from an earlier PR too, and the review's own attempt (review 1 F1).
+	inTree, attempt := 0, 0
+	if sp.Planned == 0 {
+		if inTree, err = q.reviewFiles(); err != nil {
+			return err
+		}
+		attempt = v.Attempt
+	}
+	n := max(entries, byCommits, byFiles, inTree, attempt)
 	var lack []string
 	for k := budget + 1; k <= n; k++ {
 		if !sp.HasOverride(mb, k) {
@@ -514,9 +525,37 @@ func (q query) rounds() error {
 		}
 	}
 	if len(lack) > 0 {
-		return refuse("%d review rounds (%d commits write review.md, %d review files added, the review says attempt %d); retry_budget is %d, and the manifest lacks %s", n, byCommits, byFiles, v.Attempt, budget, strings.Join(lack, ", "))
+		how := fmt.Sprintf("%d execute entries in the manifest, %d commits write review.md, %d review files added", entries, byCommits, byFiles)
+		if sp.Planned == 0 {
+			how += fmt.Sprintf(", %d review files in the tree, the review says attempt %d", inTree, attempt)
+		} else {
+			how += fmt.Sprintf(", for PR %d of the split plan", sp.PR)
+		}
+		return refuse("%d review rounds (%s); retry_budget is %d, and the manifest lacks %s", n, how, budget, strings.Join(lack, ", "))
 	}
 	return nil
+}
+
+// reviewFiles counts the item's review files in the head's tree: review.md
+// and each review-<k>.md.
+func (q query) reviewFiles() (int, error) {
+	var files *[]struct{ Name, Type *string }
+	if err := q.read("contents/docs/work/"+q.item+"?ref="+q.sha, &files); err != nil {
+		return 0, err
+	}
+	if files == nil {
+		return 0, missing("list of the item's files")
+	}
+	n := 0
+	for _, f := range *files {
+		if f.Name == nil || f.Type == nil {
+			return 0, missing("name or type for one of the item's files")
+		}
+		if *f.Type == "file" && (*f.Name == "review.md" || earlierRE.MatchString(*f.Name)) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // reviewWrites counts the pull request's commits that write the item's
