@@ -12,6 +12,7 @@ const (
 	a3 = "a300000000000000000000000000000000000000"
 
 	earlierAt = "repos/o/r/pulls/8/commits?per_page=100&page=1"
+	headAt    = "repos/o/r/pulls/8"
 	changesAt = "repos/o/r/commits?sha=" + a3 + "&path=docs/work/7&per_page=100"
 )
 
@@ -36,6 +37,7 @@ func twoPRs() map[string]string {
 	a := eligible()
 	a[timelineAt] = `[` + linked(8, `"2026-12-22T00:00:00Z"`) + `,` + linked(9, "null") + `]`
 	a[earlierAt] = `[{"sha":"` + a1 + `"},{"sha":"` + a2 + `"},{"sha":"` + a3 + `"}]`
+	a[headAt] = `{"head":{"sha":"` + a3 + `"}}`
 	a[changesAt] = `[{"sha":"` + a3 + `"},{"sha":"` + a2 + `"},{"sha":"` + c0 + `"}]`
 	a["repos/o/r/commits/"+a2] = files(a2, "added docs/work/7/review.md")
 	a["repos/o/r/commits/"+a3] = files(a3, "added docs/work/7/review-1.md", "modified docs/work/7/review.md")
@@ -86,7 +88,7 @@ func TestRoundsAcrossLinkedPullRequests(t *testing.T) {
 		"linked twice, counted once":           {set(oneRound(twoPRs(), "added", bare), timelineAt, `[`+linked(9, "null")+`,`+linked(9, "null")+`]`), entries(1), 0, ""},
 		"this one isn't linked":                {set(eligible(), timelineAt, `[{"event":"labeled"}]`), entries(1), 1, "isn't linked"},
 		"on the timeline's second page": {set(set(oneRound(twoPRs(), "added", bare), timelineAt, `[`+strings.TrimSuffix(strings.Repeat(`{"event":"labeled"},`, 100), ",")+`]`),
-			strings.Replace(timelineAt, "page=1", "page=2", 1), `[`+linked(8, `"2026-12-22T00:00:00Z"`)+`,`+linked(9, "null")+`]`), entries(1), 1, "3 review rounds"},
+			strings.Replace(timelineAt, "&page=1", "&page=2", 1), `[`+linked(8, `"2026-12-22T00:00:00Z"`)+`,`+linked(9, "null")+`]`), entries(1), 1, "3 review rounds"},
 		"a split item, 8 was an earlier planned PR": {oneRound(twoPRs(), "added", bare), entries(1) + split("2026-12-23T00:00:00Z"), 0, ""},
 		"a split item, 8 was this planned PR's":     {oneRound(twoPRs(), "added", bare), entries(1) + split("2026-12-21T12:00:00Z"), 1, "for PR 2"},
 	} {
@@ -111,6 +113,9 @@ func TestLinkedUnreadable(t *testing.T) {
 		"closed at no time":                  {timelineAt, `2026-12-22T00:00:00Z`, `yesterday`},
 		"the commits missing":                {earlierAt, "", ""},
 		"the commits null":                   {earlierAt, `[{"sha":"` + a1 + `"},{"sha":"` + a2 + `"},{"sha":"` + a3 + `"}]`, `null`},
+		"the head missing":                   {headAt, "", ""},
+		"no sha for the head":                {headAt, `"sha"`, `"x"`},
+		"a head that isn't a commit of it":   {headAt, a3, c1},
 		"a commit with no sha":               {earlierAt, `{"sha":"` + a1 + `"}`, `{}`},
 		"the changes missing":                {changesAt, "", ""},
 		"the changes null":                   {changesAt, `[{"sha":"` + a3 + `"},{"sha":"` + a2 + `"},{"sha":"` + c0 + `"}]`, `null`},
@@ -134,8 +139,8 @@ func TestLinkedUnreadable(t *testing.T) {
 			}
 			if name == "more commits than GitHub ever says" {
 				full := `[` + strings.TrimSuffix(strings.Repeat(commit, 100), ",") + `]`
-				a[strings.Replace(earlierAt, "page=1", "page=2", 1)] = full
-				a[strings.Replace(earlierAt, "page=1", "page=3", 1)] = full
+				a[strings.Replace(earlierAt, "&page=1", "&page=2", 1)] = full
+				a[strings.Replace(earlierAt, "&page=1", "&page=3", 1)] = full
 			}
 			if code, out, errs := eval(a, checks{out: green}); code != 2 || !strings.Contains(out, "rounds\tUNREADABLE") {
 				t.Fatalf("exit %d, %q, %q", code, out, errs)
