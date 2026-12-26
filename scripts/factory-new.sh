@@ -47,6 +47,7 @@ case "${type}" in
   verify-report)   tpl=verify-report.md;   out=verify.md ;;
   compiled-prompt) tpl=compiled-prompt.md; out="" ;;
   report)     echo "factory-new: a report names a phase, not a work item; write it from templates/report.md" >&2; exit 2 ;;
+  environment|baseline) echo "factory-new: a ${type} belongs to a repo, not a work item; write it from templates/${type}.md" >&2; exit 2 ;;
   escalation) echo "factory-new: escalation has no template yet (factory#23 defines it)" >&2; exit 2 ;;
   *)          echo "factory-new: unknown type: ${type}" >&2; exit 2 ;;
 esac

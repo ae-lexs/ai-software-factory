@@ -24,6 +24,7 @@
 ## Gate
 - Every section is present, or says "none" with a reason.
 - Every measurement item has a query, baseline, expected value, observation window and environment.
+- An item with a check on a deployed environment has `live_check: owed` in its manifest (`scripts/manifest.sh set <manifest> live_check owed`), so `factory train pending` lists it until it is done (#24 D4).
 - Every definition-of-done item is tagged (pre-merge, test env or production) and names an artifact.
 - **The threat class is recorded** in the manifest: `threat_class: mistakes` or `adversarial` (Alexis, 2026-12-11, #177). It decides which safety findings stop the item (`stages/review.md`, Standing rules). `scripts/manifest.sh advance` refuses to close spec without it, and `advance` and `reopen` refuse to enter execute from any stage without it.
 - **Decision rule:** a decision already in an ADR or the plan is cited. A new design concern is marked `needs-human-approval` and **blocks the gate until Alexis answers**. An agent never chooses.

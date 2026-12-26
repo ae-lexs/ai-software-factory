@@ -1,0 +1,9 @@
+# Each repo with a paid environment, and the paths a deploy takes its code from
+# (#24 D4, #266; read by `factory train` through internal/train). A repo with no
+# entry here has no deploy train. The records are the environment manifest and
+# the deploy events (standards/artifacts.md). Its own file, because manifest.sh
+# refuses a factory.yaml that names a repo outside its repos: entry (#123).
+deploys:
+  - repo: ae-lexs/realtime-messaging-platform
+    environment: dev
+    paths: [api, cmd, internal, pkg, proto, docker, terraform, k8s, go.mod, go.sum]

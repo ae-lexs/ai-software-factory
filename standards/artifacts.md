@@ -16,6 +16,8 @@
 | `verify-report` | [`schemas/verify-report.schema.yaml`](../schemas/verify-report.schema.yaml) | [`templates/verify-report.md`](../templates/verify-report.md) | `<work dir>/verify.md` | `work_item` |
 | `report` | [`schemas/report.schema.yaml`](../schemas/report.schema.yaml) | [`templates/report.md`](../templates/report.md) | a phase report | `phase` |
 | `escalation` | [`schemas/escalation.schema.yaml`](../schemas/escalation.schema.yaml) | none yet | `<work dir>/gate-decision*.md` | `work_item`. A placeholder: factory#23 defines its fields |
+| `environment` | [`schemas/environment.schema.yaml`](../schemas/environment.schema.yaml) | [`templates/environment.md`](../templates/environment.md) | `<work root>/../env/<environment>.md` | `project`, `environment` |
+| `baseline` | [`schemas/baseline.schema.yaml`](../schemas/baseline.schema.yaml) | [`templates/baseline.md`](../templates/baseline.md) | `<work root>/../baselines/` | `project`, `measured` |
 
 **Not file artifacts.** `templates/ticket.md` (the issue body) and `templates/pr.md` (the PR description) are tracker text, so they carry no frontmatter. They pass `scripts/public-artifact-check.sh` instead ([public-artifacts.md](public-artifacts.md)).
 
@@ -28,6 +30,20 @@
 - **Prose types.** These have a small block: `type`, `schema_version`, `work_item` (`OWNER/REPO#N`) or `phase`, and `created` (`YYYY-MM-DD`). The body stays free Markdown.
 - **Changing a schema.** Bump `schema_version` when an existing valid file would stop validating, and migrate the files in the same change.
 
+## A paid environment
+
+One environment manifest per environment (#24 D6). Its frontmatter is the present: `window` (null, or the open one: id, owner, commit, start, deadline, riders with their test data), `next_window` (a date, or null: not scheduled) and `events`. Its body is the history, one section per window, appended and never rewritten.
+
+`events` names the deploy events file: CSV, one row per deploy attempt, a failed one too, with exactly this first line:
+
+```
+id,repo,environment,commit,previous_commit,started,finished,outcome,items,window
+```
+
+`outcome` is `success`, `failed` or `stopped`; `commit` is the full id; the times are ISO 8601 UTC. A row that breaks this refuses the whole file, since it could be the last deploy.
+
+`factory train pending OWNER/REPO` (`scripts/train.sh`) reads all three.
+
 ## /factory-new
 
 `scripts/factory-new.sh TYPE OWNER/REPO#N [key=value...]`, with the skill [`skills/factory-new`](../skills/factory-new/SKILL.md) as the agent's entry to it.
@@ -35,7 +51,7 @@
 - It renders the type's template into the item's `work_dir`, found from the local config. It fills in the frontmatter and the common placeholders (`<id>`, `<title>`, `<OWNER/REPO#N>`, the dates).
 - It validates the result before writing it. An invalid render writes nothing (exit 1). A check that cannot run (a missing schema, Docker down) writes nothing either (exit 2).
 - It never overwrites a file (exit 1).
-- `report` names a phase, not a work item, so it is written from `templates/report.md` by hand. `FACTORY_REPORTS` is a validator root, so the notes-repo hook refuses a report there without frontmatter and a `type`. `escalation` has no template until factory#23.
+- `report` names a phase, not a work item, so it is written from `templates/report.md` by hand. `environment` and `baseline` belong to a repo, and are written from their templates the same way. `FACTORY_REPORTS` is a validator root, so the notes-repo hook refuses a report there without frontmatter and a `type`. `escalation` has no template until factory#23.
 - `/factory-run` creates artifact files only this way.
 - `scripts/manifest.sh set` refuses a key that `schemas/manifest.schema.yaml` doesn't define.
 

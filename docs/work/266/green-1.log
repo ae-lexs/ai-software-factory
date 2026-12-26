@@ -1,0 +1,21 @@
+# Green, #266
+$ go test ./internal/train ./cmd/factory
+ok  	github.com/ae-lexs/ai-software-factory/internal/train	0.508s
+ok  	github.com/ae-lexs/ai-software-factory/cmd/factory	0.022s
+
+$ scripts/tests/artifact-check.test.sh
+artifact-check: 176 passed, 0 failed
+
+$ scripts/train.sh pending ae-lexs/realtime-messaging-platform   (live: the pilot at 7da4eba, a copy of its records)
+ae-lexs/realtime-messaging-platform, environment dev
+window: none open
+next window: not scheduled
+
+merged, not deployed: 1 (since 8aa2c00, deployed 2026-12-12T05:38:43Z)
+  21870ac  #153  docs(dashboards): an idle quantile has no points on Managed Prometheus, not NaN (#153) (#154)
+
+live checks owed: 1
+  #100  Module upgrades: otel, x/net and grpc to the versions that fix govulncheck's 8 called vulnerabilities
+
+$ git log --oneline 8aa2c00..origin/main -- <the declared paths>   (by hand)
+21870ac docs(dashboards): an idle quantile has no points on Managed Prometheus, not NaN (#153) (#154)

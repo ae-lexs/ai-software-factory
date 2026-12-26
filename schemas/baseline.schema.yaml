@@ -1,0 +1,45 @@
+# Frontmatter schema for a baseline (templates/baseline.md,
+# standards/artifacts.md; #60, #266). JSON Schema 2020-12, written as YAML.
+# Checked by scripts/artifact-check.sh.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://github.com/ae-lexs/ai-software-factory/blob/main/schemas/baseline.schema.yaml
+title: baseline
+description: One measurement later ones are compared with; the body is free Markdown.
+type: object
+additionalProperties: false
+required: [type, schema_version, project, measured, label, commit, load, instrument, window]
+properties:
+  type:
+    const: baseline
+  schema_version:
+    const: 1
+  project:
+    description: the repo, as OWNER/REPO
+    type: string
+    pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+  measured:
+    description: the date it was measured (YYYY-MM-DD)
+    type: string
+    pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+  label:
+    description: what the numbers stand for, for example "low-load, 4 ops/s"
+    type: string
+    minLength: 1
+  commit:
+    description: the deployed commit it was measured on
+    type: string
+    pattern: '^[0-9a-f]{7,40}$'
+  load:
+    description: the load it was measured under
+    type: string
+    minLength: 1
+  instrument:
+    description: what read the numbers
+    type: string
+    minLength: 1
+  window:
+    description: the window it was measured in, by its start time, or null when it needed none
+    oneOf:
+      - type: "null"
+      - type: string
+        pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
