@@ -1,0 +1,11 @@
+# attempt 2, red: go test -count=1 ./internal/skillcheck/ at the red commit's tree (golang:1.26.11, Docker), 2026-12-26T03:01:08Z
+--- FAIL: TestTheTerraformSkill (0.01s)
+    terraform_test.go:317: TF-DEP-2 "**An explicit `depends_on` has a comment that says why it is needed.**": the kind is recommended, but its quote "make sure add a comment on why the explicit dependency is needed" makes it must
+    terraform_test.go:317: TF-FMT-1 "**The code is as `terraform fmt` writes it:** two-space indents, aligned `=`. `fmt` does a subset of the guide's layout; the rest is TF-ORDER-1 and TF-VAR-3.": the kind is must, but its quote "Indent two spaces for each nesting level" makes it recommended
+    terraform_test.go:317: TF-MOD-2 "**A module that turns on Google APIs lets the caller turn that off, with an `enable_apis` variable that defaults to `true`, and sets `disable_services_on_destroy = false`.** Destroying one instance of the module must not turn off an API another uses.": the kind is must, but its quote "exposing an `enable_apis` variable that defaults to `true`" makes it recommended
+    terraform_test.go:317: TF-VALID-1 "**The configuration is valid and internally consistent.**": the kind is must, but its quote "checks that your configuration is syntactically valid" makes it recommended
+    terraform_test.go:317: TF-VAR-1 "**A variable whose value depends on the environment, such as `project_id`, has no default; one that doesn't, such as a disk size, has one.** The caller must then give the environment's value.": the kind is recommended, but its quote "For variables that have environment-specific values (such as `project_id`), don't provide default values." makes it must
+    terraform_test.go:317: TF-VAR-4 "**Every variable has a `description`.**": the kind is must, but its quote "Define a `type` and a `description` for every variable." makes it recommended
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skillcheck	0.026s
+FAIL

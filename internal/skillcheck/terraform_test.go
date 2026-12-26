@@ -41,7 +41,18 @@ var (
 	pageRE   = regexp.MustCompile(`^[a-z-]+\.md$`)
 	// A check: `terraform fmt`, `terraform validate`, or `tflint` rule `name`.
 	tfCheckRE = regexp.MustCompile("^`(terraform fmt|terraform validate)`$|^`tflint` rule `([a-z_]+)`$")
+	// tfMustRE is the words that make a rule must, in the sentence it rests
+	// on (SKILL.md, Kind); a rule whose sentence has none is recommended.
+	tfMustRE = regexp.MustCompile(`(?i)\b(must|never|don't|do not|always|ensure|make sure|use only)\b`)
 )
+
+// tfKind is the kind the words of a rule's quote give it.
+func tfKind(words string) string {
+	if tfMustRE.MatchString(strings.ReplaceAll(words, "*", "")) {
+		return "must"
+	}
+	return "recommended"
+}
 
 // tflintRules are the rules of tflint-ruleset-terraform v0.15.0, the ruleset
 // tflint v0.63.1 builds in, and whether its recommended preset holds each:
@@ -279,6 +290,9 @@ func tfCheck(skill string, src tfSources, quotes map[string]tfQuote) []string {
 		if body, _ := under(text, q.heading); !strings.Contains(body, q.words) {
 			add(fmt.Sprintf("%s, %q doesn't say %q", q.page, q.heading, q.words))
 		}
+		if k := tfKind(q.words); (r.kind == "must" || r.kind == "recommended") && r.kind != k {
+			add(fmt.Sprintf("the kind is %s, but its quote %q makes it %s", r.kind, q.words, k))
+		}
 	}
 	for id := range quotes {
 		if !seen[id] {
@@ -348,16 +362,16 @@ const (
 		"| ID | Rule | Kind | Check | Config line | Source | Doesn't apply when |\n|---|---|---|---|---|---|---|\n" +
 		"| TF-VAR-5 | **Three.** | recommended | `tflint` rule `terraform_typed_variables` | the `recommended` preset | " + tfInv + " | never |\n" +
 		"| TF-NAME-4 | **Four.** | recommended | `tflint` rule `terraform_naming_convention` | `rule \"terraform_naming_convention\" { enabled = true }`, not in `recommended` | " + tfInv + " | never |\n" +
-		"| TF-FMT-1 | **Five.** | must | `terraform fmt` | CI runs `terraform fmt -check` | " + tfInv + " | never |\n" +
+		"| TF-FMT-1 | **Five.** | recommended | `terraform fmt` | CI runs `terraform fmt -check` | " + tfInv + " | never |\n" +
 		"\n## Changelog\n"
 	tfPage     = "# A\n\n## Rule one\n\nSay one.\n\n```sh\n# Fenced\n```\n\n## Rule two\n\nSay two.\n"
-	tfExcerpt  = "\n### Resource naming\n\n> Name it.\n\n### Variables\n\n> Type it.\n"
+	tfExcerpt  = "\n### Resource naming\n\n> Always name it.\n\n### Variables\n\n> Type it.\n"
 	tfTwoQuote = "Say one."
 )
 
 func TestTerraformCheckRefuses(t *testing.T) {
 	quotes := map[string]tfQuote{
-		"TF-NAME-1": {styleGuide, "Resource naming", "Name it."},
+		"TF-NAME-1": {styleGuide, "Resource naming", "Always name it."},
 		"TF-RES-1":  {"a.md", "Rule one", tfTwoQuote},
 		"TF-VAR-5":  {"a.md", "Rule one", tfTwoQuote},
 		"TF-NAME-4": {"a.md", "Rule one", tfTwoQuote},
@@ -389,6 +403,8 @@ func TestTerraformCheckRefuses(t *testing.T) {
 		{name: "a duplicate ID across the tables", old: "| TF-VAR-5 |", new: "| TF-NAME-1 |", want: "two rules share the ID"},
 		{name: "an ID of another shape", old: "TF-RES-1", new: "G-RES-1", want: "the ID is not TF-AREA-N"},
 		{name: "another kind", old: "| recommended | " + tfInv + " | never |\n\n", new: "| invariant | " + tfInv + " | never |\n\n", want: `the kind is "invariant"`},
+		{name: "a must rule whose quote only recommends", old: two, new: strings.Replace(two, "| recommended |", "| must |", 1), want: `the kind is must, but its quote "Say one." makes it recommended`},
+		{name: "a recommended rule whose quote says always", old: "| **One.** | must |", new: "| **One.** | recommended |", want: `the kind is recommended, but its quote "Always name it." makes it must`},
 		{name: "a rule not in bold", old: "**Two.**", new: "Two.", want: "doesn't open in bold"},
 		{name: "a quote that isn't under its heading", quote: "TF-RES-1", words: "Say two.", want: `doesn't say "Say two."`},
 		{name: "a quote under another heading than the first source", old: tfHash + ", why " + tfInv, new: tfInv + ", why " + tfHash, want: "not under its first source"},
