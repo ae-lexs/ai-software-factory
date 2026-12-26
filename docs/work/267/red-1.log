@@ -1,0 +1,46 @@
+# Red, #267: the tests alone, on the code before the change: nothing they call exists
+$ go test ./internal/train
+FAIL	github.com/ae-lexs/ai-software-factory/internal/train [build failed]
+FAIL
+# github.com/ae-lexs/ai-software-factory/internal/train [github.com/ae-lexs/ai-software-factory/internal/train.test]
+internal/train/window_test.go:36:11: undefined: Job
+internal/train/window_test.go:121:42: undefined: Job
+internal/train/window_test.go:139:75: unknown field Binary in struct literal of type Opts
+internal/train/window_test.go:139:115: unknown field Runner in struct literal of type Opts
+internal/train/window_test.go:139:126: unknown field Scheduler in struct literal of type Opts
+internal/train/window_test.go:140:3: unknown field Now in struct literal of type Opts
+internal/train/window_test.go:140:42: unknown field Notify in struct literal of type Opts
+internal/train/window_test.go:210:18: w.Resources undefined (type *Window has no field or method Resources)
+internal/train/window_test.go:250:130: unknown field Runner in struct literal of type Opts
+internal/train/window_test.go:250:141: unknown field Scheduler in struct literal of type Opts
+internal/train/window_test.go:250:141: too many errors
+
+# A test that only fails to compile proves little, so each behaviour was removed in turn on a copy of the finished code
+27 mutants
+red          a changed checkout is fine: --- FAIL: TestTickDestroysOnlyWhatIsRecorded/a_changed_checkout
+red          a deploy may sleep: --- FAIL: TestTheHistoryIsAppended
+red          a failed teardown goes on: --- FAIL: TestTickRetries
+red          a second early: --- FAIL: TestTickAtTheDeadline
+red          a second late: --- FAIL: TestTickAtTheDeadline
+red          a stopped deploy is a failed one: --- FAIL: TestOpenADeployThatFails/stopped
+red          a teardown may sleep: --- FAIL: TestTheHistoryIsAppended
+red          an open window is fine: --- FAIL: TestOpenRefusals
+red          an unarmed job is fine: --- FAIL: TestOpenRefusals/the_job_isn't_there
+red          an unreadable live list is empty: --- FAIL: TestTickDestroysOnlyWhatIsRecorded/live_can't_be_read
+red          another project is fine: --- FAIL: TestTickDestroysOnlyWhatIsRecorded/another_project's_resource
+red          closes when it can't tell: --- FAIL: TestTickRetries
+red          closes with something left: --- FAIL: TestTickRetries
+red          deploys before arming: --- FAIL: TestTheHistoryIsAppended
+red          destroys what isn't recorded: --- FAIL: TestRecordThenClose
+red          no event for a failed deploy: --- FAIL: TestOpenADeployThatFails/stopped
+red          no lock: --- FAIL: TestOneAtATime
+red          no project named is fine: --- FAIL: TestOpenRefusals/no_project_named
+red          nobody is told: --- FAIL: TestTickDestroysOnlyWhatIsRecorded/live_can't_be_read
+red          other settings are fine: --- FAIL: TestTickDestroysOnlyWhatIsRecorded/other_settings
+red          settings others can read: --- FAIL: TestOpenRefusals/settings_others_can_read
+red          something live is fine: --- FAIL: TestOpenRefusals/something_is_live
+red          the caller's whole environment: --- FAIL: TestOpenRecordsArmsThenDeploys
+red          the history is written at the end: --- FAIL: TestTheHistoryIsAppended
+red          the job goes before the records: --- FAIL: TestTheHistoryIsAppended
+red          the limit leaves children running: --- FAIL: TestSystemRun
+red          the project's id is logged: --- FAIL: TestTickRetries

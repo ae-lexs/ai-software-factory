@@ -140,7 +140,7 @@ func TestPendingLists(t *testing.T) {
 	c := w.commit("go.mod", "chore: only its pull request (#9)")
 	w.item("9", "live_check: owed\n")
 	w.item("10", "live_check: done\n")
-	w.environment("{id: \"2026-01-03T00:00:00Z\", owner: s-1, commit: abc, started: \"x\", deadline: \"2026-01-03T03:00:00Z\", riders: []}", "2026-02-01")
+	w.environment("{id: \"2026-01-03T00:00:00Z\", owner: s-1, commit: abc, started: \"x\", deadline: \"2026-01-03T03:00:00Z\", settings: x, riders: [], resources: [r]}", "2026-02-01")
 	w.want(0, []string{
 		"window: 2026-01-03T00:00:00Z, open by s-1 at abc, torn down from 2026-01-03T03:00:00Z\nnext window: 2026-02-01\n",
 		"merged, not deployed: 3 (since " + w.first[:7] + ", deployed 2026-01-02T00:00:00Z)\n  " + c[:7] + "  no item  chore: only its pull request (#9)\n  " + b[:7] + "  #3  feat: b (#3) (#4)\n  " + e[:7] + "  no item  \n",
@@ -217,7 +217,7 @@ func TestPendingRefusals(t *testing.T) {
 				w.t.Fatal(err)
 			}
 		}, "can't list the commits after"},
-		"half a window": {func(w *world) { w.environment("{id: x}", "null") }, "no id, owner, commit or deadline"},
+		"half a window": {func(w *world) { w.environment("{id: x}", "null") }, "its window has no id"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)

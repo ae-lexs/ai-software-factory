@@ -108,13 +108,17 @@ baseline() { # file commit
     -e "s|<the deployed commit>|$2|" "${ROOT}/templates/baseline.md" >"$1"
 }
 W40=0123456789abcdef0123456789abcdef01234567
-OPEN="{id: 2000-01-01T00:00:00Z, owner: s-1, commit: ${W40}, started: 2000-01-01T00:00:00Z, deadline: 2000-01-01T03:00:00Z, riders: [{item: 1, data: two users}]}"
+OPEN="{id: 2000-01-01T00:00:00Z, owner: s-1, commit: ${W40}, started: 2000-01-01T00:00:00Z, deadline: 2000-01-01T03:00:00Z, settings: 0123456789abcdef, riders: [{item: 1, data: two users}], resources: [tf/a, k8s/-/Namespace/b]}"
 environment "${T}/env/idle.md" null
 environment "${T}/env/open.md" "${OPEN}"
 baseline "${T}/env/base.md" a8cb861
 check "environment (idle, open window) and baseline: 0" 0 '3 checked, 0 skipped, 0 violations' -- "${CHECK}" "${T}/env"
 environment "${T}/envbad/nodeadline.md" "${OPEN/, deadline: 2000-01-01T03:00:00Z/}"
 check "environment: a window with no deadline: 1"     1 'nodeadline.md: window' -- "${CHECK}" "${T}/envbad/nodeadline.md"
+environment "${T}/envbad/nosettings.md" "${OPEN/, settings: 0123456789abcdef/}"
+check "environment: a window with no settings digest: 1 (#267)" 1 'nosettings.md: window' -- "${CHECK}" "${T}/envbad/nosettings.md"
+environment "${T}/envbad/nothing.md" "${OPEN/resources: \[tf\/a, k8s\/-\/Namespace\/b\]/resources: []}"
+check "environment: a window that records nothing: 1 (#267)" 1 'nothing.md: window' -- "${CHECK}" "${T}/envbad/nothing.md"
 environment "${T}/envbad/absent.md" null; sed -i.b '/^window: null$/d' "${T}/envbad/absent.md"
 check "environment: no window key: 1"                 1 "'window' is a required property" -- "${CHECK}" "${T}/envbad/absent.md"
 baseline "${T}/envbad/commit.md" main
