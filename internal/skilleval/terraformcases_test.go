@@ -132,9 +132,6 @@ func TestTerraformCases(t *testing.T) {
 		if _, ok := byRule[id]; !ok {
 			t.Errorf("%s has no case", id)
 		}
-		if !strings.Contains(e.task, "\n"+id+" ") {
-			t.Errorf("task.txt doesn't name %s", id)
-		}
 	}
 	if len(rows) != len(rules) {
 		t.Errorf("cases.md has %d rows, want %d", len(rows), len(rules))
@@ -142,8 +139,8 @@ func TestTerraformCases(t *testing.T) {
 	if inOrder > len(rules)/5 {
 		t.Errorf("%d folders hold the rule of the same place in the skill: the folders aren't shuffled", inOrder)
 	}
-	if n := len(regexp.MustCompile(`(?m)^TF-`).FindAllString(e.task, -1)); n != len(rules) {
-		t.Errorf("task.txt lists %d rules, want %d", n, len(rules))
+	if err := idsOnly(e.task, rules); err != nil {
+		t.Error(err)
 	}
 	if n := len(rules); first < n/3 || first > n-n/3 {
 		t.Errorf("the first file breaks the rule in %d of %d folders: the numbers aren't shuffled", first, n)
