@@ -50,4 +50,5 @@ The headline is given over all 30 pairs and over each class.
 
 | Date | Change |
 |---|---|
+| 2026-12-26 | Review 1 (F5): the lint sentence says which tflint rules a lone file is held to, and links its log. No case, label or class changed. |
 | 2026-12-26 | Created, before the first run. |

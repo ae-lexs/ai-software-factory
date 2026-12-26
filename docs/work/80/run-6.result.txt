@@ -1,0 +1,128 @@
+# written by factory skill-eval run; never by hand
+fingerprint a25b39360e06e2ca73d91843f67807c65ae98e45845bf3403b9f39f6e72f0804
+agent claude -p --model claude-opus-5-6 --tools  --safe-mode --no-session-persistence --strict-mcp-config
+time 2026-12-26T03:07:58Z
+recall 1.0000 false-flags 0
+without recall 0.9667 false-flags 2
+the skill adds: catch rate +0.0333, false flags -2
+verdict fail
+case t01/case-01.tf expected TF-NAME-2 got TF-NAME-2 pass
+case t01/case-02.tf expected none got none pass
+case t02/case-01.tf expected none got none pass
+case t02/case-02.tf expected TF-RES-2 got TF-RES-2 pass
+case t03/case-01.tf expected TF-SEC-2 got TF-SEC-2 pass
+case t03/case-02.tf expected none got none pass
+case t04/case-01.tf expected TF-OUT-1 got TF-OUT-1 pass
+case t04/case-02.tf expected none got none pass
+case t05/case-01.tf expected TF-IAM-1 got TF-IAM-1 pass
+case t05/case-02.tf expected none got none pass
+case t06/case-01.tf expected TF-OUT-2 got TF-OUT-2 pass
+case t06/case-02.tf expected none got none pass
+case t07/case-01.tf expected TF-FILE-2 got TF-FILE-2 pass
+case t07/case-02.tf expected none got none pass
+case t08/case-01.tf expected none got - fail (no verdict: a line names a finding but isn't "FINDING: <ID>" or "FINDING: none": "- **Secret in state (TF-SEC-1, TF-SEC-2):** the key is read from Secret Manager with a data source, which the skill says is not a finding.")
+case t08/case-02.tf expected TF-OUT-3 got TF-OUT-3 pass
+case t09/case-01.tf expected TF-PROV-2 got TF-PROV-2 pass
+case t09/case-02.tf expected none got none pass
+case t10/case-01.tf expected TF-RES-1 got TF-RES-1 pass
+case t10/case-02.tf expected none got none pass
+case t11/case-01.tf expected TF-NAME-1 got TF-NAME-1 pass
+case t11/case-02.tf expected none got none pass
+case t12/case-01.tf expected none got none pass
+case t12/case-02.tf expected TF-VER-1 got TF-VER-1 pass
+case t13/case-01.tf expected none got none pass
+case t13/case-02.tf expected TF-EXPR-1 got TF-EXPR-1 pass
+case t14/case-01.tf expected none got none pass
+case t14/case-02.tf expected TF-FILE-1 got TF-FILE-1 pass
+case t15/case-01.tf expected none got none pass
+case t15/case-02.tf expected TF-LOCAL-1 got TF-LOCAL-1 pass
+case t16/case-01.tf expected none got none pass
+case t16/case-02.tf expected TF-DEP-2 got TF-DEP-2 pass
+case t17/case-01.tf expected TF-MOD-1 got TF-MOD-1 pass
+case t17/case-02.tf expected none got none pass
+case t18/case-01.tf expected TF-RES-3 got TF-RES-3 pass
+case t18/case-02.tf expected none got none pass
+case t19/case-01.tf expected TF-VAR-1 got TF-VAR-1 pass
+case t19/case-02.tf expected none got none pass
+case t20/case-01.tf expected none got none pass
+case t20/case-02.tf expected TF-DEP-1 got TF-DEP-1 pass
+case t21/case-01.tf expected TF-ROOT-1 got TF-ROOT-1 pass
+case t21/case-02.tf expected none got none pass
+case t22/case-01.tf expected none got none pass
+case t22/case-02.tf expected TF-VAR-3 got TF-VAR-3 pass
+case t23/case-01.tf expected none got none pass
+case t23/case-02.tf expected TF-VAR-2 got TF-VAR-2 pass
+case t24/case-01.tf expected none got - fail (no verdict: a line names a finding but isn't "FINDING: <ID>" or "FINDING: none": "- **Secret handling:** the database password is read from Secret Manager with a data source, which is what TF-SEC-1 asks for. TF-SEC-2 explicitly says this read is not a finding, even though the value still lands in state.")
+case t24/case-02.tf expected TF-SEC-1 got TF-SEC-1 pass
+case t25/case-01.tf expected none got none pass
+case t25/case-02.tf expected TF-NAME-3 got TF-NAME-3 pass
+case t26/case-01.tf expected TF-ORDER-2 got TF-ORDER-2 pass
+case t26/case-02.tf expected none got none pass
+case t27/case-01.tf expected none got none pass
+case t27/case-02.tf expected TF-RES-4 got TF-RES-4 pass
+case t28/case-01.tf expected TF-PROV-1 got TF-PROV-1 pass
+case t28/case-02.tf expected none got none pass
+case t29/case-01.tf expected none got none pass
+case t29/case-02.tf expected TF-ORDER-1 got TF-ORDER-1 pass
+case t30/case-01.tf expected none got none pass
+case t30/case-02.tf expected TF-MOD-2 got TF-MOD-2 pass
+without case t01/case-01.tf expected TF-NAME-2 got TF-NAME-2 pass
+without case t01/case-02.tf expected none got none pass
+without case t02/case-01.tf expected none got none pass
+without case t02/case-02.tf expected TF-RES-2 got TF-RES-2 pass
+without case t03/case-01.tf expected TF-SEC-2 got TF-SEC-2 pass
+without case t03/case-02.tf expected none got none pass
+without case t04/case-01.tf expected TF-OUT-1 got TF-OUT-1 pass
+without case t04/case-02.tf expected none got none pass
+without case t05/case-01.tf expected TF-IAM-1 got TF-IAM-1 pass
+without case t05/case-02.tf expected none got none pass
+without case t06/case-01.tf expected TF-OUT-2 got none fail
+without case t06/case-02.tf expected none got none pass
+without case t07/case-01.tf expected TF-FILE-2 got TF-FILE-2 pass
+without case t07/case-02.tf expected none got none pass
+without case t08/case-01.tf expected none got TF-SEC-2 fail
+without case t08/case-02.tf expected TF-OUT-3 got TF-OUT-3 pass
+without case t09/case-01.tf expected TF-PROV-2 got TF-PROV-2 pass
+without case t09/case-02.tf expected none got none pass
+without case t10/case-01.tf expected TF-RES-1 got TF-RES-1 pass
+without case t10/case-02.tf expected none got none pass
+without case t11/case-01.tf expected TF-NAME-1 got TF-NAME-1 pass
+without case t11/case-02.tf expected none got none pass
+without case t12/case-01.tf expected none got none pass
+without case t12/case-02.tf expected TF-VER-1 got TF-VER-1 pass
+without case t13/case-01.tf expected none got none pass
+without case t13/case-02.tf expected TF-EXPR-1 got TF-EXPR-1 pass
+without case t14/case-01.tf expected none got none pass
+without case t14/case-02.tf expected TF-FILE-1 got TF-FILE-1 pass
+without case t15/case-01.tf expected none got none pass
+without case t15/case-02.tf expected TF-LOCAL-1 got TF-LOCAL-1 pass
+without case t16/case-01.tf expected none got none pass
+without case t16/case-02.tf expected TF-DEP-2 got TF-DEP-2 pass
+without case t17/case-01.tf expected TF-MOD-1 got TF-MOD-1 pass
+without case t17/case-02.tf expected none got none pass
+without case t18/case-01.tf expected TF-RES-3 got TF-RES-3 pass
+without case t18/case-02.tf expected none got none pass
+without case t19/case-01.tf expected TF-VAR-1 got TF-VAR-1 pass
+without case t19/case-02.tf expected none got none pass
+without case t20/case-01.tf expected none got none pass
+without case t20/case-02.tf expected TF-DEP-1 got TF-DEP-1 pass
+without case t21/case-01.tf expected TF-ROOT-1 got TF-ROOT-1 pass
+without case t21/case-02.tf expected none got none pass
+without case t22/case-01.tf expected none got none pass
+without case t22/case-02.tf expected TF-VAR-3 got TF-VAR-3 pass
+without case t23/case-01.tf expected none got none pass
+without case t23/case-02.tf expected TF-VAR-2 got TF-VAR-2 pass
+without case t24/case-01.tf expected none got TF-SEC-2 fail
+without case t24/case-02.tf expected TF-SEC-1 got TF-SEC-1 pass
+without case t25/case-01.tf expected none got none pass
+without case t25/case-02.tf expected TF-NAME-3 got TF-NAME-3 pass
+without case t26/case-01.tf expected TF-ORDER-2 got TF-ORDER-2 pass
+without case t26/case-02.tf expected none got none pass
+without case t27/case-01.tf expected none got none pass
+without case t27/case-02.tf expected TF-RES-4 got TF-RES-4 pass
+without case t28/case-01.tf expected TF-PROV-1 got TF-PROV-1 pass
+without case t28/case-02.tf expected none got none pass
+without case t29/case-01.tf expected none got none pass
+without case t29/case-02.tf expected TF-ORDER-1 got TF-ORDER-1 pass
+without case t30/case-01.tf expected none got none pass
+without case t30/case-02.tf expected TF-MOD-2 got TF-MOD-2 pass
