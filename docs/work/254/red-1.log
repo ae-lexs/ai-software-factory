@@ -1,0 +1,10 @@
+# #254, red: the two task.txt files on main (833c768) name each rule's subject. 2026-12-26T07:18:30Z
+
+$ go test -run "TestIDsOnly|Cases$|TestGoCases|TestTerraformCases" ./internal/skilleval
+--- FAIL: TestGoCases (0.03s)
+    gocases_test.go:134: task.txt has no line "The rules, by their IDs only:" with an empty line after it
+--- FAIL: TestTerraformCases (0.02s)
+    terraformcases_test.go:143: task.txt has no line "The rules, by their IDs only:" with an empty line after it
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skilleval	2.794s
+FAIL

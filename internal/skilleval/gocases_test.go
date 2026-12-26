@@ -126,15 +126,12 @@ func TestGoCases(t *testing.T) {
 	}
 	for _, id := range rules {
 		pair("_"+id, id)
-		if !strings.Contains(e.task, "\n"+id+" ") {
-			t.Errorf("task.txt doesn't name %s", id)
-		}
 	}
 	if len(labels) > 0 {
 		t.Errorf("cases of no judgment rule: %v", labels)
 	}
-	if n := len(regexp.MustCompile(`(?m)^G-`).FindAllString(e.task, -1)); n != len(rules) {
-		t.Errorf("task.txt lists %d rules, want %d", n, len(rules))
+	if err := idsOnly(e.task, rules); err != nil {
+		t.Error(err)
 	}
 	for handbook, n := range map[bool]int{false: len(rules), true: len(handbookCases)} {
 		if f := first[handbook]; f < n/3 || f > n-n/3 {

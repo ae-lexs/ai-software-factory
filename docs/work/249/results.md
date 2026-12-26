@@ -1,5 +1,7 @@
 # #249: what the Go skill adds
 
+> Replaced by [#254](../254/results.md) (2026-12-26): the task here gave each rule's subject to both arms.
+
 **On `claude-opus-5-6`, the agents' model, the skill adds 4 catches in 51: a catch rate of 0.96 with it, 0.88 without, +0.08.** The three runs agree. It makes no steady difference to false flags: 0 in two runs, and -1 in the third.
 
 All of the gain is in the 14 handbook cases: 12 caught with the skill, 8 without (+0.29). On the 37 cases of [#150](../150/results.md) it adds nothing, as there.

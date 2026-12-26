@@ -2,35 +2,35 @@ Review one Terraform file. It is a whole file from a larger configuration, which
 
 It breaks one of the rules below, or none. Decide which. Report a rule only when the file clearly breaks it; a file that could be better in some other way breaks none. When two rules could fit, report the one that names the cause.
 
-The rules, each by its ID and its subject:
+The rules, by their IDs only:
 
-TF-NAME-1 a resource's name and its type
-TF-NAME-2 the name of a resource that is alone of its type
-TF-NAME-3 the names of numeric values
-TF-VAR-1 variable defaults
-TF-VAR-2 variables that hold secrets
-TF-VAR-3 the order of a variable's arguments
-TF-OUT-1 what an output's value refers to
-TF-OUT-2 the type of an output
-TF-OUT-3 outputs that hold secrets
-TF-FILE-1 the order of the blocks in variables.tf and outputs.tf
-TF-FILE-2 long inline text and templates
-TF-ORDER-1 the order of a resource's parameters
-TF-ORDER-2 where a data source sits
-TF-LOCAL-1 where local values are defined
-TF-EXPR-1 conditional expressions
-TF-PROV-1 provider and backend configuration in modules
-TF-PROV-2 several configurations of one provider
-TF-VER-1 provider version constraints
-TF-MOD-1 moving resources between modules
-TF-MOD-2 turning on Google APIs
-TF-DEP-1 explicit dependencies
-TF-DEP-2 comments on explicit dependencies
-TF-RES-1 resources that hold data
-TF-RES-2 resources created on a condition
-TF-RES-3 count and for_each
-TF-RES-4 scripts and provisioners
-TF-IAM-1 IAM grants
-TF-SEC-1 secrets in configuration
-TF-SEC-2 secrets in state
-TF-ROOT-1 workspaces
+TF-NAME-1
+TF-NAME-2
+TF-NAME-3
+TF-VAR-1
+TF-VAR-2
+TF-VAR-3
+TF-OUT-1
+TF-OUT-2
+TF-OUT-3
+TF-FILE-1
+TF-FILE-2
+TF-ORDER-1
+TF-ORDER-2
+TF-LOCAL-1
+TF-EXPR-1
+TF-PROV-1
+TF-PROV-2
+TF-VER-1
+TF-MOD-1
+TF-MOD-2
+TF-DEP-1
+TF-DEP-2
+TF-RES-1
+TF-RES-2
+TF-RES-3
+TF-RES-4
+TF-IAM-1
+TF-SEC-1
+TF-SEC-2
+TF-ROOT-1

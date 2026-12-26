@@ -1,0 +1,8 @@
+# #254, green (task.txt by ID only). 2026-12-26T07:18:42Z
+
+$ go test -v -run "TestIDsOnly|TestGoCases|TestTerraformCases" ./internal/skilleval
+--- PASS: TestGoCases (0.03s)
+--- PASS: TestGoCasesCompile (0.59s)
+--- PASS: TestIDsOnly (0.00s)
+--- PASS: TestTerraformCases (0.01s)
+ok  	github.com/ae-lexs/ai-software-factory/internal/skilleval	0.629s
