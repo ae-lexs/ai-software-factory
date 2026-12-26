@@ -19,6 +19,7 @@ for a in "$@"; do case "${a}" in *raw+json) raw=1 ;; -*) ;; *) path="${a}" ;; es
 case "${path}" in
   */pulls/9) f=pr ;; */rules/branches/main*) f=rules ;; */branches/main) f=branch ;;
   */check-runs*) f=runs ;; */statuses*) f=statuses ;; */compare/main...*) f=compare ;;
+  */commits\?sha=*) [[ "${path}" == *"&path=docs/work/7/review.md&"* ]] || { echo "stub: history of another path" >&2; exit 9; }; f=history ;;
   */contents/docs/work/7/review.md\?ref=*) [[ ${raw} -eq 1 ]] || { echo "stub: contents not asked raw" >&2; exit 9; }; f=review ;;
   */contents/docs/work/7\?ref=*) [[ ${raw} -eq 0 ]] || { echo "stub: a folder asked raw" >&2; exit 9; }; f=dir ;;
   */commits/*) f=commit ;;
@@ -30,12 +31,15 @@ SH
 chmod +x "${T}/bin/gh"
 printf 'FACTORY_REPOS=()\nFACTORY_AGENT_ACCOUNT=acme-bot\nFACTORY_COMMIT_IDENTITIES="12+acme-bot@users.noreply.github.com"\n' >"${T}/config"
 export FACTORY_CONFIG="${T}/config" PATH="${T}/bin:${PATH}" FIX="${T}/fix" GONE=""
+by() { echo '{"sha":"'"$1"'","commit":{"author":{"email":"12+acme-bot@users.noreply.github.com"},"committer":{"email":"12+acme-bot@users.noreply.github.com"},"message":"m"}}'; }
 fixtures() {
   echo '{"state":"open","draft":false,"base":{"ref":"main"},"head":{"sha":"'"${SHA}"'","repo":{"full_name":"o/r"}}}' >"${FIX}/pr"
   echo '{"protected":true,"protection":{"required_status_checks":{"contexts":["test"]}}}' >"${FIX}/branch"
   echo '[]' >"${FIX}/rules"; echo '[]' >"${FIX}/statuses"
   echo '{"total_count":1,"check_runs":[{"id":1,"name":"test","status":"completed","conclusion":"success","completed_at":"2026-12-22T00:00:00Z","check_suite":{"id":1}}]}' >"${FIX}/runs"
-  echo '{"status":"ahead","ahead_by":1,"behind_by":0,"total_commits":0,"commits":[]}' >"${FIX}/compare"
+  echo '{"status":"ahead","ahead_by":1,"behind_by":0,"total_commits":1,"commits":['"$(by "${SHA}")"'],"files":[{"filename":"docs/work/7/review.md","status":"added"}]}' >"${FIX}/compare"
+  echo '[{"sha":"'"${SHA}"'"}]' >"${FIX}/history"
+  printf -- '---\nid: 7\nrepo: o/r\n---\n\n# Work item 7\n' >"${T}/manifest.md"
   echo '{"sha":"'"${SHA}"'","parents":[{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}],"files":[{"filename":"docs/work/7/review.md","status":"added"}]}' >"${FIX}/commit"
   printf -- '---\ntype: review\nwork_item: o/r#7\nfindings: []\nattempt: 1\nverdict: pass\nsafety: []\n---\n' >"${FIX}/review"
   echo '[{"name":"review-1.md","type":"file"},{"name":"review.md","type":"file"}]' >"${FIX}/dir"
@@ -47,7 +51,7 @@ check() { # NAME WANT_EXIT WANT_TEXT [ARG...]
   if [[ ${rc} -eq ${want} && "${out}" == *"${text}"* ]]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL ${name}: exit ${rc}, want ${want} with '${text}': ${out}"; fi
 }
 change() { local s; s="$(sed "$2" "${FIX}/$1")"; printf '%s\n' "${s}" >"${FIX}/$1"; }
-ask=("o/r#7" 9 "${SHA}")
+ask=(--manifest "${T}/manifest.md" "o/r#7" 9 "${SHA}")
 fixtures; check "eligible" 0 "merge-eligible: yes" "${ask[@]}"
 change runs 's/"success"/"failure"/'; check "a red check" 1 "ci:test" "${ask[@]}"
 fixtures; echo '{"total_count":0,"check_runs":[]}' >"${FIX}/runs"; check "no check ran" 1 "no-check-runs" "${ask[@]}"
@@ -55,7 +59,7 @@ fixtures; change branch 's/"test"/"test","go"/'; check "a required check never r
 fixtures; change compare 's/"ahead","ahead_by":1,"behind_by":0/"diverged","ahead_by":1,"behind_by":2/'; check "behind main" 1 "2 commits behind main" "${ask[@]}"
 fixtures; change commit 's/review.md/review-1.md/'; check "no review.md on the head" 1 "doesn't write docs/work/7/review.md" "${ask[@]}"
 fixtures
-for f in pr branch rules runs statuses compare commit review; do
+for f in pr branch rules runs statuses compare commit review history; do
   GONE="${f}"; check "${f} can't be read" 2 "merge-eligible: no" "${ask[@]}"
 done
 GONE=""
@@ -78,7 +82,28 @@ change review 's/attempt: 1/attempt: 2/'; check "at attempt 2, no safety finding
 change review 's/safety: .*/safety: [F1]/'; check "at attempt 2, a safety finding" 1 "safety" "${ask[@]}"
 change review 's/safety: .*/safety: []/'; GONE=dir; check "the earlier reviews can't be read" 2 "merge-eligible: no" "${ask[@]}"; GONE=""
 fixtures; change review '/^verdict/d'; check "a review with no verdict" 2 "verdict" "${ask[@]}"
+# #253: a review round past retry_budget (2) needs Alexis's override line.
+C1=1111111111111111111111111111111111111111; C2=2222222222222222222222222222222222222222
+three() { # the PR's three review rounds, each read three ways
+  fixtures
+  echo '{"status":"ahead","ahead_by":3,"behind_by":0,"total_commits":3,"commits":['"$(by "${C1}"),$(by "${C2}"),$(by "${SHA}")"'],"files":[{"filename":"docs/work/7/review-1.md","status":"added"},{"filename":"docs/work/7/review-2.md","status":"added"},{"filename":"docs/work/7/review.md","status":"added"}]}' >"${FIX}/compare"
+  echo '[{"sha":"'"${SHA}"'"},{"sha":"'"${C2}"'"},{"sha":"'"${C1}"'"}]' >"${FIX}/history"
+  change review 's/attempt: 1/attempt: 3/'
+}
+override='Override: execute attempt 3, Alexis 2026-12-26, https://example.com/o/r/issues/7#c1'
+three; check "three rounds, no override" 1 "rounds" "${ask[@]}"
+printf '\n%s\n' "${override}" >>"${T}/manifest.md"; check "three rounds, the override line" 0 "merge-eligible: yes" "${ask[@]}"
+three; printf '\n%s\n' "${override/https/http}" >>"${T}/manifest.md"; check "an override with no https link" 1 "rounds" "${ask[@]}"
+three; printf '\n%s\n' "${override/attempt 3/attempt 4}" >>"${T}/manifest.md"; check "an override for another attempt" 1 "rounds" "${ask[@]}"
+three; printf -- '---\nid: 8\nrepo: o/r\n---\n\n%s\n' "${override}" >"${T}/manifest.md"; check "another item's manifest" 2 "merge-eligible: no" "${ask[@]}"
+fixtures; change review "s/attempt: 1/attempt: 2/"; check "two rounds, no override" 0 "merge-eligible: yes" "${ask[@]}"
+# Each count alone finds the third round (a hand session commits review-<k>.md beside its work).
+three; echo '[{"sha":"'"${SHA}"'"}]' >"${FIX}/history"; change review 's/attempt: 3/attempt: 1/'; check "three review files, nothing else" 1 "rounds" "${ask[@]}"
+three; change compare 's#/review-[12][.]md"#/x.md"#g'; change review 's/attempt: 3/attempt: 1/'; check "three review.md commits, nothing else" 1 "rounds" "${ask[@]}"
+three; echo '[{"sha":"'"${SHA}"'"}]' >"${FIX}/history"; change compare 's#/review-[12][.]md"#/x.md"#g'; check "attempt 3, nothing else" 1 "rounds" "${ask[@]}"
+three; change compare 's/"total_commits":3/"total_commits":300/'; check "more commits than GitHub lists" 2 "merge-eligible: no" "${ask[@]}"
+fixtures; rm -f "${T}/manifest.md"; check "no manifest" 2 "merge-eligible: no" "${ask[@]}"
 fixtures
-check "usage" 2 "usage:" "o/r#7" 9; check "help" 0 "Five conditions" --help
+check "usage" 2 "usage:" "o/r#7" 9; check "no --manifest" 2 "usage:" "o/r#7" 9 "${SHA}"; check "help" 0 "Six conditions" --help
 echo "merge-eligible: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

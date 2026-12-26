@@ -1,0 +1,59 @@
+# #253, red: the new cases on 6816738's code (factory 0.35.4). 2026-12-26T04:33:05Z
+
+$ scripts/tests/merge-eligible.test.sh   # as committed: --manifest is a usage error today, so every case fails
+FAIL eligible: exit 2, want 0 with 'merge-eligible: yes': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+FAIL a red check: exit 2, want 1 with 'ci:test': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+FAIL no check ran: exit 2, want 1 with 'no-check-runs': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+FAIL a required check never ran: exit 2, want 1 with 'ci-pending:go': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM P
+FAIL behind main: exit 2, want 1 with '2 commits behind main': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+FAIL no review.md on the head: exit 2, want 1 with 'doesn't write docs/work/7/review.md': usage: scripts/merge-eligible.
+FAIL pr can't be read: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+FAIL branch can't be read: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR
+FAIL rules can't be read: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR 
+FAIL runs can't be read: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR S
+FAIL statuses can't be read: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM 
+FAIL compare can't be read: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM P
+FAIL commit can't be read: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR
+FAIL review can't be read: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR
+FAIL history can't be read: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM P
+FAIL an empty statuses answer: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITE
+FAIL fewer check runs than counted: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REP
+FAIL check runs of another shape: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#
+FAIL a rule with no type: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR 
+FAIL a null parent: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+FAIL test required, only test (suite integration) ran: exit 2, want 1 with 'test': usage: scripts/merge-eligible.sh OWNE
+FAIL test required, only test (suite 5) ran: exit 2, want 1 with 'test': usage: scripts/merge-eligible.sh OWNER/REPO#ITE
+FAIL a name that holds (suite ...): exit 2, want 0 with 'merge-eligible: yes': usage: scripts/merge-eligible.sh OWNER/RE
+FAIL a required check in two suites: exit 2, want 0 with 'merge-eligible: yes': usage: scripts/merge-eligible.sh OWNER/R
+FAIL a review that failed at attempt 1: exit 2, want 1 with 'F1': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SH
+FAIL at attempt 2, no safety finding: exit 2, want 0 with 'merge-eligible: yes': usage: scripts/merge-eligible.sh OWNER/
+FAIL at attempt 2, a safety finding: exit 2, want 1 with 'safety': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR S
+FAIL the earlier reviews can't be read: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER
+FAIL three rounds, no override: exit 2, want 1 with 'rounds': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+FAIL three rounds, the override line: exit 2, want 0 with 'merge-eligible: yes': usage: scripts/merge-eligible.sh OWNER/
+FAIL an override with no https link: exit 2, want 1 with 'rounds': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR S
+FAIL an override for another attempt: exit 2, want 1 with 'rounds': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR 
+FAIL another item's manifest: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM
+FAIL two rounds, no override: exit 2, want 0 with 'merge-eligible: yes': usage: scripts/merge-eligible.sh OWNER/REPO#ITE
+FAIL three review files, nothing else: exit 2, want 1 with 'rounds': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR
+FAIL three review.md commits, nothing else: exit 2, want 1 with 'rounds': usage: scripts/merge-eligible.sh OWNER/REPO#IT
+FAIL attempt 3, nothing else: exit 2, want 1 with 'rounds': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+FAIL more commits than GitHub lists: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/RE
+FAIL no manifest: exit 2, want 2 with 'merge-eligible: no': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+FAIL no --manifest: exit 0, want 2 with 'usage:': pull-request	ok	-
+FAIL help: exit 0, want 0 with 'Six conditions': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+merge-eligible: 2 passed, 41 failed
+
+$ the same cases without --manifest (the old call), the real bin/factory 0.35.4: the bypass
+FAIL history can't be read: exit 0, want 2 with 'merge-eligible: no': pull-request	ok	-
+FAIL three rounds, no override: exit 0, want 1 with 'rounds': pull-request	ok	-
+FAIL an override with no https link: exit 0, want 1 with 'rounds': pull-request	ok	-
+FAIL an override for another attempt: exit 0, want 1 with 'rounds': pull-request	ok	-
+FAIL another item's manifest: exit 0, want 2 with 'merge-eligible: no': pull-request	ok	-
+FAIL three review files, nothing else: exit 0, want 1 with 'rounds': pull-request	ok	-
+FAIL three review.md commits, nothing else: exit 0, want 1 with 'rounds': pull-request	ok	-
+FAIL attempt 3, nothing else: exit 0, want 1 with 'rounds': pull-request	ok	-
+FAIL no manifest: exit 0, want 2 with 'merge-eligible: no': pull-request	ok	-
+FAIL no --manifest: exit 0, want 2 with 'usage:': pull-request	ok	-
+FAIL help: exit 0, want 0 with 'Six conditions': usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+merge-eligible: 32 passed, 11 failed
