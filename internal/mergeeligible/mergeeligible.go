@@ -11,26 +11,31 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/ae-lexs/ai-software-factory/internal/clock"
 	"github.com/ae-lexs/ai-software-factory/internal/iteration"
+	"github.com/ae-lexs/ai-software-factory/internal/manifest"
 	"github.com/ae-lexs/ai-software-factory/internal/netcall"
+	"github.com/ae-lexs/ai-software-factory/internal/yamlio"
 )
 
 // Help is the contract, printed by --help.
-const Help = `usage: scripts/merge-eligible.sh OWNER/REPO#ITEM PR SHA
+const Help = `usage: scripts/merge-eligible.sh --manifest PATH OWNER/REPO#ITEM PR SHA
 
 May the agent merge pull request PR of OWNER/REPO, whose head is SHA (40 hex
-digits), for work item ITEM? factory run --agent-merge asks this right before
-its merge and merges only on exit 0; a session that merges by hand asks it too
-(factory#104). It reads, and never writes or merges.
+digits), for work item ITEM, whose manifest is PATH? factory run --agent-merge
+asks this right before its merge and merges only on exit 0; a session that
+merges by hand asks it too (factory#104). It reads, and never writes or merges.
 
-Five conditions, each read from GitHub, one line each ("NAME<TAB>ok|REFUSED|
-UNREADABLE<TAB>why"):
+Six conditions, read from GitHub and the manifest, one line each ("NAME<TAB>
+ok|REFUSED|UNREADABLE<TAB>why"):
   pull-request     open, not a draft, into main, from a branch of OWNER/REPO,
                    and its head is SHA
   required-checks  every check that main requires (branch protection, and any
@@ -57,6 +62,21 @@ UNREADABLE<TAB>why"):
                    item's threat class, has to be fixed at any attempt. A
                    field that is missing, or that contradicts the findings,
                    can't be read
+  rounds           the pull request's review rounds are within factory.yaml's
+                   stages.execute.retry_budget, or the manifest's body holds
+                   Alexis's override line for each round past it (factory#253):
+                   Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>
+                   (a split item's: Override: PR <k> execute attempt <n>, ...).
+                   The rounds are the most of: the manifest's execute
+                   entries (as the attempt guard counts them); the PR's
+                   commits (those main doesn't have) that write
+                   docs/work/ITEM/review.md; the review files the PR adds
+                   (review.md, review-<k>.md); and, for an item that isn't
+                   split, the review files in the head's tree and the head
+                   review's attempt. A split item counts its current PR's
+                   rounds only. So a round counts whether or not the session
+                   reopened execute. A manifest of another item, or a PR with
+                   more commits or files than GitHub lists, can't be read
 
 Not judged here: whether the review is right, and the pull request's text.
 main can still move between this check and the merge; the head can't, since the
@@ -74,6 +94,10 @@ type Opts struct {
 	// Checks is merge-checks.sh's stdout, stderr and exit code for a commit,
 	// with a --require for each name.
 	Checks func(repo, sha string, require []string) (string, string, int, error)
+	// ReadFile reads the manifest.
+	ReadFile func(path string) ([]byte, error)
+	// Budget is factory.yaml's stages.execute.retry_budget.
+	Budget func() (int, error)
 }
 
 // New is the real reads: gh, and clone's merge-checks.sh.
@@ -107,6 +131,11 @@ func New(ctx context.Context, clone string) Opts {
 			}
 			return out.String(), errs.String(), 0, err
 		},
+		ReadFile: os.ReadFile,
+		Budget: func() (int, error) {
+			b, err := clock.ReadBudgets(filepath.Join(clone, "factory.yaml"))
+			return b.RetryBudget, err
+		},
 	}
 }
 
@@ -127,27 +156,27 @@ func (r refusal) Error() string { return string(r) }
 func refuse(format string, a ...any) error { return refusal(fmt.Sprintf(format, a...)) }
 
 type query struct {
-	o                   Opts
-	repo, item, pr, sha string
+	o                             Opts
+	repo, item, pr, sha, manifest string
 }
 
 // Run is factory merge-eligible.
 func Run(args []string, o Opts, stdout, stderr io.Writer) int {
 	var m []string
-	if len(args) == 3 {
-		m = itemRE.FindStringSubmatch(args[0])
+	if len(args) == 5 && args[0] == "--manifest" && args[1] != "" {
+		m = itemRE.FindStringSubmatch(args[2])
 	}
-	if m == nil || !numRE.MatchString(args[1]) || !shaRE.MatchString(args[2]) {
+	if m == nil || !numRE.MatchString(args[3]) || !shaRE.MatchString(args[4]) {
 		fmt.Fprint(stderr, Help)
 		return 2
 	}
-	q := query{o, m[1], m[2], args[1], args[2]}
+	q := query{o, m[1], m[2], args[3], args[4], args[1]}
 	code := 0
 	var why []string
 	for _, c := range []struct {
 		name string
 		hold func() error
-	}{{"pull-request", q.pullRequest}, {"required-checks", q.requiredChecks}, {"current", q.current}, {"review", q.review}, {"verdict", q.verdict}} {
+	}{{"pull-request", q.pullRequest}, {"required-checks", q.requiredChecks}, {"current", q.current}, {"review", q.review}, {"verdict", q.verdict}, {"rounds", q.rounds}} {
 		err := c.hold()
 		if err == nil {
 			fmt.Fprintf(stdout, "%s\tok\t-\n", c.name)
@@ -426,4 +455,161 @@ func (q query) earlierReview(dir string) error {
 		return refuse("the review failed and says it isn't the first, but no earlier review-<k>.md is beside it")
 	}
 	return nil
+}
+
+// Most commits and files GitHub lists in one compare answer (per_page=100;
+// files: the REST compare docs' 300). A pull request past either can't be
+// counted, so it is unreadable, never a pass.
+const maxCommits, maxFiles = 100, 300
+
+// rounds refuses a review round past the retry budget that has no override
+// line of Alexis's in the manifest (factory#253). It counts rounds three ways
+// and takes the most, so a hand session that never reopened execute, or that
+// kept its earlier reviews beside its own commits, is counted too.
+func (q query) rounds() error {
+	mb, err := q.o.ReadFile(q.manifest)
+	if err != nil {
+		return fmt.Errorf("the manifest can't be read: %w", err)
+	}
+	fm, err := manifest.Frontmatter(q.manifest, mb)
+	if err != nil {
+		return err
+	}
+	var head struct {
+		ID   any `yaml:"id"`
+		Repo any `yaml:"repo"`
+	}
+	if err = yamlio.Decode(fm, &head); err != nil {
+		return fmt.Errorf("the manifest's frontmatter can't be read: %w", err)
+	}
+	if id, ok := head.ID.(int); !ok || strconv.Itoa(id) != q.item || head.Repo != q.repo {
+		return fmt.Errorf("the manifest is for %v#%v, not %s#%s", head.Repo, head.ID, q.repo, q.item)
+	}
+	entries, sp, err := manifest.ExecuteEntries(q.manifest, mb)
+	if err != nil {
+		return fmt.Errorf("the manifest: %w", err)
+	}
+	budget, err := q.o.Budget()
+	if err != nil {
+		return err
+	}
+	byCommits, byFiles, err := q.reviewWrites()
+	if err != nil {
+		return err
+	}
+	b, err := q.o.Get("repos/" + q.repo + "/contents/docs/work/" + q.item + "/review.md?ref=" + q.sha)
+	if err != nil {
+		return err
+	}
+	v, err := iteration.ReviewVerdict(b, q.repo+"#"+q.item)
+	if err != nil {
+		return err
+	}
+	// A split item's budget is its current PR's (clock.Split): only what this
+	// PR wrote counts, as the tree holds the earlier PRs' reviews and factory
+	// run numbers a review across the whole item (review 1 F2). Any other
+	// item counts across the item: the review files in the head's tree, kept
+	// from an earlier PR too, and the review's own attempt (review 1 F1).
+	inTree, attempt := 0, 0
+	if sp.Planned == 0 {
+		if inTree, err = q.reviewFiles(); err != nil {
+			return err
+		}
+		attempt = v.Attempt
+	}
+	n := max(entries, byCommits, byFiles, inTree, attempt)
+	var lack []string
+	for k := budget + 1; k <= n; k++ {
+		if !sp.HasOverride(mb, k) {
+			lack = append(lack, "'"+sp.OverrideLine(k)+"'")
+		}
+	}
+	if len(lack) > 0 {
+		how := fmt.Sprintf("%d execute entries in the manifest, %d commits write review.md, %d review files added", entries, byCommits, byFiles)
+		if sp.Planned == 0 {
+			how += fmt.Sprintf(", %d review files in the tree, the review says attempt %d", inTree, attempt)
+		} else {
+			how += fmt.Sprintf(", for PR %d of the split plan", sp.PR)
+		}
+		return refuse("%d review rounds (%s); retry_budget is %d, and the manifest lacks %s", n, how, budget, strings.Join(lack, ", "))
+	}
+	return nil
+}
+
+// reviewFiles counts the item's review files in the head's tree: review.md
+// and each review-<k>.md.
+func (q query) reviewFiles() (int, error) {
+	var files *[]struct{ Name, Type *string }
+	if err := q.read("contents/docs/work/"+q.item+"?ref="+q.sha, &files); err != nil {
+		return 0, err
+	}
+	if files == nil {
+		return 0, missing("list of the item's files")
+	}
+	n := 0
+	for _, f := range *files {
+		if f.Name == nil || f.Type == nil {
+			return 0, missing("name or type for one of the item's files")
+		}
+		if *f.Type == "file" && (*f.Name == "review.md" || earlierRE.MatchString(*f.Name)) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// reviewWrites counts the pull request's commits that write the item's
+// review.md, and the review files the pull request adds.
+func (q query) reviewWrites() (int, int, error) {
+	var c struct {
+		Total   *int `json:"total_commits"`
+		Commits *[]struct{ SHA *string }
+		Files   *[]struct{ Filename, Status *string }
+	}
+	if err := q.read("compare/main..."+q.sha+"?per_page=100", &c); err != nil {
+		return 0, 0, err
+	}
+	if c.Total == nil || c.Commits == nil || c.Files == nil {
+		return 0, 0, missing("total_commits, commits or files for the comparison with main")
+	}
+	if *c.Total > len(*c.Commits) || len(*c.Commits) >= maxCommits || len(*c.Files) >= maxFiles {
+		return 0, 0, fmt.Errorf("the pull request has %d commits and %d files listed (of %d commits); past %d commits or %d files its rounds can't be counted", len(*c.Commits), len(*c.Files), *c.Total, maxCommits-1, maxFiles-1)
+	}
+	own := map[string]bool{}
+	for _, k := range *c.Commits {
+		if k.SHA == nil || !shaRE.MatchString(*k.SHA) {
+			return 0, 0, missing("sha for a commit of the pull request")
+		}
+		own[*k.SHA] = true
+	}
+	files := 0
+	ok := regexp.MustCompile(`^docs/work/` + q.item + `/review(-[0-9]+)?\.md$`)
+	for _, f := range *c.Files {
+		if f.Filename == nil || f.Status == nil {
+			return 0, 0, missing("name or status for a file of the pull request")
+		}
+		if ok.MatchString(*f.Filename) && slices.Contains([]string{"added", "renamed", "copied"}, *f.Status) {
+			files++
+		}
+	}
+	var hist *[]struct{ SHA *string }
+	if err := q.read("commits?sha="+q.sha+"&path=docs/work/"+q.item+"/review.md&per_page=100", &hist); err != nil {
+		return 0, 0, err
+	}
+	if hist == nil {
+		return 0, 0, missing("list of the commits that write review.md")
+	}
+	if len(*hist) >= maxCommits {
+		return 0, 0, fmt.Errorf("%d or more commits write review.md; past %d they can't be counted", maxCommits, maxCommits-1)
+	}
+	commits := 0
+	for _, k := range *hist {
+		if k.SHA == nil || !shaRE.MatchString(*k.SHA) {
+			return 0, 0, missing("sha for a commit that writes review.md")
+		}
+		if own[*k.SHA] {
+			commits++
+		}
+	}
+	return commits, files, nil
 }

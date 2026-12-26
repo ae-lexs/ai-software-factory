@@ -1,0 +1,14 @@
+# #253 attempt 2, red: review 1's F1 and F2 as tests, on ff3f64b's code (factory 0.35.6). 2026-12-26T05:09:39Z
+
+$ go test -run "TestRounds" -v ./internal/mergeeligible   # failures only
+--- FAIL: TestRoundsPastTheBudget (0.00s)
+    --- FAIL: TestRoundsPastTheBudget/an_earlier_PR's_reviews_in_the_tree (0.00s)
+    --- FAIL: TestRoundsPastTheBudget/the_review_files_in_the_tree_alone (0.00s)
+--- FAIL: TestRoundsAcrossTheItem (0.00s)
+    --- FAIL: TestRoundsAcrossTheItem/a_split_PR_with_three_rounds_of_its_own (0.00s)
+    --- FAIL: TestRoundsAcrossTheItem/a_split_PR,_three_execute_entries_of_its_own (0.00s)
+    --- FAIL: TestRoundsAcrossTheItem/three_execute_entries,_one_round_on_the_PR (0.00s)
+    --- FAIL: TestRoundsAcrossTheItem/a_split_PR:_the_item's_tree_and_attempt_don't_count (0.00s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/mergeeligible	0.007s
+FAIL

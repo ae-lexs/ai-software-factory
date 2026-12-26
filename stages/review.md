@@ -47,7 +47,7 @@
 - **Approver: Alexis, who merges**, except under the agent-merge policy below.
 
 **Agent merge** (Alexis, 2026-12-05, #125; replaces the 2026-11-29 "planned change, not active"). Only in a run whose prompt from Alexis allows it, as the agent identity (write access, no admin, no bypass; #105). Otherwise Alexis merges.
-- **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold. **`scripts/merge-eligible.sh OWNER/REPO#<id> <pr> <head>` exits 0** right before the merge (#104): the one required check for the parts a program can read, which are the pull request itself, the required checks, the branch current with `main`, `review.md` written by the head commit, and what that review found, by the landing condition below (#231). A missing or unreadable input refuses. `factory run --agent-merge` runs it and can't merge without it; a session that merges by hand runs it too. The conditions:
+- **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold. **`scripts/merge-eligible.sh --manifest <manifest> OWNER/REPO#<id> <pr> <head>` exits 0** right before the merge (#104): the one required check for the parts a program can read, which are the pull request itself, the required checks, the branch current with `main`, `review.md` written by the head commit, what that review found, by the landing condition below (#231), and the review rounds within the attempt cap or each round past it under Alexis's override line in the manifest (#253). The rounds are the most of the manifest's execute entries and what the pull request shows (its commits that write `review.md`, the review files it adds, and for an item that isn't split the review files in the tree and the review's attempt), so the cap holds when a session working by hand never reopened execute. A split item counts its current PR's rounds only. A missing or unreadable input refuses. `factory run --agent-merge` runs it and can't merge without it; a session that merges by hand runs it too. The conditions:
   - all required checks are green on the head, the late checks included: execute's wait lets `stages.execute.late_checks` (`test-macos`) finish later, the merge doesn't (`merge-checks.sh` with no `--late`; branch protection's required checks also hold the merge on GitHub's side; #207);
   - every commit of the branch is the agent account's, author and committer (`merge-checks.sh`, #222);
   - the branch is up to date with `main`;
@@ -101,6 +101,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-26 | Agent merge: `merge-eligible.sh` takes the manifest and refuses a review round past the attempt cap without Alexis's override line (#253). |
 | 2026-12-26 | The repo's skills: lens L5 for the `terraform` skill (#80). |
 | 2026-12-22 | Standing rules: a pull request never lands if it makes `main` worse on what it touches, even when the landing condition allows it (Alexis, #228; #233). |
 | 2026-12-22 | Outputs: attempt, verdict and safety in the review's frontmatter; Agent merge: `merge-eligible.sh` refuses when the review on the head doesn't pass (#231). |

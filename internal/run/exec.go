@@ -780,7 +780,7 @@ func (e *Exec) Merge(it Item, reviewed, head string) error {
 	}
 	// The one required check (#104), last, right before the merge: anything but
 	// exit 0, a script that isn't there included, is no merge.
-	if _, merr := must(e.Clone, e.script("merge-eligible.sh"), e.Repo+"#"+strconv.Itoa(it.ID), pr[strings.LastIndex(pr, "/")+1:], head); merr != nil {
+	if _, merr := must(e.Clone, e.script("merge-eligible.sh"), "--manifest", it.Path, e.Repo+"#"+strconv.Itoa(it.ID), pr[strings.LastIndex(pr, "/")+1:], head); merr != nil {
 		return merr
 	}
 	_, err = must(e.RepoDir, "gh", "pr", "merge", pr, "--squash", "--match-head-commit", head)

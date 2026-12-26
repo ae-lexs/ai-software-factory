@@ -1,0 +1,29 @@
+# #253 attempt 2, green: the same tests on this code (factory 0.35.6). 2026-12-26T05:10:53Z
+
+$ go test -v ./internal/mergeeligible ./internal/manifest   # top-level results
+--- PASS: TestEligible (0.00s)
+--- PASS: TestRefused (0.00s)
+--- PASS: TestUnreadable (0.01s)
+--- PASS: TestUsage (0.00s)
+--- PASS: TestPartialAnswerRefuses (0.00s)
+--- PASS: TestOtherRulesPass (0.00s)
+--- PASS: TestUnreadableOutranksRefused (0.00s)
+--- PASS: TestRoundsPastTheBudget (0.00s)
+--- PASS: TestRoundsUnreadable (0.00s)
+--- PASS: TestRoundsAcrossTheItem (0.00s)
+--- PASS: TestReviewVerdict (0.00s)
+--- PASS: TestLandingNeedsTheEarlierReview (0.00s)
+ok  	github.com/ae-lexs/ai-software-factory/internal/mergeeligible	0.022s
+--- PASS: TestAttempt (0.00s)
+--- PASS: TestAttemptRun (0.00s)
+--- PASS: TestGetReads (0.00s)
+--- PASS: TestGetDecodes (0.00s)
+--- PASS: TestGetRefuses (0.00s)
+--- PASS: TestSchemaRefuses (0.00s)
+--- PASS: TestRunUsage (0.00s)
+--- PASS: TestFlowRoundTrip (0.00s)
+--- PASS: FuzzFlowRoundTrip (0.00s)
+ok  	github.com/ae-lexs/ai-software-factory/internal/manifest	0.011s
+
+$ scripts/tests/merge-eligible.test.sh
+merge-eligible: 43 passed, 0 failed
