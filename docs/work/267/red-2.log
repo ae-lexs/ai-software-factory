@@ -1,0 +1,92 @@
+# Red, attempt 2: the new tests against attempt 1's code (66b08e6)
+
+# github.com/ae-lexs/ai-software-factory/internal/train [github.com/ae-lexs/ai-software-factory/internal/train.test]
+internal/train/window_test.go:163:108: cannot use c (variable of type *cloud) as Runner value in struct literal: *cloud does not implement Runner (wrong type for method Run)
+		have Run(context.Context, string, []string, []string, "time".Duration, io.Writer, string) (string, error)
+		want Run(context.Context, string, []string, []string, "time".Duration, io.Writer) (string, error)
+internal/train/window_test.go:164:50: cannot use func(_ context.Context, s string) error {…} (value of type func(_ context.Context, s string) error) as func(context.Context, string) value in struct literal
+internal/train/window_test.go:276:138: cannot use c (variable of type *cloud) as Runner value in struct literal: *cloud does not implement Runner (wrong type for method Run)
+		have Run(context.Context, string, []string, []string, "time".Duration, io.Writer, string) (string, error)
+		want Run(context.Context, string, []string, []string, "time".Duration, io.Writer) (string, error)
+internal/train/window_test.go:277:50: cannot use func(context.Context, string) error {…} (value of type func(context.Context, string) error) as func(context.Context, string) value in struct literal
+internal/train/window_test.go:523:137: too many arguments in call to System{}.Run
+	have (context.Context, string, []string, []string, "time".Duration, *bytes.Buffer, string)
+	want (context.Context, string, []string, []string, "time".Duration, io.Writer)
+internal/train/window_test.go:529:187: too many arguments in call to System{}.Run
+	have (context.Context, string, []string, []string, "time".Duration, io.Writer, string)
+	want (context.Context, string, []string, []string, "time".Duration, io.Writer)
+internal/train/window_test.go:733:14: unknown field Grace in struct literal of type System
+internal/train/window_test.go:734:18: s.Stop undefined (type System has no field or method Stop)
+internal/train/window_test.go:740:184: too many arguments in call to s.Run
+	have (context.Context, string, []string, []string, "time".Duration, io.Writer, string)
+	want (context.Context, string, []string, []string, "time".Duration, io.Writer)
+internal/train/window_test.go:750:18: s.Stop undefined (type System has no field or method Stop)
+internal/train/window_test.go:750:18: too many errors
+FAIL	github.com/ae-lexs/ai-software-factory/internal/train [build failed]
+FAIL
+
+# It doesn't build: a command can now be found and stopped. So each behaviour was removed from the finished code, one at a time (62 changes: 27 of attempt 1's, four of them rewritten, and 35 new).
+# One survives and changes nothing: an empty list is refused before the project is counted.
+
+red          deploys before arming: --- FAIL: TestTheRecordsStayReadable
+red          an unarmed job is fine: --- FAIL: TestOpenRefusals/the_job_isn't_there
+red          an open window is fine: --- FAIL: TestOpenRefusals
+red          something live is fine: --- FAIL: TestOpenRefusals/something_is_live
+red          a second late: --- FAIL: TestTickAtTheDeadline
+red          destroys what isn't recorded: --- FAIL: TestNoSettingIsShown
+red          a second early: --- FAIL: TestTickAtTheDeadline
+red          another project is fine: --- FAIL: TestTickDestroysOnlyWhatIsRecorded/another_project's_resource
+red          other settings are fine: --- FAIL: TestTickDestroysOnlyWhatIsRecorded/other_settings
+red          an unreadable live list is empty: --- FAIL: TestStatusAndJoin
+red          a failed teardown goes on: --- FAIL: TestTickRetries
+red          the job goes before the records: --- FAIL: TestTheTeardownIsTheWindowsOwn
+red          no lock: --- FAIL: TestOneAtATime
+red          nobody is told: --- FAIL: TestEveryFailedTickIsTold/no_settings
+red          the caller's whole environment: --- FAIL: TestOpenRecordsArmsThenDeploys
+red          the limit leaves children running: --- FAIL: TestSystemRun
+red          the project's id is logged: --- FAIL: TestNoSettingIsShown
+red          a deploy may sleep: --- FAIL: TestTheRecordsStayReadable
+red          a teardown may sleep: --- FAIL: TestTheTeardownIsTheWindowsOwn
+red          a changed checkout is fine: --- FAIL: TestTickDestroysOnlyWhatIsRecorded/a_changed_checkout
+red          the history is written at the end: --- FAIL: TestTheHistoryIsAppended
+red          no project named is fine: --- FAIL: TestOpenRefusals/no_project_named
+red          settings others can read: --- FAIL: TestOpenRefusals/settings_others_can_read
+red          nothing is settled first: --- FAIL: TestTheRecordIsFinishedLater
+red          no note of the deploy: --- FAIL: TestTheSessionDiesDuringTheDeploy/the_deploy_had_ended
+red          a cut deploy isn't told: --- FAIL: TestTheSessionDiesDuringTheDeploy/the_deploy_had_ended
+red          an orphan isn't stopped: --- FAIL: TestCloseStopsWhatStillRuns
+red          the note is never dropped: --- FAIL: TestTheTeardownIsTheWindowsOwn
+red          no window: what remains is ignored: --- FAIL: TestNoWindowAndSomethingLive
+red          two events for a window: --- FAIL: TestTheRecordIsFinishedLater
+red          no copy of the window: --- FAIL: TestNoWindowAndSomethingLive
+red          no window: disarm at once: --- FAIL: TestNoWindowAndSomethingLive
+SURVIVED     an empty remaining is proof
+red          what is still live is ignored: --- FAIL: TestAWindowClosesOnlyWhenProvenEmpty
+red          an early failure isn't told: --- FAIL: TestEveryFailedTickIsTold/no_declaration
+red          live isn't read again: --- FAIL: TestTheTeardownIsTheWindowsOwn
+red          status is calm past the limit: --- FAIL: TestNoSettingIsShown
+red          a failed notification is dropped: --- FAIL: TestEveryFailedTickIsTold/no_settings
+red          the shorter value first: --- FAIL: TestNoSettingIsShown
+red          only ids are masked: --- FAIL: TestNoSettingIsShown
+red          the list isn't masked: --- FAIL: TestNoSettingIsShown
+red          rider data isn't masked: --- FAIL: TestNoSettingIsShown
+red          the teardown runs at any commit: --- FAIL: TestTheTeardownIsTheWindowsOwn
+red          the clone's declaration tears down: --- FAIL: TestTheTeardownIsTheWindowsOwn
+red          the checkout needs the clone: --- FAIL: TestTheJobNeedsNoClone
+red          an open last row: --- FAIL: TestTheRecordsStayReadable
+red          a signalled deploy is failed: --- FAIL: TestASignalDuringTheDeploy
+red          an alarm on a held lock: --- FAIL: TestOneAtATime
+red          the manifest's mode is lost: --- FAIL: TestTheRecordsStayReadable
+red          the job loses the settings' path: --- FAIL: TestTheJobNeedsNoClone
+red          a child left behind is a failure: --- FAIL: TestSystemStop
+red          a stubborn command survives: --- FAIL: TestSystemStop
+red          settings changed: recorded anyway: --- FAIL: TestTickDestroysOnlyWhatIsRecorded/other_settings
+red          closes with something left: --- FAIL: TestAWindowClosesOnlyWhenProvenEmpty
+red          a stopped deploy is a failed one: --- FAIL: TestASignalDuringTheDeploy
+red          closes when it can't tell: --- FAIL: TestAWindowClosesOnlyWhenProvenEmpty
+red          no event for a failed deploy: --- FAIL: TestOpenADeployThatFails/failed
+red          the next command doesn't clear the way: --- FAIL: TestSystemStop
+red          a refusal outlives a good tick: --- FAIL: TestTheRecordIsFinishedLater
+red          a signal cuts the records: --- FAIL: TestASignalDuringTheDeploy
+red          status forgets the refusal: --- FAIL: TestNoSettingIsShown
+red          missing job files are fine: --- FAIL: TestStatusAndJoin

@@ -36,13 +36,20 @@ type cloud struct {
 	job      Job
 	notes    []string
 	dir      string // where the last command ran
+	head     string // what was checked out there
+	limits   map[string]time.Duration
+	orphan   string // a command of a dead session: what stopping it leaves live
+	survives string // what a passing down leaves
+	noLeft   bool   // the remaining list names no project
+	notify   error
+	ctx      context.Context //nolint:containedctx // the test's own, so it can cancel a run
 	env      []string
 	during   func(name string)
 }
 
 func newCloud(t *testing.T) *cloud {
 	t.Helper()
-	c := &cloud{world: newWorld(t), at: time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC), fail: map[string]bool{}, creates: []string{"tf/a", "tf/b"}}
+	c := &cloud{world: newWorld(t), at: time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC), fail: map[string]bool{}, limits: map[string]time.Duration{}, ctx: context.Background(), creates: []string{"tf/a", "tf/b"}}
 	write(t, filepath.Join(c.factory, "deploys.yaml"), `deploys:
   - repo: o/app
     environment: dev
@@ -67,15 +74,20 @@ func (c *cloud) settings(body string) {
 	write(c.t, filepath.Join(c.base(), "deploy/o__app.dev.env"), "# x\n"+body)
 }
 
-func (c *cloud) Run(_ context.Context, dir string, argv, env []string, limit time.Duration, log io.Writer) (string, error) {
+func (c *cloud) Run(ctx context.Context, dir string, argv, env []string, limit time.Duration, log io.Writer, _ string) (string, error) {
 	name := argv[len(argv)-1]
 	c.calls = append(c.calls, name)
 	c.dir, c.env = dir, env
+	c.head = c.git(dir, "rev-parse", "HEAD") //nolint:contextcheck // a test helper
+	c.limits[name] = limit
 	if (name == "up" || name == "down") && !c.awake {
 		c.t.Errorf("%s runs and the Mac may sleep", name)
 	}
 	if c.during != nil {
 		c.during(name)
+	}
+	if err := ctx.Err(); err != nil && name != "up" {
+		return "", err
 	}
 	if c.fail[name] {
 		if name == "down" {
@@ -89,7 +101,7 @@ func (c *cloud) Run(_ context.Context, dir string, argv, env []string, limit tim
 		if len(c.projects) > 0 && name == "live" {
 			out = "project\t" + strings.Join(c.projects, "\nproject\t") + "\n"
 		}
-		if c.noName {
+		if c.noName || c.noLeft && name == "remaining" {
 			out = ""
 		}
 		for _, r := range rs {
@@ -111,11 +123,23 @@ func (c *cloud) Run(_ context.Context, dir string, argv, env []string, limit tim
 		return "", c.up
 	case "down":
 		c.live = nil
+		if c.survives != "" {
+			c.live = []string{c.survives}
+		}
 		c.at = c.at.Add(12 * time.Minute)
 	case "remaining":
-		return c.left, nil
+		return list(strings.Fields(c.left))
 	}
 	return "", nil
+}
+
+func (c *cloud) Stop(context.Context, string) (bool, error) {
+	if c.orphan == "" {
+		return false, nil
+	}
+	c.calls = append(c.calls, "stop")
+	c.live, c.orphan = strings.Fields(c.orphan), ""
+	return true, nil
 }
 
 func (c *cloud) Arm(_ context.Context, j Job) error {
@@ -135,9 +159,9 @@ func (c *cloud) train(args ...string) (int, string) {
 	c.t.Helper()
 	var out bytes.Buffer
 	c.awake = false
-	env := mapEnv{"FACTORY_CONFIG": filepath.Join(c.base(), "config"), "XDG_CACHE_HOME": filepath.Join(c.base(), "cache"), "HOME": "/home/x", "PATH": "/bin", "FACTORY_SESSION_ID": "s-1", "GIT_DIR": "x"}
-	code := Run(context.Background(), args, Opts{Clone: c.factory, Env: env, Binary: filepath.Join(c.base(), "bin"), Runner: c, Scheduler: c,
-		Now: func() time.Time { return c.at }, Notify: func(_ context.Context, s string) { c.notes = append(c.notes, s) }}, &out, &out)
+	env := mapEnv{"FACTORY_CONFIG": filepath.Join(c.base(), "config"), "XDG_STATE_HOME": filepath.Join(c.base(), "state"), "HOME": "/home/x", "PATH": "/bin", "FACTORY_SESSION_ID": "s-1", "GIT_DIR": "x"}
+	code := Run(c.ctx, args, Opts{Clone: c.factory, Env: env, Binary: filepath.Join(c.base(), "bin"), Runner: c, Scheduler: c,
+		Now: func() time.Time { return c.at }, Notify: func(_ context.Context, s string) error { c.notes = append(c.notes, s); return c.notify }}, &out, &out)
 	return code, out.String()
 }
 
@@ -229,11 +253,11 @@ func TestOpenRecordsArmsThenDeploys(t *testing.T) {
 func TestTheJobNeedsNoClone(t *testing.T) {
 	c := newCloud(t)
 	c.opens()
-	home := filepath.Join(c.base(), "cache/ai-software-factory/train/o__app.dev")
+	home := filepath.Join(c.base(), "state/ai-software-factory/train/o__app.dev")
 	if got := strings.Join(c.job.Argv, " "); got != ""+home+"/bin/factory train tick o/app" {
 		t.Errorf("argv %q", got)
 	}
-	if c.job.Env["FACTORY_CLONE"] != home || c.job.Env["FACTORY_CONFIG"] != home+"/config" || c.job.Env["XDG_CACHE_HOME"] != filepath.Join(c.base(), "cache") {
+	if c.job.Env["FACTORY_CLONE"] != home || c.job.Env["FACTORY_CONFIG"] != home+"/config" || c.job.Env["XDG_STATE_HOME"] != filepath.Join(c.base(), "state") {
 		t.Errorf("env %v", c.job.Env)
 	}
 	for _, f := range []string{"bin/factory", "config", "factory.yaml", "deploys.yaml"} {
@@ -241,14 +265,16 @@ func TestTheJobNeedsNoClone(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	// The job's own environment, with the clone gone.
-	if err := os.RemoveAll(c.factory); err != nil {
-		t.Fatal(err)
+	// The job's own environment, with both clones gone.
+	for _, d := range []string{c.factory, c.app} {
+		if err := os.RemoveAll(d); err != nil {
+			t.Fatal(err)
+		}
 	}
 	c.at = c.at.Add(3 * time.Hour)
 	var out bytes.Buffer
 	if code := Run(context.Background(), []string{"tick", "o/app"}, Opts{Clone: c.job.Env["FACTORY_CLONE"], Env: mapEnv(c.job.Env), Runner: c, Scheduler: c,
-		Now: func() time.Time { return c.at }, Notify: func(context.Context, string) {}}, &out, &out); code != 0 {
+		Now: func() time.Time { return c.at }, Notify: func(context.Context, string) error { return nil }}, &out, &out); code != 0 {
 		t.Fatalf("exit %d: %s", code, out.String())
 	}
 	if e, _ := c.manifest(); e.Window != nil {
@@ -309,7 +335,7 @@ func TestOpenADeployThatFails(t *testing.T) {
 			if rerr != nil || len(es) != 2 || es[1].Outcome != want {
 				t.Errorf("events %+v, %v", es, rerr)
 			}
-			c.expect(0, "live down remaining disarm", "on demand", "nothing billable left")(c.train("close", "o/app"))
+			c.expect(0, "live down live remaining disarm", "on demand", "nothing billable left")(c.train("close", "o/app"))
 		})
 	}
 }
@@ -323,9 +349,9 @@ func TestTickAtTheDeadline(t *testing.T) {
 		c.expect(0, "")(c.train("tick", "o/app"))
 	}
 	c.at = time.Date(2026, 3, 1, 13, 0, 0, 0, time.UTC)
-	c.expect(0, "live down remaining disarm", "window: null", "by the timer", "Open 3h12m0s, about US$1.60")(c.train("tick", "o/app"))
+	c.expect(0, "live down live remaining disarm", "window: null", "by the timer", "Open 3h12m0s, about US$1.60")(c.train("tick", "o/app"))
 	// A job that outlives its window removes itself.
-	c.expect(0, "disarm")(c.train("tick", "o/app"))
+	c.expect(0, "live remaining disarm")(c.train("tick", "o/app"))
 }
 
 // The Mac slept past the deadline: the first tick after the wake tears down.
@@ -333,7 +359,7 @@ func TestTickAfterSleep(t *testing.T) {
 	c := newCloud(t)
 	c.opens()
 	c.at = c.at.Add(11 * time.Hour)
-	c.expect(0, "live down remaining disarm", "window: null")(c.train("tick", "o/app"))
+	c.expect(0, "live down live remaining disarm", "window: null")(c.train("tick", "o/app"))
 }
 
 // Anything that isn't surely this window's: nothing is destroyed, it is named,
@@ -377,7 +403,7 @@ func TestRecordThenClose(t *testing.T) {
 	c.live = append(c.live, "k8s/late")
 	c.expect(3, "live", "doesn't record k8s/late")(c.train("close", "o/app"))
 	c.expect(0, "live", "Added to the record: k8s/late")(c.train("record", "o/app"))
-	c.expect(0, "live down remaining disarm")(c.train("close", "o/app"))
+	c.expect(0, "live down live remaining disarm")(c.train("close", "o/app"))
 }
 
 // A teardown that dies partway is finished by a later tick; the window closes
@@ -388,10 +414,10 @@ func TestTickRetries(t *testing.T) {
 	c.at = c.at.Add(3 * time.Hour)
 	c.fail["down"], c.partial = true, 2
 	c.expect(3, "live down", "Teardown failed", "boom in PROJECT_ID")(c.train("tick", "o/app"))
-	c.fail["down"], c.left = false, "resource\tgcp/disk/x\n"
-	c.expect(3, "live down remaining", "still there after the teardown: gcp/disk/x")(c.train("tick", "o/app"))
+	c.fail["down"], c.left = false, "gcp/disk/x"
+	c.expect(3, "live down live remaining", "still there after the teardown: gcp/disk/x")(c.train("tick", "o/app"))
 	c.fail["remaining"], c.left = true, ""
-	c.expect(3, "live remaining", "can't tell whether anything is left")(c.train("tick", "o/app"))
+	c.expect(3, "live remaining", "can't read what is remaining")(c.train("tick", "o/app"))
 	c.fail["remaining"] = false
 	c.expect(0, "live remaining disarm", "window: null")(c.train("tick", "o/app"))
 }
@@ -419,8 +445,18 @@ func TestOneAtATime(t *testing.T) {
 		}
 	}
 	c.opens()
+	if inner != 0 || said != "" || len(c.notes) != 0 {
+		t.Errorf("a tick during the deploy: exit %d, %s, notified %q", inner, said, c.notes)
+	}
+	c.during = func(name string) {
+		if name == "live" {
+			c.during = nil
+			inner, said = c.train("record", "o/app")
+		}
+	}
+	c.train("record", "o/app")
 	if inner != 3 || !strings.Contains(said, "another factory train") {
-		t.Errorf("a tick during the deploy: exit %d, %s", inner, said)
+		t.Errorf("a second command: exit %d, %s", inner, said)
 	}
 }
 
@@ -436,9 +472,19 @@ func TestStatusAndJoin(t *testing.T) {
 	c.at = c.at.Add(2*time.Hour + 20*time.Minute)
 	c.expect(0, "", "WARNING")(c.train("status", "o/app"))
 	c.at = c.at.Add(time.Hour)
-	c.expect(0, "", "PAST its limit")(c.train("status", "o/app"))
+	c.expect(3, "", "PAST its limit", "no tick has said why")(c.train("status", "o/app"))
+	c.fail["live"] = true
+	c.expect(3, "live", "can't read what is live")(c.train("tick", "o/app"))
+	c.expect(3, "", "the last tick: 2026-03-01T13:37:00Z", "can't read what is live")(c.train("status", "o/app"))
+	c.at = c.at.Add(-time.Hour)
+	c.expect(0, "", "WARNING")(c.train("status", "o/app"))
 	c.armed = false
 	c.expect(3, "", "NOT armed")(c.train("status", "o/app"))
+	c.armed = true
+	if err := os.Remove(c.job.Argv[0]); err != nil {
+		t.Fatal(err)
+	}
+	c.expect(3, "", "its files are gone")(c.train("status", "o/app"))
 }
 
 // The history grows above the note's own last sections, and is never rewritten.
@@ -447,7 +493,7 @@ func TestTheHistoryIsAppended(t *testing.T) {
 	e, m := c.manifest()
 	write(t, e.Path, m+"\n# App\n\n## Window 1\n\nold\n\n## References\n\n- r\n")
 	c.opens()
-	c.expect(0, "live down remaining disarm")(c.train("close", "o/app"))
+	c.expect(0, "live down live remaining disarm")(c.train("close", "o/app"))
 	_, m = c.manifest()
 	old, window, refs := strings.Index(m, "## Window 1\n\nold\n"), strings.Index(m, "## Window 2026-03-01T10:00:00Z"), strings.Index(m, "\n## References\n\n- r\n")
 	if old < 0 || window < old || refs < window || strings.Count(m, "- 2026-03-01T") != 4 {
@@ -474,18 +520,248 @@ func TestSystemRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	var log bytes.Buffer
-	out, err := System{}.Run(context.Background(), d, []string{"s/x", "a $(b)"}, []string{"K=v", "PATH=/bin:/usr/bin"}, time.Minute, &log)
+	out, err := System{}.Run(context.Background(), d, []string{"s/x", "a $(b)"}, []string{"K=v", "PATH=/bin:/usr/bin"}, time.Minute, &log, filepath.Join(d, "hold"))
 	if err != nil || !strings.HasPrefix(out, "a $(b)|v|") || !strings.Contains(log.String(), "err") || strings.Contains(out, "err") {
 		t.Errorf("out %q, log %q, %v", out, log.String(), err)
 	}
 	mark := filepath.Join(d, "late")
 	begin := time.Now()
-	_, err = System{}.Run(context.Background(), d, []string{"/bin/sh", "-c", "(sleep 5; echo x > '" + mark + "') & wait"}, []string{"PATH=/bin:/usr/bin"}, 200*time.Millisecond, io.Discard)
+	_, err = System{}.Run(context.Background(), d, []string{"/bin/sh", "-c", "(sleep 5; echo x > '" + mark + "') & wait"}, []string{"PATH=/bin:/usr/bin"}, 200*time.Millisecond, io.Discard, filepath.Join(d, "hold"))
 	if !errors.Is(err, ErrStopped) || time.Since(begin) > 5*time.Second {
 		t.Errorf("a command past its limit: %v after %s", err, time.Since(begin))
 	}
-	time.Sleep(6*time.Second - time.Since(begin))
+	time.Sleep(6*time.Second - time.Since(begin)) // go-skill: G-TEST-2: that a child did not outlive its limit shows only after its time
 	if _, err := os.Stat(mark); err == nil {
 		t.Error("a child outlived the limit")
+	}
+}
+
+// The session died during the deploy. The next tick, long before the deadline,
+// stops what is still running, records the deploy and what it made, and tells
+// someone; the timer can then tear all of it down.
+func TestTheSessionDiesDuringTheDeploy(t *testing.T) {
+	for name, x := range map[string]struct{ orphan, first string }{
+		"the deploy still runs": {"tf/a k8s/made-late", "stop live"},
+		"the deploy had ended":  {"", "live"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newCloud(t)
+			c.during = func(name string) {
+				if name == "up" {
+					panic("killed")
+				}
+			}
+			func() {
+				defer func() { _ = recover() }()
+				c.train("open", "o/app", "--rider", "7=d")
+			}()
+			c.during, c.calls = nil, nil
+			c.orphan, c.live = x.orphan, []string{"tf/a", "k8s/made-late"}
+			c.at = c.at.Add(5 * time.Minute)
+			code, out := c.train("tick", "o/app")
+			if len(c.notes) != 1 || !strings.Contains(c.notes[0], "ended before its deploy was recorded") {
+				t.Errorf("notified %q", c.notes)
+			}
+			c.expect(0, x.first, "Deploy: stopped", "Added to the record: k8s/made-late")(code, out)
+			e, _ := c.manifest()
+			if es, err := ReadEvents(e.Events, "o/app", "dev"); err != nil || len(es) != 2 || es[1].Outcome != "stopped" {
+				t.Errorf("events %+v, %v", es, err)
+			}
+			c.expect(0, "")(c.train("tick", "o/app"))
+			c.at = c.at.Add(3 * time.Hour)
+			c.expect(0, "live down live remaining disarm")(c.train("tick", "o/app"))
+		})
+	}
+}
+
+// `close` never reads what is live while an earlier command still runs.
+func TestCloseStopsWhatStillRuns(t *testing.T) {
+	c := newCloud(t)
+	c.opens()
+	c.orphan = "tf/a"
+	c.expect(0, "stop live down live remaining disarm")(c.train("close", "o/app"))
+}
+
+// What is live couldn't be read after the deploy: the next tick records it.
+func TestTheRecordIsFinishedLater(t *testing.T) {
+	c := newCloud(t)
+	c.during = func(name string) { c.fail["live"] = name == "up" || c.fail["live"] }
+	c.expect(3, opened, "only the expected resources are recorded")(c.train("open", "o/app", "--rider", "7=d"))
+	c.during = nil
+	c.expect(3, "live", "can't read what is live")(c.train("tick", "o/app"))
+	c.fail["live"] = false
+	c.expect(0, "live", "Deploy: success", "Added to the record: k8s/made-by-a-controller")(c.train("tick", "o/app"))
+	c.at = time.Date(2026, 3, 1, 13, 1, 0, 0, time.UTC)
+	c.expect(0, "", "PAST its limit")(c.train("status", "o/app")) // that refusal is over
+	e, _ := c.manifest()
+	if es, err := ReadEvents(e.Events, "o/app", "dev"); err != nil || len(es) != 2 || es[1].Outcome != "success" {
+		t.Errorf("events %+v, %v", es, err)
+	}
+}
+
+// A manifest put back to an older text must not disarm the teardown.
+func TestNoWindowAndSomethingLive(t *testing.T) {
+	c := newCloud(t)
+	e, before := c.manifest()
+	c.opens()
+	_, during := c.manifest()
+	write(t, e.Path, before)
+	code, out := c.train("tick", "o/app")
+	if len(c.notes) != 1 || !c.armed {
+		t.Errorf("notified %q, armed %v", c.notes, c.armed)
+	}
+	c.expect(3, "live remaining", "the manifest shows no window", "tf/a")(code, out)
+	copied, err := os.ReadFile(filepath.Join(c.base(), "state/ai-software-factory/train/o__app.dev/window.yaml"))
+	if err != nil || !strings.Contains(during, string(copied)) {
+		t.Errorf("the copy isn't the window: %v\n%s", err, copied)
+	}
+	c.live, c.left = nil, "gcp/disk/x"
+	c.expect(3, "live remaining", "gcp/disk/x")(c.train("tick", "o/app"))
+	c.left = ""
+	c.expect(0, "live remaining disarm")(c.train("tick", "o/app"))
+}
+
+// The teardown's exit code isn't proof, and neither is an empty answer.
+func TestAWindowClosesOnlyWhenProvenEmpty(t *testing.T) {
+	c := newCloud(t)
+	c.opens()
+	c.survives = "tf/a"
+	c.expect(3, "live down live remaining", "still there after the teardown: tf/a")(c.train("close", "o/app"))
+	c.survives, c.noLeft = "", true
+	c.expect(3, "live down live remaining", "what is remaining: ")(c.train("close", "o/app"))
+	if e, _ := c.manifest(); e.Window == nil || !c.armed {
+		t.Error("the window or its job is gone")
+	}
+}
+
+// Whatever fails in a tick, someone is told; and when that fails, the log says so.
+func TestEveryFailedTickIsTold(t *testing.T) {
+	for name, spoil := range map[string]func(c *cloud){
+		"no config":      func(c *cloud) { _ = os.Remove(filepath.Join(c.base(), "config")) },
+		"no declaration": func(c *cloud) { _ = os.Remove(filepath.Join(c.factory, "deploys.yaml")) },
+		"no settings":    func(c *cloud) { _ = os.Remove(filepath.Join(c.base(), "deploy/o__app.dev.env")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newCloud(t)
+			c.opens()
+			spoil(c)
+			c.notify = errors.New("no desktop")
+			code, out := c.train("tick", "o/app")
+			if code == 0 || len(c.notes) != 1 || !strings.Contains(out, "the notification failed too: no desktop") {
+				t.Errorf("exit %d, notified %q: %s", code, c.notes, out)
+			}
+		})
+	}
+}
+
+// Every setting's value is replaced, in names of resources too.
+func TestNoSettingIsShown(t *testing.T) {
+	c := newCloud(t)
+	c.settings("PROJECT_ID=" + secret + "\nSTATE_BUCKET=" + secret + "-tf\nZONE=app\n")
+	c.creates = []string{"gs/" + secret + "-tf", "tf/" + secret}
+	c.expect(0, opened, "gs/STATE_BUCKET", "tf/PROJECT_ID", "two in PROJECT_ID")(c.train("open", "o/app", "--rider", "7=two in "+secret))
+	c.live = append(c.live, "x/"+secret)
+	c.at = c.at.Add(3 * time.Hour)
+	c.expect(3, "live", "doesn't record x/PROJECT_ID")(c.train("tick", "o/app"))
+	c.expect(3, "", "x/PROJECT_ID")(c.train("status", "o/app"))
+}
+
+// main moved on, and the clone's declaration changed: the teardown is still the
+// window's own.
+func TestTheTeardownIsTheWindowsOwn(t *testing.T) {
+	c := newCloud(t)
+	c.opens()
+	at := c.head
+	c.commit("cmd/c.go", "feat: c (#9)")
+	c.git(c.app, "fetch", "--quiet", "origin")
+	c.git(c.dir, "fetch", "--quiet", c.app, mainRef)
+	c.git(c.dir, "checkout", "--quiet", "--detach", "FETCH_HEAD")
+	b, err := os.ReadFile(filepath.Join(c.factory, "deploys.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(c.factory, "deploys.yaml"), strings.Replace(string(b), "[do, down]", "[do, other]", 1))
+	c.expect(0, "live down live remaining disarm")(c.train("close", "o/app"))
+	if c.head != at {
+		t.Errorf("torn down from %s, deployed from %s", c.head, at)
+	}
+	if c.limits["down"] != 45*time.Minute || c.limits["live"] != readLimit || c.limits["remaining"] != readLimit {
+		t.Errorf("limits %v", c.limits)
+	}
+}
+
+// A signal during the deploy doesn't cut its records.
+func TestASignalDuringTheDeploy(t *testing.T) {
+	c := newCloud(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	c.ctx = ctx
+	c.during = func(name string) {
+		if name == "up" {
+			cancel()
+			c.up = errors.New("signal: terminated")
+		}
+	}
+	c.expect(3, opened, "Deploy: stopped", "3 recorded")(c.train("open", "o/app", "--rider", "7=d"))
+}
+
+// A hand-edited events file whose last row is open, and the manifest's mode.
+func TestTheRecordsStayReadable(t *testing.T) {
+	c := newCloud(t)
+	e, _ := c.manifest()
+	b, err := os.ReadFile(e.Events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, e.Events, strings.TrimRight(string(b), "\n"))
+	if err = os.Chmod(e.Path, 0o644); err != nil { //nolint:gosec // G302: the case under test
+		t.Fatal(err)
+	}
+	c.opens()
+	if es, err := ReadEvents(e.Events, "o/app", "dev"); err != nil || len(es) != 2 {
+		t.Errorf("events %+v, %v", es, err)
+	}
+	if fi, err := os.Stat(e.Path); err != nil || fi.Mode().Perm() != 0o644 {
+		t.Errorf("mode %v, %v", fi.Mode(), err)
+	}
+}
+
+// The real runner: a command whose starter is gone is found and stopped, even
+// one that ignores the first signal; and nothing is stopped when none runs.
+func TestSystemStop(t *testing.T) {
+	d := t.TempDir()
+	hold, mark := filepath.Join(d, "hold"), filepath.Join(d, "late")
+	s := System{Grace: 300 * time.Millisecond}
+	if ok, err := s.Stop(context.Background(), hold); ok || err != nil {
+		t.Fatalf("no command yet: %v, %v", ok, err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = s.Run(context.Background(), d, []string{"/bin/sh", "-c", "trap '' TERM; echo > up; sleep 3; echo > '" + mark + "'"}, []string{"PATH=/bin:/usr/bin"}, time.Minute, io.Discard, hold)
+	}()
+	for i := 0; i < 200; i++ {
+		if b, err := os.ReadFile(hold); err == nil && len(b) > 0 {
+			if _, err := os.Stat(filepath.Join(d, "up")); err == nil {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond) // go-skill: G-TEST-2: another process's start
+	}
+	if ok, err := s.Stop(context.Background(), hold); !ok || err != nil {
+		t.Errorf("a running command: %v, %v", ok, err)
+	}
+	<-done
+	if _, err := os.Stat(mark); err == nil {
+		t.Error("it wasn't stopped")
+	}
+	if ok, err := s.Stop(context.Background(), hold); ok || err != nil {
+		t.Errorf("nothing runs any more: %v, %v", ok, err)
+	}
+	// It passes, and a child it left behind is no failure; the next command starts.
+	if out, err := s.Run(context.Background(), d, []string{"/bin/sh", "-c", "sleep 20 & echo ok"}, []string{"PATH=/bin:/usr/bin"}, time.Minute, io.Discard, hold); err != nil || out != "ok\n" {
+		t.Errorf("a child left behind: %q, %v", out, err)
+	}
+	if out, err := s.Run(context.Background(), d, []string{"/bin/echo", "next"}, nil, time.Minute, io.Discard, hold); err != nil || out != "next\n" {
+		t.Errorf("the next command: %q, %v", out, err)
 	}
 }
