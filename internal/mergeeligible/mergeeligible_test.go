@@ -29,7 +29,7 @@ const (
 
 // eligible is what GitHub answers for a pull request that may merge.
 func eligible() map[string]string {
-	return map[string]string{
+	a := map[string]string{
 		prAt:      `{"state":"open","draft":false,"base":{"ref":"main"},"head":{"sha":"` + sha + `","repo":{"full_name":"o/r"}}}`,
 		branchAt:  `{"protected":true,"protection":{"required_status_checks":{"contexts":["gitleaks","test-macos"]}}}`,
 		rulesAt:   `[]`,
@@ -42,7 +42,14 @@ func eligible() map[string]string {
 		dirAt:      `[{"name":"review-1.md","type":"file"},{"name":"review.md","type":"file"},{"name":"spec.md","type":"file"}]`,
 		timelineAt: `[{"event":"labeled"},` + linked(9, "null") + `]`,
 		manifestAt: "---\nid: 7\nrepo: o/r\n---\n\n# Work item 7\n",
+		ownAt:      shas(c1, parent, sha),
 	}
+	commit(a, c1, 1, 1, "added docs/work/7/review.md")
+	commit(a, parent, 1, 0, "modified main.go")
+	review := a[reviewAt]
+	commit(a, sha, 1, 1, "added docs/work/7/review-1.md", "modified docs/work/7/review.md")
+	a[reviewAt] = review
+	return a
 }
 
 type checks struct {
