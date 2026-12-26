@@ -124,6 +124,10 @@ script (the board, the check reads) ends at its limit. SIGKILL stops neither,
 and a push can still land after it. The child's own commands have no such limit.
 The run report (D11) is FACTORY_REPORTS/<date>-run-phase-<N>.md, written at
 every stop from the loop's own record of each child; it is never posted.
+It refuses to start, --dry-run and --render included, when bin/factory is older
+than main's last Go change (#263): after a fetch of the factory clone's origin
+main, that main has a commit under cmd/, internal/, go.mod or go.sum that the
+binary's commit (factory commit) lacks, or that can't be told.
 Needs FACTORY_SCRATCH_ROOT and FACTORY_REPORTS in the local config, and the
 repo's clone in FACTORY_REPOS. Needs FACTORY_AGENT_ACCOUNT and that login's
 GitHub noreply address in FACTORY_COMMIT_IDENTITIES, set in the config file
@@ -234,7 +238,10 @@ type CmdOpts struct {
 	Clone   string
 	Env     config.Env
 	Tracker queue.Tracker // nil: the real tracker
-	NewEnv  func(e *Exec) Env
+	// Fresh refuses a binary older than main's last Go change (factory#263);
+	// nil is a refusal.
+	Fresh  func() error
+	NewEnv func(e *Exec) Env
 }
 
 // Main is `factory run ARGS`.
@@ -243,6 +250,15 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "run: usage: %v\n%s", err, Help)
 		return Usage
+	}
+	// Every mode reads or drives the loop's own code, so all of them refuse.
+	if o.Fresh == nil {
+		fmt.Fprintln(stderr, "run: REFUSED the binary's commit was not checked")
+		return Refused
+	}
+	if err = o.Fresh(); err != nil {
+		fmt.Fprintf(stderr, "run: REFUSED %v\n", err)
+		return Refused
 	}
 	qo := queue.Opts{Clone: o.Clone, Env: o.Env, Tracker: o.Tracker}
 	if r.dryRun {

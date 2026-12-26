@@ -1,0 +1,69 @@
+# Live check, #263: real binaries, preflight and factory run, in clones whose origin/main moves on
+
+## Before (main's code, 5098893a8284186a3abe711965b7eb0e22dfa1c8): a Go change lands with the same pin, no make install
+built bin/factory 0.35.8
+main is now b44c67d5fa02c78aec78a588c045d17289c472ad, a change to internal/pin/pin.go; pin 0.35.8, binary 0.35.8
+$ ./scripts/preflight.sh
+preflight: ready
+exit 0
+
+## After (this branch, e0151f5c04b6c419ff7ffbc9abfc3e10a95e59ba): a fresh binary
+built bin/factory 0.35.9 from e0151f5c04b6c419ff7ffbc9abfc3e10a95e59ba
+$ ./scripts/preflight.sh
+preflight: ready
+exit 0
+$ ./scripts/run.sh --phase 2 --dry-run ae-lexs/ai-software-factory
+dry run: factory run --phase 2 would pick, in order:
+  1. #146 (execute)
+queue
+exit 0
+
+## A docs change on main: still fresh
+main is now 81de1ec444b1335ab6d5665658a8fab587420b0b, a change to README.md; pin 0.35.9, binary 0.35.9
+$ ./scripts/preflight.sh
+preflight: ready
+exit 0
+
+## A Go change on main with the same pin: stale, refused, both commits named
+main is now eedb76536c0bf116622838790df880e73eadb096, a change to internal/pin/pin.go; pin 0.35.9, binary 0.35.9
+$ ./scripts/preflight.sh
+preflight: not ready: bin/factory is older than main's last Go change: it was built from e0151f5c04b6c419ff7ffbc9abfc3e10a95e59ba, main's last Go change is eedb76536c0bf116622838790df880e73eadb096; run make install in <live>/after
+exit 3
+$ ./scripts/run.sh --phase 2 --dry-run ae-lexs/ai-software-factory
+run: REFUSED bin/factory is older than main's last Go change: it was built from e0151f5c04b6c419ff7ffbc9abfc3e10a95e59ba, main's last Go change is eedb76536c0bf116622838790df880e73eadb096; run make install in <live>/after
+exit 3
+
+## make install: fresh again
+built bin/factory 0.35.9 from eedb76536c0bf116622838790df880e73eadb096
+$ ./scripts/preflight.sh
+preflight: ready
+exit 0
+$ ./scripts/run.sh --phase 2 --dry-run ae-lexs/ai-software-factory
+dry run: factory run --phase 2 would pick, in order:
+  1. #146 (execute)
+queue
+exit 0
+
+## factory run fetches: a Go change pushed from another clone, not pulled here
+origin's main is now 880583cba945692c0701d5adfdabfaf7d6cf0f36
+$ ./scripts/run.sh --phase 2 --dry-run ae-lexs/ai-software-factory
+run: REFUSED bin/factory is older than main's last Go change: it was built from eedb76536c0bf116622838790df880e73eadb096, main's last Go change is 880583cba945692c0701d5adfdabfaf7d6cf0f36; run make install in <live>/after
+exit 3
+
+## pin-bump-report on the real collision: the push that merged #257 (f8c0067) after #258 (0127bd2)
+$ PIN_BUMP_BASE=0127bd2 PIN_BUMP_HEAD=f8c0067 make pin-bump-report
+scripts/pin-bump-report.sh --repo "${PIN_BUMP_REPO:-.}" "$PIN_BUMP_BASE" "$PIN_BUMP_HEAD"
+pin-bump-check: FAIL. a Go change needs a pin bump (tooling.factory.version in factory.yaml): base 0.35.7, head 0.35.7
+  changed: internal/iteration/iteration.go
+  changed: internal/mergeeligible/linked.go
+  changed: internal/mergeeligible/linked_test.go
+  changed: internal/mergeeligible/mergeeligible.go
+  changed: internal/mergeeligible/mergeeligible_test.go
+  changed: internal/mergeeligible/rounds_test.go
+::error title=pin-bump::pin-bump on main: two builds have the same pin; bump tooling.factory.version in a small pull request. pin-bump-check: FAIL. a Go change needs a pin bump (tooling.factory.version in factory.yaml): base 0.35.7, head 0.35.7
+exit 0
+
+## and on the merge that fixed it (8518487)
+scripts/pin-bump-report.sh --repo "${PIN_BUMP_REPO:-.}" "$PIN_BUMP_BASE" "$PIN_BUMP_HEAD"
+pin-bump-check: no Go change in f8c0067...8518487; pin 0.35.8
+exit 0

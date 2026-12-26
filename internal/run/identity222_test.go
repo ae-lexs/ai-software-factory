@@ -78,7 +78,7 @@ func TestRunRefusesWithNoAgentIdentity(t *testing.T) {
 				}
 			}()
 			code := Main([]string{"--phase", "Fixture", "--minutes", "5", "o/r"},
-				CmdOpts{Clone: root, Env: env, NewEnv: func(e *Exec) Env {
+				CmdOpts{Clone: root, Fresh: fresh, Env: env, NewEnv: func(e *Exec) Env {
 					if e.AgentName != "acme-bot" || e.AgentEmail != id["FACTORY_COMMIT_IDENTITIES"] {
 						t.Errorf("the loop started as %q <%s>", e.AgentName, e.AgentEmail)
 					}
