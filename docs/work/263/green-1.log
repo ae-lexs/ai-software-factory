@@ -1,0 +1,17 @@
+# Green, #263: the affected suites at e0151f5
+build-commit: 14 passed, 0 failed
+rc=0
+pin-bump-report: 12 passed, 0 failed
+rc=0
+ok a gate: line changed, in colour: the run stops the line
+ok a gate: line changed, in colour: the report says stopped
+ok a gate: line changed, in colour: no reviewer, no merge
+run-parked: 36 of 36 checks passed
+rc=0
+preflight: 28 passed, 0 failed
+rc=0
+ok  	github.com/ae-lexs/ai-software-factory/internal/stale	(cached)
+ok  	github.com/ae-lexs/ai-software-factory/internal/preflight	(cached)
+ok  	github.com/ae-lexs/ai-software-factory/internal/run	31.923s
+ok  	github.com/ae-lexs/ai-software-factory/cmd/factory	(cached)
+rc=0
