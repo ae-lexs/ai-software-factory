@@ -1,1 +1,8 @@
-# Green. The same binary and call; the clone's pin is 0.35.8 (the first line is the parent commit; the pin change is in the working tree).
+# Green. The same clone, binary and call; the pin is 0.35.8 (the first line is the parent commit; the pin change is in the working tree).
+$ git log -1 --format=%h; grep "    version:" factory.yaml; bin/factory version
+11a9774
+    version: 0.35.8
+0.35.7
+$ scripts/merge-eligible.sh --manifest m15.md ae-lexs/factory-fixture#15 17 3c262159529336dca6aaff8149bba492fd0303d2
+factory: REFUSED the pin differs from this binary's version: <clone>/factory.yaml pins factory 0.35.8 (tooling.factory.version), this binary is 0.35.7; run make install in <clone>
+exit 3
