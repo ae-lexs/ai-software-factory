@@ -111,6 +111,13 @@ The sentences the skill's rules rest on, quoted from `style.mdx` at `9327005`, r
 
 > Like you would for variables, provide a `type` and `description` for each output.
 
+> We recommend that you use the following order for your output parameters:
+>
+> 1. Type
+> 1. Description
+> 1. Value
+> 1. Sensitive (optional)
+
 ### Local values
 
 > - If you reference the local value in multiple files, define it in a file named `locals.tf`.
@@ -133,6 +140,8 @@ The sentences the skill's rules rest on, quoted from `style.mdx` at `9327005`, r
 > Pin modules to a specific major and minor version as shown in the example below to ensure stability.
 
 > We also recommend that you set a minimum required version of the Terraform binary using the `required_version` in your `terraform` block.
+
+> The above example pins the version of the `hashicorp/aws` provider to version `5.34.0`, and requires that operators use Terraform `1.7` or newer.
 
 > For modules sourced from a registry, use the `version` parameter in the `module` block to pin the version.
 
@@ -165,4 +174,5 @@ The skill, its evals and labels, the vendored pages and their test, the citation
 
 | Date | Change |
 |---|---|
+| 2026-12-26 | Review 1: the output order and the pinning example added to the excerpts (F3). |
 | 2026-12-26 | Created (Session A, B11). |

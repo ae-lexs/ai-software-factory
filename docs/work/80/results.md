@@ -34,7 +34,7 @@ Every other file gets the same verdict in both arms, every run: 29 of the 30 rul
 - **The *guide* class didn't predict much.** `cases.md` guessed that 17 rules are the guides' own, which a strong model doesn't ask for by default. With the subjects named, the model asked for 16 of them anyway. The same guess failed the same way in #249.
 - **The cases are the author's,** written to break one rule each, and the author is a model of the same family as the reviewer. +0.03 isn't what the skill adds to an ordinary review.
 - **One file at a time.** Every case is one file whose opening comment says where it is and what the rest of the configuration holds. Rules that depend on the rest of the tree (whether a module is shared, whether a local is used elsewhere) are judged from that comment, not from a real tree.
-- **Not run through `terraform validate`.** One file of a configuration refers to what the others declare. Every file passes `terraform fmt -check` and tflint v0.63.1 with the *Checked by* rules on.
+- **Not run through `terraform validate`.** One file of a configuration refers to what the others declare. Every file passes `terraform fmt -check`, and tflint v0.63.1 finds nothing with the *Checked by* rules a single file can be held to; the four that judge a whole module are off ([`cases-lint.log`](cases-lint.log)).
 - **RMP's differences aren't in the cases.** Each case is a generic repo with no standard of its own, so "the repo wins" isn't exercised: In RMP a `variables.tf` in RMP's own order (required, then optional) is no finding, though TF-FILE-1 asks for alphabetical order; no case is set in such a repo.
 
 ## Changelog

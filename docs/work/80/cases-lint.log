@@ -1,0 +1,43 @@
+# Case lint for #80 at 9828e3d (cases unchanged since 9ce9a4c), 2026-12-26T03:02:18Z
+## terraform fmt -check -recursive skills/terraform/evals (hashicorp/terraform:1.15.8)
+fmt: rc=0
+## tflint v0.63.1, each file alone as main.tf, --call-module-type=none (a lone file has no module folders), with this config:
+    # The Checked by rules of skills/terraform (v0.2) a lone file can be held to,
+    # on top of the bundled ruleset's recommended preset. Off: the four that judge
+    # a whole module, which a single file can't satisfy.
+    rule "terraform_naming_convention" {
+      enabled = true
+    }
+    rule "terraform_documented_variables" {
+      enabled = true
+    }
+    rule "terraform_documented_outputs" {
+      enabled = true
+    }
+    rule "terraform_typed_variables" {
+      enabled = true
+    }
+    rule "terraform_comment_syntax" {
+      enabled = true
+    }
+    rule "terraform_standard_module_structure" {
+      enabled = false
+    }
+    rule "terraform_required_version" {
+      enabled = false
+    }
+    rule "terraform_required_providers" {
+      enabled = false
+    }
+    rule "terraform_unused_declarations" {
+      enabled = false
+    }
+tflint: 60 files, 0 with findings
+## The probe: the same run on one file, variable "diskSize" {}
+t00/case-01.tf: rc=2
+3 issue(s) found:
+
+main.tf:1:1: Notice - `diskSize` variable has no description (terraform_documented_variables)
+main.tf:1:1: Notice - variable name `diskSize` must match the following format: snake_case (terraform_naming_convention)
+main.tf:1:1: Warning - `diskSize` variable has no type (terraform_typed_variables)
+tflint: 1 files, 1 with findings
