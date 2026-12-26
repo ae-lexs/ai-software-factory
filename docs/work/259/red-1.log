@@ -1,0 +1,14 @@
+# Red. A clone at f8c0067, with #256's Go code and pin 0.35.7, that still holds the binary make install built at 0127bd2, without #256. ae-lexs/factory-fixture#17 has four review rounds and no override line: a binary built at f8c0067 refuses it.
+$ git log -1 --format=%h; grep "    version:" factory.yaml; bin/factory version
+f8c0067
+    version: 0.35.7
+0.35.7
+$ scripts/merge-eligible.sh --manifest m15.md ae-lexs/factory-fixture#15 17 3c262159529336dca6aaff8149bba492fd0303d2
+pull-request	ok	-
+required-checks	ok	-
+current	ok	-
+review	ok	-
+verdict	ok	-
+rounds	ok	-
+merge-eligible: yes: ae-lexs/factory-fixture#17@3c262159529336dca6aaff8149bba492fd0303d2
+exit 0
