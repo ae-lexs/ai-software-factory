@@ -198,7 +198,7 @@ check "real factory.yaml: factory branch" 0 '{type}/{issue}-{slug}' "${S}" ae-le
 check "real factory.yaml: RMP pr_template" 0 '.github/pull_request_template.md' "${S}" ae-lexs/realtime-messaging-platform pr_template
 check "real factory.yaml: factory sources, CONTRIBUTING.md first (#77 review F2)" 0 '[CONTRIBUTING.md, standards/README.md]' "${S}" ae-lexs/ai-software-factory sources
 check "real factory.yaml: factory skills (#149)" 0 'go' "${S}" ae-lexs/ai-software-factory skills
-check "real factory.yaml: RMP skills (#149)" 0 'go' "${S}" ae-lexs/realtime-messaging-platform skills
+check "real factory.yaml: RMP skills, Go and Terraform (#149, #80)" 0 $'go\nterraform' "${S}" ae-lexs/realtime-messaging-platform skills
 check "real factory.yaml: the fixture's skills, not a Go repo (#149)" 0 'repo-standards' "${S}" ae-lexs/factory-fixture skills
 
 # T5: no fixed work/<N> branch left in skills or stages.

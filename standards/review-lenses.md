@@ -58,10 +58,23 @@ The key type it is proven for is `*rsa.PrivateKey`. `*ecdsa` and `*ecdh` keys al
 
 **Promotion to a check:** partly done. The rules a linter or the compiler can check are under the skill's *Checked by*, with the config line. The rest need judgement, so they stay a lens.
 
+## L5. Terraform that breaks a rule of the Terraform skill
+
+**Look for:** in a diff that holds Terraform, in a repo whose `standards:` block lists the `terraform` skill, a broken rule of [`skills/terraform/SKILL.md`](../skills/terraform/SKILL.md). Follow the skill's review process: the repo's own Terraform sources first, then its `.tflint.hcl` and CI, then each rule as a lens.
+
+**Why:** agents applied HashiCorp's style guide and Google Cloud's best practices from memory, and nothing recorded which guide a rule came from, or which of them fmt, tflint, trivy and validate already enforce (ae-lexs/ai-software-factory#80). Each rule now has an ID and a source by page and heading, at a pin, so a finding can be checked by whoever reads it.
+
+**Accept instead:** code that follows the rule; code that follows the repo's own rule where the two differ (the skill's *Where the sources differ* lists the known ones for RMP); or a recorded departure, `# terraform-skill: <ID>: <reason>` above it or the same line in the PR body, whose reason holds. The review judges the reason, not just the rule. An unexplained departure is the finding.
+
+**Severity:** a broken *must* rule is important; a departure from a *recommended* one is nice-to-have. The skill's tables give each rule's kind. The finding names the rule's ID.
+
+**Promotion to a check:** partly done. The rules `terraform fmt`, `terraform validate` or a tflint rule can check are under the skill's *Checked by*, with the config that turns each on. No new tflint rule (Q8 on #80). The rest need judgement, so they stay a lens.
+
 ## Changelog
 
 | Date | Change |
 |---|---|
+| 2026-12-26 | v0.5. L5: Terraform that breaks a rule of the Terraform skill (ae-lexs/ai-software-factory#80). |
 | 2026-12-22 | v0.4. L4: Go that breaks a rule of the Go skill (ae-lexs/ai-software-factory#149). |
 | 2026-11-29 | v0.1. Created with L1 (generic equality on crypto key types), from ae-lexs/realtime-messaging-platform#50 (Alexis: a review rubric item, or a lint check if cheap). |
 | 2026-12-05 | v0.2. L2: a PR claim without a link to its source (ae-lexs/ai-software-factory#76, D5; the link count itself is realtime-messaging-platform#84). |

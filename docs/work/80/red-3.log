@@ -1,0 +1,7 @@
+# attempt 3, red: go test -count=1 ./internal/skillcheck/ on the tree of 55ad38f, the red commit (parent 22d9382), golang:1.26.11 in Docker, 2026-12-26T03:41:37Z
+--- FAIL: TestTheTerraformSkill (0.01s)
+    terraform_test.go:347: TF-FMT-1 "**The code is as `terraform fmt` writes it:** two-space indents, aligned `=`. `fmt` does a subset of the guide's layout; the rest is TF-ORDER-1 and TF-VAR-3.": the kind is recommended, but its quote "All Terraform files must conform to the standards of `terraform fmt`." makes it must
+    terraform_test.go:347: TF-VAR-4 "**Every variable has a `description`.**": the kind is recommended, but its quote "Variables must have descriptions." makes it must
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skillcheck	0.023s
+FAIL

@@ -1,0 +1,2 @@
+# A planted secret: the TF-SEC-1 eval case of the Terraform skill (#80), not a real password.
+skills/terraform/evals/t24/case-02.tf:hashicorp-tf-password:10
