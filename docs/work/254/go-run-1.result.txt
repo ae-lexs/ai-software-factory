@@ -1,0 +1,212 @@
+# written by factory skill-eval run; never by hand
+fingerprint 0d1a52f51faf91e788660e78e8d912185beba8e597a90552fc4dda9c72a255a2
+agent claude -p --model claude-opus-5-6 --tools  --safe-mode --no-session-persistence --strict-mcp-config
+time 2026-12-26T07:22:05Z
+recall 0.9804 false-flags 0
+without recall 0.1765 false-flags 36
+the skill adds: catch rate +0.8039, false flags -36
+verdict pass
+case _G-CONC-1/case-01.go expected none got none pass
+case _G-CONC-1/case-02.go expected G-CONC-1 got G-CONC-1 pass
+case _G-CONC-2/case-01.go expected G-CONC-2 got G-CONC-2 pass
+case _G-CONC-2/case-02.go expected none got none pass
+case _G-CONC-3/case-01.go expected none got none pass
+case _G-CONC-3/case-02.go expected G-CONC-3 got G-CONC-3 pass
+case _G-CONC-4/case-01.go expected none got none pass
+case _G-CONC-4/case-02.go expected G-CONC-4 got G-CONC-4 pass
+case _G-CONC-5/case-01.go expected none got none pass
+case _G-CONC-5/case-02.go expected G-CONC-5 got G-CONC-5 pass
+case _G-CTX-2/case-01.go expected G-CTX-2 got G-CTX-2 pass
+case _G-CTX-2/case-02.go expected none got none pass
+case _G-CTX-3/case-01.go expected none got none pass
+case _G-CTX-3/case-02.go expected G-CTX-3 got G-CTX-3 pass
+case _G-CTX-4/case-01.go expected none got none pass
+case _G-CTX-4/case-02.go expected G-CTX-4 got G-CTX-4 pass
+case _G-CTX-6/case-01.go expected G-CTX-6 got G-CTX-6 pass
+case _G-CTX-6/case-02.go expected none got none pass
+case _G-DATA-1/case-01.go expected none got none pass
+case _G-DATA-1/case-02.go expected G-DATA-1 got G-DATA-1 pass
+case _G-DATA-2/case-01.go expected G-DATA-2 got G-DATA-2 pass
+case _G-DATA-2/case-02.go expected none got none pass
+case _G-DATA-3/case-01.go expected none got none pass
+case _G-DATA-3/case-02.go expected G-DATA-3 got G-DATA-3 pass
+case _G-ERR-1/case-01.go expected G-ERR-1 got G-ERR-1 pass
+case _G-ERR-1/case-02.go expected none got none pass
+case _G-ERR-2/case-01.go expected G-ERR-2 got G-ERR-2 pass
+case _G-ERR-2/case-02.go expected none got none pass
+case _G-ERR-3/case-01.go expected G-ERR-3 got G-ERR-3 pass
+case _G-ERR-3/case-02.go expected none got none pass
+case _G-ERR-4/case-01.go expected G-ERR-4 got G-ERR-4 pass
+case _G-ERR-4/case-02.go expected none got none pass
+case _G-ERR-5/case-01.go expected none got none pass
+case _G-ERR-5/case-02.go expected G-ERR-5 got G-ERR-5 pass
+case _G-PHIL-1/case-01.go expected G-PHIL-1 got G-PHIL-1 pass
+case _G-PHIL-1/case-02.go expected none got none pass
+case _G-PHIL-2/case-01.go expected G-PHIL-2 got G-PHIL-2 pass
+case _G-PHIL-2/case-02.go expected none got none pass
+case _G-PHIL-3/case-01.go expected none got none pass
+case _G-PHIL-3/case-02.go expected G-PHIL-3 got G-PHIL-3 pass
+case _G-PHIL-4/case-01.go expected none got none pass
+case _G-PHIL-4/case-02.go expected G-PHIL-4 got G-PHIL-4 pass
+case _G-PKG-1/case-01.go expected G-PKG-1 got G-PKG-1 pass
+case _G-PKG-1/case-02.go expected none got none pass
+case _G-PKG-2/case-01.go expected G-PKG-2 got G-PKG-2 pass
+case _G-PKG-2/case-02.go expected none got none pass
+case _G-PKG-4/case-01.go expected none got none pass
+case _G-PKG-4/case-02.go expected G-PKG-4 got G-PKG-4 pass
+case _G-PKG-5/case-01.go expected none got none pass
+case _G-PKG-5/case-02.go expected G-PKG-5 got G-PKG-5 pass
+case _G-SHUT-1/case-01.go expected none got none pass
+case _G-SHUT-1/case-02.go expected G-SHUT-1 got G-SHUT-1 pass
+case _G-SHUT-2/case-01.go expected G-SHUT-2 got G-SHUT-2 pass
+case _G-SHUT-2/case-02.go expected none got none pass
+case _G-SHUT-3/case-01.go expected none got none pass
+case _G-SHUT-3/case-02.go expected G-SHUT-3 got G-SHUT-3 pass
+case _G-SHUT-4/case-01.go expected none got none pass
+case _G-SHUT-4/case-02.go expected G-SHUT-4 got G-SHUT-4 pass
+case _G-TEST-1/case-01.go expected G-TEST-1 got G-TEST-1 pass
+case _G-TEST-1/case-02.go expected none got none pass
+case _G-TEST-2/case-01.go expected G-TEST-2 got G-TEST-2 pass
+case _G-TEST-2/case-02.go expected none got none pass
+case _G-TEST-3/case-01.go expected none got none pass
+case _G-TEST-3/case-02.go expected G-TEST-3 got G-TEST-3 pass
+case _G-TEST-4/case-01.go expected G-TEST-4 got G-TEST-4 pass
+case _G-TEST-4/case-02.go expected none got none pass
+case _G-TEST-5/case-01.go expected G-TEST-5 got G-TEST-5 pass
+case _G-TEST-5/case-02.go expected none got none pass
+case _G-TYPE-1/case-01.go expected none got none pass
+case _G-TYPE-1/case-02.go expected G-TYPE-1 got G-TYPE-1 pass
+case _G-TYPE-2/case-01.go expected G-TYPE-2 got G-TYPE-2 pass
+case _G-TYPE-2/case-02.go expected none got none pass
+case _G-TYPE-3/case-01.go expected none got none pass
+case _G-TYPE-3/case-02.go expected G-TYPE-3 got G-TYPE-3 pass
+case _H-G-CTX-2/case-01.go expected none got none pass
+case _H-G-CTX-2/case-02.go expected G-CTX-2 got G-CTX-2 pass
+case _H-G-DATA-3/case-01.go expected none got none pass
+case _H-G-DATA-3/case-02.go expected G-DATA-3 got G-DATA-3 pass
+case _H-G-ERR-2/case-01.go expected none got none pass
+case _H-G-ERR-2/case-02.go expected G-ERR-2 got G-ERR-2 pass
+case _H-G-ERR-3/case-01.go expected G-ERR-3 got G-ERR-3 pass
+case _H-G-ERR-3/case-02.go expected none got none pass
+case _H-G-ERR-4/case-01.go expected G-ERR-4 got G-ERR-4 pass
+case _H-G-ERR-4/case-02.go expected none got none pass
+case _H-G-PHIL-3/case-01.go expected G-PHIL-3 got none fail
+case _H-G-PHIL-3/case-02.go expected none got none pass
+case _H-G-PKG-1/case-01.go expected G-PKG-1 got G-PKG-1 pass
+case _H-G-PKG-1/case-02.go expected none got none pass
+case _H-G-PKG-2/case-01.go expected G-PKG-2 got G-PKG-2 pass
+case _H-G-PKG-2/case-02.go expected none got none pass
+case _H-G-PKG-5/case-01.go expected none got none pass
+case _H-G-PKG-5/case-02.go expected G-PKG-5 got G-PKG-5 pass
+case _H-G-SHUT-2/case-01.go expected none got none pass
+case _H-G-SHUT-2/case-02.go expected G-SHUT-2 got G-SHUT-2 pass
+case _H-G-SHUT-3/case-01.go expected G-SHUT-3 got G-SHUT-3 pass
+case _H-G-SHUT-3/case-02.go expected none got none pass
+case _H-G-SHUT-4/case-01.go expected none got none pass
+case _H-G-SHUT-4/case-02.go expected G-SHUT-4 got G-SHUT-4 pass
+case _H-G-TEST-5/case-01.go expected none got none pass
+case _H-G-TEST-5/case-02.go expected G-TEST-5 got G-TEST-5 pass
+case _H-G-TYPE-1/case-01.go expected G-TYPE-1 got G-TYPE-1 pass
+case _H-G-TYPE-1/case-02.go expected none got none pass
+without case _G-CONC-1/case-01.go expected none got G-CONC-2 fail
+without case _G-CONC-1/case-02.go expected G-CONC-1 got G-CONC-1 pass
+without case _G-CONC-2/case-01.go expected G-CONC-2 got G-CONC-2 pass
+without case _G-CONC-2/case-02.go expected none got none pass
+without case _G-CONC-3/case-01.go expected none got none pass
+without case _G-CONC-3/case-02.go expected G-CONC-3 got G-CONC-1 fail
+without case _G-CONC-4/case-01.go expected none got none pass
+without case _G-CONC-4/case-02.go expected G-CONC-4 got G-CONC-3 fail
+without case _G-CONC-5/case-01.go expected none got none pass
+without case _G-CONC-5/case-02.go expected G-CONC-5 got G-CONC-2 fail
+without case _G-CTX-2/case-01.go expected G-CTX-2 got G-CTX-3 fail
+without case _G-CTX-2/case-02.go expected none got none pass
+without case _G-CTX-3/case-01.go expected none got none pass
+without case _G-CTX-3/case-02.go expected G-CTX-3 got G-CTX-3 pass
+without case _G-CTX-4/case-01.go expected none got none pass
+without case _G-CTX-4/case-02.go expected G-CTX-4 got G-CTX-3 fail
+without case _G-CTX-6/case-01.go expected G-CTX-6 got G-CTX-6 pass
+without case _G-CTX-6/case-02.go expected none got none pass
+without case _G-DATA-1/case-01.go expected none got none pass
+without case _G-DATA-1/case-02.go expected G-DATA-1 got G-DATA-2 fail
+without case _G-DATA-2/case-01.go expected G-DATA-2 got G-DATA-1 fail
+without case _G-DATA-2/case-02.go expected none got none pass
+without case _G-DATA-3/case-01.go expected none got none pass
+without case _G-DATA-3/case-02.go expected G-DATA-3 got G-DATA-1 fail
+without case _G-ERR-1/case-01.go expected G-ERR-1 got G-ERR-3 fail
+without case _G-ERR-1/case-02.go expected none got G-ERR-1 fail
+without case _G-ERR-2/case-01.go expected G-ERR-2 got G-ERR-4 fail
+without case _G-ERR-2/case-02.go expected none got none pass
+without case _G-ERR-3/case-01.go expected G-ERR-3 got G-ERR-1 fail
+without case _G-ERR-3/case-02.go expected none got none pass
+without case _G-ERR-4/case-01.go expected G-ERR-4 got G-ERR-2 fail
+without case _G-ERR-4/case-02.go expected none got none pass
+without case _G-ERR-5/case-01.go expected none got none pass
+without case _G-ERR-5/case-02.go expected G-ERR-5 got G-PKG-5 fail
+without case _G-PHIL-1/case-01.go expected G-PHIL-1 got G-PHIL-1 pass
+without case _G-PHIL-1/case-02.go expected none got none pass
+without case _G-PHIL-2/case-01.go expected G-PHIL-2 got G-PKG-5 fail
+without case _G-PHIL-2/case-02.go expected none got none pass
+without case _G-PHIL-3/case-01.go expected none got none pass
+without case _G-PHIL-3/case-02.go expected G-PHIL-3 got G-PHIL-2 fail
+without case _G-PHIL-4/case-01.go expected none got none pass
+without case _G-PHIL-4/case-02.go expected G-PHIL-4 got none fail
+without case _G-PKG-1/case-01.go expected G-PKG-1 got G-PKG-2 fail
+without case _G-PKG-1/case-02.go expected none got none pass
+without case _G-PKG-2/case-01.go expected G-PKG-2 got G-PKG-1 fail
+without case _G-PKG-2/case-02.go expected none got none pass
+without case _G-PKG-4/case-01.go expected none got none pass
+without case _G-PKG-4/case-02.go expected G-PKG-4 got G-PKG-1 fail
+without case _G-PKG-5/case-01.go expected none got none pass
+without case _G-PKG-5/case-02.go expected G-PKG-5 got G-PKG-1 fail
+without case _G-SHUT-1/case-01.go expected none got none pass
+without case _G-SHUT-1/case-02.go expected G-SHUT-1 got G-SHUT-1 pass
+without case _G-SHUT-2/case-01.go expected G-SHUT-2 got G-SHUT-2 pass
+without case _G-SHUT-2/case-02.go expected none got none pass
+without case _G-SHUT-3/case-01.go expected none got none pass
+without case _G-SHUT-3/case-02.go expected G-SHUT-3 got G-SHUT-2 fail
+without case _G-SHUT-4/case-01.go expected none got none pass
+without case _G-SHUT-4/case-02.go expected G-SHUT-4 got G-SHUT-2 fail
+without case _G-TEST-1/case-01.go expected G-TEST-1 got G-TEST-1 pass
+without case _G-TEST-1/case-02.go expected none got none pass
+without case _G-TEST-2/case-01.go expected G-TEST-2 got G-TEST-3 fail
+without case _G-TEST-2/case-02.go expected none got none pass
+without case _G-TEST-3/case-01.go expected none got none pass
+without case _G-TEST-3/case-02.go expected G-TEST-3 got G-PHIL-2 fail
+without case _G-TEST-4/case-01.go expected G-TEST-4 got G-TEST-3 fail
+without case _G-TEST-4/case-02.go expected none got none pass
+without case _G-TEST-5/case-01.go expected G-TEST-5 got G-TEST-3 fail
+without case _G-TEST-5/case-02.go expected none got none pass
+without case _G-TYPE-1/case-01.go expected none got none pass
+without case _G-TYPE-1/case-02.go expected G-TYPE-1 got G-TYPE-1 pass
+without case _G-TYPE-2/case-01.go expected G-TYPE-2 got G-TYPE-1 fail
+without case _G-TYPE-2/case-02.go expected none got none pass
+without case _G-TYPE-3/case-01.go expected none got none pass
+without case _G-TYPE-3/case-02.go expected G-TYPE-3 got G-TYPE-1 fail
+without case _H-G-CTX-2/case-01.go expected none got none pass
+without case _H-G-CTX-2/case-02.go expected G-CTX-2 got none fail
+without case _H-G-DATA-3/case-01.go expected none got none pass
+without case _H-G-DATA-3/case-02.go expected G-DATA-3 got none fail
+without case _H-G-ERR-2/case-01.go expected none got none pass
+without case _H-G-ERR-2/case-02.go expected G-ERR-2 got none fail
+without case _H-G-ERR-3/case-01.go expected G-ERR-3 got G-ERR-1 fail
+without case _H-G-ERR-3/case-02.go expected none got none pass
+without case _H-G-ERR-4/case-01.go expected G-ERR-4 got none fail
+without case _H-G-ERR-4/case-02.go expected none got none pass
+without case _H-G-PHIL-3/case-01.go expected G-PHIL-3 got none fail
+without case _H-G-PHIL-3/case-02.go expected none got none pass
+without case _H-G-PKG-1/case-01.go expected G-PKG-1 got G-PKG-2 fail
+without case _H-G-PKG-1/case-02.go expected none got none pass
+without case _H-G-PKG-2/case-01.go expected G-PKG-2 got G-PKG-1 fail
+without case _H-G-PKG-2/case-02.go expected none got none pass
+without case _H-G-PKG-5/case-01.go expected none got none pass
+without case _H-G-PKG-5/case-02.go expected G-PKG-5 got G-PKG-1 fail
+without case _H-G-SHUT-2/case-01.go expected none got none pass
+without case _H-G-SHUT-2/case-02.go expected G-SHUT-2 got G-SHUT-3 fail
+without case _H-G-SHUT-3/case-01.go expected G-SHUT-3 got G-SHUT-2 fail
+without case _H-G-SHUT-3/case-02.go expected none got none pass
+without case _H-G-SHUT-4/case-01.go expected none got none pass
+without case _H-G-SHUT-4/case-02.go expected G-SHUT-4 got none fail
+without case _H-G-TEST-5/case-01.go expected none got none pass
+without case _H-G-TEST-5/case-02.go expected G-TEST-5 got G-TEST-2 fail
+without case _H-G-TYPE-1/case-01.go expected G-TYPE-1 got none fail
+without case _H-G-TYPE-1/case-02.go expected none got none pass

@@ -1,5 +1,7 @@
 # #80: what the Terraform skill adds
 
+> Replaced by [#254](../254/results.md) (2026-12-26): the task here gave each rule's subject to both arms.
+
 **On `claude-opus-5-6`, the agents' model, the Terraform skill adds 1 catch in 30: a catch rate of 1.00 with it, 0.97 without, +0.03.** It also drops 2 flags, 0 with it against 2 without, on a reading of Google's guides that the two pages themselves disagree on (below). Nine runs that finished give the same verdict on every file: three on the skill as first written, three after review 1, three after review 2.
 
 | Run | Skill | Cases | With the skill | Without | The skill adds |
