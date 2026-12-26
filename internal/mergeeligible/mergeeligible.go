@@ -62,21 +62,36 @@ ok|REFUSED|UNREADABLE<TAB>why"):
                    item's threat class, has to be fixed at any attempt. A
                    field that is missing, or that contradicts the findings,
                    can't be read
-  rounds           the pull request's review rounds are within factory.yaml's
+  rounds           the item's review rounds are within factory.yaml's
                    stages.execute.retry_budget, or the manifest's body holds
                    Alexis's override line for each round past it (factory#253):
                    Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>
                    (a split item's: Override: PR <k> execute attempt <n>, ...).
-                   The rounds are the most of: the manifest's execute
-                   entries (as the attempt guard counts them); the PR's
-                   commits (those main doesn't have) that write
-                   docs/work/ITEM/review.md; the review files the PR adds
-                   (review.md, review-<k>.md); and, for an item that isn't
-                   split, the review files in the head's tree and the head
-                   review's attempt. A split item counts its current PR's
-                   rounds only. So a round counts whether or not the session
-                   reopened execute. A manifest of another item, or a PR with
-                   more commits or files than GitHub lists, can't be read
+                   The rounds are the higher of two independent records, so
+                   one counts whether or not the session reopened execute:
+                   - the manifest's execute entries, as the attempt guard
+                     counts them;
+                   - GitHub's: the rounds on every pull request of OWNER/REPO
+                     linked to ITEM (named by its description or a comment, in
+                     the issue's timeline), open, closed, merged or reverted,
+                     added up (factory#256). On each, the most of: its
+                     commits that write docs/work/ITEM/review.md; the review
+                     files they add (review.md, review-<k>.md); and the
+                     attempt its review.md states, which is the attempt on
+                     that pull request. Reviews that factory run launched are
+                     numbered across the item, so an attempt no higher than
+                     the manifest's review launches is not read as the pull
+                     request's. A commit on two pull requests counts once.
+                   For an item that isn't split, the review files in the
+                   head's tree and the head review's attempt count too, when
+                   higher. A split item counts its current planned PR's rounds
+                   only: not those of a pull request closed before it opened.
+                   PR has to be linked to ITEM itself. A record that is
+                   missing, a manifest of another item, or a pull request with
+                   more commits or files than GitHub lists, can't be read.
+                   Not seen: an earlier pull request that never named ITEM,
+                   commits a force push took off its pull request, and two
+                   rounds in one commit whose review states no higher attempt
 
 Not judged here: whether the review is right, and the pull request's text.
 main can still move between this check and the merge; the head can't, since the
@@ -463,9 +478,10 @@ func (q query) earlierReview(dir string) error {
 const maxCommits, maxFiles = 100, 300
 
 // rounds refuses a review round past the retry budget that has no override
-// line of Alexis's in the manifest (factory#253). It counts rounds three ways
-// and takes the most, so a hand session that never reopened execute, or that
-// kept its earlier reviews beside its own commits, is counted too.
+// line of Alexis's in the manifest (factory#253). It counts them from two
+// independent records and takes the higher: the manifest's execute entries, and
+// GitHub's, the rounds on every pull request linked to the item (factory#256).
+// So a hand session that never reopened execute is counted too.
 func (q query) rounds() error {
 	mb, err := q.o.ReadFile(q.manifest)
 	if err != nil {
@@ -505,11 +521,18 @@ func (q query) rounds() error {
 	if err != nil {
 		return err
 	}
-	// A split item's budget is its current PR's (clock.Split): only what this
-	// PR wrote counts, as the tree holds the earlier PRs' reviews and factory
-	// run numbers a review across the whole item (review 1 F2). Any other
-	// item counts across the item: the review files in the head's tree, kept
-	// from an earlier PR too, and the review's own attempt (review 1 F1).
+	rows, err := clock.Rows(mb)
+	if err != nil {
+		return fmt.Errorf("the manifest: %w", err)
+	}
+	own, earlier, prs, err := q.linkedRounds(sp, clock.Attempts(rows, "review"))
+	if err != nil {
+		return err
+	}
+	// The head's tree and the review's own attempt count too (review 1 F1),
+	// but not for a split item, whose budget is its current planned PR's
+	// (clock.Split): the tree holds the earlier planned PRs' reviews, and
+	// factory run numbers a review across the whole item (review 1 F2).
 	inTree, attempt := 0, 0
 	if sp.Planned == 0 {
 		if inTree, err = q.reviewFiles(); err != nil {
@@ -517,7 +540,7 @@ func (q query) rounds() error {
 		}
 		attempt = v.Attempt
 	}
-	n := max(entries, byCommits, byFiles, inTree, attempt)
+	n := max(entries, max(byCommits, byFiles, own)+earlier, inTree, attempt)
 	var lack []string
 	for k := budget + 1; k <= n; k++ {
 		if !sp.HasOverride(mb, k) {
@@ -525,7 +548,7 @@ func (q query) rounds() error {
 		}
 	}
 	if len(lack) > 0 {
-		how := fmt.Sprintf("%d execute entries in the manifest, %d commits write review.md, %d review files added", entries, byCommits, byFiles)
+		how := fmt.Sprintf("%d execute entries in the manifest, %d commits write review.md, %d review files added, %d rounds by its commits, %d rounds on %d other pull requests linked to the item", entries, byCommits, byFiles, own, earlier, prs)
 		if sp.Planned == 0 {
 			how += fmt.Sprintf(", %d review files in the tree, the review says attempt %d", inTree, attempt)
 		} else {

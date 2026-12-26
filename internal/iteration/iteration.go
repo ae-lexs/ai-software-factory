@@ -513,6 +513,29 @@ func ReviewVerdict(b []byte, item string) (Verdict, error) {
 	return v, nil
 }
 
+// ReviewAttempt is the attempt a review states in its frontmatter: 0 when it
+// has none, as one from before template v0.6. One that is null or isn't a
+// number from 1 on is refused.
+func ReviewAttempt(b []byte) (int, error) {
+	fm, err := manifest.Frontmatter("review.md", b)
+	if err != nil {
+		return 0, err
+	}
+	var r map[string]any
+	if err = yamlio.Decode(fm, &r); err != nil {
+		return 0, fmt.Errorf("review.md frontmatter can't be read: %w", err)
+	}
+	v, there := r["attempt"]
+	if !there {
+		return 0, nil
+	}
+	n, ok := v.(int)
+	if !ok || n < 1 {
+		return 0, fmt.Errorf("review.md's attempt is %v, not a number from 1 on", v)
+	}
+	return n, nil
+}
+
 // Blocking counts the open critical and important findings, and lists their
 // kinds.
 func Blocking(fs []Finding) (int, []string) {

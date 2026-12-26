@@ -168,7 +168,7 @@ func TestRoundsAcrossTheItem(t *testing.T) {
 		"three entries and the override":             {entries(3) + override(3), eligible, 0, ""},
 		"two entries":                                {entries(2), eligible, 0, ""},
 		// PR 2 opened on 2026-12-23: entries 1 and 2 were PR 1's.
-		"a split PR: the item's tree and attempt don't count": {entries(3) + marker("2026-12-23T00:00:00Z"), splitTree, 0, ""},
+		"a split PR: the item's tree and attempt don't count": {entries(3) + marker("2026-12-23T00:00:00Z") + launched(4), splitTree, 0, ""},
 		"a split PR with three rounds of its own":             {entries(3) + marker("2026-12-23T00:00:00Z"), three, 1, "for PR 2"},
 		"a split PR, three execute entries of its own":        {entries(4) + marker("2026-12-22T00:30:00Z"), eligible, 1, "3 execute entries"},
 	} {
