@@ -1,0 +1,80 @@
+# #256, live check, real binaries against GitHub. main: 833c768 (0.35.6). branch: 52cb01b (0.35.7). 2026-12-26T06:25:22Z
+# ae-lexs/factory-fixture#15 has two pull requests: #16 (three review rounds) and #17 (one, its review says attempt 1). m15.md is a manifest with one execute entry; m15-override.md adds override lines for attempts 3 and 4. The lines are written for the check: nobody approved anything.
+
+== #17, main: the rounds on #16 are lost
+$ main:scripts/merge-eligible.sh --manifest m15.md ae-lexs/factory-fixture#15 17 3c262159529336dca6aaff8149bba492fd0303d2
+pull-request	ok	-
+required-checks	ok	-
+current	ok	-
+review	ok	-
+verdict	ok	-
+rounds	ok	-
+merge-eligible: yes: ae-lexs/factory-fixture#17@3c262159529336dca6aaff8149bba492fd0303d2
+exit 0
+
+== #17, this branch: refused
+$ branch:scripts/merge-eligible.sh --manifest m15.md ae-lexs/factory-fixture#15 17 3c262159529336dca6aaff8149bba492fd0303d2
+pull-request	ok	-
+required-checks	ok	-
+current	ok	-
+review	ok	-
+verdict	ok	-
+rounds	REFUSED	4 review rounds (1 execute entries in the manifest, 1 commits write review.md, 1 review files added, 3 rounds on 1 other pull requests linked to the item, 1 review files in the tree, the review says attempt 1); retry_budget is 2, and the manifest lacks 'Override: execute attempt 3, Alexis <YYYY-MM-DD>, <https link>', 'Override: execute attempt 4, Alexis <YYYY-MM-DD>, <https link>'
+merge-eligible: no: ae-lexs/factory-fixture#17@3c262159529336dca6aaff8149bba492fd0303d2
+exit 1
+
+== #17, this branch, the override lines
+$ branch:scripts/merge-eligible.sh --manifest m15-override.md ae-lexs/factory-fixture#15 17 3c262159529336dca6aaff8149bba492fd0303d2
+pull-request	ok	-
+required-checks	ok	-
+current	ok	-
+review	ok	-
+verdict	ok	-
+rounds	ok	-
+merge-eligible: yes: ae-lexs/factory-fixture#17@3c262159529336dca6aaff8149bba492fd0303d2
+exit 0
+
+== #16, this branch: refused, #17's round counted too
+$ branch:scripts/merge-eligible.sh --manifest m15.md ae-lexs/factory-fixture#15 16 b621273e5300f18b43afd2130f087c369e95a33f
+pull-request	ok	-
+required-checks	ok	-
+current	ok	-
+review	ok	-
+verdict	ok	-
+rounds	REFUSED	4 review rounds (1 execute entries in the manifest, 3 commits write review.md, 3 review files added, 1 rounds on 1 other pull requests linked to the item, 3 review files in the tree, the review says attempt 3); retry_budget is 2, and the manifest lacks 'Override: execute attempt 3, Alexis <YYYY-MM-DD>, <https link>', 'Override: execute attempt 4, Alexis <YYYY-MM-DD>, <https link>'
+merge-eligible: no: ae-lexs/factory-fixture#16@b621273e5300f18b43afd2130f087c369e95a33f
+exit 1
+
+== #16, this branch, the override lines
+$ branch:scripts/merge-eligible.sh --manifest m15-override.md ae-lexs/factory-fixture#15 16 b621273e5300f18b43afd2130f087c369e95a33f
+pull-request	ok	-
+required-checks	ok	-
+current	ok	-
+review	ok	-
+verdict	ok	-
+rounds	ok	-
+merge-eligible: yes: ae-lexs/factory-fixture#16@b621273e5300f18b43afd2130f087c369e95a33f
+exit 0
+
+== B37's case, read again after the merge: ai-software-factory#80, #252 (merged, its branch deleted). m80.md is #80's manifest with its override line taken out
+$ branch:scripts/merge-eligible.sh --manifest m80.md ae-lexs/ai-software-factory#80 252 140d3d0e4c66e8f7cc9779650ebb0d0af5302ace
+pull-request	REFUSED	#252 is closed
+required-checks	ok	-
+current	REFUSED	the head is diverged, 2 commits behind main
+review	ok	-
+verdict	ok	-
+rounds	REFUSED	3 review rounds (1 execute entries in the manifest, 1 commits write review.md, 3 review files added, 0 rounds on 1 other pull requests linked to the item, 3 review files in the tree, the review says attempt 3); retry_budget is 2, and the manifest lacks 'Override: execute attempt 3, Alexis <YYYY-MM-DD>, <https link>'
+merge-eligible: no: ae-lexs/ai-software-factory#252@140d3d0e4c66e8f7cc9779650ebb0d0af5302ace
+exit 1
+
+== a merged earlier pull request: ai-software-factory#80 asked about #255, which names it, so #252 is an earlier one
+$ branch:scripts/merge-eligible.sh --manifest m80.md ae-lexs/ai-software-factory#80 255 60c19609d26e1b99991534977b70710b78488257
+pull-request	REFUSED	#255 is closed
+required-checks	ok	-
+current	REFUSED	the head is diverged, 1 commits behind main
+review	REFUSED	the head isn't a review commit: added docs/work/253/live-2.log
+verdict	ok	-
+rounds	REFUSED	3 review rounds (1 execute entries in the manifest, 0 commits write review.md, 0 review files added, 3 rounds on 1 other pull requests linked to the item, 3 review files in the tree, the review says attempt 3); retry_budget is 2, and the manifest lacks 'Override: execute attempt 3, Alexis <YYYY-MM-DD>, <https link>'
+merge-eligible: no: ae-lexs/ai-software-factory#255@60c19609d26e1b99991534977b70710b78488257
+exit 1
+
