@@ -1,0 +1,4 @@
+# Green, #267
+$ go test ./internal/train ./cmd/factory
+ok  	github.com/ae-lexs/ai-software-factory/internal/train	8.409s
+ok  	github.com/ae-lexs/ai-software-factory/cmd/factory	0.139s

@@ -43,7 +43,7 @@ $defs:
   window:
     type: object
     additionalProperties: false
-    required: [id, owner, commit, started, deadline, riders]
+    required: [id, owner, commit, started, deadline, settings, riders, resources]
     properties:
       id:
         description: its start time in UTC, so two windows can't share one
@@ -60,6 +60,17 @@ $defs:
       deadline:
         description: when the teardown begins
         $ref: '#/$defs/timestamp'
+      settings:
+        description: a digest of the environment's settings file, so a teardown can tell the project is still the same; never the settings
+        type: string
+        pattern: '^[0-9a-f]{16}$'
+      resources:
+        description: everything a teardown of this window may destroy
+        type: array
+        minItems: 1
+        items:
+          type: string
+          minLength: 1
       riders:
         description: the items using it, each with the test data it owns
         type: array

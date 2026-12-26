@@ -1,0 +1,358 @@
+package train
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/csv"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ae-lexs/ai-software-factory/internal/config"
+	"github.com/ae-lexs/ai-software-factory/internal/manifest"
+	"github.com/ae-lexs/ai-software-factory/internal/yamlio"
+)
+
+// ErrRefused is a teardown, or an opening, that must not go on: nothing was
+// destroyed and nothing deployed.
+var ErrRefused = errors.New("refused")
+
+// Runner runs one of a repo's own commands, with no shell, in dir and with
+// exactly env. Output goes to log as it comes; stdout is also returned. The
+// command's whole process group is stopped at limit, with ErrStopped.
+//
+// go-skill: G-TYPE-2: one implementation, and an interface all the same. The tests
+// can't deploy to a cloud, load launchd jobs or wait three hours. So for Scheduler.
+type Runner interface {
+	Run(ctx context.Context, dir string, argv, env []string, limit time.Duration, log io.Writer) (string, error)
+}
+
+var errReadBack = errors.New("the file was left as it was")
+
+// ErrStopped is a command stopped at its limit.
+var ErrStopped = errors.New("stopped at its limit")
+
+// Job is one environment's teardown job.
+type Job struct {
+	Label string
+	Argv  []string
+	Env   map[string]string
+	Log   string
+}
+
+// Scheduler keeps the teardown job: it runs Argv every five minutes, and at
+// the next wake when the machine was asleep.
+type Scheduler interface {
+	Arm(ctx context.Context, j Job) error
+	Armed(ctx context.Context, label string) bool
+	// Disarm removes the job. It may end the calling process, which may be
+	// the job itself, so it is always the last thing done.
+	Disarm(ctx context.Context, label string) error
+	// Awake keeps the machine from sleeping until this process ends.
+	Awake(ctx context.Context)
+}
+
+const stamp = "2006-01-02T15:04:05Z"
+
+// readLimit is one read of the inventory: a plan, or a dozen list calls.
+const readLimit = 10 * time.Minute
+
+// desk is one environment as a command works on it.
+type desk struct {
+	repo  config.Repo
+	d     Declared
+	dir   string // this environment's own folder, outside every clone
+	o     Opts
+	out   io.Writer
+	vars  []string // the settings file's KEY=VALUE lines
+	hash  string   // the settings file's, so a changed project is noticed
+	clean *strings.Replacer
+}
+
+func newDesk(repo config.Repo, d Declared, o Opts, out io.Writer) (*desk, error) {
+	k := &desk{repo: repo, d: d, o: o, out: out}
+	if len(d.Commands.Up) == 0 || len(d.Commands.Down) == 0 || len(d.Commands.Expected) == 0 || len(d.Commands.Live) == 0 ||
+		len(d.Commands.Remaining) == 0 || d.LimitMinutes < 1 || d.UpMinutes < 1 || d.DownMinutes < 1 || d.UpMinutes >= d.LimitMinutes || d.CostPerHour <= 0 {
+		return nil, fmt.Errorf("%w: deploys.yaml: %s needs its five commands, limit_minutes, up_minutes (shorter), down_minutes and cost_per_hour_usd to open a window", ErrNoTrain, repo.Name)
+	}
+	key := strings.ReplaceAll(strings.ToLower(repo.Name), "/", "__") + "." + d.Environment
+	cache := o.Env.Getenv("XDG_CACHE_HOME")
+	if cache == "" {
+		cache = filepath.Join(o.Env.Getenv("HOME"), ".cache")
+	}
+	k.dir = filepath.Join(cache, "ai-software-factory", "train", key)
+	if err := os.MkdirAll(filepath.Join(k.dir, "logs"), 0o700); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	return k, k.settings(filepath.Join(filepath.Dir(config.Path(o.Env)), "deploy", key+".env"))
+}
+
+var settingRE = regexp.MustCompile(`^([A-Z][A-Z0-9_]*)=([A-Za-z0-9_./:-]+)$`)
+
+// settings reads the environment's settings, KEY=VALUE lines read as data. The
+// values name the cloud project, so they are kept in this file alone: never in
+// a manifest, a log or a repo.
+func (k *desk) settings(path string) error {
+	if v := k.o.Env.Getenv("FACTORY_TRAIN_SETTINGS"); v != "" {
+		path = v // the job's: the path open read, whatever config it runs under
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("%w: no settings for this environment: %w", ErrRefused, err)
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("%w: %s can be read by others (chmod 600)", ErrRefused, path)
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the environment's own settings file
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	var pairs []string
+	for i, l := range strings.Split(string(b), "\n") {
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		m := settingRE.FindStringSubmatch(l)
+		if m == nil {
+			return fmt.Errorf("%w: %s:%d is not KEY=VALUE", ErrRefused, path, i+1)
+		}
+		k.vars = append(k.vars, l)
+		if len(m[2]) >= 6 && strings.Contains(m[1], "_ID") {
+			pairs = append(pairs, m[2], m[1])
+		}
+	}
+	if len(k.vars) == 0 {
+		return fmt.Errorf("%w: %s is empty", ErrRefused, path)
+	}
+	sum := sha256.Sum256(b)
+	k.hash = hex.EncodeToString(sum[:8])
+	k.clean = strings.NewReplacer(pairs...)
+	return nil
+}
+
+// checkout is where the window's own commit is, to deploy and tear down with.
+func (k *desk) checkout() string { return filepath.Join(k.dir, "checkout") }
+
+// env is what a repo's command runs with: the same few variables from a
+// session and from the job, so what works in one works in the other.
+func (k *desk) env() []string {
+	var out []string
+	for _, n := range []string{"HOME", "PATH", "USER", "TMPDIR"} {
+		if v := k.o.Env.Getenv(n); v != "" {
+			out = append(out, n+"="+v)
+		}
+	}
+	return append(append(out, "LANG=en_US.UTF-8"), k.vars...)
+}
+
+func (k *desk) now() time.Time { return k.o.Now().UTC() }
+
+// say prints a line, the settings' values replaced by their names.
+func (k *desk) say(format string, a ...any) string {
+	s := k.clean.Replace(fmt.Sprintf(format, a...))
+	fmt.Fprintf(k.out, "%s  %s\n", k.now().Format(stamp), s)
+	return s
+}
+
+// command runs one of the repo's commands in the checkout, its output in a log
+// of its own. An error carries the output's last lines.
+func (k *desk) command(ctx context.Context, name string, argv []string, limit time.Duration) (string, error) {
+	p := filepath.Join(k.dir, "logs", k.now().Format("20060102T150405Z")+"-"+name+".log")
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // G304: this environment's own folder
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	t := &tail{}
+	out, err := k.o.Runner.Run(ctx, k.checkout(), argv, k.env(), limit, io.MultiWriter(f, t))
+	if err != nil {
+		return out, fmt.Errorf("%s: %w: %s (log: %s)", strings.Join(argv, " "), err, k.clean.Replace(t.String()), p)
+	}
+	return out, nil
+}
+
+// tail keeps the end of what is written to it.
+type tail struct{ b []byte }
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.b = append(t.b, p...)
+	if len(t.b) > 4096 {
+		t.b = t.b[len(t.b)-4096:]
+	}
+	return len(p), nil
+}
+
+func (t *tail) String() string {
+	ls := strings.Split(strings.TrimSpace(string(t.b)), "\n")
+	return strings.Join(strings.Fields(strings.Join(ls[max(0, len(ls)-3):], " ")), " ")
+}
+
+// inventory runs one of the two commands that list resources: "project" lines
+// and "resource" lines. A resource of another project is an error, by name.
+func (k *desk) inventory(ctx context.Context, name string, argv []string) ([]string, error) {
+	out, err := k.command(ctx, name, argv, readLimit)
+	if err != nil {
+		return nil, fmt.Errorf("%w: can't read what is %s: %w", ErrRefused, name, err)
+	}
+	var rs, others []string
+	projects := 0
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		kind, id, ok := strings.Cut(l, "\t")
+		switch {
+		case ok && kind == "resource" && id != "":
+			rs = append(rs, id)
+		case ok && kind == "project" && id == "PROJECT_ID":
+			projects++
+		case ok && kind == "project":
+			others = append(others, id)
+		default:
+			return nil, fmt.Errorf("%w: can't read what is %s: a line that is neither a project nor a resource: %q", ErrRefused, name, k.clean.Replace(l))
+		}
+	}
+	if len(others) > 0 {
+		return nil, fmt.Errorf("%w: another project is involved: %s", ErrRefused, strings.Join(others, ", "))
+	}
+	if projects != 1 {
+		return nil, fmt.Errorf("%w: can't read what is %s: it names no project", ErrRefused, name)
+	}
+	slices.Sort(rs)
+	return slices.Compact(rs), nil
+}
+
+func missing(from, in []string) []string {
+	var out []string
+	for _, r := range from {
+		if !slices.Contains(in, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// read is the environment manifest now.
+func (k *desk) read() (Environment, error) {
+	return ReadEnvironment(k.repo.Root, k.repo.Name, k.d.Environment)
+}
+
+// save writes the window (nil: none open) and appends lines to the history.
+// The result is read back before it replaces the file.
+func (k *desk) save(e *Environment, w *Window, lines ...string) error {
+	b, err := os.ReadFile(e.Path)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRecords, err)
+	}
+	fm, err := manifest.Frontmatter(e.Path, b)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRecords, err)
+	}
+	var head []string
+	skip := false
+	for _, l := range strings.Split(strings.TrimRight(string(fm), "\n"), "\n") {
+		if strings.HasPrefix(l, "window:") {
+			head, skip = append(head, w.render()...), true
+			continue
+		}
+		if skip && (strings.HasPrefix(l, " ") || strings.HasPrefix(l, "-") || l == "") {
+			continue
+		}
+		head, skip = append(head, l), false
+	}
+	body := strings.TrimRight(string(b)[len("---\n")+len(fm)+len("---\n"):], "\n")
+	if len(lines) > 0 {
+		add := strings.Join(lines, "\n")
+		if i := closing(body); i >= 0 {
+			body = strings.TrimRight(body[:i], "\n") + "\n" + add + "\n\n" + body[i:]
+		} else {
+			body += "\n" + add
+		}
+	}
+	text := "---\n" + strings.Join(head, "\n") + "\n---\n" + body + "\n"
+	var back Environment
+	hb, err := manifest.Frontmatter(e.Path, []byte(text))
+	if err == nil {
+		err = yamlio.Decode(hb, &back)
+	}
+	if err != nil || !back.Window.equal(w) {
+		return fmt.Errorf("%w: the window doesn't read back from %s as written: %w", ErrRecords, e.Path, errors.Join(err, errReadBack))
+	}
+	tmp := e.Path + ".new"
+	if err := os.WriteFile(tmp, []byte(text), 0o600); err != nil { //nolint:gosec // G703: beside the manifest it replaces
+		return fmt.Errorf("%w: %w", ErrRecords, err)
+	}
+	if err := os.Rename(tmp, e.Path); err != nil {
+		return fmt.Errorf("%w: %w", ErrRecords, err)
+	}
+	e.Window = w
+	return nil
+}
+
+var closingRE = regexp.MustCompile(`(?m)^## (?:References|Changelog)[ \t]*$`)
+
+// closing is where the note's own last sections start, or -1.
+func closing(body string) int {
+	if m := closingRE.FindStringIndex(body); m != nil {
+		return m[0]
+	}
+	return -1
+}
+
+func (w *Window) render() []string {
+	if w == nil {
+		return []string{"window: null"}
+	}
+	q := strconv.Quote
+	ls := []string{"window:", "  id: " + q(w.ID), "  owner: " + q(w.Owner), "  commit: " + q(w.Commit), "  started: " + q(w.Started),
+		"  deadline: " + q(w.Deadline), "  settings: " + q(w.Settings)}
+	ls = append(ls, "  riders:")
+	for _, r := range w.Riders {
+		ls = append(ls, fmt.Sprintf("    - {item: %d, data: %s}", r.Item, q(r.Data)))
+	}
+	ls = append(ls, "  resources:")
+	for _, r := range w.Resources {
+		ls = append(ls, "    - "+q(r))
+	}
+	return ls
+}
+
+func (w *Window) equal(x *Window) bool {
+	if w == nil || x == nil {
+		return w == nil && x == nil
+	}
+	return w.ID == x.ID && w.Owner == x.Owner && w.Commit == x.Commit && w.Started == x.Started && w.Deadline == x.Deadline &&
+		w.Settings == x.Settings && slices.Equal(w.Riders, x.Riders) && slices.Equal(w.Resources, x.Resources)
+}
+
+// event appends one deploy attempt to the events file.
+func (k *desk) event(e Environment, w *Window, started time.Time, outcome string) error {
+	es, err := ReadEvents(e.Events, k.repo.Name, k.d.Environment)
+	if err != nil {
+		return err
+	}
+	prev := ""
+	if last, ok := LastSuccess(es); ok {
+		prev = last.Commit
+	}
+	var items []string
+	for _, r := range w.Riders {
+		items = append(items, "#"+strconv.Itoa(r.Item))
+	}
+	f, err := os.OpenFile(e.Events, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRecords, err)
+	}
+	c := csv.NewWriter(f)
+	err = c.Write([]string{started.Format(stamp), k.repo.Name, k.d.Environment, w.Commit, prev, started.Format(stamp), k.now().Format(stamp), outcome, strings.Join(items, " "), w.ID})
+	c.Flush()
+	if err = errors.Join(err, c.Error(), f.Close()); err != nil {
+		return fmt.Errorf("%w: %w", ErrRecords, err)
+	}
+	return nil
+}

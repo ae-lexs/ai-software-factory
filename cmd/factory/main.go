@@ -68,7 +68,7 @@ const usage = `usage: factory version | factory commit | factory pin FACTORY_YAM
        factory skills FACTORY_YAML OWNER/REPO SKILLS_DIR | factory timeout COMMAND [ARG...]
        factory merge-eligible OWNER/REPO#ITEM PR SHA
        factory mutation-report [--repo DIR] [--limit SECONDS] SHA
-       factory train pending OWNER/REPO
+       factory train pending|open|status|join|record|close OWNER/REPO ...
 
   factory version            print this binary's version (no pin check)
   factory commit             print the git commit this binary was built from (no pin check);
@@ -90,7 +90,8 @@ const usage = `usage: factory version | factory commit | factory pin FACTORY_YAM
   factory merge-eligible ... may the agent merge this pull request; factory merge-eligible --help
   factory mutation-report ... the mutants of a merge its tests let through; factory
                              mutation-report --help
-  factory train ...          what is merged and not deployed; factory train --help
+  factory train ...          what is merged and not deployed, and the windows of a paid
+                             environment; factory train --help
   factory timeout ...        one network command with a limit, for the scripts; factory timeout --help
   factory skill-eval ...     run a skill's evals, or check every skill's recorded result;
                              factory skill-eval --help
@@ -366,7 +367,13 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
 			return config.Refused
 		}
-		return train.Run(ctx, args[1:], train.Opts{Clone: clone, Env: env}, stdout, stderr)
+		bin, err := os.Executable()
+		if err != nil {
+			fmt.Fprintf(stderr, "train: %v\n", err)
+			return config.Refused
+		}
+		sys := train.System{Home: env.Getenv("HOME")}
+		return train.Run(ctx, args[1:], train.Opts{Clone: clone, Env: env, Binary: bin, Runner: sys, Scheduler: sys, Now: time.Now, Notify: sys.Notify}, stdout, stderr)
 	case "shell-prefix":
 		// No pin check: the child's environment has no FACTORY_CLONE, and
 		// this runs before every Bash and hook command of the child (#192).

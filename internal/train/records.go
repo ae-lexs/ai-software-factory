@@ -38,6 +38,20 @@ type Declared struct {
 	Repo        string   `yaml:"repo"`
 	Environment string   `yaml:"environment"`
 	Paths       []string `yaml:"paths"`
+
+	// What a window needs (#267). Each command is a list of words, run in a
+	// checkout of the deployed commit with no shell.
+	Commands struct {
+		Up        []string `yaml:"up"`
+		Down      []string `yaml:"down"`
+		Expected  []string `yaml:"expected"`
+		Live      []string `yaml:"live"`
+		Remaining []string `yaml:"remaining"`
+	} `yaml:"commands"`
+	LimitMinutes int     `yaml:"limit_minutes"`
+	UpMinutes    int     `yaml:"up_minutes"`
+	DownMinutes  int     `yaml:"down_minutes"`
+	CostPerHour  float64 `yaml:"cost_per_hour_usd"`
 }
 
 var (
@@ -92,6 +106,10 @@ type Window struct {
 	Started  string  `yaml:"started"`
 	Deadline string  `yaml:"deadline"`
 	Riders   []Rider `yaml:"riders"`
+	// Settings is a digest of the settings file, which names the project.
+	Settings string `yaml:"settings"`
+	// Resources is all a teardown of this window may destroy.
+	Resources []string `yaml:"resources"`
 }
 
 // Rider is one item using the window, and the test data it owns.
@@ -153,8 +171,8 @@ func ReadEnvironment(root, repo, env string) (Environment, error) {
 	if !filepath.IsAbs(e.Events) {
 		e.Events = filepath.Join(filepath.Dir(p), e.Events)
 	}
-	if w := e.Window; w != nil && (w.ID == "" || w.Owner == "" || w.Commit == "" || w.Deadline == "") {
-		return bad("its window has no id, owner, commit or deadline")
+	if w := e.Window; w != nil && (w.ID == "" || w.Owner == "" || w.Commit == "" || w.Deadline == "" || w.Started == "" || w.Settings == "" || len(w.Resources) == 0) {
+		return bad("its window has no id, owner, commit, start, deadline, settings or resources")
 	}
 	return e, nil
 }
@@ -252,7 +270,7 @@ func itemsOf(subject string) []string {
 // newest first. It fetches first; from must be on main, and so must every path:
 // one that main doesn't have (a typo, a folder since renamed) would hide commits.
 func NotDeployed(ctx context.Context, clone, from string, paths []string) ([]Commit, error) {
-	const tip = "refs/remotes/origin/main"
+	const tip = mainRef
 	if _, err := git(ctx, clone, "fetch", "--quiet", "origin", "+refs/heads/main:"+tip); err != nil {
 		return nil, fmt.Errorf("%w: can't fetch main in %s: %w", ErrRecords, clone, err)
 	}
