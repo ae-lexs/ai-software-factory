@@ -4,8 +4,10 @@ package skillcheck
 // (factory#80). A rule cites Google Cloud's vendored pages, retrieved on one
 // day, or HashiCorp's style guide at one commit, whose sentences are quoted in
 // #80's spec (its licence leaves a copy unclear). Every heading a rule cites is
-// there, every rule's quote is under its first heading, and every Checked by
-// row names a check the pinned tools have, with the config that turns it on.
+// there, every rule's quote is under its first heading, a rule's kind is the
+// one its quotes give (the stronger, when a second quote under another of its
+// headings says more), and every Checked by row names a check the pinned
+// tools have, with the config that turns it on.
 
 import (
 	"fmt"
@@ -130,6 +132,13 @@ var tfQuotes = map[string]tfQuote{
 	"TF-VER-4":   {styleGuide, "Version pinning", "use the `version` parameter in the `module` block"},
 }
 
+// tfAlso are second quotes, under a heading a rule cites after its first:
+// the sentence there that sets a stronger kind than the first quote's.
+var tfAlso = map[string]tfQuote{
+	"TF-VAR-4": {"general-style-structure.md", "Use variables carefully", "Variables must have descriptions."},
+	"TF-FMT-1": {"general-style-structure.md", "Use built-in formatting", "All Terraform files must conform to the standards of `terraform fmt`."},
+}
+
 // under is the text under a heading of a Markdown text, up to the next
 // heading of any level, outside code fences; ok is false when the text has no
 // such heading.
@@ -232,7 +241,7 @@ func tfEnabled(check, config string) string {
 }
 
 // tfCheck lists everything wrong with the Terraform skill's rules.
-func tfCheck(skill string, src tfSources, quotes map[string]tfQuote) []string {
+func tfCheck(skill string, src tfSources, quotes, also map[string]tfQuote) []string {
 	rs, problems := rules(skill)
 	configs := map[string]string{}
 	cs, _ := table(skill, "Checked by", checkedHeader)
@@ -260,6 +269,7 @@ func tfCheck(skill string, src tfSources, quotes map[string]tfQuote) []string {
 			add(fmt.Sprintf("the kind is %q, want must or recommended", r.kind))
 		}
 		var first string
+		var cited []string
 		if r.source == "" {
 			add("no source")
 		}
@@ -268,8 +278,9 @@ func tfCheck(skill string, src tfSources, quotes map[string]tfQuote) []string {
 				break
 			}
 			add(tfCite(c, src))
-			if first == "" {
-				if m := tfCiteRE.FindStringSubmatch(c); m != nil {
+			if m := tfCiteRE.FindStringSubmatch(c); m != nil {
+				cited = append(cited, m[1]+"#"+m[2])
+				if first == "" {
 					first = m[1] + "#" + m[2]
 				}
 			}
@@ -290,13 +301,32 @@ func tfCheck(skill string, src tfSources, quotes map[string]tfQuote) []string {
 		if body, _ := under(text, q.heading); !strings.Contains(body, q.words) {
 			add(fmt.Sprintf("%s, %q doesn't say %q", q.page, q.heading, q.words))
 		}
-		if k := tfKind(q.words); (r.kind == "must" || r.kind == "recommended") && r.kind != k {
-			add(fmt.Sprintf("the kind is %s, but its quote %q makes it %s", r.kind, q.words, k))
+		k, why := tfKind(q.words), q.words
+		if a, ok := also[r.id]; ok {
+			at := a.page + "#" + a.heading
+			atext, _ := src.text(a.page)
+			abody, _ := under(atext, a.heading)
+			switch {
+			case at == first || !slices.Contains(cited, at):
+				add(fmt.Sprintf("its second quote is under %s, not under another source it cites", at))
+			case !strings.Contains(abody, a.words):
+				add(fmt.Sprintf("%s, %q doesn't say %q", a.page, a.heading, a.words))
+			case tfKind(a.words) == "must":
+				k, why = "must", a.words
+			}
+		}
+		if (r.kind == "must" || r.kind == "recommended") && r.kind != k {
+			add(fmt.Sprintf("the kind is %s, but its quote %q makes it %s", r.kind, why, k))
 		}
 	}
 	for id := range quotes {
 		if !seen[id] {
 			problems = append(problems, id+": a quote for no rule")
+		}
+	}
+	for id := range also {
+		if !seen[id] {
+			problems = append(problems, id+": a second quote for no rule")
 		}
 	}
 	slices.Sort(problems)
@@ -313,7 +343,7 @@ func tfRealSources(t *testing.T) tfSources {
 }
 
 func TestTheTerraformSkill(t *testing.T) {
-	for _, p := range tfCheck(read(t, "skills/terraform/SKILL.md"), tfRealSources(t), tfQuotes) {
+	for _, p := range tfCheck(read(t, "skills/terraform/SKILL.md"), tfRealSources(t), tfQuotes, tfAlso) {
 		t.Error(p)
 	}
 }
@@ -384,7 +414,8 @@ func TestTerraformCheckRefuses(t *testing.T) {
 		old, new string // the change to tfGood
 		quote    string // a rule whose quote changes, to words
 		words    string
-		want     string // "" when the skill passes
+		also     map[string]tfQuote // second quotes
+		want     string             // "" when the skill passes
 	}{
 		{name: "the good skill"},
 		{name: "a rule with no source", old: two, new: "| TF-RES-1 | **Two.** | recommended | |", want: "no source"},
@@ -405,6 +436,9 @@ func TestTerraformCheckRefuses(t *testing.T) {
 		{name: "another kind", old: "| recommended | " + tfInv + " | never |\n\n", new: "| invariant | " + tfInv + " | never |\n\n", want: `the kind is "invariant"`},
 		{name: "a must rule whose quote only recommends", old: two, new: strings.Replace(two, "| recommended |", "| must |", 1), want: `the kind is must, but its quote "Say one." makes it recommended`},
 		{name: "a recommended rule whose quote says always", old: "| **One.** | must |", new: "| **One.** | recommended |", want: `the kind is recommended, but its quote "Always name it." makes it must`},
+		{name: "a recommended rule whose second quote says always", old: two, new: "| TF-RES-1 | **Two.** | recommended | " + tfInv + ", why " + tfHash + " |", also: map[string]tfQuote{"TF-RES-1": {styleGuide, "Resource naming", "Always name it."}}, want: `the kind is recommended, but its quote "Always name it." makes it must`},
+		{name: "a second quote under a source the rule doesn't cite", also: map[string]tfQuote{"TF-RES-1": {styleGuide, "Resource naming", "Always name it."}}, want: "its second quote is under style.mdx#Resource naming, not under another source it cites"},
+		{name: "a second quote for no rule", also: map[string]tfQuote{"TF-OUT-9": {"a.md", "Rule one", tfTwoQuote}}, want: "TF-OUT-9: a second quote for no rule"},
 		{name: "a rule not in bold", old: "**Two.**", new: "Two.", want: "doesn't open in bold"},
 		{name: "a quote that isn't under its heading", quote: "TF-RES-1", words: "Say two.", want: `doesn't say "Say two."`},
 		{name: "a quote under another heading than the first source", old: tfHash + ", why " + tfInv, new: tfInv + ", why " + tfHash, want: "not under its first source"},
@@ -431,11 +465,11 @@ func TestTerraformCheckRefuses(t *testing.T) {
 					q[tc.quote] = v
 				}
 			}
-			if tc.want != "" && skill == tfGood && tc.quote == "" {
+			if tc.want != "" && skill == tfGood && tc.quote == "" && tc.also == nil {
 				t.Fatal("the fixture is the good skill unchanged")
 			}
 			src := tfSources{google: fstest.MapFS{"a.md": {Data: []byte(tfPage)}}, excerpts: tfExcerpt}
-			got := tfCheck(skill, src, q)
+			got := tfCheck(skill, src, q, tc.also)
 			if tc.want == "" {
 				if len(got) != 0 {
 					t.Errorf("refused: %q", got)
