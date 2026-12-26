@@ -13,6 +13,7 @@
 // factory#192: `factory shell-prefix`, the prefix run-attempt gives a child's Bash.
 // factory#104: `factory merge-eligible`, behind scripts/merge-eligible.sh.
 // factory#83: `factory mutation-report`, behind scripts/mutation-report.sh.
+// factory#263: `factory commit`, the commit make install stamped.
 // factory#149: `factory skills`, behind scripts/repo-standards.sh OWNER/REPO skills.
 package main
 
@@ -47,6 +48,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/sessiontmp"
 	"github.com/ae-lexs/ai-software-factory/internal/skilleval"
 	"github.com/ae-lexs/ai-software-factory/internal/skills"
+	"github.com/ae-lexs/ai-software-factory/internal/stale"
 )
 
 // version is stamped by `make install` (-ldflags "-X main.version=..."), from
@@ -57,7 +59,7 @@ var version = "dev"
 // (scripts/build-commit.sh; factory#263).
 var commit = ""
 
-const usage = `usage: factory version | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
+const usage = `usage: factory version | factory commit | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
        factory hook session-tmpdir|delete-guard|clock | factory preflight | factory manifest get ...
        factory run-attempt ... | factory iteration ... | factory review-folder ... | factory queue ...
        factory run ... | factory shell-prefix --record DIR COMMAND
@@ -66,6 +68,8 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
        factory mutation-report [--repo DIR] [--limit SECONDS] SHA
 
   factory version            print this binary's version (no pin check)
+  factory commit             print the git commit this binary was built from (no pin check);
+                             "-dirty" after it: with uncommitted Go changes
   factory pin FACTORY_YAML   print tooling.factory.version from that file (make install
                              stamps the binary with it); exit 3 if it can't be read
   factory config ...         the local config; factory config --help
@@ -91,9 +95,10 @@ const usage = `usage: factory version | factory pin FACTORY_YAML | factory confi
                              no SKILLS_DIR/<name>/SKILL.md (scripts/repo-standards.sh)
 
 With FACTORY_CLONE set (every wrapper in scripts/ sets it), every subcommand but
-version, pin, shell-prefix and timeout first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
+version, commit, pin, shell-prefix and timeout first reads $FACTORY_CLONE/factory.yaml and exits 3, naming both
 versions, when its pin differs from this binary's or can't be read (ADR-001 D5).
 preflight runs that check itself, as its fourth check, and needs FACTORY_CLONE;
+preflight and run also refuse a binary older than main's last Go change, by commit (#263);
 run-attempt, iteration, review-folder, queue, merge-eligible and mutation-report
 need FACTORY_CLONE too.
 `
@@ -126,6 +131,10 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 	switch args[0] {
 	case "version":
 		fmt.Fprintln(stdout, version)
+		return config.OK
+	case "commit":
+		// No pin check, as for version: it says what this binary is.
+		fmt.Fprintln(stdout, commit)
 		return config.OK
 	case "pin":
 		if len(args) != 2 {
@@ -195,7 +204,7 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			fmt.Fprintln(stderr, "preflight: usage: run it through scripts/preflight.sh, which sets FACTORY_CLONE")
 			return config.Usage
 		}
-		return preflight.Run(ctx, args[1:], preflight.Opts{Clone: clone, Own: version, Env: env, Runner: preflight.Exec{}}, stdout, stderr)
+		return preflight.Run(ctx, args[1:], preflight.Opts{Clone: clone, Own: version, Commit: commit, Env: env, Runner: preflight.Exec{}}, stdout, stderr)
 	case "manifest":
 		// The pin first, as for config: exit 3 means only "refused pin";
 		// manifest get's own codes are 0 and 2 (ADR-001 D2, D5; #145 spec D3).
@@ -335,7 +344,9 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
 			return config.Refused
 		}
-		return runloop.Main(args[1:], runloop.CmdOpts{Clone: clone, Env: env}, stdout, stderr)
+		return runloop.Main(args[1:], runloop.CmdOpts{Clone: clone, Env: env, Fresh: func() error {
+			return stale.FetchAndCheck(ctx, preflight.Exec{}, clone, commit)
+		}}, stdout, stderr)
 	case "shell-prefix":
 		// No pin check: the child's environment has no FACTORY_CLONE, and
 		// this runs before every Bash and hook command of the child (#192).

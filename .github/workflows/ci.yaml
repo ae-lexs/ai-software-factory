@@ -77,22 +77,32 @@ jobs:
     # A Go change bumps the factory pin (#167, ADR-001 D5, factory#134 Q5):
     # scripts/pin-bump-check.sh compares the head's factory.yaml pin with the
     # base branch tip's when cmd/, internal/, go.mod or go.sum changed since
-    # the merge base. Pull requests only: a push to main has no base to compare.
-    # The checkout is GitHub's merge commit for the PR: its first parent is the
+    # the merge base. On a pull request it fails; on a push to main it only
+    # reports (#263): the push's old tip against its new one, so a collision
+    # shows up right after a merge by hand, and main stays green.
+    # On a pull request the checkout is GitHub's merge commit for the PR: its first parent is the
     # base branch tip now, its second the PR head; a checkout that isn't a merge
     # commit has no HEAD^2, and the check refuses it. The refs reach make
     # through the environment (K5).
     name: pin-bump
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # the merge base and the base branch tip
       - name: make install (bin/factory reads both pins)
+        # Report-only on main: with no binary, the report says it could not check.
+        continue-on-error: ${{ github.event_name == 'push' }}
         run: make install
       - name: make pin-bump
+        if: github.event_name == 'pull_request'
         env:
           PIN_BUMP_BASE: HEAD^1
           PIN_BUMP_HEAD: HEAD^2
         run: make pin-bump
+      - name: make pin-bump-report (report-only)
+        if: github.event_name == 'push'
+        env:
+          PIN_BUMP_BASE: ${{ github.event.before }}
+          PIN_BUMP_HEAD: ${{ github.sha }}
+        run: make pin-bump-report

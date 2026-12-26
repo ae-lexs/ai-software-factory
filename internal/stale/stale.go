@@ -7,6 +7,9 @@ package stale
 import (
 	"context"
 	"errors"
+	"fmt"
+	"regexp"
+	"strings"
 )
 
 // ErrStale is returned when main has a Go change the binary's commit lacks.
@@ -20,8 +23,47 @@ type Runner interface {
 	Output(ctx context.Context, dir, name string, args ...string) (string, error)
 }
 
-// Check compares the binary's commit with origin/main as clone has it.
-func Check(_ context.Context, _ Runner, _, _ string) error { return nil }
+const mainRef = "refs/remotes/origin/main"
 
-// FetchAndCheck is Check after a fetch of origin's main.
-func FetchAndCheck(_ context.Context, _ Runner, _, _ string) error { return nil }
+// commitRE is a full commit id: scripts/build-commit.sh writes one only for a
+// build with no uncommitted Go change.
+var commitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// goPaths are the paths scripts/pin-bump-check.sh counts as Go code, from the
+// top of the tree and in any case, as there.
+var goPaths = []string{":(top,icase)cmd", ":(top,icase)internal", ":(top,icase)go.mod", ":(top,icase)go.sum"}
+
+// Check compares commit, the one the binary was built from, with origin/main
+// as clone has it. The binary is stale when main has a commit under the Go
+// paths that isn't in commit's history. A commit that contains main passes,
+// on main or not: it isn't older.
+func Check(ctx context.Context, r Runner, clone, commit string) error {
+	unknown := func(format string, a ...any) error {
+		return fmt.Errorf("%w: %s; run make install in %s", ErrUnknown, fmt.Sprintf(format, a...), clone)
+	}
+	if !commitRE.MatchString(commit) {
+		return unknown("it was built from %q, not from a clean commit", commit)
+	}
+	for _, ref := range []string{mainRef, commit} {
+		if _, err := r.Output(ctx, clone, "git", "rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil {
+			return unknown("it was built from %s, and the clone has no commit %s", commit, ref)
+		}
+	}
+	out, err := r.Output(ctx, clone, "git", append([]string{"rev-list", "-1", commit + ".." + mainRef, "--"}, goPaths...)...)
+	if err != nil {
+		return unknown("%v", err)
+	}
+	if last := strings.TrimSpace(out); last != "" {
+		return fmt.Errorf("%w: it was built from %s, main's last Go change is %s; run make install in %s", ErrStale, commit, last, clone)
+	}
+	return nil
+}
+
+// FetchAndCheck is Check after a fetch of origin's main. A failed fetch names
+// no make install: a rebuild wouldn't help.
+func FetchAndCheck(ctx context.Context, r Runner, clone, commit string) error {
+	if _, err := r.Output(ctx, clone, "git", "fetch", "--quiet", "origin", "main"); err != nil {
+		return fmt.Errorf("%w: can't fetch origin main in %s: %w", ErrUnknown, clone, err)
+	}
+	return Check(ctx, r, clone, commit)
+}
