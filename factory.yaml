@@ -45,7 +45,7 @@ repos:
       pr_template: .github/pull_request_template.md   # D3: five headings; pr-body-check on RMP main
       issue_template: templates/ticket.md   # RMP has none; the factory's applies
       red_commit: allowed-on-branch     # Q3: squash-only keeps it off main
-      skills: [go]                      # #149: its own docs/standards/GO.md wins where it differs
+      skills: [go, terraform]           # #149, #80: its own docs/standards/GO.md and TERRAFORM.md win where they differ
   ae-lexs/ai-software-factory:
     merge: pull-request   # #105: main takes changes through pull requests; gate-check.sh stays execute's evidence (#123)
     gate: [install, test, lint, go, scan]   # scripts/gate-check.sh runs these on a clean worktree of the SHA (#71); install builds bin/factory first (#134)
@@ -176,4 +176,4 @@ run:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.35.4
+    version: 0.35.5
