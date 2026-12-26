@@ -258,6 +258,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-26 | §9: `scripts/train.sh` and `deploys.yaml` (factory#266). |
 | 2026-12-26 | §9: `make install` stamps the git commit; `preflight` and `factory run` refuse a binary older than `main`'s last Go change (#263). |
 | 2026-12-26 | §9: `scripts/merge-eligible.sh` counts review rounds across every pull request linked to the item (#256). |
 | 2026-12-26 | §9: `scripts/merge-eligible.sh` takes `--manifest` and counts review rounds against the attempt cap (#253). |

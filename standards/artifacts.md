@@ -99,3 +99,4 @@ id,repo,environment,commit,previous_commit,started,finished,outcome,items,window
 | 2026-11-29 | v0.1. Created (factory#21): eight types, schemas, `/factory-new`, the validator, the gate and the notes-repo hook, the one-off migration. |
 | 2026-11-29 | v0.2. Review fixes (factory#21): `FACTORY_PROMPTS` and `FACTORY_REPORTS` are validator roots; `advance` refuses an unknown stage and checks the manifest it writes; `/factory-new` passes the check's exit 2 through; `claimed_at` is a timestamp or null. |
 | 2026-12-05 | v0.3. The manifest's `closed_as`, `superseded_by` and an entry's `reopened`; the migration adds `closed_as: completed` (#64). |
+| 2026-12-26 | v0.4. Two types, `environment` and `baseline`; the deploy events file; the manifest's `live_check` (#266). |

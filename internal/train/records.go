@@ -41,6 +41,7 @@ type Declared struct {
 }
 
 var (
+	repoRE = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	envRE  = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 	pathRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]*$`)
 	shaRE  = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -59,10 +60,15 @@ func ReadDeclared(clone, repo string) (Declared, error) {
 	if err = yamlio.Decode(b, &f); err != nil {
 		return Declared{}, fmt.Errorf("%w: %s: %w", ErrRecords, p, err)
 	}
-	for _, d := range f.Deploys {
+	var found *Declared
+	for i, d := range f.Deploys {
 		if !strings.EqualFold(d.Repo, repo) {
 			continue
 		}
+		if found != nil {
+			return Declared{}, fmt.Errorf("%w: %s: deploys: %s has two entries", ErrRecords, p, repo)
+		}
+		found = &f.Deploys[i]
 		if !envRE.MatchString(d.Environment) || len(d.Paths) == 0 {
 			return Declared{}, fmt.Errorf("%w: %s: deploys: %s needs an environment and its paths", ErrRecords, p, d.Repo)
 		}
@@ -71,9 +77,11 @@ func ReadDeclared(clone, repo string) (Declared, error) {
 				return Declared{}, fmt.Errorf("%w: %s: deploys: %s: %q is not a path from the repo's top", ErrRecords, p, d.Repo, q)
 			}
 		}
-		return d, nil
 	}
-	return Declared{}, fmt.Errorf("%w: %s declares none for %s", ErrNoTrain, p, repo)
+	if found == nil {
+		return Declared{}, fmt.Errorf("%w: %s declares none for %s", ErrNoTrain, p, repo)
+	}
+	return *found, nil
 }
 
 // Window is the open window of an environment.
@@ -134,6 +142,11 @@ func ReadEnvironment(root, repo, env string) (Environment, error) {
 	if e.Type != "environment" || !strings.EqualFold(e.Project, repo) || e.Environment != env {
 		return bad("it is %q for %q %q, not the environment %s of %s", e.Type, e.Project, e.Environment, env, repo)
 	}
+	if n := e.NextWindow; n != nil {
+		if _, err := time.Parse(time.DateOnly, *n); err != nil {
+			return bad("next_window %q is not a date (YYYY-MM-DD), or null", *n)
+		}
+	}
 	if e.Events == "" {
 		return bad("it names no events file")
 	}
@@ -188,6 +201,10 @@ func ReadEvents(path, repo, env string) ([]Event, error) {
 		e.Started, err1 = time.Parse(time.RFC3339, c[5])
 		e.Finished, err2 = time.Parse(time.RFC3339, c[6])
 		switch {
+		case !repoRE.MatchString(e.Repo):
+			return bad("line %d: %q is not OWNER/REPO", line, e.Repo)
+		case !envRE.MatchString(e.Environment):
+			return bad("line %d: %q is not an environment", line, e.Environment)
 		case err1 != nil || err2 != nil || e.Finished.Before(e.Started):
 			return bad("line %d: started and finished are not two times in order", line)
 		case !shaRE.MatchString(e.Commit):
@@ -213,11 +230,6 @@ func LastSuccess(es []Event) (Event, bool) {
 	return last, found
 }
 
-// Git runs git in a clone.
-type Git interface {
-	Git(ctx context.Context, dir string, args ...string) (string, error)
-}
-
 // Commit is one commit not deployed.
 type Commit struct {
 	SHA, Subject string
@@ -227,63 +239,61 @@ type Commit struct {
 var refRE = regexp.MustCompile(`\(#([1-9][0-9]*)\)`)
 
 // itemsOf reads a squash commit's subject, "<title> (#item) (#pull request)":
-// the last number is the pull request's when there are several.
+// the last number is the pull request's, so a lone one names no item.
 func itemsOf(subject string) []string {
 	var ns []string
 	for _, m := range refRE.FindAllStringSubmatch(subject, -1) {
 		ns = append(ns, "#"+m[1])
 	}
-	if len(ns) > 1 {
-		ns = ns[:len(ns)-1]
-	}
-	return ns
+	return ns[:max(0, len(ns)-1)]
 }
 
 // NotDeployed lists the commits on origin/main, after from, that touch paths,
-// newest first. It fetches first; from must be on main.
-func NotDeployed(ctx context.Context, g Git, clone, from string, paths []string) ([]Commit, error) {
+// newest first. It fetches first; from must be on main, and so must every path:
+// one that main doesn't have (a typo, a folder since renamed) would hide commits.
+func NotDeployed(ctx context.Context, clone, from string, paths []string) ([]Commit, error) {
 	const tip = "refs/remotes/origin/main"
-	if _, err := g.Git(ctx, clone, "fetch", "--quiet", "origin", "+refs/heads/main:"+tip); err != nil {
+	if _, err := git(ctx, clone, "fetch", "--quiet", "origin", "+refs/heads/main:"+tip); err != nil {
 		return nil, fmt.Errorf("%w: can't fetch main in %s: %w", ErrRecords, clone, err)
 	}
-	if _, err := g.Git(ctx, clone, "merge-base", "--is-ancestor", from, tip); err != nil {
+	if _, err := git(ctx, clone, "merge-base", "--is-ancestor", from, tip); err != nil {
 		return nil, fmt.Errorf("%w: the last deployed commit %s is not on main in %s: %w", ErrRecords, from, clone, err)
 	}
 	args := []string{"log", "--format=%H%x09%s", from + ".." + tip, "--"}
 	for _, p := range paths {
+		if _, err := git(ctx, clone, "cat-file", "-e", tip+":"+strings.TrimSuffix(p, "/")); err != nil {
+			return nil, fmt.Errorf("%w: deploys.yaml names %s, which main doesn't have in %s: %w", ErrRecords, p, clone, err)
+		}
 		args = append(args, ":(top,literal)"+p)
 	}
-	out, err := g.Git(ctx, clone, args...)
+	out, err := git(ctx, clone, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%w: can't list the commits after %s: %w", ErrRecords, from, err)
 	}
 	var cs []Commit
-	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
-		if sha, subject, ok := strings.Cut(l, "\t"); ok {
-			cs = append(cs, Commit{sha, subject, itemsOf(subject)})
-		}
+	for l := range strings.Lines(out) {
+		sha, subject, _ := strings.Cut(strings.TrimSuffix(l, "\n"), "\t") // a subject can be empty
+		cs = append(cs, Commit{sha, subject, itemsOf(subject)})
 	}
 	return cs, nil
 }
 
 var numberRE = regexp.MustCompile(`^[1-9][0-9]*$`)
 
-// OwedChecks reads live_check in every manifest under root: the items that
-// owe one, and the manifests that can't be read, each with its reason.
+// OwedChecks reads live_check in every item's manifest under root: the items
+// that owe one, and those whose manifest is missing or can't be read, each with
+// its reason. An item is a folder, or a link, named by a number.
 func OwedChecks(root string) (owed, unread []string, err error) {
 	ents, err := os.ReadDir(root)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: the work root %s: %w", ErrRecords, root, err)
 	}
 	for _, e := range ents {
-		if !e.IsDir() || !numberRE.MatchString(e.Name()) {
+		if !numberRE.MatchString(e.Name()) {
 			continue
 		}
 		p := filepath.Join(root, e.Name(), "manifest.md")
 		b, err := os.ReadFile(p) //nolint:gosec // G304: a manifest under the configured work root
-		if errors.Is(err, os.ErrNotExist) {
-			continue // an item with no manifest yet
-		}
 		v, title := "", ""
 		if err == nil {
 			v, title, err = liveCheck(p, b)
@@ -312,9 +322,6 @@ func liveCheck(path string, b []byte) (v, title string, err error) {
 		case "title":
 			title = e.Value
 		case "live_check":
-			if e.Kind == yamlio.Null {
-				continue
-			}
 			if v = e.Value; e.Kind != yamlio.Scalar || (v != "owed" && v != "done") {
 				return "", "", fmt.Errorf("live_check is neither owed nor done")
 			}

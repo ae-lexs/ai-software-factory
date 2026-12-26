@@ -46,4 +46,5 @@ split, or execute when the ticket is already one to two days of work. The size c
 
 | Date | Change |
 |---|---|
+| 2026-12-26 | `live_check: owed` for a change that needs a check in a paid environment (#266). |
 | 2026-12-11 | Gate: the threat class is recorded in the manifest; `advance` refuses to close spec without it (Alexis, 2026-12-11, #177). |

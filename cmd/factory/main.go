@@ -366,7 +366,7 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
 			return config.Refused
 		}
-		return train.Run(ctx, args[1:], train.Opts{Clone: clone, Env: env, Git: train.Exec{}}, stdout, stderr)
+		return train.Run(ctx, args[1:], train.Opts{Clone: clone, Env: env}, stdout, stderr)
 	case "shell-prefix":
 		// No pin check: the child's environment has no FACTORY_CLONE, and
 		// this runs before every Bash and hook command of the child (#192).

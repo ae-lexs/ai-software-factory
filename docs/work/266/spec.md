@@ -33,3 +33,12 @@ Part 1 of [#24](https://github.com/ae-lexs/ai-software-factory/issues/24) (its D
 | The pilot's list equals a count by hand | `green-1.log`; again after the merge, on its real records |
 
 **Threat class:** mistakes. **Rollback:** revert the merge; nothing else reads these files.
+
+## Attempt 2 (review 1, F1 to F8)
+
+- **F1.** The pilot's paths are all that its `scripts/deploy.sh` reads: the compose file, `versions.env` and the scripts it runs too. A test names them.
+- **F2.** A declared path that `main` doesn't have, and a second entry for a repo, are refused.
+- **F3.** No `Git` interface: the package calls git itself.
+- **F4.** Refused: a blank `live_check`, an item folder with no manifest, an events row whose repo or environment isn't one, a `next_window` that isn't a date. A linked item folder and a commit with no subject are listed. Still not seen: an events row that names another real-looking repo or environment by mistake.
+- **F5.** A lone `(#N)` is the pull request's number, so the line says "no item".
+- **F6, F7, F8.** Tests for what no test held; the manifest template, `/factory-new` and the changelogs; the fetch has the limit every network call has.
