@@ -16,6 +16,8 @@ func reviewed(lines string) map[string]string {
 	a := eligible()
 	a[reviewAt] = "---\ntype: review\nwork_item: o/r#7\n" + lines + "\n---\n"
 	a[dirAt] = earlier
+	// The verdict alone is judged here: rounds past the budget are let through.
+	a[manifestAt] += override(3)
 	return a
 }
 

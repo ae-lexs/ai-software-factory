@@ -19,6 +19,10 @@ const (
 	compareAt = "repos/o/r/compare/main..." + sha
 	commitAt  = "repos/o/r/commits/" + sha
 	reviewAt  = "repos/o/r/contents/docs/work/7/review.md?ref=" + sha
+	roundsAt  = "repos/o/r/compare/main..." + sha + "?per_page=100"
+	historyAt = "repos/o/r/commits?sha=" + sha + "&path=docs/work/7/review.md&per_page=100"
+	// manifestAt is the manifest's key in the answers: it is read as a file.
+	manifestAt = "manifest.md"
 )
 
 // eligible is what GitHub answers for a pull request that may merge.
@@ -30,6 +34,10 @@ func eligible() map[string]string {
 		compareAt: `{"status":"ahead","ahead_by":3,"behind_by":0}`,
 		commitAt:  `{"sha":"` + sha + `","parents":[{"sha":"` + parent + `"}],"files":[{"filename":"docs/work/7/review-1.md","status":"added"},{"filename":"docs/work/7/review.md","status":"modified"}]}`,
 		reviewAt:  "---\ntype: review\nwork_item: o/r#7\nfindings: []\nattempt: 1\nverdict: pass\nsafety: []\n---\n",
+		roundsAt: `{"total_commits":3,"commits":[{"sha":"` + c1 + `"},{"sha":"` + parent + `"},{"sha":"` + sha + `"}],` +
+			`"files":[{"filename":"main.go","status":"modified"},{"filename":"docs/work/7/review-1.md","status":"added"},{"filename":"docs/work/7/review.md","status":"added"}]}`,
+		historyAt:  `[{"sha":"` + sha + `"},{"sha":"` + c1 + `"},{"sha":"` + c0 + `"}]`,
+		manifestAt: "---\nid: 7\nrepo: o/r\n---\n\n# Work item 7\n",
 	}
 }
 
@@ -41,7 +49,7 @@ type checks struct {
 
 func eval(answers map[string]string, c checks, args ...string) (int, string, string) {
 	if args == nil {
-		args = []string{"o/r#7", "9", sha}
+		args = []string{"--manifest", manifestAt, "o/r#7", "9", sha}
 	}
 	var out, errs bytes.Buffer
 	code := Run(args, Opts{
@@ -63,6 +71,13 @@ func eval(answers map[string]string, c checks, args ...string) (int, string, str
 			}
 			return c.out, "why", c.code, c.err
 		},
+		ReadFile: func(path string) ([]byte, error) {
+			if a, ok := answers[path]; ok && path == manifestAt {
+				return []byte(a), nil
+			}
+			return nil, errors.New("no such file " + path)
+		},
+		Budget: func() (int, error) { return 2, nil },
 	}, &out, &errs)
 	return code, out.String(), errs.String()
 }
@@ -158,7 +173,8 @@ func TestUnreadable(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{{}, {"o/r#7", "9"}, {"o/r", "9", sha}, {"o/r#7", "x", sha}, {"o/r#7", "9", "abc"}, {"o/r#7", "9", sha, "--force"}} {
+	m := []string{"--manifest", manifestAt}
+	for _, args := range [][]string{{}, {"o/r#7", "9", sha}, append(m, "o/r#7", "9"), append(m, "o/r", "9", sha), append(m, "o/r#7", "x", sha), append(m, "o/r#7", "9", "abc"), append(m, "o/r#7", "9", sha, "--force"), {"--manifest", "", "o/r#7", "9", sha}, {"o/r#7", "9", sha, "--manifest", manifestAt}, {"--manifests", manifestAt, "o/r#7", "9", sha}} {
 		if code, out, _ := eval(eligible(), checks{out: green}, args...); code != 2 || out != "" {
 			t.Errorf("%v: exit %d, %q", args, code, out)
 		}

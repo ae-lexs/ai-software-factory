@@ -8,7 +8,8 @@ import (
 )
 
 // #104: --agent-merge merges only when merge-eligible.sh says so, asked about
-// the item, its pull request and the head. No script is a refusal too.
+// the item's manifest (#253), the item, its pull request and the head. No
+// script is a refusal too.
 func TestMergeNeedsMergeEligible(t *testing.T) {
 	for name, c := range map[string]struct {
 		stub   string
@@ -19,7 +20,7 @@ func TestMergeNeedsMergeEligible(t *testing.T) {
 		"unreadable":   {"exit 2", false},
 		"a stale pin":  {"exit 3", false},
 		"not there":    {"", false},
-		"another head": {`[ "$*" = "o/r#7 9 $(cat "$0.head")" ]`, true},
+		"another head": {`[ "$*" = "--manifest $(cat "$0.manifest") o/r#7 9 $(cat "$0.head")" ]`, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, it, head, rec := fixture201(t)
@@ -34,6 +35,9 @@ func TestMergeNeedsMergeEligible(t *testing.T) {
 				t.Fatal(werr)
 			}
 			if werr := os.WriteFile(p+".head", []byte(nh), 0o600); werr != nil {
+				t.Fatal(werr)
+			}
+			if werr := os.WriteFile(p+".manifest", []byte(it.Path), 0o600); werr != nil {
 				t.Fatal(werr)
 			}
 			err = e.Merge(it, head, nh)

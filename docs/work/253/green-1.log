@@ -1,0 +1,20 @@
+# #253, green: the same cases on this branch's code (factory 0.35.6, on 2bfbdc5). 2026-12-26T04:40:23Z
+
+$ scripts/tests/merge-eligible.test.sh
+merge-eligible: 43 passed, 0 failed
+
+$ go test -v ./internal/mergeeligible; go test -v -run TestMergeNeedsMergeEligible ./internal/run   # top-level results
+--- PASS: TestEligible (0.00s)
+--- PASS: TestRefused (0.00s)
+--- PASS: TestUnreadable (0.00s)
+--- PASS: TestUsage (0.00s)
+--- PASS: TestPartialAnswerRefuses (0.00s)
+--- PASS: TestOtherRulesPass (0.00s)
+--- PASS: TestUnreadableOutranksRefused (0.00s)
+--- PASS: TestRoundsPastTheBudget (0.00s)
+--- PASS: TestRoundsUnreadable (0.00s)
+--- PASS: TestReviewVerdict (0.00s)
+--- PASS: TestLandingNeedsTheEarlierReview (0.00s)
+ok  	github.com/ae-lexs/ai-software-factory/internal/mergeeligible	0.017s
+--- PASS: TestMergeNeedsMergeEligible (0.27s)
+ok  	github.com/ae-lexs/ai-software-factory/internal/run	0.275s
