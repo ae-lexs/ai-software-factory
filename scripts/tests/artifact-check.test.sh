@@ -94,6 +94,36 @@ prose "${T}/prompts/phase-1.md" compiled-prompt "phase: factory-phase-1"
 prose "${T}/reports/phase-1.md" report "phase: Phase 1"
 check "a valid file of each type: 0"                 0 '0 violations' -- "${CHECK}" "${T}/work/1" "${T}/prompts" "${T}/reports"
 
+
+# 1b. The two types of a paid environment (#266). Each template, filled in, is
+# valid; a wrong or missing value isn't.
+environment() { # file window
+  mkdir -p "$(dirname "$1")"
+  sed -e 's|<owner/name>|acme/app|g; s|<environment>|dev|g; s|<the deploy events file, relative to this file>|../metrics/deploys.csv|' \
+    -e "s|^window: null .*|window: $2|" "${ROOT}/templates/environment.md" >"$1"
+}
+baseline() { # file commit
+  mkdir -p "$(dirname "$1")"
+  sed -e 's|<owner/name>|acme/app|g; s|<YYYY-MM-DD>|2000-01-01|g; s|<what the numbers stand for>|low-load|; s|<the load it was measured under>|4 ops/s|; s|<what read the numbers>|a query|' \
+    -e "s|<the deployed commit>|$2|" "${ROOT}/templates/baseline.md" >"$1"
+}
+W40=0123456789abcdef0123456789abcdef01234567
+OPEN="{id: 2000-01-01T00:00:00Z, owner: s-1, commit: ${W40}, started: 2000-01-01T00:00:00Z, deadline: 2000-01-01T03:00:00Z, riders: [{item: 1, data: two users}]}"
+environment "${T}/env/idle.md" null
+environment "${T}/env/open.md" "${OPEN}"
+baseline "${T}/env/base.md" a8cb861
+check "environment (idle, open window) and baseline: 0" 0 '3 checked, 0 skipped, 0 violations' -- "${CHECK}" "${T}/env"
+environment "${T}/envbad/nodeadline.md" "${OPEN/, deadline: 2000-01-01T03:00:00Z/}"
+check "environment: a window with no deadline: 1"     1 'nodeadline.md: window' -- "${CHECK}" "${T}/envbad/nodeadline.md"
+environment "${T}/envbad/absent.md" null; sed -i.b '/^window: null$/d' "${T}/envbad/absent.md"
+check "environment: no window key: 1"                 1 "'window' is a required property" -- "${CHECK}" "${T}/envbad/absent.md"
+baseline "${T}/envbad/commit.md" main
+check "baseline: a branch for a commit: 1"            1 'commit.md: commit' -- "${CHECK}" "${T}/envbad/commit.md"
+manifest "${T}/envbad/owed/manifest.md" "live_check: owed"
+check "manifest: live_check: owed is valid: 0"        0 -- "${CHECK}" "${T}/envbad/owed/manifest.md"
+manifest "${T}/envbad/maybe/manifest.md" "live_check: maybe"
+check "manifest: live_check: maybe: 1"                1 'live_check' -- "${CHECK}" "${T}/envbad/maybe/manifest.md"
+
 # 2-4. Manifest rules.
 manifest "${T}/bad/stray/manifest.md" "artifacts_note: stray"
 check "unknown key in a manifest: 1, names the key"  1 'artifacts_note' -- "${CHECK}" "${T}/bad/stray/manifest.md"

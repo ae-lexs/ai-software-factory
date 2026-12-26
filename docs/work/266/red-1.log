@@ -1,0 +1,46 @@
+# Red, #266: the tests on main (58244be), before the code.
+$ go test ./internal/train
+FAIL	github.com/ae-lexs/ai-software-factory/internal/train [build failed]
+FAIL
+# github.com/ae-lexs/ai-software-factory/internal/train [github.com/ae-lexs/ai-software-factory/internal/train.test]
+internal/train/train_test.go:41:14: undefined: Exec
+internal/train/train_test.go:95:9: undefined: Run
+internal/train/train_test.go:95:41: undefined: Opts
+internal/train/train_test.go:95:79: undefined: Exec
+internal/train/train_test.go:239:41: undefined: ErrNoTrain
+internal/train/train_test.go:240:76: undefined: ErrRecords
+internal/train/train_test.go:241:72: undefined: ErrRecords
+internal/train/train_test.go:242:96: undefined: ErrRecords
+internal/train/train_test.go:243:91: undefined: ErrRecords
+internal/train/train_test.go:244:91: undefined: ErrRecords
+internal/train/train_test.go:244:91: too many errors
+
+$ scripts/tests/artifact-check.test.sh
+FAIL environment (idle, open window) and baseline: 0 (want=0 got=0)
+FAIL environment: a window with no deadline: 1 (want=1 got=0)
+FAIL environment: no window key: 1 (want=1 got=0)
+FAIL baseline: a branch for a commit: 1 (want=1 got=0)
+FAIL manifest: live_check: owed is valid: 0 (want=0 got=1)
+artifact-check: 171 passed, 5 failed
+
+# Each behaviour removed in turn from the finished code, in its own copy: every one fails a test.
+red          no fetch: --- FAIL: TestPendingRefusals/a_failed_fetch
+red          no ancestor check: --- FAIL: TestPendingRefusals/a_commit_not_on_main
+red          every path counts: --- FAIL: TestPendingLists
+red          the last row, not the last finished: --- FAIL: TestPendingStartsAtTheLastSuccess
+red          any repo: --- FAIL: TestPendingStartsAtTheLastSuccess
+red          any environment: --- FAIL: TestPendingStartsAtTheLastSuccess
+red          a failed deploy counts: --- FAIL: TestPendingRefusals/only_a_failed_deploy
+red          any outcome: --- FAIL: TestPendingRefusals/an_unknown_outcome
+red          the pull request counts as an item: --- FAIL: TestPendingLists
+red          half a window: --- FAIL: TestPendingRefusals/half_a_window
+red          another environment's manifest: --- FAIL: TestPendingRefusals/another_environment's_manifest
+red          a short commit: --- FAIL: TestPendingRefusals/a_short_commit
+red          no event is an empty list: --- FAIL: TestPendingRefusals/only_a_failed_deploy
+red          an unread manifest is skipped: --- FAIL: TestPendingAnUnreadableManifestMayOweACheck/not_YAML
+red          any live_check value: --- FAIL: TestPendingAnUnreadableManifestMayOweACheck/a_wrong_value
+red          done is owed: --- FAIL: TestPendingLists
+red          a refusal exits 0: --- FAIL: TestPendingAnUnreadableManifestMayOweACheck/not_YAML
+red          a path outside the repo: --- FAIL: TestReadDeclared/a_path_outside
+red          any header: --- FAIL: TestPendingRefusals/another_header
+red          no window key is fine: --- FAIL: TestPendingRefusals/no_window_key
