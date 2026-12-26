@@ -98,6 +98,7 @@ func (Exec) Output(ctx context.Context, dir, name string, args ...string) (strin
 type Opts struct {
 	Clone  string     // the factory clone (FACTORY_CLONE, set by scripts/preflight.sh)
 	Own    string     // this binary's version
+	Commit string     // the commit this binary was built from (make install)
 	Env    config.Env // the process environment
 	Runner Runner
 }

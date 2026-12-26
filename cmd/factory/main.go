@@ -53,6 +53,10 @@ import (
 // the pin it read from factory.yaml with `factory pin` (ADR-001 D5).
 var version = "dev"
 
+// commit is the git commit it was built from, stamped the same way
+// (scripts/build-commit.sh; factory#263).
+var commit = ""
+
 const usage = `usage: factory version | factory pin FACTORY_YAML | factory config <subcommand> | factory session-check ...
        factory hook session-tmpdir|delete-guard|clock | factory preflight | factory manifest get ...
        factory run-attempt ... | factory iteration ... | factory review-folder ... | factory queue ...

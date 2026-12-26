@@ -123,7 +123,7 @@ func TestRunRefusesAMissingDenyFile(t *testing.T) {
 		var out, errb bytes.Buffer
 		launched := false
 		code := Main([]string{"--phase", "Fixture", "--minutes", "5", "o/r"},
-			CmdOpts{Clone: root, Env: env215{"FACTORY_CONFIG": cfg}, NewEnv: func(e *Exec) Env { launched = true; return e }}, &out, &errb)
+			CmdOpts{Clone: root, Fresh: fresh, Env: env215{"FACTORY_CONFIG": cfg}, NewEnv: func(e *Exec) Env { launched = true; return e }}, &out, &errb)
 		if code != Refused || !strings.Contains(errb.String(), deny) || !strings.Contains(errb.String(), "PUBLIC_ARTIFACT_DENY_FILE") {
 			t.Fatalf("deny %s: want exit %d naming the key and the path, got %d: %s", deny, Refused, code, errb.String())
 		}
@@ -227,7 +227,7 @@ func TestRunRefusesAnUnreadableDenyFile(t *testing.T) {
 	}
 	var out, errb bytes.Buffer
 	code := Main([]string{"--phase", "Fixture", "--minutes", "5", "o/r"},
-		CmdOpts{Clone: root, Env: env215{"FACTORY_CONFIG": cfg}, NewEnv: func(e *Exec) Env { t.Fatal("the loop started"); return e }}, &out, &errb)
+		CmdOpts{Clone: root, Fresh: fresh, Env: env215{"FACTORY_CONFIG": cfg}, NewEnv: func(e *Exec) Env { t.Fatal("the loop started"); return e }}, &out, &errb)
 	if code != Refused || !strings.Contains(errb.String(), deny) {
 		t.Fatalf("want exit %d naming %s, got %d: %s", Refused, deny, code, errb.String())
 	}

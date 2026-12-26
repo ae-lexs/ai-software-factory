@@ -234,7 +234,10 @@ type CmdOpts struct {
 	Clone   string
 	Env     config.Env
 	Tracker queue.Tracker // nil: the real tracker
-	NewEnv  func(e *Exec) Env
+	// Fresh refuses a binary older than main's last Go change (factory#263);
+	// nil is a refusal.
+	Fresh  func() error
+	NewEnv func(e *Exec) Env
 }
 
 // Main is `factory run ARGS`.
