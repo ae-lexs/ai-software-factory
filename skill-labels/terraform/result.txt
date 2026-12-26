@@ -1,7 +1,7 @@
 # written by factory skill-eval run; never by hand
-fingerprint 634c33a5e1fdf1cfac925250f7ebb917755ca42043d3c5a3b3c486cdad61dc31
+fingerprint 97d3d8ffae8ea0db2676c1d709518dc1f1d14417434aa15af6aa8412af3513e9
 agent claude -p --model claude-opus-5-6 --tools  --safe-mode --no-session-persistence --strict-mcp-config
-time 2026-12-26T03:13:17Z
+time 2026-12-26T03:46:57Z
 recall 1.0000 false-flags 0
 without recall 0.9667 false-flags 2
 the skill adds: catch rate +0.0333, false flags -2
