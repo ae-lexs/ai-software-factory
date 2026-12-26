@@ -27,7 +27,6 @@ func three() map[string]string {
 // factory#253: a review round past retry_budget (2) needs Alexis's override
 // line, however the round is counted.
 func TestRoundsPastTheBudget(t *testing.T) {
-	two := func() map[string]string { return eligible() }
 	alone := func(keep string) func() map[string]string {
 		return func() map[string]string {
 			a, e := three(), eligible()
@@ -46,7 +45,7 @@ func TestRoundsPastTheBudget(t *testing.T) {
 		code    int
 		why     string
 	}{
-		"two rounds":                        {two, "", 0, ""},
+		"two rounds":                        {eligible, "", 0, ""},
 		"three rounds, no override":         {three, "", 1, "3 review rounds"},
 		"three rounds, the override":        {three, override(3), 0, ""},
 		"an override for attempt 2 only":    {three, override(2), 1, "execute attempt 3"},
