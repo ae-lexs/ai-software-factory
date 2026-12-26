@@ -37,8 +37,8 @@ repo collision; run git -C "${r}" checkout -q main
 printf '// first\n' >>"${r}/cmd/factory/main.go"; yaml 0.2.0 >"${r}/factory.yaml"; commit "${r}" first
 printf '// second\n' >>"${r}/internal/x/x.go"; commit "${r}" second
 report "${r}" 'main^' main; expect "a second merge with the same pin" 1 'base 0.2.0, head 0.2.0'
-grep -q '^::error title=pin-bump::.*base 0.2.0, head 0.2.0' "${T}/out" && ok || bad "the annotation names both pins: $(cat "${T}/out")"
-grep -q 'internal/x/x.go' "${T}/sum" && ok || bad "the summary lists the changed Go file: $(cat "${T}/sum")"
+if grep -q '^::error title=pin-bump::.*base 0.2.0, head 0.2.0' "${T}/out"; then ok; else bad "the annotation names both pins: $(cat "${T}/out")"; fi
+if grep -q 'internal/x/x.go' "${T}/sum"; then ok; else bad "the summary lists the changed Go file: $(cat "${T}/sum")"; fi
 report "${r}" 'main~2' 'main^'; expect "the first merge, bumped" 0 'pin bumped 0.1.0 -> 0.2.0'
 printf 'x\n' >>"${r}/README.md"; commit "${r}" docs
 report "${r}" 'main^' main; expect "a merge with no Go change" 0 'no Go change'
@@ -51,10 +51,10 @@ if [[ ${rc} -eq 0 ]] && grep -q 'no Go change' "${T}/out"; then ok; else bad "no
 # CI runs it on a push to main, and the failing check on pull requests.
 CI="${HERE}/../.github/workflows/ci.yaml"
 job="$(awk '/^  pin-bump:/{on=1;print;next} on&&/^  [a-z]/{exit} on' "${CI}")"
-grep -q 'run: make pin-bump-report$' <<<"${job}" && ok || bad "ci.yaml: the pin-bump job runs make pin-bump-report"
-grep -q 'run: make pin-bump$' <<<"${job}" && ok || bad "ci.yaml: the pin-bump job still runs make pin-bump"
-grep -q '^    if:' <<<"${job}" && bad "ci.yaml: the pin-bump job still skips pushes" || ok
-[[ "$(grep -A1 'run: make pin-bump$' <<<"${job}"; grep -B8 'run: make pin-bump$' <<<"${job}")" == *"if: github.event_name == 'pull_request'"* ]] && ok || bad "ci.yaml: make pin-bump is for pull requests"
+if grep -q 'run: make pin-bump-report$' <<<"${job}"; then ok; else bad "ci.yaml: the pin-bump job runs make pin-bump-report"; fi
+if grep -q 'run: make pin-bump$' <<<"${job}"; then ok; else bad "ci.yaml: the pin-bump job still runs make pin-bump"; fi
+if grep -q '^    if:' <<<"${job}"; then bad "ci.yaml: the pin-bump job still skips pushes"; else ok; fi
+if [[ "$(grep -A1 'run: make pin-bump$' <<<"${job}"; grep -B8 'run: make pin-bump$' <<<"${job}")" == *"if: github.event_name == 'pull_request'"* ]]; then ok; else bad "ci.yaml: make pin-bump is for pull requests"; fi
 
 echo "pin-bump-report: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -38,20 +38,17 @@ var goPaths = []string{":(top,icase)cmd", ":(top,icase)internal", ":(top,icase)g
 // paths that isn't in commit's history. A commit that contains main passes,
 // on main or not: it isn't older.
 func Check(ctx context.Context, r Runner, clone, commit string) error {
-	unknown := func(format string, a ...any) error {
-		return fmt.Errorf("%w: %s; run make install in %s", ErrUnknown, fmt.Sprintf(format, a...), clone)
-	}
-	if !commitRE.MatchString(commit) {
-		return unknown("it was built from %q, not from a clean commit", commit)
+	if err := checkStamp(clone, commit); err != nil {
+		return err
 	}
 	for _, ref := range []string{mainRef, commit} {
 		if _, err := r.Output(ctx, clone, "git", "rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil {
-			return unknown("it was built from %s, and the clone has no commit %s", commit, ref)
+			return unknown(clone, "it was built from %s, and the clone has no commit %s", commit, ref)
 		}
 	}
 	out, err := r.Output(ctx, clone, "git", append([]string{"rev-list", "-1", commit + ".." + mainRef, "--"}, goPaths...)...)
 	if err != nil {
-		return unknown("%v", err)
+		return unknown(clone, "%w", err)
 	}
 	if last := strings.TrimSpace(out); last != "" {
 		return fmt.Errorf("%w: it was built from %s, main's last Go change is %s; run make install in %s", ErrStale, commit, last, clone)
@@ -59,9 +56,24 @@ func Check(ctx context.Context, r Runner, clone, commit string) error {
 	return nil
 }
 
+func unknown(clone, format string, a ...any) error {
+	return fmt.Errorf("%w: %w; run make install in %s", ErrUnknown, fmt.Errorf(format, a...), clone)
+}
+
+// checkStamp refuses a stamp that names no single commit; it needs no git.
+func checkStamp(clone, commit string) error {
+	if !commitRE.MatchString(commit) {
+		return unknown(clone, "it was built from %q, not from a clean commit", commit)
+	}
+	return nil
+}
+
 // FetchAndCheck is Check after a fetch of origin's main. A failed fetch names
 // no make install: a rebuild wouldn't help.
 func FetchAndCheck(ctx context.Context, r Runner, clone, commit string) error {
+	if err := checkStamp(clone, commit); err != nil {
+		return err
+	}
 	if _, err := r.Output(ctx, clone, "git", "fetch", "--quiet", "origin", "main"); err != nil {
 		return fmt.Errorf("%w: can't fetch origin main in %s: %w", ErrUnknown, clone, err)
 	}

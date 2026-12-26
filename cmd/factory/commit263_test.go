@@ -18,16 +18,23 @@ func TestCommitStamp(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(clone, "factory.yaml"), []byte("tooling:\n  factory:\n    version: 0.9.0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	version, commit = "0.8.0", strings.Repeat("a", 40)
-	var out, errb bytes.Buffer
-	if code := run(context.Background(), []string{"commit"}, mapEnv{"FACTORY_CLONE": clone}, nil, &out, &errb); code != 0 || out.String() != commit+"\n" {
-		t.Errorf("commit: exit %d, stdout %q, stderr %q", code, out.String(), errb.String())
-	}
-	version, commit = "0.9.0", ""
-	out.Reset()
-	errb.Reset()
-	code := run(context.Background(), []string{"run", "--phase", "1", "--dry-run", "o/r"}, mapEnv{"FACTORY_CLONE": clone}, nil, &out, &errb)
-	if code != 3 || !strings.Contains(errb.String(), "make install in "+clone) {
-		t.Errorf("run with an unstamped binary: exit %d, stderr %q", code, errb.String())
+	sha := strings.Repeat("a", 40)
+	for _, c := range []struct {
+		name, version, commit string
+		args                  []string
+		code                  int
+		out, err              string
+	}{
+		{name: "commit prints the stamp, whatever the pin", version: "0.8.0", commit: sha, args: []string{"commit"}, out: sha + "\n"},
+		{name: "run refuses an unstamped binary", version: "0.9.0", args: []string{"run", "--phase", "1", "--dry-run", "o/r"}, code: 3, err: "make install in " + clone},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			version, commit = c.version, c.commit
+			var out, errb bytes.Buffer
+			code := run(context.Background(), c.args, mapEnv{"FACTORY_CLONE": clone}, nil, &out, &errb)
+			if code != c.code || out.String() != c.out || !strings.Contains(errb.String(), c.err) {
+				t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errb.String())
+			}
+		})
 	}
 }
