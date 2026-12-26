@@ -43,6 +43,10 @@ const (
 	gitFetch   = "git fetch --quiet origin main"
 	gitMain    = "git rev-parse --verify --quiet refs/heads/main^{commit}"
 	gitOrigin  = "git rev-parse --verify --quiet refs/remotes/origin/main^{commit}"
+	built      = "1111111111111111111111111111111111111111"
+	lastGo     = "2222222222222222222222222222222222222222"
+	gitBuilt   = "git rev-parse --verify --quiet " + built + "^{commit}"
+	gitStale   = "git rev-list -1 " + built + "..refs/remotes/origin/main -- :(top,icase)cmd :(top,icase)internal :(top,icase)go.mod :(top,icase)go.sum"
 	sessionID  = "s-1"
 	agentLogin = "bot-account"
 )
@@ -54,6 +58,7 @@ type setup struct {
 	env                        mapEnv
 	run                        *fakeRunner
 	own                        string
+	commit                     string
 }
 
 func newSetup(t *testing.T) *setup {
@@ -61,7 +66,7 @@ func newSetup(t *testing.T) *setup {
 	d := t.TempDir()
 	s := &setup{
 		clone: filepath.Join(d, "clone"), root: filepath.Join(d, "work"),
-		deny: filepath.Join(d, "deny.txt"), cfgPath: filepath.Join(d, "config"), own: "0.9.0",
+		deny: filepath.Join(d, "deny.txt"), cfgPath: filepath.Join(d, "config"), own: "0.9.0", commit: built,
 	}
 	for _, p := range []string{s.clone, filepath.Join(s.root, "7"), filepath.Join(s.root, "8")} {
 		if err := os.MkdirAll(p, 0o750); err != nil {
@@ -81,6 +86,7 @@ func newSetup(t *testing.T) *setup {
 	s.run = &fakeRunner{out: map[string]string{
 		ghUser: agentLogin + "\n", gitBranch: "main\n", gitStatus: "", gitFetch: "",
 		gitMain: "abc123\n", gitOrigin: "abc123\n",
+		gitBuilt: built + "\n", gitStale: "",
 	}, fail: map[string]bool{}}
 	return s
 }
@@ -108,7 +114,7 @@ func (s *setup) run1(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	s.writeConfig(t)
 	var o, e bytes.Buffer
-	code := Run(context.Background(), args, Opts{Clone: s.clone, Own: s.own, Env: s.env, Runner: s.run}, &o, &e)
+	code := Run(context.Background(), args, Opts{Clone: s.clone, Own: s.own, Commit: s.commit, Env: s.env, Runner: s.run}, &o, &e)
 	return code, o.String(), e.String()
 }
 
@@ -190,6 +196,12 @@ func TestPreflight(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, code: NotReady, err: "can't read"},
+		// 4, second half: the commit, with the pin matching (factory#263)
+		{name: "4 main has a later Go change: both commits named", change: func(_ *testing.T, s *setup) { s.run.out[gitStale] = lastGo + "\n" }, code: NotReady, err: "built from " + built + ", main's last Go change is " + lastGo},
+		{name: "4 a binary with no commit", change: func(_ *testing.T, s *setup) { s.commit = "" }, code: NotReady, err: "run make install in "},
+		{name: "4 a binary built with uncommitted Go changes", change: func(_ *testing.T, s *setup) { s.commit = built + "-dirty" }, code: NotReady, err: built + "-dirty"},
+		{name: "4 the clone lacks the binary's commit", change: func(_ *testing.T, s *setup) { s.run.fail[gitBuilt] = true }, code: NotReady, err: built},
+		{name: "4 the pin and the commit both fail, the pin is named", change: func(_ *testing.T, s *setup) { s.own, s.commit = "0.8.0", "" }, code: NotReady, err: "this binary is 0.8.0"},
 		// order: the first failing check is the one reported
 		{name: "order: account and dirty tree both fail, the account is named", change: func(_ *testing.T, s *setup) {
 			s.run.out[ghUser] = "ae-lexs\n"
@@ -237,7 +249,7 @@ func TestCheckWrapsErrNotReady(t *testing.T) {
 	s := newSetup(t)
 	s.run.out[ghUser] = "ae-lexs\n"
 	s.writeConfig(t)
-	err := Check(context.Background(), Opts{Clone: s.clone, Own: s.own, Env: s.env, Runner: s.run})
+	err := Check(context.Background(), Opts{Clone: s.clone, Own: s.own, Commit: s.commit, Env: s.env, Runner: s.run})
 	if !errors.Is(err, ErrNotReady) {
 		t.Fatalf("err %v, want ErrNotReady", err)
 	}

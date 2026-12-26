@@ -25,6 +25,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/config"
 	"github.com/ae-lexs/ai-software-factory/internal/netcall"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
+	"github.com/ae-lexs/ai-software-factory/internal/stale"
 )
 
 // Exit codes: 0 ready, 2 usage, 3 not ready.
@@ -51,7 +52,11 @@ The checks, in order; the first that fails is reported:
   3. the clone is on main, its tree is clean (git status --porcelain prints
      nothing), and after git fetch origin main, main is origin/main;
   4. bin/factory's version is the clone's pin (factory.yaml
-     tooling.factory.version); else "run make install in <clone>";
+     tooling.factory.version), and the commit it was built from (factory
+     commit) contains main's last change under cmd/, internal/, go.mod or
+     go.sum (#263); else "run make install in <clone>", naming both versions
+     or both commits. A binary with no commit, one built with uncommitted Go
+     changes and one whose commit the clone lacks are not ready;
   5. PUBLIC_ARTIFACT_DENY_FILE names a readable regular file (symlinks followed);
   6. this session (FACTORY_SESSION_ID, else CLAUDE_CODE_SESSION_ID) holds no
      claim: no <work root>/*/manifest.md under the config's FACTORY_REPOS has
@@ -98,6 +103,7 @@ func (Exec) Output(ctx context.Context, dir, name string, args ...string) (strin
 type Opts struct {
 	Clone  string     // the factory clone (FACTORY_CLONE, set by scripts/preflight.sh)
 	Own    string     // this binary's version
+	Commit string     // the commit this binary was built from (make install)
 	Env    config.Env // the process environment
 	Runner Runner
 }
@@ -123,6 +129,10 @@ func Check(ctx context.Context, o Opts) error {
 		return err
 	}
 	if err := pin.Check(ctx, o.Clone, o.Own); err != nil {
+		return notReady("%v", err)
+	}
+	// The pin can match on an older build (#259); checkMain has just fetched.
+	if err := stale.Check(ctx, o.Runner, o.Clone, o.Commit); err != nil {
 		return notReady("%v", err)
 	}
 	if err := CheckDenyFile(cfg); err != nil {

@@ -1,0 +1,65 @@
+# Red, #263: the tests against inert stubs, on the parent of the fix (5098893 plus the tests).
+## go
+--- FAIL: TestStaleBinaryIsRefusedNamingBothCommits (0.67s)
+    --- FAIL: TestStaleBinaryIsRefusedNamingBothCommits/cmd/factory/main.go (0.10s)
+    --- FAIL: TestStaleBinaryIsRefusedNamingBothCommits/internal/x/x.go (0.10s)
+    --- FAIL: TestStaleBinaryIsRefusedNamingBothCommits/internal/new/n.go (0.12s)
+    --- FAIL: TestStaleBinaryIsRefusedNamingBothCommits/go.mod (0.13s)
+    --- FAIL: TestStaleBinaryIsRefusedNamingBothCommits/go.sum (0.07s)
+    --- FAIL: TestStaleBinaryIsRefusedNamingBothCommits/Internal/x/y.go (0.07s)
+    --- FAIL: TestStaleBinaryIsRefusedNamingBothCommits/GO.SUM (0.07s)
+--- FAIL: TestBranchBehindMainIsStale (0.08s)
+--- FAIL: TestUnknownIsRefused (0.03s)
+    --- FAIL: TestUnknownIsRefused/a_ref (0.00s)
+    --- FAIL: TestUnknownIsRefused/an_option (0.00s)
+    --- FAIL: TestUnknownIsRefused/uncommitted_Go_changes (0.00s)
+    --- FAIL: TestUnknownIsRefused/a_short_id (0.00s)
+    --- FAIL: TestUnknownIsRefused/a_commit_the_clone_lacks (0.00s)
+    --- FAIL: TestUnknownIsRefused/no_stamp (0.00s)
+    --- FAIL: TestUnknownIsRefused/outside_git (0.00s)
+    --- FAIL: TestUnknownIsRefused/git_fetch_fails (0.00s)
+    --- FAIL: TestUnknownIsRefused/git_rev-parse_fails (0.00s)
+    --- FAIL: TestUnknownIsRefused/git_rev-list_fails (0.00s)
+    --- FAIL: TestUnknownIsRefused/no_origin/main (0.00s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/stale	1.529s
+--- FAIL: TestPreflight (0.13s)
+    --- FAIL: TestPreflight/4_main_has_a_later_Go_change:_both_commits_named (0.00s)
+    --- FAIL: TestPreflight/4_a_binary_with_no_commit (0.01s)
+    --- FAIL: TestPreflight/4_a_binary_built_with_uncommitted_Go_changes (0.02s)
+    --- FAIL: TestPreflight/4_the_clone_lacks_the_binary's_commit (0.00s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/preflight	0.150s
+--- FAIL: TestRunRefusesAStaleBinary (0.00s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	19.089s
+--- FAIL: TestCommitStamp (0.00s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/cmd/factory	0.011s
+FAIL
+## bc
+FAIL a clean tree: the commit (got unknown, want 927191b637862c53bb6faa9a35d7f909be621c41)
+FAIL run from another folder: the script's own clone (got unknown, want 927191b637862c53bb6faa9a35d7f909be621c41)
+FAIL a change outside the Go paths: the commit (got unknown, want 927191b637862c53bb6faa9a35d7f909be621c41)
+FAIL an uncommitted Go change: -dirty (got unknown, want 927191b637862c53bb6faa9a35d7f909be621c41-dirty)
+FAIL a staged Go change: -dirty (got unknown, want 927191b637862c53bb6faa9a35d7f909be621c41-dirty)
+FAIL an untracked Go file: -dirty (got unknown, want 927191b637862c53bb6faa9a35d7f909be621c41-dirty)
+FAIL an untracked Go file, showUntrackedFiles=no: -dirty (got unknown, want 927191b637862c53bb6faa9a35d7f909be621c41-dirty)
+FAIL go.mod changed: -dirty (got unknown, want 927191b637862c53bb6faa9a35d7f909be621c41-dirty)
+FAIL GIT_DIR at another repo: still this clone's commit (got unknown, want 927191b637862c53bb6faa9a35d7f909be621c41)
+FAIL a worktree: its own commit (got unknown, want 63f85f7b4d3b71271dc33f7dc2e545f6a2cf9f0f)
+FAIL bin/factory commit prints a commit (got '') (got 1, want 0)
+build-commit: 3 passed, 11 failed
+## pb
+FAIL a second merge with the same pin: rc=0, annotations=0 (want 1), summary: ; out: 
+FAIL the annotation names both pins: 
+FAIL the summary lists the changed Go file: 
+FAIL the first merge, bumped: rc=0, annotations=0 (want 0), summary: ; out: 
+FAIL a merge with no Go change: rc=0, annotations=0 (want 0), summary: ; out: 
+FAIL no old tip (a new branch): rc=0, annotations=0 (want 1), summary: ; out: 
+FAIL an empty base: rc=0, annotations=0 (want 1), summary: ; out: 
+FAIL no GITHUB_STEP_SUMMARY: rc=0: 
+FAIL ci.yaml: the pin-bump job runs make pin-bump-report
+FAIL ci.yaml: the pin-bump job still skips pushes
+FAIL ci.yaml: make pin-bump is for pull requests
+pin-bump-report: 1 passed, 11 failed

@@ -21,6 +21,8 @@ tmp_dir T
 trap 'rm -rf "${T}"' EXIT
 unset FACTORY_CLONE FACTORY_SESSION_ID CLAUDE_CODE_SESSION_ID GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_PREFIX
 [[ -x "${HERE}/bin/factory" ]] || { echo "FAIL: no ${HERE}/bin/factory; run make install" >&2; exit 1; }
+BUILT="$("${HERE}/bin/factory" commit 2>/dev/null)"
+[[ "${BUILT}" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL: ${HERE}/bin/factory was built from '${BUILT}', which factory run refuses (#263); commit the Go changes, then make install" >&2; exit 1; }
 REAL_GIT="$(command -v git)" || exit 1
 export REAL_GIT GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid
@@ -41,6 +43,10 @@ fixture() { # NAME
   for d in scripts schemas templates stages skills standards factory.yaml; do cp -R "${HERE}/${d}" "${C}/${d}" || die "copy ${d}"; done
   cp "${HERE}/bin/factory" "${C}/bin/factory" || die binary
   { git init -q -b main "${C}" && git -C "${C}" add factory.yaml && git -C "${C}" commit -q -m clone; } || die clone
+  # factory run compares the binary's commit with the clone's origin/main (#263):
+  # an origin whose main is that commit.
+  { git init -q --bare "${F}/clone-origin.git" && git -C "${C}" remote add origin "${F}/clone-origin.git" && git -C "${C}" fetch -q "${HERE}" HEAD \
+    && git -C "${C}" push -q origin "${BUILT}:refs/heads/main"; } || die "the clone's origin at ${BUILT}"
   { git init -q --bare -b main "${F}/origin.git" && git init -q -b main "${F}/repo" && git -C "${F}/repo" remote add origin "${F}/origin.git"; } || die repo
   echo a >"${F}/repo/a.txt"
   { mkdir "${F}/repo/t" && echo 'package t' >"${F}/repo/t/a_test.go" && echo 'package t' >"${F}/repo/t/é_test.go"; } || die tests
