@@ -21,6 +21,8 @@ const (
 	reviewAt  = "repos/o/r/contents/docs/work/7/review.md?ref=" + sha
 	roundsAt  = "repos/o/r/compare/main..." + sha + "?per_page=100"
 	historyAt = "repos/o/r/commits?sha=" + sha + "&path=docs/work/7/review.md&per_page=100"
+	// The pull requests linked to the item.
+	timelineAt = "repos/o/r/issues/7/timeline?per_page=100&page=1"
 	// manifestAt is the manifest's key in the answers: it is read as a file.
 	manifestAt = "manifest.md"
 )
@@ -38,6 +40,7 @@ func eligible() map[string]string {
 			`"files":[{"filename":"main.go","status":"modified"},{"filename":"docs/work/7/review-1.md","status":"added"},{"filename":"docs/work/7/review.md","status":"added"}]}`,
 		historyAt:  `[{"sha":"` + sha + `"},{"sha":"` + c1 + `"},{"sha":"` + c0 + `"}]`,
 		dirAt:      `[{"name":"review-1.md","type":"file"},{"name":"review.md","type":"file"},{"name":"spec.md","type":"file"}]`,
+		timelineAt: `[{"event":"labeled"},` + linked(9, "null") + `]`,
 		manifestAt: "---\nid: 7\nrepo: o/r\n---\n\n# Work item 7\n",
 	}
 }
