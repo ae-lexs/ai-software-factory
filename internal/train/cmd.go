@@ -24,7 +24,7 @@ environment (factory#24).
 
 Usage: scripts/train.sh pending OWNER/REPO
        scripts/train.sh open OWNER/REPO --rider N=DATA [--rider N=DATA ...]
-       scripts/train.sh status | record | close OWNER/REPO
+       scripts/train.sh status | record | close | repair OWNER/REPO
        scripts/train.sh join OWNER/REPO N=DATA
        (the timer: tick OWNER/REPO --window ID)
 
@@ -53,6 +53,17 @@ join      adds a rider to the open window.
 record    adds what is live and carries the window's label to its record, and
           names it. Anything else live is named, not added, and is exit 3.
 close     tears down now, with the same checks as the timer.
+repair    for when a command says that the manifest's window, its copy
+          (window.yaml) or the note of a deploy (deploying.json) can't be read,
+          is missing, or isn't the open window. It makes the three agree and
+          destroys nothing: no deploy, no teardown, no process stopped, no timer
+          removed. The timer says which window is open. The window comes from the
+          copy, else from the manifest, else from the timer and from what is live
+          with the window's label; then its owner and riders are lost. When
+          nothing shows a window and nothing is there, the record says none is
+          open. It keeps each file it replaces in the environment's own folder,
+          as NAME.damaged-TIME. What it can't know, it refuses, and it says what
+          to do by hand.
 tick      what the timer runs, every 5 minutes, and at the next wake when the
           Mac was asleep. It is armed with one window's id and stops when that
           isn't the open window. Before the deadline, limit_minutes after the
@@ -131,7 +142,7 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) int {
 	riders, armed, ok := parse(args)
 	if !ok {
-		fmt.Fprintln(stderr, "train: usage: scripts/train.sh pending|status|record|close OWNER/REPO, open OWNER/REPO --rider N=DATA ..., join OWNER/REPO N=DATA (--help)")
+		fmt.Fprintln(stderr, "train: usage: scripts/train.sh pending|status|record|close|repair OWNER/REPO, open OWNER/REPO --rider N=DATA ..., join OWNER/REPO N=DATA (--help)")
 		return config.Usage
 	}
 	repo, err := locate(args[1], o.Env)
@@ -141,7 +152,7 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 	}
 	if err == nil {
 		if args[0] == "pending" {
-			return pending(ctx, repo, d, stdout, stderr)
+			return pending(ctx, repo, d, o.Env, stdout, stderr)
 		}
 		err = window(ctx, args[0], armed, repo, d, riders, o, stdout)
 	}
@@ -175,7 +186,7 @@ func parseRiders(args []string) ([]Rider, bool) {
 	}
 	var words []string
 	switch rest := args[2:]; args[0] {
-	case "pending", "status", "record", "close":
+	case "pending", "status", "record", "close", "repair":
 		return nil, len(rest) == 0
 	case "join":
 		if len(rest) != 1 {
@@ -238,6 +249,15 @@ func window(ctx context.Context, name, armed string, repo config.Repo, d Declare
 // locked runs one command that changes something, the lock held. armed is the
 // window the timer was armed for, and empty for a command by hand.
 func (k *desk) locked(ctx context.Context, name, armed string, riders []Rider) error {
+	if name == "repair" || name == "record" || name == "close" {
+		// The window's own declaration, not what the clone has by now.
+		if d, derr := ReadDeclared(k.dir, k.repo.Name); derr == nil {
+			k.d = d
+		}
+	}
+	if name == "repair" {
+		return k.repair(ctx)
+	}
 	e, err := k.read()
 	if err != nil {
 		return err
@@ -248,13 +268,10 @@ func (k *desk) locked(ctx context.Context, name, armed string, riders []Rider) e
 	if err != nil && (kept == nil || e.Window != nil || name != "tick" && name != "close") {
 		return err
 	}
-	if name == "record" || name == "close" {
-		// The window's own declaration, not what the clone has by now.
-		if d, derr := ReadDeclared(k.dir, k.repo.Name); derr == nil {
-			k.d = d
-		}
-	}
 	if name == "join" {
+		if _, err = k.noted(); err != nil {
+			return err
+		}
 		return k.join(e, riders[0])
 	}
 	if err = k.settle(ctx, &e); err != nil {
@@ -304,7 +321,7 @@ func locate(name string, env config.Env) (config.Repo, error) {
 
 // pending prints every list it can make. One it can't is named on stderr and
 // makes the exit code 3; it never prints as an empty one.
-func pending(ctx context.Context, repo config.Repo, d Declared, stdout, stderr io.Writer) int {
+func pending(ctx context.Context, repo config.Repo, d Declared, vars config.Env, stdout, stderr io.Writer) int {
 	code := config.OK
 	refuse := func(err error) {
 		fmt.Fprintf(stderr, "train: REFUSED %v\n", err)
@@ -313,9 +330,20 @@ func pending(ctx context.Context, repo config.Repo, d Declared, stdout, stderr i
 	fmt.Fprintf(stdout, "%s, environment %s\n", repo.Name, d.Environment)
 	env, envErr := ReadEnvironment(repo.Root, repo.Name, d.Environment)
 	if envErr != nil {
-		refuse(envErr)
+		refuse(unreadable(repo.Name, envErr))
 	} else {
-		if w := env.Window; w == nil {
+		// Only the machine that opened the window has a copy to compare with.
+		var werr error
+		k := &desk{repo: repo, d: d, dir: stateDir(repo, d, vars)}
+		if _, serr := os.Stat(k.dir); serr == nil {
+			if _, werr = k.current(env, ""); werr == nil {
+				_, werr = k.noted()
+			}
+		}
+		if w := env.Window; werr != nil {
+			fmt.Fprintln(stdout, "window: not known")
+			refuse(werr)
+		} else if w == nil {
 			fmt.Fprintln(stdout, "window: none open")
 		} else {
 			fmt.Fprintf(stdout, "window: %s, open by %s at %s, torn down from %s\n", w.ID, w.Owner, w.Commit, w.Deadline)

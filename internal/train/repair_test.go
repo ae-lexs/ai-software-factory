@@ -1,6 +1,7 @@
 package train
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -370,5 +371,27 @@ func TestTheEventsFileSaysHow(t *testing.T) {
 	code, out := c.train("pending", "o/app")
 	if code != 3 || !strings.Contains(out, "put the row right in the file, or take the file back from git") {
 		t.Errorf("exit %d:\n%s", code, out)
+	}
+}
+
+// The job's file reads back as it was written, and a damaged one is an error,
+// not a job that isn't there.
+func TestLoadedReadsTheJob(t *testing.T) {
+	home := t.TempDir()
+	s := System{Home: home}
+	want := Job{Label: "a&b", Argv: []string{"/x y/factory", "train", "tick", "o/app", "--window", windowID}, Env: map[string]string{"K": "<v>", "E": ""}, Log: "/l"}
+	p := s.plist(want.Label)
+	write(t, p, Plist(want))
+	got, armed, err := s.Loaded(context.Background(), want.Label)
+	if err != nil || !armed || got.Label != want.Label || !slices.Equal(got.Argv, want.Argv) || len(got.Env) != 2 || got.Env["K"] != "<v>" {
+		t.Errorf("job %+v, %v, %v", got, armed, err)
+	}
+	write(t, p, Plist(want)[:400])
+	if _, _, err = s.Loaded(context.Background(), want.Label); err == nil {
+		t.Error("a cut file is read as a job")
+	}
+	write(t, p, "")
+	if _, _, err = s.Loaded(context.Background(), want.Label); err == nil {
+		t.Error("an empty file is read as a job")
 	}
 }

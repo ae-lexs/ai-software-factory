@@ -68,7 +68,7 @@ const usage = `usage: factory version | factory commit | factory pin FACTORY_YAM
        factory skills FACTORY_YAML OWNER/REPO SKILLS_DIR | factory timeout COMMAND [ARG...]
        factory merge-eligible OWNER/REPO#ITEM PR SHA
        factory mutation-report [--repo DIR] [--limit SECONDS] SHA
-       factory train pending|open|status|join|record|close OWNER/REPO ...
+       factory train pending|open|status|join|record|close|repair OWNER/REPO ...
 
   factory version            print this binary's version (no pin check)
   factory commit             print the git commit this binary was built from (no pin check);

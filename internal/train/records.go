@@ -129,15 +129,24 @@ type Environment struct {
 	NextWindow  *string `yaml:"next_window"`
 }
 
+func environmentPath(root, env string) string {
+	return filepath.Join(filepath.Dir(filepath.Clean(root)), "env", env+".md")
+}
+
 // ReadEnvironment reads repo's manifest for env, beside the work root.
 func ReadEnvironment(root, repo, env string) (Environment, error) {
-	p := filepath.Join(filepath.Dir(filepath.Clean(root)), "env", env+".md")
-	bad := func(format string, a ...any) (Environment, error) {
-		return Environment{}, fmt.Errorf("%w: the environment manifest %s: %w", ErrRecords, p, fmt.Errorf(format, a...))
-	}
+	p := environmentPath(root, env)
 	b, err := os.ReadFile(p) //nolint:gosec // G304: the configured work root's own environment file
 	if err != nil {
-		return bad("%w", err)
+		return Environment{}, fmt.Errorf("%w: the environment manifest %s: %w", ErrRecords, p, err)
+	}
+	return parseEnvironment(p, b, repo, env)
+}
+
+// parseEnvironment reads b, the text of the manifest at p.
+func parseEnvironment(p string, b []byte, repo, env string) (Environment, error) {
+	bad := func(format string, a ...any) (Environment, error) {
+		return Environment{}, fmt.Errorf("%w: the environment manifest %s: %w", ErrRecords, p, fmt.Errorf(format, a...))
 	}
 	fm, err := manifest.Frontmatter(p, b)
 	if err != nil {
@@ -171,7 +180,7 @@ func ReadEnvironment(root, repo, env string) (Environment, error) {
 	if !filepath.IsAbs(e.Events) {
 		e.Events = filepath.Join(filepath.Dir(p), e.Events)
 	}
-	if w := e.Window; w != nil && (w.ID == "" || w.Owner == "" || w.Commit == "" || w.Deadline == "" || w.Started == "" || w.Settings == "" || len(w.Resources) == 0) {
+	if w := e.Window; w != nil && w.half() {
 		return bad("its window has no id, owner, commit, start, deadline, settings or resources")
 	}
 	return e, nil
@@ -191,7 +200,7 @@ type Event struct {
 // refuses the whole file: a row skipped could be the last deploy.
 func ReadEvents(path, repo, env string) ([]Event, error) {
 	bad := func(format string, a ...any) ([]Event, error) {
-		return nil, fmt.Errorf("%w: the deploy events %s: %w", ErrRecords, path, fmt.Errorf(format, a...))
+		return nil, fmt.Errorf("%w: the deploy events can't be read; put the row right in the file, or take the file back from git: %s: %w", ErrRecords, path, fmt.Errorf(format, a...))
 	}
 	f, err := os.Open(path) //nolint:gosec // G304: the file the environment manifest names
 	if err != nil {

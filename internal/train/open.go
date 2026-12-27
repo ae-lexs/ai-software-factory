@@ -99,11 +99,7 @@ func (k *desk) job(w *Window) (Job, error) {
 		if err = os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 			return Job{}, err
 		}
-		// Written beside it and moved: a running binary isn't written over.
-		if err = os.WriteFile(to+".new", b, mode); err != nil { //nolint:gosec // G703: this environment's own folder
-			return Job{}, err
-		}
-		if err = os.Rename(to+".new", to); err != nil {
+		if err = put(to, b, mode); err != nil { // moved there: a running binary isn't written over
 			return Job{}, err
 		}
 	}
@@ -114,7 +110,7 @@ func (k *desk) job(w *Window) (Job, error) {
 			"HOME": k.o.Env.Getenv("HOME"), "PATH": k.o.Env.Getenv("PATH"), "USER": k.o.Env.Getenv("USER"),
 			"XDG_STATE_HOME": filepath.Dir(filepath.Dir(filepath.Dir(k.dir))),
 			"FACTORY_CLONE":  k.dir, "FACTORY_CONFIG": cfg,
-			"FACTORY_TRAIN_SETTINGS": k.file,
+			"FACTORY_TRAIN_SETTINGS": k.file, digestVar: w.Settings,
 		},
 		Log: filepath.Join(k.dir, "logs", "tick.log"),
 	}, nil
@@ -324,6 +320,9 @@ func (k *desk) status(ctx context.Context, stdout io.Writer) error {
 		return err
 	}
 	if _, err = k.current(e, ""); err != nil {
+		return err
+	}
+	if _, err = k.noted(); err != nil {
 		return err
 	}
 	w := e.Window

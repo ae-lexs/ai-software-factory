@@ -30,12 +30,31 @@ func (k *desk) notePath() string { return filepath.Join(k.dir, "deploying.json")
 func (k *desk) note(d deploying) error {
 	b, err := json.Marshal(d)
 	if err == nil {
-		err = os.WriteFile(k.notePath(), b, 0o600)
+		err = put(k.notePath(), b, 0o600)
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRecords, err)
 	}
 	return nil
+}
+
+// noted is the note, or nil when there is none.
+func (k *desk) noted() (*deploying, error) {
+	b, err := os.ReadFile(k.notePath())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil //nolint:nilnil // no deploy waits to be recorded
+	}
+	var d deploying
+	if err == nil {
+		err = json.Unmarshal(b, &d)
+	}
+	if err == nil && (d.Window == "" || d.Began.IsZero()) {
+		err = errHalf
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: the note of a deploy can't be read; %s: %s: %w", ErrRecords, fix(k.repo.Name), k.notePath(), err)
+	}
+	return &d, nil
 }
 
 // finish writes the deploy's event and what is live, then drops the note. It
@@ -55,43 +74,59 @@ var (
 	// errForeign is something live that the window didn't make.
 	errForeign  = errors.New("not this window's")
 	errNoWindow = errors.New("it holds no window")
+	errHalf     = errors.New("part of it is missing")
 )
+
+// copied is the open window's own copy, or nil when there is none.
+func (k *desk) copied() (*Window, error) {
+	var f struct {
+		Window *Window `yaml:"window"`
+	}
+	b, err := os.ReadFile(k.lastWindow())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil //nolint:nilnil // no window is open, as far as the copy goes
+	}
+	if err == nil {
+		err = yamlio.Decode(b, &f)
+	}
+	switch {
+	case err != nil:
+	case f.Window == nil:
+		err = errNoWindow
+	case f.Window.half():
+		err = errHalf
+	default:
+		return f.Window, nil
+	}
+	return nil, fmt.Errorf("%w: the copy of the open window can't be read; %s: %s: %w", ErrRefused, fix(k.repo.Name), k.lastWindow(), err)
+}
 
 // current refuses a manifest that doesn't show the window that is open, which is
 // the one in this environment's own copy, and a timer armed for another one. An
 // earlier text of the manifest names the same resources and an earlier deadline.
 // The copy comes back with the refusal, unless the refusal is about the copy.
 func (k *desk) current(e Environment, armed string) (*Window, error) {
-	p := k.lastWindow()
-	var f struct {
-		Window *Window `yaml:"window"`
+	p, repair := k.lastWindow(), fix(k.repo.Name)
+	open, err := k.copied()
+	if err != nil {
+		return nil, err
 	}
-	b, err := os.ReadFile(p)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%w: %w", ErrRefused, err)
-	}
-	if err == nil {
-		if err = yamlio.Decode(b, &f); err == nil && f.Window == nil {
-			err = errNoWindow
-		}
-		if err != nil {
-			return nil, fmt.Errorf("%w: %s, the copy of the open window, can't be read: %w", ErrRefused, p, err)
-		}
-	}
-	w, open := e.Window, f.Window
+	w := e.Window
 	switch {
+	case armed != "" && w != nil && w.ID != armed && w.same(open):
+		return open, fmt.Errorf("%w: this timer is another window's, so it did nothing; `factory train close %s` tears down now and removes it: it is armed for %s and the open window is %s; see %s", ErrRefused, k.repo.Name, armed, open.ID, p)
 	case armed != "" && w != nil && w.ID != armed:
-		return open, fmt.Errorf("%w: this timer is armed for %s and the manifest shows %s, so it did nothing; the open window is in %s", ErrRefused, armed, w.ID, p)
+		return open, fmt.Errorf("%w: the manifest shows another window; %s: this timer is armed for %s and the manifest shows %s, so it did nothing; the open window is in %s", ErrRefused, repair, armed, w.ID, p)
 	case armed != "" && open != nil && open.ID != armed:
-		return nil, fmt.Errorf("%w: this timer is armed for %s and the open window is %s, so it did nothing; see %s", ErrRefused, armed, open.ID, p)
+		return nil, fmt.Errorf("%w: this timer is another window's; %s: it is armed for %s and the open window is %s, so it did nothing; see %s", ErrRefused, repair, armed, open.ID, p)
 	case w == nil && open == nil:
 		return nil, nil //nolint:nilnil // no window is open, and nothing says otherwise
 	case w == nil:
-		return open, fmt.Errorf("%w: the manifest shows no window and %s is open: put it back from %s, or run `factory train close` when nothing is live", ErrRefused, open.ID, p)
+		return open, fmt.Errorf("%w: the manifest shows no window; %s, or `factory train close` when nothing is live: %s is open, by %s", ErrRefused, repair, open.ID, p)
 	case open == nil:
-		return nil, fmt.Errorf("%w: the manifest shows the window %s and there is no copy of it, %s: an older text of the manifest looks like this", ErrRefused, w.ID, p)
-	case w.ID != open.ID || w.Commit != open.Commit || w.Started != open.Started || w.Deadline != open.Deadline || w.Settings != open.Settings:
-		return open, fmt.Errorf("%w: the manifest's window %s isn't the open one, %s: put it back from %s", ErrRefused, w.ID, open.ID, p)
+		return nil, fmt.Errorf("%w: the manifest's window has no copy; %s: an older text of the manifest looks like this: %s, and no %s", ErrRefused, repair, w.ID, p)
+	case !w.same(open):
+		return open, fmt.Errorf("%w: the manifest's window isn't the open one; %s: it shows %s, and %s is open, by %s", ErrRefused, repair, w.ID, open.ID, p)
 	}
 	return open, nil
 }
@@ -107,17 +142,11 @@ func (k *desk) settle(ctx context.Context, e *Environment) error {
 	if stopped {
 		k.say("a command was still running and its session was gone: stopped")
 	}
-	b, err := os.ReadFile(k.notePath())
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	noted, err := k.noted()
+	if err != nil || noted == nil {
+		return err
 	}
-	var d deploying
-	if err == nil {
-		err = json.Unmarshal(b, &d)
-	}
-	if err != nil {
-		return fmt.Errorf("%w: %s: %w; remove it once `factory train record` has recorded what is live", ErrRecords, k.notePath(), err)
-	}
+	d := *noted
 	if e.Window == nil || e.Window.ID != d.Window {
 		return nil
 	}
@@ -149,31 +178,43 @@ func (k *desk) idle(ctx context.Context, kept *Window) error {
 		}
 		k.label = tag(kept.ID)
 	}
-	commit, err := git(ctx, k.checkout(), "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		if commit, err = git(ctx, k.repo.Clone, "rev-parse", "--verify", mainRef+"^{commit}"); err != nil {
-			return fmt.Errorf("%w: %w", ErrRefused, err)
-		}
+	if d := k.o.Env.Getenv(digestVar); kept == nil && d != "" && d != k.hash {
+		return k.otherSettings() // no copy, and the job knows better
 	}
-	if err = k.atCommit(ctx, strings.TrimSpace(commit)); err != nil {
-		return err
-	}
-	live, _, err := k.live(ctx, nil)
+	there, err := k.there(ctx)
 	if err != nil {
 		return err
 	}
-	left, err := k.inventory(ctx, "remaining", k.d.Commands.Remaining)
-	if err != nil {
-		return err
-	}
-	if there := both(live, left); len(there) > 0 {
-		return fmt.Errorf("%w: the manifest shows no window and these are there, so the timer stays: %s; put the window back from %s, or tear down by hand", ErrRefused, strings.Join(there, ", "), k.lastWindow())
+	if len(there) > 0 {
+		return fmt.Errorf("%w: the manifest shows no window and these are there; %s, or tear down by hand; the timer stays: %s; the copy, if there is one, is %s", ErrRefused, fix(k.repo.Name), strings.Join(there, ", "), k.lastWindow())
 	}
 	_ = os.Remove(k.notePath())
 	if err := k.dropCopy(); err != nil {
 		return err
 	}
 	return k.o.Scheduler.Disarm(ctx, k.jobLabel())
+}
+
+// there is what is live or billable, with no window to compare it with.
+func (k *desk) there(ctx context.Context) ([]string, error) {
+	commit, err := git(ctx, k.checkout(), "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		if commit, err = git(ctx, k.repo.Clone, "rev-parse", "--verify", mainRef+"^{commit}"); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrRefused, err)
+		}
+	}
+	if err = k.atCommit(ctx, strings.TrimSpace(commit)); err != nil {
+		return nil, err
+	}
+	live, _, err := k.live(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	left, err := k.inventory(ctx, "remaining", k.d.Commands.Remaining)
+	if err != nil {
+		return nil, err
+	}
+	return both(live, left), nil
 }
 
 // both is the names in either list, once each.

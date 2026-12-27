@@ -18,7 +18,6 @@ import (
 
 	"github.com/ae-lexs/ai-software-factory/internal/config"
 	"github.com/ae-lexs/ai-software-factory/internal/manifest"
-	"github.com/ae-lexs/ai-software-factory/internal/yamlio"
 )
 
 // ErrRefused is a teardown, or an opening, that must not go on: nothing was
@@ -56,6 +55,8 @@ type Job struct {
 type Scheduler interface {
 	Arm(ctx context.Context, j Job) error
 	Armed(ctx context.Context, label string) bool
+	// Loaded is the job as it was armed, and false when there is none.
+	Loaded(ctx context.Context, label string) (Job, bool, error)
 	// Disarm removes the job. It may end the calling process, which may be
 	// the job itself, so it is always the last thing done.
 	Disarm(ctx context.Context, label string) error
@@ -89,21 +90,24 @@ func tag(id string) string {
 }
 
 func newDesk(repo config.Repo, d Declared, o Opts, out io.Writer) (*desk, error) {
-	k := &desk{repo: repo, d: d, o: o, out: out}
+	k := &desk{repo: repo, d: d, o: o, out: out, dir: stateDir(repo, d, o.Env)}
 	if len(d.Commands.Up) == 0 || len(d.Commands.Down) == 0 || len(d.Commands.Expected) == 0 || len(d.Commands.Live) == 0 ||
 		len(d.Commands.Remaining) == 0 || d.LimitMinutes < 1 || d.UpMinutes < 1 || d.DownMinutes < 1 || d.UpMinutes >= d.LimitMinutes || d.CostPerHour <= 0 {
 		return nil, fmt.Errorf("%w: deploys.yaml: %s needs its five commands, limit_minutes, up_minutes (shorter), down_minutes and cost_per_hour_usd to open a window", ErrNoTrain, repo.Name)
 	}
-	key := strings.ReplaceAll(strings.ToLower(repo.Name), "/", "__") + "." + d.Environment
-	state := o.Env.Getenv("XDG_STATE_HOME") // not the cache: people clear that
-	if state == "" {
-		state = filepath.Join(o.Env.Getenv("HOME"), ".local", "state")
-	}
-	k.dir = filepath.Join(state, "ai-software-factory", "train", key)
 	if err := os.MkdirAll(filepath.Join(k.dir, "logs"), 0o700); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRefused, err)
 	}
-	return k, k.settings(filepath.Join(filepath.Dir(config.Path(o.Env)), "deploy", key+".env"))
+	return k, k.settings(filepath.Join(filepath.Dir(config.Path(o.Env)), "deploy", filepath.Base(k.dir)+".env"))
+}
+
+// stateDir is the environment's own folder on this machine.
+func stateDir(repo config.Repo, d Declared, env config.Env) string {
+	state := env.Getenv("XDG_STATE_HOME") // not the cache: people clear that
+	if state == "" {
+		state = filepath.Join(env.Getenv("HOME"), ".local", "state")
+	}
+	return filepath.Join(state, "ai-software-factory", "train", strings.ReplaceAll(strings.ToLower(repo.Name), "/", "__")+"."+d.Environment)
 }
 
 var settingRE = regexp.MustCompile(`^([A-Z][A-Z0-9_]*)=([A-Za-z0-9_./:-]+)$`)
@@ -283,31 +287,41 @@ func missing(from, in []string) []string {
 
 // read is the environment manifest now.
 func (k *desk) read() (Environment, error) {
-	return ReadEnvironment(k.repo.Root, k.repo.Name, k.d.Environment)
+	e, err := ReadEnvironment(k.repo.Root, k.repo.Name, k.d.Environment)
+	if err != nil {
+		return e, unreadable(k.repo.Name, err)
+	}
+	return e, nil
 }
 
-// save writes the window (nil: none open) and appends lines to the history.
-// The result is read back before it replaces the file.
-func (k *desk) save(e *Environment, w *Window, lines ...string) error {
-	b, err := os.ReadFile(e.Path)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrRecords, err)
+// compose is the manifest at path with the window w (nil: none open) and lines
+// added to the history, and that text as it reads back.
+func (k *desk) compose(path string, w *Window, lines ...string) (string, Environment, error) {
+	bad := func(err error) (string, Environment, error) {
+		return "", Environment{}, fmt.Errorf("%w: %w", ErrRecords, err)
 	}
-	fm, err := manifest.Frontmatter(e.Path, b)
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the environment manifest
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrRecords, err)
+		return bad(err)
+	}
+	fm, err := manifest.Frontmatter(path, b)
+	if err != nil {
+		return bad(err)
 	}
 	var head []string
-	skip := false
+	skip, has := false, false
 	for _, l := range strings.Split(strings.TrimRight(string(fm), "\n"), "\n") {
 		if strings.HasPrefix(l, "window:") {
-			head, skip = append(head, w.render()...), true
+			head, skip, has = append(head, w.render()...), true, true
 			continue
 		}
 		if skip && (strings.HasPrefix(l, " ") || strings.HasPrefix(l, "-") || l == "") {
 			continue
 		}
 		head, skip = append(head, l), false
+	}
+	if !has {
+		head = append(head, w.render()...)
 	}
 	body := strings.TrimRight(string(b)[len("---\n")+len(fm)+len("---\n"):], "\n")
 	if len(lines) > 0 {
@@ -319,28 +333,29 @@ func (k *desk) save(e *Environment, w *Window, lines ...string) error {
 		}
 	}
 	text := "---\n" + strings.Join(head, "\n") + "\n---\n" + body + "\n"
-	var back Environment
-	hb, err := manifest.Frontmatter(e.Path, []byte(text))
-	if err == nil {
-		err = yamlio.Decode(hb, &back)
-	}
+	back, err := parseEnvironment(path, []byte(text), k.repo.Name, k.d.Environment)
 	if err != nil || !back.Window.equal(w) {
-		return fmt.Errorf("%w: the window doesn't read back from %s as written: %w", ErrRecords, e.Path, errors.Join(err, errReadBack))
+		return "", back, fmt.Errorf("%w: the window doesn't read back from %s as written: %w", ErrRecords, path, errors.Join(err, errReadBack))
+	}
+	return text, back, nil
+}
+
+// save writes the window (nil: none open) and appends lines to the history.
+func (k *desk) save(e *Environment, w *Window, lines ...string) error {
+	text, _, err := k.compose(e.Path, w, lines...)
+	if err != nil {
+		return err
 	}
 	mode := os.FileMode(0o600)
 	if fi, serr := os.Stat(e.Path); serr == nil {
 		mode = fi.Mode().Perm()
 	}
 	if w != nil { // the copy the manifest is compared with (current)
-		if err := os.WriteFile(k.lastWindow(), []byte(strings.Join(w.render(), "\n")+"\n"), 0o600); err != nil {
+		if err := put(k.lastWindow(), []byte(strings.Join(w.render(), "\n")+"\n"), 0o600); err != nil {
 			return fmt.Errorf("%w: %w", ErrRecords, err)
 		}
 	}
-	tmp := e.Path + ".new"
-	if err := os.WriteFile(tmp, []byte(text), mode); err != nil { //nolint:gosec // G703: beside the manifest it replaces
-		return fmt.Errorf("%w: %w", ErrRecords, err)
-	}
-	if err := os.Rename(tmp, e.Path); err != nil {
+	if err := put(e.Path, []byte(text), mode); err != nil {
 		return fmt.Errorf("%w: %w", ErrRecords, err)
 	}
 	e.Window = w
@@ -386,6 +401,16 @@ func (w *Window) render() []string {
 		ls = append(ls, "    - "+q(r))
 	}
 	return ls
+}
+
+// half is a window with a part missing that every open one has.
+func (w *Window) half() bool {
+	return w.ID == "" || w.Owner == "" || w.Commit == "" || w.Deadline == "" || w.Started == "" || w.Settings == "" || len(w.Resources) == 0
+}
+
+// same is whether both are one window: what stays as it is while it is open.
+func (w *Window) same(x *Window) bool {
+	return w != nil && x != nil && w.ID == x.ID && w.Commit == x.Commit && w.Started == x.Started && w.Deadline == x.Deadline && w.Settings == x.Settings
 }
 
 func (w *Window) equal(x *Window) bool {

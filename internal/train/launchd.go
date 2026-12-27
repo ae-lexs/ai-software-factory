@@ -186,6 +186,66 @@ func (System) Armed(ctx context.Context, label string) bool {
 	return launchctl(ctx, "print", domain()+"/"+label) == nil
 }
 
+// Loaded reads the file Arm wrote. launchctl can print a loaded job, in a form
+// that Apple says is no interface.
+func (s System) Loaded(ctx context.Context, label string) (Job, bool, error) {
+	p := s.plist(label)
+	b, err := os.ReadFile(p) //nolint:gosec // G304: the job's own file
+	if errors.Is(err, os.ErrNotExist) {
+		if s.Armed(ctx, label) {
+			return Job{}, false, fmt.Errorf("the job %s is loaded and its file is gone: %w", label, err)
+		}
+		return Job{}, false, nil
+	}
+	if err != nil {
+		return Job{}, false, err
+	}
+	j, err := readPlist(b)
+	if err != nil {
+		return Job{}, false, fmt.Errorf("%s: %w", p, err)
+	}
+	return j, true, nil
+}
+
+// readPlist reads back the words and the environment that Plist wrote.
+func readPlist(b []byte) (Job, error) {
+	j := Job{Env: map[string]string{}}
+	d := xml.NewDecoder(bytes.NewReader(b))
+	section, name := "", ""
+	for {
+		t, err := d.Token()
+		if errors.Is(err, io.EOF) {
+			if j.Label == "" || len(j.Argv) == 0 {
+				return Job{}, errHalf
+			}
+			return j, nil
+		}
+		if err != nil {
+			return Job{}, err
+		}
+		s, ok := t.(xml.StartElement)
+		if !ok || s.Name.Local != "key" && s.Name.Local != "string" {
+			continue
+		}
+		var text string
+		if err = d.DecodeElement(&text, &s); err != nil {
+			return Job{}, err
+		}
+		switch {
+		case s.Name.Local == "key" && slices.Contains([]string{"Label", "ProgramArguments", "EnvironmentVariables", "StartCalendarInterval"}, text):
+			section = text
+		case s.Name.Local == "key":
+			name = text
+		case section == "Label":
+			j.Label = text
+		case section == "ProgramArguments":
+			j.Argv = append(j.Argv, text)
+		case section == "EnvironmentVariables":
+			j.Env[name] = text
+		}
+	}
+}
+
 // Disarm removes the file first, so the job can't come back at the next login
 // when unloading it ends this process. Unloading its own job sends this process
 // a signal, which must not cut launchctl short or read as a failure.

@@ -44,7 +44,7 @@ id,repo,environment,commit,previous_commit,started,finished,outcome,items,window
 
 `factory train pending OWNER/REPO` (`scripts/train.sh`) reads all three.
 
-`factory train open`, `join`, `record`, `close` and its timer write them (#267, [ADR-002](../docs/adr/ADR-002.md)). Nobody edits an open `window` by hand: the teardown compares it with its own copy and refuses one that differs. It destroys what the window lists and the window's deploy labelled, nothing else.
+`factory train open`, `join`, `record`, `close` and its timer write them (#267, [ADR-002](../docs/adr/ADR-002.md)). Nobody edits an open `window` by hand: the teardown compares it with its own copy and refuses one that differs. When the window is damaged, `factory train repair OWNER/REPO` puts it right and destroys nothing (#271). The teardown destroys what the window lists and the window's deploy labelled, nothing else.
 
 ## /factory-new
 
@@ -103,3 +103,4 @@ id,repo,environment,commit,previous_commit,started,finished,outcome,items,window
 | 2026-12-05 | v0.3. The manifest's `closed_as`, `superseded_by` and an entry's `reopened`; the migration adds `closed_as: completed` (#64). |
 | 2026-12-26 | v0.4. Two types, `environment` and `baseline`; the deploy events file; the manifest's `live_check` (#266). |
 | 2026-12-26 | v0.5. An open `window` holds a digest of the settings and every resource its teardown may destroy; `factory train` writes it (#267, ADR-002). |
+| 2026-12-27 | v0.6. A damaged open `window` is put right by `factory train repair` (#271). |
