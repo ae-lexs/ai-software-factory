@@ -110,7 +110,7 @@ func (k *desk) job(w *Window) (Job, error) {
 			"HOME": k.o.Env.Getenv("HOME"), "PATH": k.o.Env.Getenv("PATH"), "USER": k.o.Env.Getenv("USER"),
 			"XDG_STATE_HOME": filepath.Dir(filepath.Dir(filepath.Dir(k.dir))),
 			"FACTORY_CLONE":  k.dir, "FACTORY_CONFIG": cfg,
-			"FACTORY_TRAIN_SETTINGS": k.file, digestVar: w.Settings,
+			"FACTORY_TRAIN_SETTINGS": k.file, digestVar: w.Settings, commitVar: w.Commit, deadlineVar: w.Deadline,
 		},
 		Log: filepath.Join(k.dir, "logs", "tick.log"),
 	}, nil
@@ -319,10 +319,10 @@ func (k *desk) status(ctx context.Context, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if _, err = k.current(e, ""); err != nil {
+	if _, err = k.current(ctx, e, ""); err != nil {
 		return err
 	}
-	if _, err = k.noted(); err != nil {
+	if err = k.noteLost(e); err != nil {
 		return err
 	}
 	w := e.Window

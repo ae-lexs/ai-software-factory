@@ -39,27 +39,25 @@ Out of scope: P3 of review 2 (a deploy step outside its process group), and a da
 
 ## Rules
 
-**Which window is open.** The timer's job was armed with one window's id, so the job says which window is open. `repair` takes the first of these that shows that window, whole:
+**Which window is open.** The timer's job was armed with one window's id, commit, deadline and settings digest, so the job says which window is open and all that never changes in it (review 1, F1 and F2: a checkout or a file can't). Its owner, riders and resources come from the copy and the manifest, together. When neither shows the window, its resources are what is live and carries its label; the owner is `unknown` and the riders are lost; it says so, and names what is live and isn't the window's.
 
-1. the copy, `window.yaml`;
-2. the manifest's window. Only its owner, riders and resources are taken from it. The start and deadline come from the id and the declared limit, the commit from the window's checkout, the settings digest from the job. A manifest put back to an older text can differ in those;
-3. neither: the same facts, with what is live and carries the window's label as its resources. The owner is `unknown` and the riders are lost; it says so.
+With no job, nothing runs unattended: the copy and the manifest have to agree on the window, or only one of them shows it. Two files that agree on a later window than the job's are right, since `open` writes them before it arms the timer; two that agree on an earlier one were put back.
 
-With no job loaded and none on file, the copy is taken, else the manifest's window: nothing runs unattended then, and `close` still needs the label on all it destroys.
+**When the job's window has nothing live and nothing billable left:** the damaged copy is set aside, the manifest shows no window, and the timer removes itself at its next tick after its own check.
 
-**When nothing says a window is open** (or the job's window has nothing live and nothing billable is left): the damaged copy is set aside, the manifest shows no window, and the timer, if any, removes itself at its next tick after its own check.
+**It refuses, and says what to do by hand,** when the settings aren't the ones the window was opened with; when the job can't be read; when what is live can't be read and is needed; when something is there and nothing of it carries the window's label; when the manifest is damaged outside its window; when, with no job, the two files disagree, or nothing whole shows a window.
 
-**It refuses, and says what to do by hand,** when the settings aren't the ones the window was opened with; when what is live can't be read and is needed; when something is live and none of it carries the window's label; when the manifest is damaged outside its window; when the copy and the manifest both show one window and the job another (`close` works there).
+**No timer.** When no job is loaded for the open window, `repair` still puts the record right, promises no teardown, names `close`, and exits 3.
 
-**The note.** A damaged `deploying.json` is set aside. With a window open and no deploy event for it, a new note says a deploy began at the window's start, its outcome unknown, so the next command records it as `stopped`, as it does for a session that died.
+**The note.** A damaged `deploying.json` is set aside. With a window open and no deploy event for it, a new note says a deploy began at the window's start, its outcome unknown, so the next command records it as `stopped`, as it does for a session that died. A missing note, or one of another window, is the same case: a tick, `record` or `close` records the deploy by itself, and `status`, `pending` and `join` say so.
 
-**What it writes.** The manifest's window and one line of history, the copy, the note. Each file it replaces is kept as `<name>.damaged-<time>` in the environment's state folder. Nothing else: it runs only the repo's reading commands, and only when it needs them.
+**What it writes.** The manifest's window and one line of history, the copy, the note. Each file it replaces is kept as `<name>.damaged-<time>` in the environment's state folder. Nothing else: it runs only the repo's reading commands, and only when it needs them. Before one of them runs, a command that a dead session left running is stopped, as at every tick, and it says so.
 
 **The messages.** Every refusal about these files begins with what is wrong and `factory train repair OWNER/REPO`, before any path, so the notification, cut at 200 characters, has both. A damaged events file names the row and says to put it right from git.
 
 **`pending`** compares too, when this Mac keeps the environment's state folder (Q3 (a) of review 3).
 
-**An absent copy and other settings** (Q2 of review 3): `repair` can leave no copy, so the job carries the settings digest and a tick with no window and no copy compares it.
+**An absent copy and other settings** (Q2 of review 3): `repair` can leave no copy, so a tick with no window and no copy compares the job's settings digest.
 
 ## Test plan
 
@@ -82,3 +80,4 @@ The issue's list. ADR-002 is amended to v1.1.
 | Date | Change |
 |---|---|
 | 2026-12-27 | Created. |
+| 2026-12-27 | Attempt 2, after review 1: the job is the authority for all that never changes in a window; no timer, a missing note, both files lost, and what to do by hand. |

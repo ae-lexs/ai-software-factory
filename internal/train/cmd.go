@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -56,14 +57,16 @@ close     tears down now, with the same checks as the timer.
 repair    for when a command says that the manifest's window, its copy
           (window.yaml) or the note of a deploy (deploying.json) can't be read,
           is missing, or isn't the open window. It makes the three agree and
-          destroys nothing: no deploy, no teardown, no process stopped, no timer
-          removed. The timer says which window is open. The window comes from the
-          copy, else from the manifest, else from the timer and from what is live
-          with the window's label; then its owner and riders are lost. When
+          destroys nothing: no deploy, no teardown, no timer removed. The timer
+          says which window is open, its commit, its deadline and its settings.
+          Its owner, riders and resources come from the copy and the manifest;
+          when neither shows it, from what is live with the window's label, and
+          the owner and riders are lost. Before it lists what is live, a command
+          that a dead session left running is stopped, as every tick does. When
           nothing shows a window and nothing is there, the record says none is
           open. It keeps each file it replaces in the environment's own folder,
           as NAME.damaged-TIME. What it can't know, it refuses, and it says what
-          to do by hand.
+          to do by hand. It exits 3 when no timer is armed for the open window.
 tick      what the timer runs, every 5 minutes, and at the next wake when the
           Mac was asleep. It is armed with one window's id and stops when that
           isn't the open window. Before the deadline, limit_minutes after the
@@ -152,7 +155,7 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 	}
 	if err == nil {
 		if args[0] == "pending" {
-			return pending(ctx, repo, d, o.Env, stdout, stderr)
+			return pending(ctx, repo, d, o, stdout, stderr)
 		}
 		err = window(ctx, args[0], armed, repo, d, riders, o, stdout)
 	}
@@ -253,6 +256,8 @@ func (k *desk) locked(ctx context.Context, name, armed string, riders []Rider) e
 		// The window's own declaration, not what the clone has by now.
 		if d, derr := ReadDeclared(k.dir, k.repo.Name); derr == nil {
 			k.d = d
+		} else if _, serr := os.Lstat(filepath.Join(k.dir, "deploys.yaml")); serr == nil {
+			k.say("the window's own deploys.yaml can't be read, so the clone's commands are used: %v", derr)
 		}
 	}
 	if name == "repair" {
@@ -264,12 +269,12 @@ func (k *desk) locked(ctx context.Context, name, armed string, riders []Rider) e
 	}
 	// Before anything else: what follows writes to this window, or destroys it.
 	// With none in the manifest and a copy kept, tick and close go to idle.
-	kept, err := k.current(e, armed)
+	kept, err := k.current(ctx, e, armed)
 	if err != nil && (kept == nil || e.Window != nil || name != "tick" && name != "close") {
 		return err
 	}
 	if name == "join" {
-		if _, err = k.noted(); err != nil {
+		if err = k.noteLost(e); err != nil {
 			return err
 		}
 		return k.join(e, riders[0])
@@ -321,7 +326,7 @@ func locate(name string, env config.Env) (config.Repo, error) {
 
 // pending prints every list it can make. One it can't is named on stderr and
 // makes the exit code 3; it never prints as an empty one.
-func pending(ctx context.Context, repo config.Repo, d Declared, vars config.Env, stdout, stderr io.Writer) int {
+func pending(ctx context.Context, repo config.Repo, d Declared, o Opts, stdout, stderr io.Writer) int {
 	code := config.OK
 	refuse := func(err error) {
 		fmt.Fprintf(stderr, "train: REFUSED %v\n", err)
@@ -334,10 +339,10 @@ func pending(ctx context.Context, repo config.Repo, d Declared, vars config.Env,
 	} else {
 		// Only the machine that opened the window has a copy to compare with.
 		var werr error
-		k := &desk{repo: repo, d: d, dir: stateDir(repo, d, vars)}
+		k := &desk{repo: repo, d: d, o: o, out: stdout, clean: strings.NewReplacer(), dir: stateDir(repo, d, o.Env)}
 		if _, serr := os.Stat(k.dir); serr == nil {
-			if _, werr = k.current(env, ""); werr == nil {
-				_, werr = k.noted()
+			if _, werr = k.current(ctx, env, ""); werr == nil {
+				werr = k.noteLost(env)
 			}
 		}
 		if w := env.Window; werr != nil {

@@ -57,6 +57,60 @@ func (k *desk) noted() (*deploying, error) {
 	return &d, nil
 }
 
+// lost is the note that should be there and isn't: a window is open, no deploy
+// event has its id, and no note says that its deploy began. nil: none is.
+func (k *desk) lost(e Environment) (*deploying, error) {
+	es, err := ReadEvents(e.Events, k.repo.Name, k.d.Environment)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(es, func(v Event) bool { return v.Window == e.Window.ID }) {
+		return nil, nil //nolint:nilnil // the deploy is on record
+	}
+	began, err := time.Parse(stamp, e.Window.Started)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecords, err)
+	}
+	return &deploying{Window: e.Window.ID, Began: began}, nil
+}
+
+// noteLost is an error when the note can't be read, and says so when it is
+// missing: the next tick puts that right by itself.
+func (k *desk) noteLost(e Environment) error {
+	d, err := k.noted()
+	if err != nil || e.Window == nil || d != nil && d.Window == e.Window.ID {
+		return err
+	}
+	lost, err := k.lost(e)
+	if err != nil {
+		return err
+	}
+	if lost != nil {
+		k.say("the deploy of window %s isn't on record and its note is missing: the next tick records it as stopped; or %s", e.Window.ID, fix(k.repo.Name))
+	}
+	return nil
+}
+
+// stop ends a command that a dead process left running.
+func (k *desk) stop(ctx context.Context) error {
+	stopped, err := k.o.Runner.Stop(ctx, filepath.Join(k.dir, "running"))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	if stopped {
+		k.say("a command was still running and its session was gone: stopped")
+	}
+	return nil
+}
+
+// cmpID is a window's id, or one later than any when there is none.
+func cmpID(w *Window) string {
+	if w == nil {
+		return "~"
+	}
+	return w.ID
+}
+
 // finish writes the deploy's event and what is live, then drops the note. It
 // can be run again after it failed partway.
 func (k *desk) finish(ctx context.Context, e *Environment, d deploying) error {
@@ -67,7 +121,10 @@ func (k *desk) finish(ctx context.Context, e *Environment, d deploying) error {
 	if err != nil && !errors.Is(err, errForeign) {
 		return fmt.Errorf("only the expected resources are recorded; the next tick tries again: %w", err)
 	}
-	return errors.Join(err, os.Remove(k.notePath()))
+	if rerr := os.Remove(k.notePath()); !errors.Is(rerr, os.ErrNotExist) {
+		err = errors.Join(err, rerr)
+	}
+	return err
 }
 
 var (
@@ -105,7 +162,7 @@ func (k *desk) copied() (*Window, error) {
 // the one in this environment's own copy, and a timer armed for another one. An
 // earlier text of the manifest names the same resources and an earlier deadline.
 // The copy comes back with the refusal, unless the refusal is about the copy.
-func (k *desk) current(e Environment, armed string) (*Window, error) {
+func (k *desk) current(ctx context.Context, e Environment, armed string) (*Window, error) {
 	p, repair := k.lastWindow(), fix(k.repo.Name)
 	open, err := k.copied()
 	if err != nil {
@@ -113,6 +170,8 @@ func (k *desk) current(e Environment, armed string) (*Window, error) {
 	}
 	w := e.Window
 	switch {
+	case armed > cmpID(w) && w.same(open):
+		return open, fmt.Errorf("%w: the manifest and the copy show an earlier window; %s: this timer is armed for %s and they show %s, so it did nothing; see %s", ErrRefused, repair, armed, w.ID, p)
 	case armed != "" && w != nil && w.ID != armed && w.same(open):
 		return open, fmt.Errorf("%w: this timer is another window's, so it did nothing; `factory train close %s` tears down now and removes it: it is armed for %s and the open window is %s; see %s", ErrRefused, k.repo.Name, armed, open.ID, p)
 	case armed != "" && w != nil && w.ID != armed:
@@ -120,6 +179,16 @@ func (k *desk) current(e Environment, armed string) (*Window, error) {
 	case armed != "" && open != nil && open.ID != armed:
 		return nil, fmt.Errorf("%w: this timer is another window's; %s: it is armed for %s and the open window is %s, so it did nothing; see %s", ErrRefused, repair, armed, open.ID, p)
 	case w == nil && open == nil:
+		if armed != "" {
+			return nil, nil //nolint:nilnil // idle looks at what is there
+		}
+		j, _, jerr := k.armedFor(ctx)
+		if jerr != nil {
+			return nil, jerr
+		}
+		if j != nil {
+			return nil, fmt.Errorf("%w: no file shows the window that the timer is armed for; %s: it is %s; when nothing of it is left, the timer removes itself at its next tick", ErrRefused, repair, j.ID)
+		}
 		return nil, nil //nolint:nilnil // no window is open, and nothing says otherwise
 	case w == nil:
 		return open, fmt.Errorf("%w: the manifest shows no window; %s, or `factory train close` when nothing is live: %s is open, by %s", ErrRefused, repair, open.ID, p)
@@ -135,21 +204,28 @@ func (k *desk) current(e Environment, armed string) (*Window, error) {
 // reads what is live: a deploy still under way would make resources after the
 // window closed. Then it records the deploy that was cut.
 func (k *desk) settle(ctx context.Context, e *Environment) error {
-	stopped, err := k.o.Runner.Stop(ctx, filepath.Join(k.dir, "running"))
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrRefused, err)
-	}
-	if stopped {
-		k.say("a command was still running and its session was gone: stopped")
-	}
-	noted, err := k.noted()
-	if err != nil || noted == nil {
+	if err := k.stop(ctx); err != nil {
 		return err
 	}
-	d := *noted
-	if e.Window == nil || e.Window.ID != d.Window {
-		return nil
+	noted, err := k.noted()
+	if err != nil || e.Window == nil {
+		return err
 	}
+	if noted == nil || noted.Window != e.Window.ID {
+		lost, lerr := k.lost(*e)
+		if lerr != nil { // a teardown doesn't wait for the events file
+			k.say("whether the deploy is on record isn't known: %v", lerr)
+			return nil
+		}
+		if lost == nil {
+			return nil
+		}
+		if err = k.note(*lost); err != nil { // kept until it is all recorded
+			return err
+		}
+		noted = lost
+	}
+	d := *noted
 	if d.Outcome == "" {
 		d.Outcome = "stopped"
 	}
