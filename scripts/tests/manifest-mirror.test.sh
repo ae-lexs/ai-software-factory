@@ -29,7 +29,9 @@ mkdir -p "${T}/bin"
 cat >"${T}/bin/tracker" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"${STUB}/calls.log"
-rc="$(cat "${STUB}/rc" 2>/dev/null || echo 0)"
+rc="$(cat "${STUB}/rc-$1-$3" 2>/dev/null || cat "${STUB}/rc-$1" 2>/dev/null || cat "${STUB}/rc" 2>/dev/null || echo 0)"
+[[ "$1" == comment ]] && cp "$4" "${STUB}/body"
+if [[ "$1" == close && -f "${STUB}/cut-log" ]]; then f="$(cat "${STUB}/cut-log")"; sed 's/^## Log/## Other/' "${f}" >"${f}.x"; mv "${f}.x" "${f}"; fi
 [[ "${rc}" -eq 0 ]] && { [[ "$1" == set-stage ]] && echo "$4"; [[ "$1" == close ]] && echo CLOSED; }
 [[ "${rc}" -eq 4 ]] && echo "tracker-gh: budget spent; nothing called (exit 4)" >&2
 exit "${rc}"
@@ -157,6 +159,44 @@ result $(( rc == 0 )) "advance verify -> done: exit 0" "rc=${rc}"
 result $(( $(grep -cx 'set-stage acme/app 7 done' "${STUB}/calls.log") == 1 && $(grep -cx 'close acme/app 7 completed' "${STUB}/calls.log") == 1 )) "done: set-stage done, then close completed" "$(cat "${STUB}/calls.log")"
 if [[ "$(head -n 1 "${STUB}/calls.log")" == "set-stage acme/app 7 done" ]]; then r=1; else r=0; fi; result "${r}" "set-stage runs before close"
 
+# #11: the closing comment, appetite against actual, after the close.
+grep -q '^comment acme/app 7 ' "${STUB}/calls.log"; result $(( $? == 0 )) "done: the closing comment goes on the issue" "$(cat "${STUB}/calls.log")"
+if [[ "$(sed -n 3p "${STUB}/calls.log")" == "comment acme/app 7 "* && $(calls) -eq 3 ]]; then r=1; else r=0; fi; result "${r}" "after the close, and once: no pull request" "$(cat "${STUB}/calls.log")"
+grep -q 'none was set.*not known' "${STUB}/body" 2>/dev/null; result $(( $? == 0 )) "it is the item's own text" "$(cat "${STUB}/body" 2>/dev/null)"
+echo some-private-word >"${T}/deny11"; PUBLIC_ARTIFACT_DENY_FILE="${T}/deny11" "${HERE}/public-artifact-check.sh" "${STUB}/body" >/dev/null 2>&1; result $(( $? == 0 )) "it passes the public-artifact check"
+fresh e2; mk "${T}/m5b/7" verify; "${MS}" set "${T}/m5b/7/manifest.md" pr https://github.com/acme/app/pull/12 >/dev/null
+"${MS}" advance "${T}/m5b/7/manifest.md" ev "done" "verified" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 && $(grep -c '^comment acme/app 12 ' "${STUB}/calls.log") == 1 )) "with a pull request: the comment goes there too" "rc=${rc} $(cat "${STUB}/calls.log")"
+fresh e3; mk "${T}/m5c/7" verify; echo 1 >"${STUB}/rc-comment"
+out="$("${MS}" advance "${T}/m5c/7/manifest.md" ev "done" "verified" 2>&1)"; rc=$?
+result $(( rc == 0 && $(grep -cx 'close acme/app 7 completed' "${STUB}/calls.log") == 1 )) "a comment that fails: the close stands, exit 0" "rc=${rc}"
+grep -q 'closing comment not posted: issue (exit 1);.*appetite.sh post MANIFEST issue' "${T}/m5c/7/manifest.md" && grep -q 'appetite.sh post .* issue$' <<<"${out}"; result $(( $? == 0 )) "it is logged, and says what to run" "${out}"
+"${CHECK}" --require-type "${T}/m5c/7/manifest.md" >/dev/null 2>&1; result $(( $? == 0 )) "the manifest still validates"
+fresh e4; mk "${T}/m5d/7" verify; "${MS}" set "${T}/m5d/7/manifest.md" pr https://github.com/other/app/pull/12 >/dev/null
+"${MS}" advance "${T}/m5d/7/manifest.md" ev "done" "verified" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 && $(grep -c '^comment' "${STUB}/calls.log") == 1 )) "a pull request of another repo: no comment there, the close stands" "rc=${rc} $(cat "${STUB}/calls.log")"
+# Only the pull request's comment fails: the log names that one, and posting it leaves the issue alone.
+fresh e5; mk "${T}/m5e/7" verify; "${MS}" set "${T}/m5e/7/manifest.md" pr https://github.com/acme/app/pull/12 >/dev/null; echo 1 >"${STUB}/rc-comment-12"
+"${MS}" advance "${T}/m5e/7/manifest.md" ev "done" "verified" >/dev/null 2>&1; rc=$?
+result $(( rc == 0 && $(grep -c 'closing comment not posted: pr (exit 1);.*post MANIFEST pr ' "${T}/m5e/7/manifest.md") == 1 )) "only the pull request's comment fails: the log names it alone" "rc=${rc}"
+echo 0 >"${STUB}/rc-comment-12"; "${HERE}/appetite.sh" post "${T}/m5e/7/manifest.md" pr >/dev/null 2>&1; rc=$?
+result $(( rc == 0 && $(grep -c '^comment acme/app 7 ' "${STUB}/calls.log") == 1 && $(grep -c '^comment acme/app 12 ' "${STUB}/calls.log") == 2 )) "posted again: there, and not on the issue" "rc=${rc} $(cat "${STUB}/calls.log")"
+"${HERE}/appetite.sh" post "${T}/m5e/7/manifest.md" >/dev/null 2>&1; result $(( $? == 2 )) "post without where: usage"
+# A mirror that is deferred or fails: the comment is owed, and the log says so.
+for x in "set-stage 4 4" "close 4 4" "close 1 3"; do read -r step code want <<<"${x}"
+  fresh "e6${step}${code}"; mk "${T}/m5f-${step}${code}/7" verify; echo "${code}" >"${STUB}/rc-${step}"
+  out="$("${MS}" advance "${T}/m5f-${step}${code}/7/manifest.md" ev "done" "verified" 2>&1)"; rc=$?
+  result $(( rc == want && $(grep -c '^comment' "${STUB}/calls.log") == 0 )) "${step} exit ${code}: exit ${want}, no comment yet" "rc=${rc}"
+  grep -q 'mirror .*closing comment.*appetite.sh post' "${T}/m5f-${step}${code}/7/manifest.md" && grep -q 'closing comment.*appetite.sh post' <<<"${out}"; result $(( $? == 0 )) "${step} exit ${code}: the owed comment is logged and told" "${out}"
+done
+fresh e7; mk "${T}/m5g/7" execute; echo 4 >"${STUB}/rc-set-stage"; "${MS}" advance "${T}/m5g/7/manifest.md" ev review "x" >/dev/null 2>&1
+result $(( $(grep -c 'closing comment' "${T}/m5g/7/manifest.md") == 0 )) "a deferred mirror before done: no comment is owed"
+# The log can't be written: the close's own exit code stands.
+fresh e8; mk "${T}/m5h/7" verify; echo 1 >"${STUB}/rc-comment"; echo "${T}/m5h/7/manifest.md" >"${STUB}/cut-log"
+out="$("${MS}" advance "${T}/m5h/7/manifest.md" ev "done" "verified" 2>&1)"; rc=$?
+result $(( rc == 0 )) "a comment that fails and can't be logged: still exit 0" "rc=${rc} ${out}"
+grep -q 'could not be logged' <<<"${out}"; result $(( $? == 0 )) "and it says so" "${out}"
+
 fresh f; mk "${T}/m6/7" verify; echo 1 >"${STUB}/rc"
 "${MS}" advance "${T}/m6/7/manifest.md" ev "done" "verified" >/dev/null 2>&1
 result $(( $(grep -c '^close' "${STUB}/calls.log") == 0 )) "a failed set-stage: close is never called" "$(cat "${STUB}/calls.log")"
@@ -174,6 +214,7 @@ result $(( rc == 0 && $(grep -cx 'set-stage acme/app 7 done' "${STUB}/calls.log"
 fresh h2; mk "${T}/m8b/7" spec
 "${MS}" close-unfinished "${T}/m8b/7/manifest.md" merged acme/app#3 "into #3" >/dev/null 2>&1
 result $(( $(grep -cx 'close acme/app 7 duplicate' "${STUB}/calls.log") == 1 )) "close-unfinished merged: close duplicate" "$(cat "${STUB}/calls.log")"
+result $(( $(grep -c '^comment' "${STUB}/calls.log") == 0 )) "closed without being built: no appetite comment" "$(cat "${STUB}/calls.log")"
 
 # The close-item.sh checks, now in advance: an evidence file named in the work
 # folder must be non-empty; a comment URL must be on this item's issue.

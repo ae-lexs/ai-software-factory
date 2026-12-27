@@ -1,0 +1,72 @@
+# Green: attempt 2
+
+## Each behaviour taken out in turn, in a copy, and the tests that notice
+caught | a day is 24 hours | TestItemShapes TestReport
+caught | an exact fit is over | TestItemShapes TestSecondsDontChangeTheSize
+caught | a claim with no release is ignored | TestItemShapes TestRefusals
+caught | a stale claim runs on | TestItemByStage
+caught | a note about a stale claim ends one | TestItemByStage
+caught | claims after the close count | TestItemShapes
+caught | claimed twice passes | TestRefusals
+caught | a release with no claim passes | TestRefusals
+caught | released before claimed passes | TestRefusals
+caught | left before entered passes | TestRefusals
+caught | a stage never left passes | TestRefusals
+caught | an unknown stage passes | TestRefusals
+caught | an unknown appetite passes | TestRefusals
+caught | how it closed may be missing | TestRefusals
+caught | sent back is not counted | TestItemByStage
+caught | elapsed from the first stage | TestItemByStage
+caught | unbuilt items are scored | TestReport
+caught | an item with no claim is scored as 0 | TestReport
+caught | an item with no appetite is scored | TestReport
+caught | open items are scored | TestReport
+caught | the median is the lower one | TestReport
+caught | the 90th percentile is the highest | TestMedianAndP90
+caught | a claim before the last release passes | TestRefusals
+caught | stages that overlap pass | TestRefusals
+caught | time held outside every stage passes | TestRefusals
+caught | any closed_as passes | TestRefusals
+caught | seconds change the size | TestSecondsDontChangeTheSize
+caught | a repo named twice counts twice | TestReport
+caught | manifest.md in its own folder is refused | TestItemInItsOwnFolder
+caught | an unmeasured item is not told | TestRefusals TestUsageAndConfig
+caught | unmeasured items: exit 0 | TestRefusals TestUsageAndConfig
+caught | another item's manifest passes | TestRefusals TestUsageAndConfig
+caught | no work root: an empty report | TestUsageAndConfig
+caught | an owed comment is not said | FAIL set-stage exit 4: the owed comment is logged and told;FAIL close exit 4: the owed comment is logged and told;
+caught | a log failure ends the close | FAIL a comment that fails and can't be logged: still exit 0;FAIL and it says so;
+caught | pr posts on the issue | FAIL after the close, and once: no pull request set-stage acme/app 7 done;FAIL with a pull request: the comment goes there too;
+caught | no comment on the pull request | FAIL with a pull request: the comment goes there too;FAIL only the pull request's comment fails: the log names it alone;
+
+## scripts/tests/manifest-mirror.test.sh
+manifest-mirror: 97 passed, 0 failed
+
+## scripts/appetite.sh report, over the real manifests of both repos, read only
+Appetite against actual, over 194 closed items
+
+   110  scored
+    67  not scored: closed without being built (wont-do 49, duplicate 2, merged into another 16)
+    13  not scored: no appetite was set  ae-lexs/realtime-messaging-platform#136 ae-lexs/realtime-messaging-platform#37 ae-lexs/realtime-messaging-platform#38 ae-lexs/realtime-messaging-platform#40 ae-lexs/realtime-messaging-platform#44 ae-lexs/realtime-messaging-platform#50 ae-lexs/realtime-messaging-platform#51 ae-lexs/realtime-messaging-platform#81 ae-lexs/ai-software-factory#105 ae-lexs/ai-software-factory#18 ae-lexs/ai-software-factory#19 ae-lexs/ai-software-factory#20 ae-lexs/ai-software-factory#71
+     4  not scored: no claim is on record  ae-lexs/ai-software-factory#200 ae-lexs/ai-software-factory#201 ae-lexs/ai-software-factory#3 ae-lexs/ai-software-factory#6
+
+Open items, not counted: 30. Manifests that can't be measured, not counted: 0.
+
+Within the appetite: 106 of 110 (96%). The right size: 62 of 110 (56%).
+
+| Appetite | Items | Median actual | 90th percentile | Within | Fits half day | Fits 1 day | Fits 2 days | More | Median elapsed |
+|---|---|---|---|---|---|---|---|---|---|
+| half day (4 h) | 60 | 44 min | 2 h 05 min | 59 of 60 (98%) | 59 | 0 | 1 | 0 | 1 h 49 min |
+| 1 day (8 h) | 39 | 1 h 24 min | 5 h 37 min | 37 of 39 (95%) | 35 | 2 | 0 | 2 | 11 h 34 min |
+| 2 days (16 h) | 11 | 4 h 04 min | 9 h 42 min | 10 of 11 (91%) | 5 | 4 | 1 | 1 | 24 h 25 min |
+
+| Stage | Items | Median actual | 90th percentile | Share of all time held |
+|---|---|---|---|---|
+| context | 110 | 0 min | 2 min | 2% |
+| spec | 103 | 0 min | 3 min | 1% |
+| split | 1 | 1 min | 1 min | 0% |
+| execute | 107 | 33 min | 2 h 09 min | 65% |
+| review | 107 | 16 min | 1 h 02 min | 26% |
+| verify | 107 | 3 min | 15 min | 6% |
+
+Actual is the time a session held the item, waits inside a claim included. Elapsed runs from the first claim to the close. The 90th percentile is an item's own value: the lowest that nine in ten don't pass.
