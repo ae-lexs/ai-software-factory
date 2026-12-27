@@ -170,8 +170,8 @@ func (k *desk) idle(ctx context.Context, kept *Window) error {
 		return fmt.Errorf("%w: the manifest shows no window and these are there, so the timer stays: %s; put the window back from %s, or tear down by hand", ErrRefused, strings.Join(there, ", "), k.lastWindow())
 	}
 	_ = os.Remove(k.notePath())
-	if err := os.Remove(k.lastWindow()); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%w: %w", ErrRecords, err)
+	if err := k.dropCopy(); err != nil {
+		return err
 	}
 	return k.o.Scheduler.Disarm(ctx, k.jobLabel())
 }

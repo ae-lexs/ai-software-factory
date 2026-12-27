@@ -331,7 +331,7 @@ func (k *desk) save(e *Environment, w *Window, lines ...string) error {
 	if fi, serr := os.Stat(e.Path); serr == nil {
 		mode = fi.Mode().Perm()
 	}
-	if w != nil { // a copy, for when the manifest is put back to an older text
+	if w != nil { // the copy the manifest is compared with (current)
 		if err := os.WriteFile(k.lastWindow(), []byte(strings.Join(w.render(), "\n")+"\n"), 0o600); err != nil {
 			return fmt.Errorf("%w: %w", ErrRecords, err)
 		}
@@ -344,6 +344,17 @@ func (k *desk) save(e *Environment, w *Window, lines ...string) error {
 		return fmt.Errorf("%w: %w", ErrRecords, err)
 	}
 	e.Window = w
+	if w == nil {
+		return k.dropCopy()
+	}
+	return nil
+}
+
+// dropCopy removes the open window's copy, once no window is open.
+func (k *desk) dropCopy() error {
+	if err := os.Remove(k.lastWindow()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w: %w", ErrRecords, err)
+	}
 	return nil
 }
 

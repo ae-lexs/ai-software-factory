@@ -77,9 +77,9 @@ func (k *desk) otherSettings() error {
 	return fmt.Errorf("%w: the settings are not the ones the window was opened with, so this may be another project; put %s back as it was", ErrRefused, k.file)
 }
 
-// job is the teardown job of the window w, and of no other. It runs copies kept in the environment's own
-// folder, so a pull that makes bin/factory stale, or a changed config, can't
-// disarm it (#267).
+// job is the teardown job of the window w, and of no other. It runs copies kept
+// in the environment's own folder, so a pull that makes bin/factory stale, or a
+// changed config, can't disarm it (#267).
 func (k *desk) job(w *Window) (Job, error) {
 	bin := filepath.Join(k.dir, "bin", "factory")
 	cfg := filepath.Join(k.dir, "config")
@@ -307,7 +307,6 @@ func (k *desk) teardown(ctx context.Context, e Environment, onDemand bool) error
 		began.Format(stamp), end.Format(stamp), why(onDemand), end.Sub(started).Round(time.Second), cost, k.d.CostPerHour)); err != nil {
 		return err
 	}
-	_ = os.Remove(k.lastWindow())
 	return k.o.Scheduler.Disarm(ctx, k.jobLabel())
 }
 

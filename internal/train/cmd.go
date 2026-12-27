@@ -59,10 +59,11 @@ tick      what the timer runs, every 5 minutes, and at the next wake when the
           start, it does nothing. After it, it lists what is live and destroys
           it only when all of it is in the window's record, carries the window's
           label and is in the same project; anything else is named, nothing is
-          destroyed, and it tries again at the next tick. The window closes once the teardown passed, nothing is
-          live and nothing billable is left. Then the timer removes itself. A
-          command left running by a session that died is stopped first, and
-          a deploy cut that way is recorded. A failed tick shows a notification.
+          destroyed, and it tries again at the next tick. The window closes
+          once the teardown passed, nothing is live and nothing billable is
+          left. Then the timer removes itself. A command left running by a
+          session that died is stopped first, and a deploy cut that way is
+          recorded. A failed tick shows a notification.
 
 A repo has a train when deploys.yaml names its environment and those paths, and
 can open a window when it also has the commands and limits. The records are

@@ -942,7 +942,9 @@ func TestTheTimerActsOnlyOnItsOwnWindow(t *testing.T) {
 	t.Run("no window, and the open one is another", func(t *testing.T) {
 		c, path, _ := second(t)
 		_, m := c.manifest()
-		write(t, path, m[:strings.Index(m, "window:")]+"window: null\n"+m[strings.Index(m, "next_window:"):])
+		head, rest, _ := strings.Cut(m, "window:")
+		_, after, _ := strings.Cut(rest, "next_window:")
+		write(t, path, head+"window: null\nnext_window:"+after)
 		refused(t, c, "the open window is 2026-03-01T14:00:00Z", "tick", "o/app", "--window", "2026-03-01T10:00:00Z")
 	})
 	t.Run("no window, and other settings", func(t *testing.T) {
@@ -985,5 +987,15 @@ func TestCloseClearsACopyWithNothingLive(t *testing.T) {
 	c.expect(0, "live remaining disarm")(c.train("close", "o/app"))
 	c.expect(3, "", "no window is open")(c.train("close", "o/app"))
 	c.at = c.at.Add(time.Hour)
+	c.opens()
+}
+
+// An opening that ended before its deploy leaves nothing that stops the next one.
+func TestOpenAgainAfterTheJobCouldNotBeArmed(t *testing.T) {
+	c := newCloud(t)
+	c.armErr = errors.New("no launchd")
+	c.expect(3, "live expected arm", "nothing was deployed")(c.train("open", "o/app", "--rider", "7=d"))
+	c.expect(0, "", "window: none open")(c.train("status", "o/app"))
+	c.armErr = nil
 	c.opens()
 }

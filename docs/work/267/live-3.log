@@ -1,0 +1,136 @@
+# Live, attempt 3: the real launchd timer, stand-in commands, a 2-minute limit, macOS, free
+# Run with the binary of 3188b59. After it, only the removal of the window's copy (window.yaml) after an opening that couldn't be armed changed in the code.
+# [a] somebody else's resource after a normal deploy. [b] an earlier window's text put back. [c] open killed in its deploy, a stranger's resource beside it. [d] as [b], the earlier deadline past and the open one not.
+
+[b] 2026-12-27T01:39:37Z  window 2026-12-27T01:39:37Z: dev at fae4bfb, torn down from 2026-12-27T01:41:37Z; about US$0.02 if it runs to its limit
+[b] 2026-12-27T01:39:37Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fixb.dev)
+[b] 2026-12-27T01:39:37Z  deploy: success
+[b] 2026-12-27T01:39:37Z  3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+[b] 2026-12-27T01:39:37Z  teardown of window 2026-12-27T01:39:37Z
+[b] 2026-12-27T01:39:37Z  3 live, all recorded and labelled; tearing down
+[b] 2026-12-27T01:39:37Z  window 2026-12-27T01:39:37Z closed: open 1s, about US$0.00
+[a] 2026-12-27T01:39:37Z  window 2026-12-27T01:39:37Z: dev at fae4bfb, torn down from 2026-12-27T01:41:37Z; about US$0.02 if it runs to its limit
+[a] 2026-12-27T01:39:37Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fixa.dev)
+[a] 2026-12-27T01:39:37Z  deploy: success
+[a] 2026-12-27T01:39:37Z  3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+2026-12-27T01:39:37Z [a] someone else's resource appears
+[a] record: 2026-12-27T01:39:37Z  4 live, 3 recorded. Live and not this window's, not added: someone-elses/db.
+[a] record: train: refused: not this window's: these don't carry its label: someone-elses/db; its teardown refuses while they are there
+[b] 2026-12-27T01:39:38Z  window 2026-12-27T01:39:38Z: dev at fae4bfb, torn down from 2026-12-27T01:41:38Z; about US$0.02 if it runs to its limit
+[b] 2026-12-27T01:39:38Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fixb.dev)
+[b] 2026-12-27T01:39:38Z  deploy: success
+[b] 2026-12-27T01:39:38Z  3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+2026-12-27T01:39:38Z [b] the manifest is put back to the first window's text
+2026-12-27T01:39:43Z [c] open is killed (SIGKILL) in its deploy: live: tf/a=20261227t013937z ; window: window:   id: "2026-12-27T01:39:37Z" ; jobs: 1
+[c] 2026-12-27T01:39:37Z  window 2026-12-27T01:39:37Z: dev at fae4bfb, torn down from 2026-12-27T01:41:37Z; about US$0.02 if it runs to its limit
+[c] 2026-12-27T01:39:37Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fixc.dev)
+2026-12-27T01:40:05Z [b] after a tick: live: tf/a=20261227t013938z tf/b=20261227t013938z k8s/made-by-a-controller=20261227t013938z ; window: window:   id: "2026-12-27T01:39:37Z" ; jobs: 1
+[b] status: train: refused: the manifest's window 2026-12-27T01:39:37Z isn't the open one, 2026-12-27T01:39:38Z: put it back from (state folder)/b/state/ai-software-factory/train/o__fixb.dev/window.yaml
+2026-12-27T01:40:05Z [b] the open window's text is put back
+2026-12-27T01:40:05Z [c] after the first tick: live: tf/a=20261227t013937z someone-elses/db=- ; window: window:   id: "2026-12-27T01:39:37Z" ; jobs: 1
+2026-12-27T01:40:05Z [c] it is moved out
+2026-12-27T01:45:06Z [a] after a tick past the limit: live: tf/a=20261227t013937z tf/b=20261227t013937z k8s/made-by-a-controller=20261227t013937z someone-elses/db=- ; window: window:   id: "2026-12-27T01:39:37Z" ; jobs: 1
+2026-12-27T01:45:06Z [a] it is moved out
+2026-12-27T01:45:07Z [c] at the end: live: ; window: window: null next_window: null ; jobs: 0
+2026-12-27T01:45:09Z [b] at the end: live: ; window: window: null next_window: null ; jobs: 0
+2026-12-27T01:50:04Z [a] at the end: live: ; window: window: null next_window: null ; jobs: 0
+
+## [a] the job's log
+2026-12-27T01:45:05Z  teardown of window 2026-12-27T01:39:37Z
+train: refused: nothing was destroyed: the window doesn't record someone-elses/db; these don't carry its label: someone-elses/db (`factory train record` adds what carries the label; move the rest out, or tear down by hand)
+2026-12-27T01:50:01Z  teardown of window 2026-12-27T01:39:37Z
+2026-12-27T01:50:01Z  3 live, all recorded and labelled; tearing down
+2026-12-27T01:50:01Z  window 2026-12-27T01:39:37Z closed: open 10m24s, about US$0.10
+
+## [a] the records
+## Window 2026-12-27T01:39:37Z
+
+- 2026-12-27T01:39:37Z Opened by `SESSION` at `fae4bfb`, for #1. 2 resources expected. Torn down from 2026-12-27T01:41:37Z.
+- 2026-12-27T01:39:37Z Deploy: success, 2026-12-27T01:39:37Z to 2026-12-27T01:39:37Z. 3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+- 2026-12-27T01:39:37Z Recorded by hand. 4 live, 3 recorded. Live and not this window's, not added: someone-elses/db.
+- 2026-12-27T01:50:01Z Teardown begins (by the timer): 3 live, all in the record and with its label.
+- 2026-12-27T01:50:01Z Closed. Teardown 2026-12-27T01:50:01Z to 2026-12-27T01:50:01Z (by the timer); nothing billable left. Open 10m24s, about US$0.10 at US$0.57 an hour.
+2026-12-27T01:39:37Z,o/fixa,dev,fae4bfbaa0e0d2829fb93905641128915121884d,,2026-12-27T01:39:37Z,2026-12-27T01:39:37Z,success,#1,2026-12-27T01:39:37Z
+
+## [b] the job's log
+train: refused: this timer is armed for 2026-12-27T01:39:38Z and the manifest shows 2026-12-27T01:39:37Z, so it did nothing; the open window is in (state folder)/b/state/ai-software-factory/train/o__fixb.dev/window.yaml
+2026-12-27T01:45:05Z  teardown of window 2026-12-27T01:39:38Z
+2026-12-27T01:45:05Z  3 live, all recorded and labelled; tearing down
+2026-12-27T01:45:05Z  window 2026-12-27T01:39:38Z closed: open 5m28s, about US$0.05
+
+## [b] the records
+## Window 2026-12-27T01:39:37Z
+
+- 2026-12-27T01:39:37Z Opened by `SESSION` at `fae4bfb`, for #1. 2 resources expected. Torn down from 2026-12-27T01:41:37Z.
+- 2026-12-27T01:39:37Z Deploy: success, 2026-12-27T01:39:37Z to 2026-12-27T01:39:37Z. 3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+- 2026-12-27T01:39:37Z Teardown begins (on demand): 3 live, all in the record and with its label.
+- 2026-12-27T01:39:37Z Closed. Teardown 2026-12-27T01:39:37Z to 2026-12-27T01:39:37Z (on demand); nothing billable left. Open 1s, about US$0.00 at US$0.57 an hour.
+
+## Window 2026-12-27T01:39:38Z
+
+- 2026-12-27T01:39:38Z Opened by `SESSION` at `fae4bfb`, for #1. 2 resources expected. Torn down from 2026-12-27T01:41:38Z.
+- 2026-12-27T01:39:38Z Deploy: success, 2026-12-27T01:39:38Z to 2026-12-27T01:39:38Z. 3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+- 2026-12-27T01:45:05Z Teardown begins (by the timer): 3 live, all in the record and with its label.
+- 2026-12-27T01:45:05Z Closed. Teardown 2026-12-27T01:45:05Z to 2026-12-27T01:45:05Z (by the timer); nothing billable left. Open 5m28s, about US$0.05 at US$0.57 an hour.
+2026-12-27T01:39:37Z,o/fixb,dev,fae4bfbaa0e0d2829fb93905641128915121884d,,2026-12-27T01:39:37Z,2026-12-27T01:39:37Z,success,#1,2026-12-27T01:39:37Z
+2026-12-27T01:39:38Z,o/fixb,dev,fae4bfbaa0e0d2829fb93905641128915121884d,fae4bfbaa0e0d2829fb93905641128915121884d,2026-12-27T01:39:38Z,2026-12-27T01:39:38Z,success,#1,2026-12-27T01:39:38Z
+
+## [c] the job's log
+2026-12-27T01:40:03Z  a command was still running and its session was gone: stopped
+2026-12-27T01:40:03Z  2 live, 2 recorded. Live and not this window's, not added: someone-elses/db.
+train: refused: not this window's: these don't carry its label: someone-elses/db; its teardown refuses while they are there
+2026-12-27T01:45:05Z  teardown of window 2026-12-27T01:39:37Z
+2026-12-27T01:45:05Z  1 live, all recorded and labelled; tearing down
+2026-12-27T01:45:05Z  window 2026-12-27T01:39:37Z closed: open 5m29s, about US$0.05
+
+## [c] the records
+## Window 2026-12-27T01:39:37Z
+
+- 2026-12-27T01:39:37Z Opened by `SESSION` at `fae4bfb`, for #1. 2 resources expected. Torn down from 2026-12-27T01:41:37Z.
+- 2026-12-27T01:40:03Z Deploy: stopped, 2026-12-27T01:39:37Z to 2026-12-27T01:40:03Z. 2 live, 2 recorded. Live and not this window's, not added: someone-elses/db.
+- 2026-12-27T01:45:05Z Teardown begins (by the timer): 1 live, all in the record and with its label.
+- 2026-12-27T01:45:05Z Closed. Teardown 2026-12-27T01:45:05Z to 2026-12-27T01:45:05Z (by the timer); nothing billable left. Open 5m29s, about US$0.05 at US$0.57 an hour.
+2026-12-27T01:39:37Z,o/fixc,dev,fae4bfbaa0e0d2829fb93905641128915121884d,,2026-12-27T01:39:37Z,2026-12-27T01:40:03Z,stopped,#1,2026-12-27T01:39:37Z
+DONE
+
+# [d]
+
+[d] 2026-12-27T01:41:43Z  window 2026-12-27T01:41:43Z: dev at daf5aaa, torn down from 2026-12-27T01:43:43Z; about US$0.02 if it runs to its limit
+[d] 2026-12-27T01:41:43Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fixd.dev)
+[d] 2026-12-27T01:41:43Z  deploy: success
+[d] 2026-12-27T01:41:43Z  3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+[d] 2026-12-27T01:41:43Z  teardown of window 2026-12-27T01:41:43Z
+[d] 2026-12-27T01:41:43Z  3 live, all recorded and labelled; tearing down
+[d] 2026-12-27T01:41:43Z  window 2026-12-27T01:41:43Z closed: open 1s, about US$0.00
+[d] 2026-12-27T01:43:45Z  window 2026-12-27T01:43:45Z: dev at daf5aaa, torn down from 2026-12-27T01:45:45Z; about US$0.02 if it runs to its limit
+[d] 2026-12-27T01:43:45Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fixd.dev)
+[d] 2026-12-27T01:43:45Z  deploy: success
+[d] 2026-12-27T01:43:45Z  3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+2026-12-27T01:43:45Z [d] the manifest is put back to the first window's text, whose deadline is past; the open window has two minutes left
+2026-12-27T01:45:06Z [d] after a tick: live: tf/a=20261227t014345z tf/b=20261227t014345z k8s/made-by-a-controller=20261227t014345z ; window: window:   id: "2026-12-27T01:41:43Z" ; jobs: 1
+2026-12-27T01:45:06Z [d] the open window's text is put back
+2026-12-27T01:50:04Z [d] at the end: live: ; window: window: null next_window: null ; jobs: 0
+
+## [d] the job's log
+train: refused: this timer is armed for 2026-12-27T01:43:45Z and the manifest shows 2026-12-27T01:41:43Z, so it did nothing; the open window is in (state folder)/d/state/ai-software-factory/train/o__fixd.dev/window.yaml
+2026-12-27T01:50:01Z  teardown of window 2026-12-27T01:43:45Z
+2026-12-27T01:50:01Z  3 live, all recorded and labelled; tearing down
+2026-12-27T01:50:01Z  window 2026-12-27T01:43:45Z closed: open 6m16s, about US$0.06
+
+## [d] the records
+## Window 2026-12-27T01:41:43Z
+
+- 2026-12-27T01:41:43Z Opened by `SESSION` at `daf5aaa`, for #1. 2 resources expected. Torn down from 2026-12-27T01:43:43Z.
+- 2026-12-27T01:41:43Z Deploy: success, 2026-12-27T01:41:43Z to 2026-12-27T01:41:43Z. 3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+- 2026-12-27T01:41:43Z Teardown begins (on demand): 3 live, all in the record and with its label.
+- 2026-12-27T01:41:43Z Closed. Teardown 2026-12-27T01:41:43Z to 2026-12-27T01:41:43Z (on demand); nothing billable left. Open 1s, about US$0.00 at US$0.57 an hour.
+
+## Window 2026-12-27T01:43:45Z
+
+- 2026-12-27T01:43:45Z Opened by `SESSION` at `daf5aaa`, for #1. 2 resources expected. Torn down from 2026-12-27T01:45:45Z.
+- 2026-12-27T01:43:45Z Deploy: success, 2026-12-27T01:43:45Z to 2026-12-27T01:43:45Z. 3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+- 2026-12-27T01:50:01Z Teardown begins (by the timer): 3 live, all in the record and with its label.
+- 2026-12-27T01:50:01Z Closed. Teardown 2026-12-27T01:50:01Z to 2026-12-27T01:50:01Z (by the timer); nothing billable left. Open 6m16s, about US$0.06 at US$0.57 an hour.
+2026-12-27T01:41:43Z,o/fixd,dev,daf5aaa81d24019b42ca4ed0c5ab8a911d895d16,,2026-12-27T01:41:43Z,2026-12-27T01:41:43Z,success,#1,2026-12-27T01:41:43Z
+2026-12-27T01:43:45Z,o/fixd,dev,daf5aaa81d24019b42ca4ed0c5ab8a911d895d16,daf5aaa81d24019b42ca4ed0c5ab8a911d895d16,2026-12-27T01:43:45Z,2026-12-27T01:43:45Z,success,#1,2026-12-27T01:43:45Z
+DONE

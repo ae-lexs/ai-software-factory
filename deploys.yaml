@@ -28,7 +28,9 @@ deploys:
       - scripts/schema.sh
       - scripts/lib
     # What a window runs (#267), each a list of words, in a checkout of the
-    # deployed commit. expected, live and remaining only read.
+    # deployed commit. expected, live and remaining only read. While a window is
+    # open each gets its label in DEPLOY_WINDOW: up puts it on all it creates,
+    # and live says for each resource which window made it, or "-".
     commands:
       up: [make, deploy]
       down: [make, teardown]
