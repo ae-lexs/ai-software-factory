@@ -243,6 +243,34 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 **`factory run`** (factory#141). `scripts/run.sh --phase N --minutes M [--agent-merge] OWNER/REPO` runs one phase's queue serially: execute and review only, each attempt a coordinator child, parked at every human gate, stopped by the clock, an empty queue or a stop-the-line event; the report goes to `FACTORY_REPORTS/<date>-run-phase-<N>.md`. It needs `FACTORY_SCRATCH_ROOT` and `FACTORY_REPORTS` set, and the repo's clone in `FACTORY_REPOS`. `--dry-run` lists what it would pick, in order, and writes nothing. Sessions started by hand with `/factory-run` keep execute rule 7 (a). The run moves your clone's local branch of an item only by fast-forward: a branch you have checked out (unless it is already at the new head), one a worktree is rebasing or bisecting, or one holding a commit you haven't pushed, is never moved, and the item parks with a message naming it (factory#201). In a pull-request repo with no `gate` targets (RMP, the fixture) the run runs no gate-check, execute's gate-pass holds on CI alone, and the manifest's evidence for execute is the link to the head's checks, the rule `manifest.sh advance` applies (`manifest.sh needs-gate-log`, factory#204). `scripts/run.sh --help` is the contract.
 
+### Repairing a damaged window file by hand
+
+An open window is written in up to three places. When one is cut, empty, missing or put back to an older text, `factory train` exits 3 and destroys nothing. The timer refuses too, so **the environment stays up, and costs, until a person repairs the file**. No command does it ([#271](https://github.com/ae-lexs/ai-software-factory/issues/271)).
+
+| What | Where | When |
+|---|---|---|
+| The manifest's `window:` block | `<work root>/../env/<environment>.md`, in the frontmatter | Always; `window: null` when none is open |
+| Its copy | `<state>/window.yaml`: the same block and nothing else | While a window is open |
+| The note | `<state>/deploying.json` | From the deploy's start until it is recorded |
+
+`<state>` is `${XDG_STATE_HOME:-~/.local/state}/ai-software-factory/train/<owner>__<repo>.<environment>`. Owner and repo are in lower case there, and in the name of the timer's file.
+
+1. **Let a running `factory train` finish**, and copy the damaged files somewhere else.
+2. **Find which window is open.** The timer was armed with its id, and neither file changes that: `grep -A1 -e '--window' "$HOME"/Library/LaunchAgents/com.github.ae-lexs.ai-software-factory.train.<owner>.<repo>.<environment>.plist`. No such file: no teardown is armed.
+3. **Repair the damaged file** from one that shows that id:
+
+   | Damaged | Repair |
+   |---|---|
+   | The manifest's block | Replace it, or `window: null`, with the whole text of `window.yaml` |
+   | `window.yaml` | Write the manifest's block to it, from `window:` to the last resource |
+   | Both | Take a manifest text with that id from the notes repo's git history, then write `window.yaml` from it |
+   | `deploying.json` | Write one line: `{"window":"<id>","began":"<the window's started>","outcome":"stopped"}`. Use `success` or `failed` only when the output of `open` says so. Don't delete it: the deploy would get no row in the events file |
+
+   A damaged `deploying.json` is named by `record`, `close` and the timer, not by `status`. Their message says to remove it after `record`, but `record` refuses until it is repaired.
+4. **Check it.** `scripts/train.sh record OWNER/REPO` adds what an older text lacked: anything live that carries the window's label. Then `scripts/train.sh status OWNER/REPO` has to exit 0. If it says that the teardown is NOT armed, run `scripts/train.sh close OWNER/REPO`.
+
+**Don't write a window from memory.** The teardown destroys what the record lists. When no text with the open window's id is left, tear down by hand, with the repo's own teardown at the commit in `<state>/checkout`. Then set the manifest to `window: null` and move `window.yaml` and `deploying.json` away. The timer removes itself at its next tick, once nothing is live.
+
 ## References
 
 - Factory stage contracts: [`stages/`](../stages/), order and permissions in [`factory.yaml`](../factory.yaml)
@@ -259,6 +287,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 | Date | Change |
 |---|---|
+| 2026-12-27 | §9: repairing a damaged window file by hand (factory#274). |
 | 2026-12-27 | §9: `scripts/appetite.sh`, and the closing comment (factory#11). |
 | 2026-12-26 | §9: a paid window with `scripts/train.sh`, and its settings file (factory#267). |
 | 2026-12-26 | §9: `scripts/train.sh` and `deploys.yaml` (factory#266). |

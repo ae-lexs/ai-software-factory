@@ -1,0 +1,46 @@
+The manual repair of ADOPTING section 9, tried on main at d11a2c4 with internal/train's own stand-in cloud
+(a throwaway test, not committed: each case damages a file, sees every command and a tick refuse with nothing destroyed,
+repairs it as the note says, then runs record, status and close).
+
+=== RUN   TestManualManifestLost
+    zz_manual_test.go:57: status 3 train: refused: the manifest shows no window and 2026-03-01T10:00:00Z is open: put it back from <state>/window.yaml, or run `factory train close` when nothing is live
+    zz_manual_test.go:57: record 3 train: refused: the manifest shows no window and 2026-03-01T10:00:00Z is open: put it back from <state>/window.yaml, or run `factory train close` when nothing is live
+    zz_manual_test.go:57: close 3 train: refused: the manifest shows no window and these are there, so the timer stays: k8s/made-by-a-controller, tf/a, tf/b; put the window back from <state>/window.yaml, or tear down by hand
+    zz_manual_test.go:57: tick 3 train: refused: the manifest shows no window and these are there, so the timer stays: k8s/made-by-a-controller, tf/a, tf/b; put the window back from <state>/window.yaml, or tear down by hand
+--- PASS: TestManualManifestLost (0.09s)
+=== RUN   TestManualCopy
+    zz_manual_test.go:70: status 3 train: refused: <state>/window.yaml, the copy of the open window, can't be read: EOF
+    zz_manual_test.go:70: record 3 train: refused: <state>/window.yaml, the copy of the open window, can't be read: EOF
+    zz_manual_test.go:70: close 3 train: refused: <state>/window.yaml, the copy of the open window, can't be read: EOF
+    zz_manual_test.go:70: tick 3 train: refused: <state>/window.yaml, the copy of the open window, can't be read: EOF
+    zz_manual_test.go:70: status 3 train: refused: <state>/window.yaml, the copy of the open window, can't be read: yaml: line 2: found unexpected end of stream
+    zz_manual_test.go:70: record 3 train: refused: <state>/window.yaml, the copy of the open window, can't be read: yaml: line 2: found unexpected end of stream
+    zz_manual_test.go:70: close 3 train: refused: <state>/window.yaml, the copy of the open window, can't be read: yaml: line 2: found unexpected end of stream
+    zz_manual_test.go:70: tick 3 train: refused: <state>/window.yaml, the copy of the open window, can't be read: yaml: line 2: found unexpected end of stream
+    zz_manual_test.go:70: status 3 train: refused: the manifest shows the window 2026-03-01T10:00:00Z and there is no copy of it, <state>/window.yaml: an older text of the manifest looks like this
+    zz_manual_test.go:70: record 3 train: refused: the manifest shows the window 2026-03-01T10:00:00Z and there is no copy of it, <state>/window.yaml: an older text of the manifest looks like this
+    zz_manual_test.go:70: close 3 train: refused: the manifest shows the window 2026-03-01T10:00:00Z and there is no copy of it, <state>/window.yaml: an older text of the manifest looks like this
+    zz_manual_test.go:70: tick 3 train: refused: the manifest shows the window 2026-03-01T10:00:00Z and there is no copy of it, <state>/window.yaml: an older text of the manifest looks like this
+--- PASS: TestManualCopy (0.19s)
+=== RUN   TestManualBothFromHistory
+--- PASS: TestManualBothFromHistory (0.05s)
+=== RUN   TestManualNote
+    zz_manual_test.go:97: status 0 window: 2026-03-01T10:00:00Z, open by s-1 at c3f289d, 3 resources recorded
+          #7  x
+        torn down from 2026-03-01T13:00:00Z, in 2h43m0s
+    zz_manual_test.go:97: record 3 train: the deploy records can't be trusted: <state>/deploying.json: unexpected end of JSON input; remove it once `factory train record` has recorded what is live
+    zz_manual_test.go:97: close 3 train: the deploy records can't be trusted: <state>/deploying.json: unexpected end of JSON input; remove it once `factory train record` has recorded what is live
+    zz_manual_test.go:104: id,repo,environment,commit,previous_commit,started,finished,outcome,items,window
+        x,o/app,dev,c3f289db8055fc6a9d1e9dae69564ca7d01c39e1,,2026-01-01T00:00:00Z,2026-01-02T00:00:00Z,success,#1,w
+        2026-03-01T10:00:00Z,o/app,dev,c3f289db8055fc6a9d1e9dae69564ca7d01c39e1,c3f289db8055fc6a9d1e9dae69564ca7d01c39e1,2026-03-01T10:00:00Z,2026-03-01T10:17:00Z,stopped,#7,2026-03-01T10:00:00Z
+        
+--- PASS: TestManualNote (0.04s)
+=== RUN   TestManualTeardownByHand
+    zz_manual_test.go:114: 0 
+--- PASS: TestManualTeardownByHand (0.03s)
+=== RUN   TestManualTeardownByHandLive
+    zz_manual_test.go:124: 3 train: refused: the manifest shows no window and these are there, so the timer stays: k8s/made-by-a-controller, tf/a, tf/b; put the window back from <state>/window.yaml, or tear down by hand
+        
+--- PASS: TestManualTeardownByHandLive (0.03s)
+PASS
+ok  	github.com/ae-lexs/ai-software-factory/internal/train	0.422s
