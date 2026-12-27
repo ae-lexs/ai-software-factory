@@ -1,0 +1,21 @@
+Counts on the real records, 28 days to 2026-12-27. "recount" is a separate Python
+program over the same files, with the same rules, written without this code.
+
+records                                  program          stops  fixed  no later  unsure
+the notes' work root (factory)           main (0.39.0)       44     18        16       -
+                                         0.39.1              44     18        16       8
+                                         recount             44     18        16       8
+the same, plus docs/work's reviews       main (0.39.0)       69     25        23       -
+                                         0.39.1              63     24        23      10
+                                         recount             63     24        23      10
+the pilot's work root                    0.39.1               3      2         1       0
+                                         recount              3      2         1       0
+
+"69 to 63": six exact copies with no attempt number, counted twice by main (N1 a).
+They come from putting the two folders together for this comparison: #141 (five)
+and #201 (one) are kept under different names. Neither folder has one alone.
+"25 to 24": #215, whose review 1 is about PR #216 and review 2 about PR #217.
+The notes hold no review of #215, so their number doesn't change with this fix.
+corrections, on the second set, lists #215's F1 open (review 1), and F1 fixed,
+F2 fixed and N1 open (review 2). main says F1 of review 1 is fixed, and leaves
+out F1 and F2 of review 2.
