@@ -14,13 +14,14 @@ f="$2"
 . "${clone}/scripts/lib/tmp.sh" || exit 2
 tr="${FACTORY_TRACKER:-${clone}/scripts/tracker-gh.sh}"
 get() { "${clone}/scripts/manifest.sh" get "${f}" "$1"; }
-repo="$(get repo)" && id="$(get id)" && pr="$(get pr)" || { echo "appetite: can't read ${f}; nothing posted" >&2; exit 1; }
+if ! repo="$(get repo)" || ! id="$(get id)" || ! pr="$(get pr)"; then echo "appetite: can't read ${f}; nothing posted" >&2; exit 1; fi
 [[ -n "${repo}" && -n "${id}" ]] || { echo "appetite: ${f} has no repo or id; nothing posted" >&2; exit 1; }
 n=""
 if [[ -n "${pr}" ]]; then
   n="${pr#"https://github.com/${repo}/pull/"}"
   [[ "${n}" =~ ^[1-9][0-9]*$ ]] || { echo "appetite: the pull request ${pr} isn't one of ${repo}; nothing posted" >&2; exit 1; }
 fi
+body=""
 tmp_file body
 trap 'rm -f "${body}"' EXIT
 env FACTORY_CLONE="${clone}" "${clone}/bin/factory" appetite item "${f}" >"${body}" || { rc=$?; echo "appetite: nothing posted" >&2; exit "${rc}"; }
