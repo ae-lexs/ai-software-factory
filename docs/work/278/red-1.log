@@ -1,0 +1,331 @@
+--- FAIL: TestAnotherFindingUnderTheID (0.05s)
+    --- FAIL: TestAnotherFindingUnderTheID/another_kind (0.02s)
+        metrics_test.go:397: no "| not known: no later review says so, over 1 |"
+        metrics_test.go:397: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 0, 0.0 a week, on 0 days |
+            | Lead time for changes | none to measure |
+            | Change failure rate | none to measure |
+            | Time to restore | none to measure |
+            | Rework: finished items sent back | 0 of 1 (0%) |
+            | Rework: time in a stage's later visits | 0% of 1 h held |
+            | Gate precision: review stops known to have led to a fix | at least 1 of 1 (100%) |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+            
+            
+            stderr:
+    --- FAIL: TestAnotherFindingUnderTheID/another_severity (0.02s)
+        metrics_test.go:397: no "| not known: no later review says so, over 1 |"
+        metrics_test.go:397: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 0, 0.0 a week, on 0 days |
+            | Lead time for changes | none to measure |
+            | Change failure rate | none to measure |
+            | Time to restore | none to measure |
+            | Rework: finished items sent back | 0 of 1 (0%) |
+            | Rework: time in a stage's later visits | 0% of 1 h held |
+            | Gate precision: review stops known to have led to a fix | at least 1 of 1 (100%) |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+            
+            
+            stderr:
+    --- FAIL: TestAnotherFindingUnderTheID/#215 (0.02s)
+        metrics_test.go:397: no "| not known: no later review says so, over 1 |"
+        metrics_test.go:397: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 0, 0.0 a week, on 0 days |
+            | Lead time for changes | none to measure |
+            | Change failure rate | none to measure |
+            | Time to restore | none to measure |
+            | Rework: finished items sent back | 0 of 1 (0%) |
+            | Rework: time in a stage's later visits | 0% of 1 h held |
+            | Gate precision: review stops known to have led to a fix | at least 1 of 1 (100%) |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+            
+            
+            stderr:
+--- FAIL: TestRoundsOfOnePullRequest (0.10s)
+    --- FAIL: TestRoundsOfOnePullRequest/another (0.02s)
+        metrics_test.go:424: no "not known: no later review says so, over 1"
+        metrics_test.go:424: no "1 have no later review"
+        metrics_test.go:424: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 0, 0.0 a week, on 0 days |
+            | Lead time for changes | none to measure |
+            | Change failure rate | none to measure |
+            | Time to restore | none to measure |
+            | Rework: finished items sent back | 0 of 1 (0%) |
+            | Rework: time in a stage's later visits | 0% of 1 h held |
+            | Gate precision: review stops known to have led to a fix | at least 1 of 1 (100%) |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+            
+            
+            stderr:
+    --- FAIL: TestRoundsOfOnePullRequest/one_not_named (0.02s)
+        metrics_test.go:424: no "Review stops read with a later review where one of the two doesn't name its pull request, so it may be another's: 1."
+        metrics_test.go:424: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 0, 0.0 a week, on 0 days |
+            | Lead time for changes | none to measure |
+            | Change failure rate | none to measure |
+            | Time to restore | none to measure |
+            | Rework: finished items sent back | 0 of 1 (0%) |
+            | Rework: time in a stage's later visits | 0% of 1 h held |
+            | Gate precision: review stops known to have led to a fix | at least 1 of 1 (100%) |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+            
+            
+            stderr:
+    --- FAIL: TestRoundsOfOnePullRequest/an_issue's_number (0.02s)
+        metrics_test.go:424: no "Review stops read with a later review where one of the two doesn't name its pull request, so it may be another's: 1."
+        metrics_test.go:424: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 0, 0.0 a week, on 0 days |
+            | Lead time for changes | none to measure |
+            | Change failure rate | none to measure |
+            | Time to restore | none to measure |
+            | Rework: finished items sent back | 0 of 1 (0%) |
+            | Rework: time in a stage's later visits | 0% of 1 h held |
+            | Gate precision: review stops known to have led to a fix | at least 1 of 1 (100%) |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+            
+            
+            stderr:
+    metrics_test.go:437: no "1 have no later review, and 0 have one"
+    metrics_test.go:437: exit 0, want 0
+        stdout:
+        ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+        
+        A deployment here is a merge to main.
+        
+        | Measure | Value |
+        |---|---|
+        | Deployment frequency | 0, 0.0 a week, on 0 days |
+        | Lead time for changes | none to measure |
+        | Change failure rate | none to measure |
+        | Time to restore | none to measure |
+        | Rework: finished items sent back | 0 of 1 (0%) |
+        | Rework: time in a stage's later visits | 0% of 1 h held |
+        | Gate precision: review stops known to have led to a fix | at least 1 of 2 (50%) |
+        
+        - Of the other review stops, 0 have no later review, and 1 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+        - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+        
+        
+        stderr:
+--- FAIL: TestCopiesOfAReview (0.02s)
+    metrics_test.go:461: no "over 1 |"
+    metrics_test.go:461: exit 0, want 0
+        stdout:
+        ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+        
+        A deployment here is a merge to main.
+        
+        | Measure | Value |
+        |---|---|
+        | Deployment frequency | 0, 0.0 a week, on 0 days |
+        | Lead time for changes | none to measure |
+        | Change failure rate | none to measure |
+        | Time to restore | none to measure |
+        | Rework: finished items sent back | 0 of 1 (0%) |
+        | Rework: time in a stage's later visits | 0% of 1 h held |
+        | Gate precision: review stops known to have led to a fix | not known: no later review says so, over 2 |
+        
+        - Of the other review stops, 1 have no later review, and 1 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+        - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+        
+        
+        stderr:
+--- FAIL: TestRepairsLeftOut (0.14s)
+    --- FAIL: TestRepairsLeftOut/a_duplicate (0.02s)
+        metrics_test.go:491: no "Items that say so but were closed without finishing, so not counted: 1."
+        metrics_test.go:491: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 2, 0.5 a week, on 2 days |
+            | Lead time for changes | median 1 h 00 min, 90th percentile 1 h 00 min, over 2 |
+            | Change failure rate | not known: no item says that it repairs one of these |
+            | Time to restore | not known: no item says that it repairs one of these |
+            | Rework: finished items sent back | none to measure |
+            | Rework: time in a stage's later visits | not known |
+            | Gate precision: review stops known to have led to a fix | none to measure |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+            
+            
+            stderr:
+    --- FAIL: TestRepairsLeftOut/no_pull_request (0.02s)
+        metrics_test.go:491: no "Finished repairs whose own pull request isn't one merged to main, so their time isn't known: 1."
+        metrics_test.go:491: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 2, 0.5 a week, on 2 days |
+            | Lead time for changes | median 1 h 00 min, 90th percentile 1 h 00 min, over 2 |
+            | Change failure rate | at least 1 of 2 (50%) |
+            | Time to restore | not restored: 1 |
+            | Rework: finished items sent back | 0 of 1 (0%) |
+            | Rework: time in a stage's later visits | 0% of 1 h held |
+            | Gate precision: review stops known to have led to a fix | none to measure |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 1.
+            
+            
+            stderr:
+    --- FAIL: TestRepairsLeftOut/one_that_isn't_merged (0.02s)
+        metrics_test.go:491: no "Finished repairs whose own pull request isn't one merged to main, so their time isn't known: 1."
+        metrics_test.go:491: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 2, 0.5 a week, on 2 days |
+            | Lead time for changes | median 1 h 00 min, 90th percentile 1 h 00 min, over 2 |
+            | Change failure rate | at least 1 of 2 (50%) |
+            | Time to restore | not restored: 1 |
+            | Rework: finished items sent back | 0 of 1 (0%) |
+            | Rework: time in a stage's later visits | 0% of 1 h held |
+            | Gate precision: review stops known to have led to a fix | none to measure |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 1.
+            
+            
+            stderr:
+    --- FAIL: TestRepairsLeftOut/won't_do (0.02s)
+        metrics_test.go:491: no "Items that say so but were closed without finishing, so not counted: 1."
+        metrics_test.go:491: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 2, 0.5 a week, on 2 days |
+            | Lead time for changes | median 1 h 00 min, 90th percentile 1 h 00 min, over 2 |
+            | Change failure rate | not known: no item says that it repairs one of these |
+            | Time to restore | not known: no item says that it repairs one of these |
+            | Rework: finished items sent back | none to measure |
+            | Rework: time in a stage's later visits | not known |
+            | Gate precision: review stops known to have led to a fix | none to measure |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+            
+            
+            stderr:
+    --- FAIL: TestRepairsLeftOut/merged_into_another (0.02s)
+        metrics_test.go:491: no "Items that say so but were closed without finishing, so not counted: 1."
+        metrics_test.go:491: exit 0, want 0
+            stdout:
+            ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+            
+            A deployment here is a merge to main.
+            
+            | Measure | Value |
+            |---|---|
+            | Deployment frequency | 2, 0.5 a week, on 2 days |
+            | Lead time for changes | median 1 h 00 min, 90th percentile 1 h 00 min, over 2 |
+            | Change failure rate | not known: no item says that it repairs one of these |
+            | Time to restore | not known: no item says that it repairs one of these |
+            | Rework: finished items sent back | none to measure |
+            | Rework: time in a stage's later visits | not known |
+            | Gate precision: review stops known to have led to a fix | none to measure |
+            
+            - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0.
+            - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+            
+            
+            stderr:
+--- FAIL: TestNotReadIsCounted (0.02s)
+    metrics_test.go:513: no "Review files with another name, not read: 2."
+    metrics_test.go:513: no "Review files in a subfolder, not read: 2."
+    metrics_test.go:513: exit 1, want 1
+        stdout:
+        ## o/app, 2026-03-01 to 2026-03-29 (28 days)
+        
+        A deployment here is a merge to main.
+        
+        | Measure | Value |
+        |---|---|
+        | Deployment frequency | 0, 0.0 a week, on 0 days |
+        | Lead time for changes | none to measure |
+        | Change failure rate | none to measure |
+        | Time to restore | none to measure |
+        | Rework: finished items sent back | 0 of 1 (0%) |
+        | Rework: time in a stage's later visits | 0% of 1 h held |
+        | Gate precision: review stops known to have led to a fix | none to measure |
+        
+        - Of the other review stops, 0 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 0. Review files with another name, not read: 3.
+        - A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+        - **Records that can't be read, so left out: 1.** The numbers above are without them.
+        
+        
+        stderr:
+        metrics: can't be read, so left out: o/app#2: the manifest can't be measured: refused: /tmp/TestNotReadIsCounted3436239291/001/app/work/2/manifest.md has no frontmatter (its first line is not ---)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/metrics	1.141s
+FAIL

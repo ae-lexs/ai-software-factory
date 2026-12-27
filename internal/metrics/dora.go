@@ -123,7 +123,7 @@ func dora(ctx context.Context, r config.Repo, w work, p period, o Opts, out io.W
 	if outside > 0 {
 		k.notes = append(k.notes, fmt.Sprintf("Commits that reached main with no pull request, not measured: %d.", outside))
 	}
-	broke, restored, open, bad := repaired(r.Name, w.repairs, all, p)
+	broke, restored, open, unmatched, bad := repaired(r.Name, w.repairs, all, p)
 	if !trained {
 		k.failed, k.attempts, k.restored, k.notRestored = broke, len(in), restored, open
 	}
@@ -148,11 +148,14 @@ func dora(ctx context.Context, r config.Repo, w work, p period, o Opts, out io.W
 		fmt.Fprintf(out, "| Changes repaired after their merge | %s |\n", rate)
 	}
 	w.print(out)
+	if unmatched > 0 {
+		k.notes = append(k.notes, fmt.Sprintf("Finished repairs whose own pull request isn't one merged to main, so their time isn't known: %d. They count as not restored.", unmatched))
+	}
 	for _, n := range k.notes {
 		fmt.Fprintf(out, "- %s\n", n)
 	}
 	if n := len(w.bad) + len(bad); n > 0 {
-		fmt.Fprintf(out, "- **Records that can't be read, so left out: %d.** The numbers above are without them.\n", n)
+		fmt.Fprintf(out, "- "+leftOut+" The numbers above are without them.\n", n)
 	}
 	fmt.Fprintln(out)
 	return bad, nil
@@ -237,9 +240,10 @@ func byDeploy(ctx context.Context, r config.Repo, d train.Declared, all []change
 }
 
 // repaired is how many of the period's changes an item says it repairs, the
-// time each took, and those with a repair that hasn't merged. A repair of a
-// pull request that never merged is a wrong record.
-func repaired(repo string, rs []repair, all []change, p period) (broke int, took []time.Duration, open int, bad []string) {
+// time each took, those with a repair that hasn't merged, and the finished
+// repairs among them. A repair of a pull request that never merged is a wrong
+// record.
+func repaired(repo string, rs []repair, all []change, p period) (broke int, took []time.Duration, open, unmatched int, bad []string) {
 	merged := map[int]change{}
 	for _, c := range all {
 		merged[c.number] = c
@@ -261,6 +265,9 @@ func repaired(repo string, rs []repair, all []change, p period) (broke int, took
 			continue
 		}
 		waits[r.of] = waits[r.of] || !done
+		if !done && r.finished {
+			unmatched++
+		}
 		if done && by.merged.After(last[r.of]) {
 			last[r.of] = by.merged
 		}
@@ -272,7 +279,7 @@ func repaired(repo string, rs []repair, all []change, p period) (broke int, took
 			took = append(took, last[n].Sub(merged[n].merged))
 		}
 	}
-	return len(waits), took, open, bad
+	return len(waits), took, open, unmatched, bad
 }
 
 func (k keys) print(w io.Writer, repo string, p period) {
@@ -307,7 +314,7 @@ func (w work) print(out io.Writer) {
 		share = fmt.Sprintf("%.0f%% of %.0f h held", 100*again.Hours()/held.Hours(), held.Hours())
 	}
 	fmt.Fprintf(out, "| Rework: finished items sent back | %s |\n| Rework: time in a stage's later visits | %s |\n", percent(back, len(w.built)), share)
-	all, fixed, last := w.stops()
+	all, fixed, last, _ := w.stops()
 	gate := "none to measure"
 	switch {
 	case fixed > 0:
@@ -318,6 +325,9 @@ func (w work) print(out io.Writer) {
 	fmt.Fprintf(out, "| Gate precision: review stops known to have led to a fix | %s |\n\n", gate)
 	fmt.Fprintf(out, "- Of the other review stops, %d have no later review, and %d have one that doesn't say a finding of theirs was fixed. %s\n", last, all-fixed-last, w.unread())
 	fmt.Fprintf(out, "- A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: %d.\n", len(w.repairs))
+	if w.dropped > 0 {
+		fmt.Fprintf(out, "- Items that say so but were closed without finishing, so not counted: %d.\n", w.dropped)
+	}
 	if unclaimed > 0 {
 		fmt.Fprintf(out, "- Finished items with no claim on record, so no time held: %d.\n", unclaimed)
 	}
