@@ -1,0 +1,11 @@
+# Red: the tests alone, on main's code (c9a3913)
+## go test ./internal/appetite (there is no such package yet)
+internal/appetite/appetite_test.go:74:9: undefined: Run
+FAIL	github.com/ae-lexs/ai-software-factory/internal/appetite [build failed]
+FAIL
+## scripts/tests/manifest-mirror.test.sh, with main's own binary
+FAIL done: the closing comment goes on the issue
+FAIL after the close, and once: no pull request
+FAIL with a pull request: the comment goes there too
+FAIL it is logged, and says what to run artifact-check: 1 checked, 0 skipped, 0 violations
+manifest-mirror: 79 passed, 5 failed
