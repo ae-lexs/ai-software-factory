@@ -39,6 +39,7 @@ type cloud struct {
 	lost     bool // arming passes and the job isn't there
 	job      Job
 	jobErr   error // the job's own file can't be read
+	unloaded bool  // the job's file is there and launchd doesn't have it
 	notes    []string
 	dir      string // where the last command ran
 	head     string // what was checked out there
@@ -168,7 +169,7 @@ func (c *cloud) Arm(_ context.Context, j Job) error {
 	return c.armErr
 }
 func (c *cloud) Awake(context.Context)              { c.awake = true }
-func (c *cloud) Armed(context.Context, string) bool { return c.armed }
+func (c *cloud) Armed(context.Context, string) bool { return c.armed && !c.unloaded }
 func (c *cloud) Loaded(context.Context, string) (Job, bool, error) {
 	return c.job, c.armed, c.jobErr
 }
