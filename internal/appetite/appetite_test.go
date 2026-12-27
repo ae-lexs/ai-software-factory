@@ -207,3 +207,13 @@ func TestUsageAndConfig(t *testing.T) {
 	w.write("config", "echo x\n")
 	w.want(3, []string{"report"}, "REFUSED")
 }
+
+func TestMedianAndP90(t *testing.T) {
+	var ds []time.Duration
+	for _, x := range []struct{ median, p90 time.Duration }{{1, 1}, {1, 2}, {2, 3}, {2, 4}, {3, 5}, {3, 6}, {4, 7}, {4, 8}, {5, 9}, {5, 9}, {6, 10}} {
+		ds = append([]time.Duration{time.Duration(len(ds) + 1)}, ds...)
+		if m, p := median(ds), p90(ds); m != x.median || p != x.p90 {
+			t.Errorf("of 1 to %d: median %d and p90 %d, want %d and %d", len(ds), m, p, x.median, x.p90)
+		}
+	}
+}
