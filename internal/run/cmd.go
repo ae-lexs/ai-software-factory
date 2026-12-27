@@ -283,10 +283,10 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 		return Refused
 	}
 	scratch, reports := cfg.Values["FACTORY_SCRATCH_ROOT"], cfg.Values["FACTORY_REPORTS"]
-	repoDir := ""
+	repoDir, workRoot := "", ""
 	for _, x := range cfg.Repos {
 		if strings.EqualFold(x.Name, r.repo) {
-			repoDir = x.Clone
+			repoDir, workRoot = x.Clone, x.Root
 		}
 	}
 	for k, v := range map[string]string{"FACTORY_NOTES_REPO": cfg.Values["FACTORY_NOTES_REPO"], "FACTORY_SCRATCH_ROOT": scratch, "FACTORY_REPORTS": reports, "the repo's clone (FACTORY_REPOS)": repoDir, "PUBLIC_ARTIFACT_DENY_FILE": cfg.Values["PUBLIC_ARTIFACT_DENY_FILE"]} {
@@ -316,7 +316,8 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 	}
 	e := &Exec{AgentName: agent, AgentEmail: email, Clone: o.Clone, Repo: r.repo, RepoDir: repoDir, Phase: r.phase, Started: started, Reports: reports,
 		Deny: deny, AgentMerge: r.agentMerge, NotesRepo: cfg.Values["FACTORY_NOTES_REPO"],
-		Scratch: filepath.Join(scratch, "run-"+started.Format("20060102T150405Z")),
+		DenyRoots: []string{workRoot, cfg.Values["FACTORY_PROMPTS"], reports},
+		Scratch:   filepath.Join(scratch, "run-"+started.Format("20060102T150405Z")),
 		Load: func() (queue.Result, error) {
 			q, _, qerr := queue.Load(r.phase, r.repo, qo)
 			return q, qerr

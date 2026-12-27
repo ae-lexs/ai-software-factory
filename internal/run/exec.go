@@ -37,9 +37,13 @@ type Exec struct {
 	// no review.
 	ReviewRoot string
 	NotesRepo  string // FACTORY_NOTES_REPO: the execute child's overlay denies it (executeOverlay)
-	Phase      string
-	Started    time.Time
-	Reports    string // FACTORY_REPORTS, where the run report goes
+	// DenyRoots are more folders executeOverlay denies: the item's work root,
+	// FACTORY_PROMPTS and FACTORY_REPORTS, which can be outside the notes repo
+	// (#146). An empty one isn't set.
+	DenyRoots []string
+	Phase     string
+	Started   time.Time
+	Reports   string // FACTORY_REPORTS, where the run report goes
 	// Deny is PUBLIC_ARTIFACT_DENY_FILE, resolved once from the local config
 	// (Main checks it is a readable file). Every command that checks or posts
 	// a comment gets it through denyEnv, never from the coordinator's own
@@ -305,8 +309,8 @@ func (e *Exec) outDir(it Item, stage string) (string, error) {
 
 // executeOverlay writes this launch's copy of the execute overlay into the
 // item's run folder and returns its path: the stage overlay with
-// permissions.deny rules for Read and Edit on the notes repo and the factory
-// clone, each as given and resolved, as review-folder writes them for the
+// permissions.deny rules for Read and Edit on the notes repo, the factory
+// clone and DenyRoots, each as given and resolved, as review-folder writes them for the
 // reviewer (review 1 F2). The coordinator scratch is not denied: the child's
 // worktree is in it, and a deny rule beats an allow. With no notes repo it
 // refuses: the child would be free to read the manifests.
@@ -334,7 +338,13 @@ func (e *Exec) executeOverlay(it Item) (string, error) {
 			}
 		}
 	}
-	for _, root := range []string{e.NotesRepo, e.Clone} {
+	for _, root := range append([]string{e.NotesRepo, e.Clone}, e.DenyRoots...) {
+		if root == "" {
+			continue
+		}
+		if !filepath.IsAbs(root) {
+			return "", fmt.Errorf("the execute overlay can't deny %q: not an absolute path", root)
+		}
 		ps := []string{filepath.Clean(root)}
 		if r, rerr := filepath.EvalSymlinks(root); rerr == nil && r != ps[0] {
 			ps = append(ps, r)

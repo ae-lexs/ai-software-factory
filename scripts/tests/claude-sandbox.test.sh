@@ -341,6 +341,7 @@ out="$(PSF="${T}/ps-broken" CLAUDE_SETTINGS_FILE="${T}/m.json" "${I}" install 2>
 out="$(PSF="${T}/ps-deep" CLAUDE_SETTINGS_FILE="${T}/m.json" "${I}" install 2>&1)"; rc=$?; is "78: a chain that is too deep: refused (1)" "${rc}" 1
 grep -q '64' <<<"${out}"; is "78: a chain that is too deep: says so" "$?" 0
 # N4: resume.sh prints this check, and the hook's messages.
+# shellcheck disable=SC2016  # the text of the script
 grep -q '^"${HERE}/claude-sandbox.sh" status$' "${HERE}/resume.sh"; is "56 N4: resume.sh runs the status" "$?" 0
 err="$(echo garbage | CLAUDE_ENV_FILE="${T}/n4" "${H}" 2>&1 >/dev/null)"; grep -q 'TMPDIR not changed' <<<"${err}"; is "56 N4: a payload that isn't JSON: says TMPDIR is not changed" "$?" 0
 sed '/^FACTORY_SCRATCH_ROOT=/d' "${T}/config" >"${T}/cfg-nosr"; : >"${T}/n4b"

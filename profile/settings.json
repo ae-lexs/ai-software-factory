@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(/{{FACTORY_HOME}}/**)",
+      "Bash({{FACTORY_HOME}}/scripts/preflight.sh)",
+      "Bash({{FACTORY_HOME}}/scripts/resume.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/sync-check.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/factory-config.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/queue.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/session-check.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/repo-standards.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/artifact-check.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/public-artifact-check.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/claim.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/checkpoint.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/gate-check.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/merge-checks.sh *)",
+      "Bash({{FACTORY_HOME}}/scripts/merge-eligible.sh *)"
+    ]
+  }
+}

@@ -87,11 +87,20 @@ PS_COMMAND='  78 node /lib/node_modules/@anthropic-ai/claude-code/cli.js\n' run 
 PS_COMM='  4242 claude\n  4243 claude\n' run "${I}"; is "two sessions: both named" "$(grep -c 'pid 424[23]' <<<"${out}")" 2
 PS_FAIL=1 run "${I}"; is "ps fails: refused (1)" "${rc}" 1
 has "ps fails: says why" "${out}" "can't be read"
+named_claude() { # PID: ps reports the exact name claude within 3 s (a path may hold the word too)
+  local c
+  for _ in $(seq 30); do
+    c="$("${REAL_PS}" -o comm= -p "$1")" || return 1
+    c="${c%"${c##*[! ]}"}"; [[ "${c##*/}" == claude ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
 PATH="${REAL_PATH}" bash -c 'exec -a claude sleep 60' >/dev/null 2>&1 & FXP=$!
-if ! "${REAL_PS}" -o comm= -p "${FXP}" | grep -q 'claude'; then   # Linux reports the file's name, not argv0
+if ! named_claude "${FXP}"; then   # Linux reports the file's name, not argv0
   kill "${FXP}" 2>/dev/null; cp "$(command -v sleep)" "${T}/claude"; "${T}/claude" 60 >/dev/null 2>&1 & FXP=$!
+  named_claude "${FXP}" || echo "no process named claude could be made: the next cases fail"
 fi
-for _ in $(seq 50); do "${REAL_PS}" -o comm= -p "${FXP}" | grep -q 'claude' && break; sleep 0.1; done
 out="$(HOME="${H}" PATH="${REAL_PATH}" "${I}" 2>&1)"; rc=$?
 is "the real ps, a live process named claude: refused (1)" "${rc}" 1
 has "the real ps: its pid" "${out}" "pid ${FXP}"
@@ -106,7 +115,7 @@ B="$(backup)"; P="${H}/.claude-agent"; S="${P}/settings.json"
 has "install: prints the backup path" "${out}" "Backup complete and checked: ${B}"
 has "install: prints the rollback command" "${out}" "rollback-agent-profile.sh ${B}"
 is "the backup is printed before the install is" "$(grep -n 'Backup complete\|^Installed' <<<"${out}" | cut -d: -f2 | cut -c1-9 | tr '\n' ' ')" 'Backup co Installed '
-is "~/.claude is as it was" "$(snap "${H}/.claude")" "$(cat "${T}/personal")"
+is "the personal config is as it was" "$(snap "${H}/.claude")" "$(cat "${T}/personal")"
 is "the backup holds ~/.claude" "$(snap "${B}/claude")" "$(cat "${T}/personal")"
 cmp -s "${B}/claude.json" "${H}/.claude.json"; is "the backup holds .claude.json" "$?" 0
 cmp -s "${B}/zshrc" "${T}/rc"; is "the backup holds .zshrc as it was" "$?" 0
@@ -123,6 +132,7 @@ has "check.delete_guard=ok" "${out}" 'check.delete_guard=ok'
 is ".zshrc: one line differs" "$(diff "${T}/rc" "${H}/.zshrc" | grep -c '^>')" 1
 is ".zshrc keeps its mode" "$(find "${H}/.zshrc" -perm 640 | wc -l | tr -d ' ')" 1
 # What the alias does, in a shell: claude gets the profile, and the rest of the line.
+# shellcheck disable=SC2016  # the shim's text
 printf '#!/bin/sh\necho "dir=$CLAUDE_CONFIG_DIR gh=$GH_CONFIG_DIR"\n' >"${T}/bin/claude"; chmod +x "${T}/bin/claude"
 is "claude-agent runs claude with the profile" "$(HOME="${H}" bash -c "shopt -s expand_aliases; . '${H}/.zshrc'; eval claude-agent")" "dir=${P} gh=${H}/.config/gh-agents"
 
@@ -152,7 +162,7 @@ is "rollback refused: nothing changed" "$(snap "${H}")" "$(cat "${T}/before")"
 run "${RB}" "${B2}"; is "rollback of the second install: exit 0" "${rc}" 0
 cmp -s "${S}" "${T}/loose"; is "rollback of the second install: the earlier profile is back" "$?" 0
 sleep 1; run "${RB}" "${B}"; is "rollback of the first install: exit 0" "${rc}" 0
-[[ ! -e "${P}" ]]; is "rollback: the profile is gone from home" "$?" 0
+is "rollback: the profile is gone from home" "$([[ -e "${P}" ]] && echo there || echo gone)" gone
 is "rollback: the profile is kept in the backup" "$(find "${B}" -path '*replaced-*/claude-agent/.claude.json' | wc -l | tr -d ' ')" 1
 is "rollback: .zshrc is as it was, with the later edit" "$(cat "${H}/.zshrc")" "$(cat "${T}/rc"; echo 'export AFTER=1')"
 is "rollback: ~/.claude is untouched" "$(snap "${H}/.claude")" "$(cat "${T}/personal")"
@@ -199,8 +209,9 @@ echo '{' >"${FC}/profile/settings.json"; refused "a profile that isn't JSON" 'pr
 rm "${FC}/profile/settings.json"; refused "no profile/settings.json" 'profile/settings.json' FACTORY_CONFIG="${T}/cfg3"
 loosen .
 # K3: a copy that comes out wrong, or a session that starts during it, stops the install.
+# shellcheck disable=SC2016  # the shim's text
 printf '#!/bin/bash\n/bin/cp "$@"; r=$?; d="${@: -1}"; [[ -d "$d" ]] && echo x >>"$d/settings.json"; exit $r\n' >"${T}/bin/cp"; chmod +x "${T}/bin/cp"
-b0="$(snap "${H}")"; run "${I}"; is "a copy that differs: refused (1)" "${rc}" 1; has "a copy that differs: says so" "${out}" 'differs'
+run "${I}"; is "a copy that differs: refused (1)" "${rc}" 1; has "a copy that differs: says so" "${out}" 'differs'
 [[ ! -e "${H}/.claude-agent" ]] && cmp -s "${H}/.zshrc" "${T}/rc"; is "a copy that differs: nothing changed" "$?" 0
 printf '#!/bin/bash\n: >"%s/started"; exec /bin/cp "$@"\n' "${T}" >"${T}/bin/cp"
 mv "${T}/bin/ps" "${T}/bin/ps0"; printf '#!/bin/bash\n[[ -e "%s/started" ]] && export PS_COMM="  4242 claude\\n"\nexec "%s/bin/ps0" "$@"\n' "${T}" "${T}" >"${T}/bin/ps"; chmod +x "${T}/bin/ps"

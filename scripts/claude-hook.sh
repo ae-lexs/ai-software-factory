@@ -6,13 +6,13 @@
 # Usage:
 #   scripts/claude-hook.sh install   add the entry (idempotent; keeps every other setting)
 #   scripts/claude-hook.sh status    print check.delete_guard=ok | WARN <why> (always exit 0)
-# CLAUDE_SETTINGS_FILE overrides the settings file (default: the user-level
-# settings.json in ~/.claude). install refuses (exit 1) a settings file that
+# CLAUDE_SETTINGS_FILE overrides the settings file (default: settings.json
+# in the config folder in use, CLAUDE_CONFIG_DIR or ~/.claude; #146). install refuses (exit 1) a settings file that
 # isn't valid JSON, and writes atomically.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 GUARD="$(cd "${HERE}/../hooks" && pwd -P)/claude-delete-guard"
-SF="${CLAUDE_SETTINGS_FILE:-${HOME}/.claude/settings.json}"
+SF="${CLAUDE_SETTINGS_FILE:-${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/settings.json}"
 has='[(.hooks.PreToolUse // [])[] | select(.matcher == "Bash") | (.hooks // [])[] | select((.command // "") | endswith("/hooks/claude-delete-guard"))] | length'
 
 case "${1:-}" in
