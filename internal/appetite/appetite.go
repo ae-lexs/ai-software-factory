@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -61,9 +62,19 @@ type Item struct {
 	Actual   time.Duration            // held by a session, all stages
 	Stage    map[string]time.Duration // the same, by stage
 	Elapsed  time.Duration            // from the first claim to the close
+	Rework   time.Duration            // held in a stage's second and later visits
+	Closed   time.Time                // when its last stage was left; zero while it is open
 }
 
 type span struct{ from, to time.Time }
+
+// entry is one item of the manifest's stages.
+type entry struct {
+	Name     string `yaml:"name"`
+	Entered  string `yaml:"entered"`
+	Left     string `yaml:"left"`
+	Reopened string `yaml:"reopened"`
+}
 
 func (a span) overlap(b span) time.Duration {
 	from, to := a.from, a.to
@@ -95,18 +106,13 @@ func measure(path string, b []byte, now time.Time) (Item, error) {
 		return Item{}, err
 	}
 	var m struct {
-		ID       int    `yaml:"id"`
-		Repo     string `yaml:"repo"`
-		PR       string `yaml:"pr"`
-		Stage    string `yaml:"stage"`
-		Appetite string `yaml:"appetite"`
-		ClosedAs string `yaml:"closed_as"`
-		Stages   []struct {
-			Name     string `yaml:"name"`
-			Entered  string `yaml:"entered"`
-			Left     string `yaml:"left"`
-			Reopened string `yaml:"reopened"`
-		} `yaml:"stages"`
+		ID       int     `yaml:"id"`
+		Repo     string  `yaml:"repo"`
+		PR       string  `yaml:"pr"`
+		Stage    string  `yaml:"stage"`
+		Appetite string  `yaml:"appetite"`
+		ClosedAs string  `yaml:"closed_as"`
+		Stages   []entry `yaml:"stages"`
 	}
 	if err = yamlio.Decode(fm, &m); err != nil {
 		return Item{}, err
@@ -123,6 +129,8 @@ func measure(path string, b []byte, now time.Time) (Item, error) {
 		return it, fmt.Errorf("the appetite %q isn't one of the sizes", m.Appetite)
 	}
 	visits := make([]span, len(m.Stages))
+	again := make([]bool, len(m.Stages)) // a later visit to its stage, for the same pull request
+	seen := map[string]bool{}
 	var end time.Time
 	for i, s := range m.Stages {
 		if !slices.Contains(stages, s.Name) {
@@ -134,7 +142,11 @@ func measure(path string, b []byte, now time.Time) (Item, error) {
 		if i > 0 && visits[i].from.Before(visits[i-1].to) {
 			return it, fmt.Errorf("the stage %s was entered before %s was left", s.Name, m.Stages[i-1].Name)
 		}
-		if s.Reopened != "" {
+		again[i], seen[s.Name] = seen[s.Name], true
+		switch {
+		case NextPR(s.Reopened):
+			clear(seen)
+		case s.Reopened != "":
 			it.Reopened++
 		}
 		switch {
@@ -152,6 +164,9 @@ func measure(path string, b []byte, now time.Time) (Item, error) {
 		}
 		end = visits[i].to
 	}
+	if done {
+		it.Closed = end
+	}
 	holds, err := held(b, end)
 	if err != nil {
 		return it, err
@@ -164,6 +179,9 @@ func measure(path string, b []byte, now time.Time) (Item, error) {
 			d := h.overlap(v)
 			it.Stage[m.Stages[i].Name] += d
 			it.Actual += d
+			if again[i] {
+				it.Rework += d
+			}
 		}
 	}
 	if all != it.Actual {
@@ -176,6 +194,12 @@ func measure(path string, b []byte, now time.Time) (Item, error) {
 	}
 	return it, nil
 }
+
+var nextRE = regexp.MustCompile(`^planned PR [0-9]`)
+
+// NextPR reports whether a stage was reopened for a split item's next planned
+// pull request, which isn't sending it back.
+func NextPR(reason string) bool { return nextRE.MatchString(reason) }
 
 // held is when a session held the item, by the rows claim.sh writes, up to end.
 func held(b []byte, end time.Time) ([]span, error) {

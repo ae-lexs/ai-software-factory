@@ -69,6 +69,9 @@ properties:
   superseded_by:
     description: the item a duplicate or merged item went into (its gate evidence)
     $ref: '#/$defs/item_ref'
+  repairs:
+    description: the merged pull request (OWNER/REPO#PR, this repo's) that didn't work or broke something once on main, which this item puts right; read by factory metrics (#12)
+    $ref: '#/$defs/item_ref'
   blocked_by:
     description: the items that must be done first
     type: array

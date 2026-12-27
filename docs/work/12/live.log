@@ -1,0 +1,48 @@
+$ scripts/metrics.sh dora ae-lexs/ai-software-factory ae-lexs/realtime-messaging-platform (2026-12-27, attempt 2, the real records)
+## ae-lexs/ai-software-factory, 2026-11-29 to 2026-12-27 (28 days)
+
+A deployment here is a merge to main.
+
+| Measure | Value |
+|---|---|
+| Deployment frequency | 71, 17.8 a week, on 15 days |
+| Lead time for changes | median 2 h 02 min, 90th percentile 20 h 51 min, over 71 |
+| Change failure rate | not known: no item says that it repairs one of these |
+| Time to restore | not known: no item says that it repairs one of these |
+| Rework: finished items sent back | 40 of 76 (53%) |
+| Rework: time in a stage's later visits | 26% of 200 h held |
+| Gate precision: review stops known to have led to a fix | at least 16 of 41 (39%) |
+
+- Of the other review stops, 15 have no later review, and 10 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 36.
+- A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+- Finished items with no claim on record, so no time held: 2.
+- Commits that reached main with no pull request, not measured: 151.
+
+## ae-lexs/realtime-messaging-platform, 2026-11-29 to 2026-12-27 (28 days)
+
+A deployment here is a deploy to dev.
+
+| Measure | Value |
+|---|---|
+| Deployment frequency | 6, 1.5 a week, on 3 days |
+| Lead time for changes | median 4.3 days, 90th percentile 6.0 days, over 22 |
+| Change failure rate | 2 of 8 (25%) |
+| Time to restore | median 12 min, 90th percentile 18 min, over 2 |
+| Changes repaired after their merge | not known: no item says that it repairs one of these |
+| Rework: finished items sent back | 23 of 42 (55%) |
+| Rework: time in a stage's later visits | 27% of 32 h held |
+| Gate precision: review stops known to have led to a fix | at least 2 of 3 (67%) |
+
+- Of the other review stops, 1 have no later review, and 0 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 53.
+- A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+- Lead time is over the 22 changes a deploy of the period took out first. Of the 50 merged in the period, 22 are among them; 2 were in the first good deploy on record, so when they went out isn't known; 26 touch nothing a deploy takes, or aren't deployed.
+
+exit 0
+
+== The same numbers from two separate scripts that read GitHub, the manifests, the reviews, the deploy events and git
+factory | stops 41 fixed 16 no next 15 no list 36 | finished 76 back 40 | held 200 h, later visits 26%
+rmp | stops 3 fixed 2 no next 1 no list 53 | finished 42 back 23 | held 32 h, later visits 27%
+factory: 71 merged on 15 days, lead time median 122 min
+rmp: 50 merged; lead time of 22 changes, median 4.3 days
+In attempt 1 they found that two items with no claim on record were dropped (TestReworkWithoutClaims).
+Not recomputed: the 90th percentiles; the two failed deploys and their 5 and 18 minutes were read off the events file.

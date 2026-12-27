@@ -296,6 +296,36 @@ func NotDeployed(ctx context.Context, clone, from string, paths []string) ([]Com
 	return cs, nil
 }
 
+// Between lists the commits of to that from doesn't have and that touch paths;
+// with no from, all of to's.
+func Between(ctx context.Context, clone, from, to string, paths []string) ([]string, error) {
+	span := to
+	if from != "" {
+		span = from + ".." + to
+	}
+	args := []string{"rev-list", span, "--"}
+	for _, p := range paths {
+		args = append(args, ":(top,literal)"+p)
+	}
+	return commits(ctx, clone, args)
+}
+
+// MainSince fetches origin's main and lists its commits made since then.
+func MainSince(ctx context.Context, clone string, since time.Time) ([]string, error) {
+	if _, err := git(ctx, clone, "fetch", "--quiet", "origin", "+refs/heads/main:"+mainRef); err != nil {
+		return nil, fmt.Errorf("%w: can't fetch main in %s: %w", ErrRecords, clone, err)
+	}
+	return commits(ctx, clone, []string{"rev-list", "--first-parent", "--since=" + since.UTC().Format(time.RFC3339), mainRef})
+}
+
+func commits(ctx context.Context, clone string, args []string) ([]string, error) {
+	out, err := git(ctx, clone, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%w: can't list commits in %s: %w", ErrRecords, clone, err)
+	}
+	return strings.Fields(out), nil
+}
+
 var numberRE = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // OwedChecks reads live_check in every item's manifest under root: the items

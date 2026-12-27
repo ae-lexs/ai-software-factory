@@ -1,0 +1,30 @@
+$ go test ./internal/metrics (the code of attempt 1)
+--- FAIL: TestDoraByMerge
+    metrics_test.go:185: no "| Deployment frequency | 3, 0.8 a week, on 2 days |"
+    metrics_test.go:185: no "| Change failure rate | at least 2 of 3 (67%) |"
+--- FAIL: TestDoraByDeploy
+    metrics_test.go:213: no "| Deployment frequency | 3, 0.8 a week, on 3 days |"
+    metrics_test.go:213: no "| Changes repaired after their merge | at least 1 of 5 (20%); time to repair: median 24 h 00 min,"
+    metrics_test.go:213: no "- Lead time is over the 2 changes a deploy of the period took out first. Of the 5 merged in the period, 2 are among them; 1 were in the first good deploy on record, so when they went out isn't known; 2 touch nothing a deploy takes, or aren't deployed."
+--- FAIL: TestDoraEarlierDeploy
+    metrics_test.go:229: no "| Changes repaired after their merge | not known: no item says that it repairs one of these |"
+--- FAIL: TestGatePrecision
+    metrics_test.go:284: no "| Gate precision: review stops known to have led to a fix | at least 1 of 5 (20%) |"
+    metrics_test.go:284: no "- Of the other review stops, 1 have no later review, and 3 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 1."
+--- FAIL: TestIDsUsedAgain
+    metrics_test.go:337: no "| at least 1 of 2 (50%) |"
+    metrics_test.go:337: no "0 have no later review, and 1 have one that doesn't say"
+--- FAIL: TestReviewFiles
+    metrics_test.go:350: no "| not known: no later review says so, over 1 |"
+    metrics_test.go:350: no "Review files with another name, not read: 1."
+--- FAIL: TestLeadTimeEdges
+    metrics_test.go:366: no "| Lead time for changes | median 18.7 days, 90th percentile 37.5 days, over 2 |"
+    metrics_test.go:366: no "Lead time is over the 2 changes a deploy of the period took out first. Of the 3 merged in the period, 1 are among them; 0 were"
+--- FAIL: TestSaidUnderTheTable
+    metrics_test.go:384: no "| Change failure rate | not known: no item says that it repairs one of these |" in
+    metrics_test.go:384: no "- **Records that can't be read, so left out: 2.**" in
+    metrics_test.go:392: no "| at least 1 of 2 (50%) |"
+    metrics_test.go:392: no "| Time to restore | median 24 h 00 min, 90th percentile 24 h 00 min, over 1 |"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/metrics	0.661s
+FAIL

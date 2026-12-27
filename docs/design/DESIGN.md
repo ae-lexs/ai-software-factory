@@ -142,7 +142,7 @@ Also: Kleppmann and Riccomini, *Designing Data-Intensive Applications*, 2nd ed. 
 - Severity definitions for goldfish triage, with real examples.
 - The ADR threshold, written precisely.
 - The adapter interface for each tool type. Tracker: written (`adapters/tracker.md`); the code host, observability, data and flags are still open.
-- How the retrospective is scheduled and scored.
+- How the retrospective is scheduled and scored. (`skills/retrospective` runs by hand after a batch, #12; it isn't scored.)
 - The written PR review standard, committed to the factory repo.
 - The per-stage output formats and the terminal status line.
 - Refinement of the ownership rule after the pilot.
