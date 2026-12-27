@@ -48,8 +48,11 @@ func TestSandboxExitCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	fs := ov.Sandbox.Filesystem
+	// Both macOS spellings of a folder are in the list, and the fixture is given
+	// either one (TMPDIR under /private/tmp), so compare without /private (#146).
+	plain := func(p string) string { return strings.TrimPrefix(p, "/private") }
 	for _, p := range fs.AllowWrite {
-		if !strings.HasSuffix(p, f.workdir) && !strings.HasSuffix(p, filepath.Join(f.out, "scratch")) {
+		if plain(p) != plain(f.workdir) && plain(p) != plain(filepath.Join(f.out, "scratch")) {
 			t.Errorf("allowWrite holds another root: %s", p)
 		}
 	}

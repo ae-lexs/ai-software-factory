@@ -199,56 +199,56 @@ mkdir -p "${SR}/s/1/scratchpad/tmp"
 printf '1 0 /sbin/launchd\n90 1 -zsh\n100 90 bash\n200 1 claude\n' >"${T}/ps-t1"
 seed "${T}/t1.json"
 out="$(PSF="${T}/ps-t1" CLAUDE_SETTINGS_FILE="${T}/t1.json" "${I}" install 2>&1)"; rc=$?
-is "T1: another session live: refused (1)" "${rc}" 1
-same "${T}/t1.json"; is "T1: the settings are byte-identical" "$?" 0
-grep -q 'pid 200' <<<"${out}"; is "T1: the refusal names the other session's pid" "$?" 0
-grep -qi 'end' <<<"${out}"; is "T1: the refusal says to end the sessions" "$?" 0
+is "70 T1: another session live: refused (1)" "${rc}" 1
+same "${T}/t1.json"; is "70 T1: the settings are byte-identical" "$?" 0
+grep -q 'pid 200' <<<"${out}"; is "70 T1: the refusal names the other session's pid" "$?" 0
+grep -qi 'end' <<<"${out}"; is "70 T1: the refusal says to end the sessions" "$?" 0
 # T2: inside a session (claude 50 above us), TMPDIR outside the scratch root.
 printf '1 0 /sbin/launchd\n50 1 claude\n100 50 bash\n' >"${T}/ps-in"
 seed "${T}/t2.json"
 out="$(PSF="${T}/ps-in" TMPDIR="${UT}" CLAUDE_SETTINGS_FILE="${T}/t2.json" "${I}" install 2>&1)"; rc=$?
-is "T2: TMPDIR outside the scratch root, inside a session: refused (1)" "${rc}" 1
-same "${T}/t2.json"; is "T2: nothing written" "$?" 0
-grep -q 'plain terminal' <<<"${out}"; is "T2: the refusal names the plain-terminal route" "$?" 0
+is "70 T2: TMPDIR outside the scratch root, inside a session: refused (1)" "${rc}" 1
+same "${T}/t2.json"; is "70 T2: nothing written" "$?" 0
+grep -q 'plain terminal' <<<"${out}"; is "70 T2: the refusal names the plain-terminal route" "$?" 0
 seed "${T}/t2b.json"
-PSF="${T}/ps-in" env -u TMPDIR CLAUDE_SETTINGS_FILE="${T}/t2b.json" "${I}" install >/dev/null 2>&1; is "T2: TMPDIR unset, inside a session: refused (1)" "$?" 1
+PSF="${T}/ps-in" env -u TMPDIR CLAUDE_SETTINGS_FILE="${T}/t2b.json" "${I}" install >/dev/null 2>&1; is "70 T2: TMPDIR unset, inside a session: refused (1)" "$?" 1
 # T3: inside a session, its own claude is not "other", TMPDIR under the scratch root.
 seed "${T}/t3.json"
-PSF="${T}/ps-in" TMPDIR="${SR}/s/1/scratchpad/tmp" CLAUDE_SETTINGS_FILE="${T}/t3.json" "${I}" install >/dev/null 2>&1; is "T3: own session only, TMPDIR in scratch: exit 0" "$?" 0
-is "T3: the sandbox is written" "$(jq -c '.sandbox.enabled' "${T}/t3.json")" true
+PSF="${T}/ps-in" TMPDIR="${SR}/s/1/scratchpad/tmp" CLAUDE_SETTINGS_FILE="${T}/t3.json" "${I}" install >/dev/null 2>&1; is "70 T3: own session only, TMPDIR in scratch: exit 0" "$?" 0
+is "70 T3: the sandbox is written" "$(jq -c '.sandbox.enabled' "${T}/t3.json")" true
 out="$(PSF="${T}/ps-in" TMPDIR="${SR}/s/1/scratchpad/tmp" CLAUDE_SETTINGS_FILE="${T}/t3.json" "${I}" install 2>&1)"
-grep -q 'already installed' <<<"${out}"; is "T3: a second run says already installed" "$?" 0
+grep -q 'already installed' <<<"${out}"; is "70 T3: a second run says already installed" "$?" 0
 # T4: a plain terminal, no claude anywhere, TMPDIR in the denied folder: allowed.
 seed "${T}/t4.json"
-TMPDIR="${UT}" CLAUDE_SETTINGS_FILE="${T}/t4.json" "${I}" install >/dev/null 2>&1; is "T4: plain terminal, any TMPDIR: exit 0" "$?" 0
+TMPDIR="${UT}" CLAUDE_SETTINGS_FILE="${T}/t4.json" "${I}" install >/dev/null 2>&1; is "70 T4: plain terminal, any TMPDIR: exit 0" "$?" 0
 # T5: a stale session file (no such process) doesn't count and isn't listed.
 echo '{"pid":300,"cwd":"/proj/stale","procStart":"Mon Nov 30 03:00:00 2026"}' >"${SD}/300.json"
 seed "${T}/t5.json"
-CLAUDE_SETTINGS_FILE="${T}/t5.json" "${I}" install >/dev/null 2>&1; is "T5: a stale session file: exit 0" "$?" 0
+CLAUDE_SETTINGS_FILE="${T}/t5.json" "${I}" install >/dev/null 2>&1; is "70 T5: a stale session file: exit 0" "$?" 0
 # T6: a session file for a live other session labels its line; the stale one stays out.
 echo '{"pid":200,"cwd":"/proj/other","procStart":"Sat Dec  5 02:59:29 2026"}' >"${SD}/200.json"
 seed "${T}/t6.json"
 out="$(PSF="${T}/ps-t1" CLAUDE_SETTINGS_FILE="${T}/t6.json" "${I}" install 2>&1)"
-grep 'pid 200' <<<"${out}" | grep -q '/proj/other'; is "T6: the refusal line shows the session's cwd" "$?" 0
-grep -q '/proj/stale' <<<"${out}"; is "T6: the stale session isn't listed" "$?" 1
+grep 'pid 200' <<<"${out}" | grep -q '/proj/other'; is "70 T6: the refusal line shows the session's cwd" "$?" 0
+grep -q '/proj/stale' <<<"${out}"; is "70 T6: the stale session isn't listed" "$?" 1
 rm -f "${SD}/200.json" "${SD}/300.json"
 # T7: the process list can't be read: refused.
 seed "${T}/t7.json"
-CLAUDE_SANDBOX_PS=false CLAUDE_SETTINGS_FILE="${T}/t7.json" "${I}" install >/dev/null 2>&1; is "T7: ps fails: refused (1)" "$?" 1
-same "${T}/t7.json"; is "T7: nothing written" "$?" 0
+CLAUDE_SANDBOX_PS=false CLAUDE_SETTINGS_FILE="${T}/t7.json" "${I}" install >/dev/null 2>&1; is "70 T7: ps fails: refused (1)" "$?" 1
+same "${T}/t7.json"; is "70 T7: nothing written" "$?" 0
 printf '' >"${T}/ps-empty"; seed "${T}/t7b.json"
-PSF="${T}/ps-empty" CLAUDE_SETTINGS_FILE="${T}/t7b.json" "${I}" install >/dev/null 2>&1; is "T7: an empty process list: refused (1)" "$?" 1
+PSF="${T}/ps-empty" CLAUDE_SETTINGS_FILE="${T}/t7b.json" "${I}" install >/dev/null 2>&1; is "70 T7: an empty process list: refused (1)" "$?" 1
 # T8: comm is matched on its basename, exactly.
 printf '1 0 /sbin/launchd\n100 1 bash\n210 1 /usr/local/bin/claude\n' >"${T}/ps-path"; seed "${T}/t8.json"
-PSF="${T}/ps-path" CLAUDE_SETTINGS_FILE="${T}/t8.json" "${I}" install >/dev/null 2>&1; is "T8: a claude given by full path counts: refused (1)" "$?" 1
+PSF="${T}/ps-path" CLAUDE_SETTINGS_FILE="${T}/t8.json" "${I}" install >/dev/null 2>&1; is "70 T8: a claude given by full path counts: refused (1)" "$?" 1
 printf '1 0 /sbin/launchd\n100 1 bash\n220 1 claude-helper\n230 1 /Applications/My App.app/claudette\n' >"${T}/ps-near"; seed "${T}/t8b.json"
-PSF="${T}/ps-near" CLAUDE_SETTINGS_FILE="${T}/t8b.json" "${I}" install >/dev/null 2>&1; is "T8: claude-helper and claudette don't count: exit 0" "$?" 0
+PSF="${T}/ps-near" CLAUDE_SETTINGS_FILE="${T}/t8b.json" "${I}" install >/dev/null 2>&1; is "70 T8: claude-helper and claudette don't count: exit 0" "$?" 0
 # Both conditions: other sessions AND a foreign TMPDIR are both reported.
 printf '1 0 /sbin/launchd\n50 1 claude\n100 50 bash\n200 1 claude\n' >"${T}/ps-both"; seed "${T}/t9.json"
 out="$(PSF="${T}/ps-both" TMPDIR="${UT}" CLAUDE_SETTINGS_FILE="${T}/t9.json" "${I}" install 2>&1)"; rc=$?
-is "T9: other session + foreign TMPDIR: refused (1)" "${rc}" 1
-grep -q 'pid 200' <<<"${out}" && grep -q 'TMPDIR' <<<"${out}"; is "T9: both reasons are reported" "$?" 0
-grep -q 'pid 50' <<<"${out}"; is "T9: this session's own claude isn't listed" "$?" 1
+is "70 T9: other session + foreign TMPDIR: refused (1)" "${rc}" 1
+grep -q 'pid 200' <<<"${out}" && grep -q 'TMPDIR' <<<"${out}"; is "70 T9: both reasons are reported" "$?" 0
+grep -q 'pid 50' <<<"${out}"; is "70 T9: this session's own claude isn't listed" "$?" 1
 
 # Review attempt 1, F1: a listing the script can't follow its own parent chain in
 # is a refusal, never "a plain terminal with no other session".
@@ -266,18 +266,23 @@ same "${T}/f1a.json"; is "F1: the parser fails: nothing written" "$?" 0
 # Review attempt 1, F2: the real `ps` path, with a live process whose comm is
 # `claude`. Made whichever way the platform reports: a copy of sleep named claude
 # (Linux; macOS kills a copied platform binary), else argv0 (macOS ps reports it).
+comm_claude() { # PID: ps reports it as claude, within 5 s (#78: no fixed wait)
+  local c
+  for _ in $(seq 50); do
+    c="$(ps -o comm= -p "$1" 2>/dev/null)" || return 1; c="${c%"${c##*[! ]}"}"
+    [[ "${c##*/}" == claude ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
 mk_claude() {
-  local d="${T}/fx" pid c
+  local d="${T}/fx" pid
   mkdir -p "${d}"
   if cp "$(command -v sleep)" "${d}/claude" 2>/dev/null; then
-    "${d}/claude" 60 >/dev/null 2>&1 & pid=$!; sleep 0.3
-    c="$(ps -o comm= -p "${pid}" 2>/dev/null)"; c="${c%"${c##*[! ]}"}"
-    [[ "${c##*/}" == claude ]] && { echo "${pid}"; return 0; }
+    "${d}/claude" 60 >/dev/null 2>&1 & pid=$!; comm_claude "${pid}" && { echo "${pid}"; return 0; }
     kill "${pid}" 2>/dev/null
   fi
-  bash -c 'exec -a claude sleep 60' >/dev/null 2>&1 & pid=$!; sleep 0.3
-  c="$(ps -o comm= -p "${pid}" 2>/dev/null)"; c="${c%"${c##*[! ]}"}"
-  [[ "${c##*/}" == claude ]] && { echo "${pid}"; return 0; }
+  bash -c 'exec -a claude sleep 60' >/dev/null 2>&1 & pid=$!; comm_claude "${pid}" && { echo "${pid}"; return 0; }
   kill "${pid}" 2>/dev/null; return 1
 }
 FXP="$(mk_claude)"
@@ -287,6 +292,61 @@ out="$(env -u CLAUDE_SANDBOX_PS -u CLAUDE_SANDBOX_START_PID CLAUDE_SETTINGS_FILE
 is "F2: real ps, another claude live: refused (1)" "${rc}" 1
 same "${T}/f2r.json"; is "F2: real ps: nothing written" "$?" 0
 grep -qE "pid ${FXP:-none}( |\$)" <<<"${out}"; is "F2: real ps: the fixture's pid is listed" "$?" 0
+
+# ---- #146: #56 (N3 to N6), #78's order and message, the widenings, render ----------
+st "${SF}" | grep -q '^check.sandbox=ok$'; is "146: status still ok" "$?" 0
+is "146: gh's TLS service is open"  "$(j '.sandbox.enableWeakerNetworkIsolation')" true
+is "146: the Docker socket is open" "$(j '[.sandbox.network.allowUnixSockets[] | select(endswith("/docker.sock"))] | length > 0')" true
+is "146: the tracker's cache is a write root" "$(jq --arg r "${HOME}/.cache/ai-software-factory/tracker" '[.sandbox.filesystem.allowWrite[] | select(. == $r)] | length' "${SF}")" 1
+warn() { jq "$2" "${SF}" >"${T}/w.json"; st "${T}/w.json" | grep -q "^check.sandbox=WARN.*$3"; is "$1" "$?" 0; }
+warn "146: status, gh's TLS service closed: WARN" '.sandbox.enableWeakerNetworkIsolation = false' enableWeakerNetworkIsolation
+warn "146: status, no Docker socket: WARN" '.sandbox.network.allowUnixSockets = []' allowUnixSockets
+warn "56 N3: a TMPDIR hook whose file is gone: WARN" '.hooks.SessionStart[0].hooks[0].command = "/gone/hooks/claude-session-tmpdir"' '/gone/hooks/claude-session-tmpdir'
+: >"${T}/claude-session-tmpdir"; mkdir -p "${T}/hooks"; mv "${T}/claude-session-tmpdir" "${T}/hooks/"
+warn "56 N3: a TMPDIR hook that can't be run: WARN" ".hooks.SessionStart[0].hooks[0].command = \"${T}/hooks/claude-session-tmpdir\"" 'TMPDIR hook'
+warn "56 N6: allowWrite holds /: WARN" '.sandbox.filesystem.allowWrite += ["/"]' 'allowWrite holds /'
+warn "56 N6: allowWrite holds ~: WARN" '.sandbox.filesystem.allowWrite += ["~"]' 'allowWrite holds ~'
+warn "56 N6: allowWrite holds the home folder with a slash: WARN" ".sandbox.filesystem.allowWrite += [\"${HOME}/\"]" 'allowWrite holds'
+warn "56 N6: allowWrite holds a parent of home: WARN" ".sandbox.filesystem.allowWrite += [\"${T}\"]" 'allowWrite holds'
+jq --arg h "${HOME}" '.sandbox.filesystem.allowWrite += [$h]' "${SF}" >"${T}/br.json"; cp "${T}/br.json" "${T}/br0.json"
+CLAUDE_SETTINGS_FILE="${T}/br.json" "${I}" install >/dev/null 2>&1; is "56 N6: install over a broad write root: refused (1)" "$?" 1
+cmp -s "${T}/br.json" "${T}/br0.json"; is "56 N6: nothing written" "$?" 0
+c="$(mkr "${HOME}" homeroot)"; FACTORY_CONFIG="${c}" CLAUDE_SETTINGS_FILE="${T}/br2.json" "${I}" install >/dev/null 2>&1; is "56 N6: the home folder as a root: refused (1)" "$?" 1
+# N5: a root is compared as a folder, not as text.
+mkdir -p "${UT}/inner"; ln -s "${UT}/inner" "${T}/via-link"
+for x in "${T}/via-link" "${T}//usertmp/inner" "${T}/scratchroot/../usertmp/inner" "${T}/via-link/not-made-yet"; do
+  c="$(mkr "${x}" n5)"; out="$(FACTORY_CONFIG="${c}" CLAUDE_SETTINGS_FILE="${T}/n5.json" "${I}" install 2>&1)"; rc=$?
+  is "56 N5: a scratch root spelled ${x#"${T}"}: refused (1)" "${rc}" 1
+done
+is "56 N5: nothing written" "$([[ -e "${T}/n5.json" ]] && echo written || echo none)" none
+# render: the merged settings on stdout, sessions or not, and nothing written.
+seed "${T}/r.json"
+PSF="${T}/ps-t1" CLAUDE_SETTINGS_FILE="${T}/r.json" "${I}" render >"${T}/r.out" 2>/dev/null; is "146: render with a session open: exit 0" "$?" 0
+same "${T}/r.json"; is "146: render writes nothing" "$?" 0
+is "146: render prints the sandbox and keeps the rest" "$(jq -c '[.sandbox.enabled, .model]' "${T}/r.out")" '[true,"x"]'
+# The settings file is the config folder's in use.
+mkdir -p "${T}/cc"; cp "${SF}" "${T}/cc/settings.json"
+is "146: status reads CLAUDE_CONFIG_DIR's settings" "$(CLAUDE_CONFIG_DIR="${T}/cc" "${I}" status 2>/dev/null)" check.sandbox=ok
+is "146: the guard's status reads them too" "$(CLAUDE_CONFIG_DIR="${T}/cc" "${HERE}/claude-hook.sh" status)" check.delete_guard=ok
+# The personal settings never get the sandbox: run-attempt refuses reviewers over it.
+echo '{"mine":1}' >"${HOME}/.claude/settings.json"
+out="$("${I}" install 2>&1)"; rc=$?; is "146: install into the personal settings: refused (1)" "${rc}" 1
+grep -q 'install-agent-profile.sh' <<<"${out}"; is "146: it names the install to use" "$?" 0
+is "146: the personal settings are as they were" "$(cat "${HOME}/.claude/settings.json")" '{"mine":1}'
+# #78: a bad settings file is reported before the sessions; the broken chain says which.
+out="$(PSF="${T}/ps-t1" CLAUDE_SETTINGS_FILE="${T}/bad.json" "${I}" install 2>&1)"; grep -q "isn't valid JSON" <<<"${out}"; is "78: a bad file and a session: the file is reported" "$?" 0
+seed "${T}/m.json"
+out="$(PSF="${T}/ps-broken" CLAUDE_SETTINGS_FILE="${T}/m.json" "${I}" install 2>&1)"; grep -q 'pid 400 is missing' <<<"${out}"; is "78: a missing parent: its pid is named" "$?" 0
+{ echo '1 0 /sbin/launchd'; echo '100 1000 bash'; for n in $(seq 1000 1080); do echo "${n} $((n+1)) bash"; done; echo '1081 1 bash'; } >"${T}/ps-deep"
+out="$(PSF="${T}/ps-deep" CLAUDE_SETTINGS_FILE="${T}/m.json" "${I}" install 2>&1)"; rc=$?; is "78: a chain that is too deep: refused (1)" "${rc}" 1
+grep -q '64' <<<"${out}"; is "78: a chain that is too deep: says so" "$?" 0
+# N4: resume.sh prints this check, and the hook's messages.
+grep -q '^"${HERE}/claude-sandbox.sh" status$' "${HERE}/resume.sh"; is "56 N4: resume.sh runs the status" "$?" 0
+err="$(echo garbage | CLAUDE_ENV_FILE="${T}/n4" "${H}" 2>&1 >/dev/null)"; grep -q 'TMPDIR not changed' <<<"${err}"; is "56 N4: a payload that isn't JSON: says TMPDIR is not changed" "$?" 0
+sed '/^FACTORY_SCRATCH_ROOT=/d' "${T}/config" >"${T}/cfg-nosr"; : >"${T}/n4b"
+pl0='{"session_id":"sess-n4","cwd":"/x","source":"startup"}'
+echo "${pl0}" | FACTORY_CONFIG="${T}/cfg-nosr" CLAUDE_ENV_FILE="${T}/n4b" "${H}" 2>/dev/null; is "56 N4: no scratch root: exit 0" "$?" 0
+is "56 N4: no scratch root: nothing written" "$(wc -c <"${T}/n4b" | tr -d ' ')" 0
 
 # ---- A9: hooks/claude-session-tmpdir -----------------------------------------------
 pl() { jq -nc --arg s "$1" --arg d "$2" --arg src "${3:-startup}" '{session_id:$s, cwd:$d, hook_event_name:"SessionStart", source:$src}'; }

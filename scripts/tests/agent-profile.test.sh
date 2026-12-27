@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# Tests for #146: scripts/install-agent-profile.sh and
+# scripts/rollback-agent-profile.sh, end to end on a home folder made here. HOME
+# points into a temp folder for every call, so nothing touches the real one. `ps`
+# is a shim that lists the real processes without the developer's own sessions,
+# plus the case's fixture lines; one case uses the real ps with a live process
+# named claude. Usage: scripts/tests/agent-profile.test.sh
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; ROOT="$(cd "${HERE}/.." && pwd -P)"
+I="${HERE}/install-agent-profile.sh"; RB="${HERE}/rollback-agent-profile.sh"
+# Not under /var/folders: the sandbox install refuses a root there.
+base="${TMPDIR:-/tmp}"; case "$(cd "${base}" && pwd -P)" in /var/folders*|/private/var/folders*) base=/tmp ;; esac
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
+tmp_dir T "${base}"
+FXP=""
+trap '[[ -n "${FXP}" ]] && kill "${FXP}" 2>/dev/null; rm -rf "${T}"' EXIT
+unset CLAUDE_CONFIG_DIR CLAUDE_CODE_TMPDIR ZDOTDIR
+
+pass=0; fail=0
+is() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (got '$2', want '$3')"; fi; }
+has() { if grep -qF -- "$3" <<<"$2"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (no '$3' in: $2)"; fi; }
+
+mkdir -p "${T}/notes/work" "${T}/notes/prompts" "${T}/notes/reports" "${T}/app" "${T}/scratchroot" "${T}/usertmp" "${T}/bin"
+cat >"${T}/config" <<EOF
+FACTORY_HOME="${ROOT}"
+FACTORY_REPOS=( "acme/app|${T}/notes/work|${T}/app" )
+FACTORY_NOTES_REPO="${T}/notes"
+FACTORY_PROMPTS="${T}/notes/prompts"
+FACTORY_REPORTS="${T}/notes/reports"
+FACTORY_SCRATCH_ROOT="${T}/scratchroot"
+EOF
+export FACTORY_CONFIG="${T}/config" CLAUDE_SANDBOX_USER_TEMP="${T}/usertmp"
+REAL_PS="$(command -v ps)"; REAL_PATH="${PATH}"; export REAL_PS
+cat >"${T}/bin/ps" <<'PS'
+#!/bin/bash
+[[ -z "${PS_FAIL:-}" ]] || exit 1
+case "$*" in
+  *pid=,comm=)    "${REAL_PS}" -axo pid=,comm= | awk '{ l = $0; sub(/ +$/, ""); n = split($0, a, "/"); m = split(a[n], b, " "); if (b[m] != "claude" && l !~ /\/claude\/versions\//) print l }'; printf '%b' "${PS_COMM:-}" ;;
+  *pid=,command=) "${REAL_PS}" -axo pid=,command= | grep -v '@anthropic-ai/claude-code/'; printf '%b' "${PS_COMMAND:-}" ;;
+  "-o stat= "*)   echo "${PS_STAT:-S+}" ;;
+  "-o tty= "*)    echo "ttys009 " ;;
+  "-o lstart= "*) echo "Sun Dec 27 10:00:00 2026   " ;;
+esac
+PS
+chmod +x "${T}/bin/ps"
+export PATH="${T}/bin:${PATH}"
+
+# A home as a person has it: a personal config with a permission, a hook and an env
+# of its own; links, a session file, a file only its owner reads; an alias in .zshrc.
+home() { # NAME -> H
+  H="${T}/$1"; mkdir -p "${H}/.claude/sessions" "${H}/.claude/skills" "${H}/.claude/projects/p 1"
+  echo '{"permissions":{"allow":["Bash(personal-only *)"]},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/p/speak"}]}]},"env":{"MINE":"1"}}' >"${H}/.claude/settings.json"
+  echo 'secret' >"${H}/.claude/projects/p 1/s.jsonl"; chmod 600 "${H}/.claude/projects/p 1/s.jsonl"
+  ln -s /nowhere/at/all "${H}/.claude/skills/dangling"
+  echo '{"cwd":"/proj/other"}' >"${H}/.claude/sessions/4242.json"
+  echo '{"oauthAccount":{}}' >"${H}/.claude.json"
+  printf '%s\n' '# my shell' "alias ll='ls -l'" "alias claude-agent='GH_CONFIG_DIR=\$HOME/.config/gh-agents claude'" 'export LAST=1' >"${H}/.zshrc"
+}
+snap() { ( cd "$1" && find . \( -type f -o -type l \) | LC_ALL=C sort | while IFS= read -r f; do if [[ -L "${f}" ]]; then echo "${f} -> $(readlink "${f}")"; else echo "${f} $(cksum <"${f}")"; fi; done ); }
+run() { out="$(HOME="${H}" "$@" 2>&1)"; rc=$?; }
+backup() { find "${H}" -maxdepth 1 -name 'claude-agent-backup-*' | head -1; }
+
+# ---- a dry run changes nothing -----------------------------------------------------
+home dry; snap "${H}" >"${T}/before"
+PS_COMM='  4242 claude\n' run "${I}" --dry-run
+is "dry run: exit 0, with a session open" "${rc}" 0
+has "dry run: names the open session" "${out}" 'pid 4242'
+has "dry run: says a real run would refuse" "${out}" 'A real run would refuse now'
+has "dry run: prints the settings" "${out}" '"allowUnsandboxedCommands": false'
+has "dry run: prints the new alias line" "${out}" "+ alias claude-agent='CLAUDE_CONFIG_DIR=\$HOME/.claude-agent GH_CONFIG_DIR=\$HOME/.config/gh-agents claude'"
+has "dry run: names the backup folder" "${out}" 'claude-agent-backup-<date>-<time>'
+is "dry run: nothing changed" "$(snap "${H}")" "$(cat "${T}/before")"
+
+# ---- refused while Claude Code runs ------------------------------------------------
+PS_COMM='  4242 claude\n' run "${I}"
+is "a session runs: refused (1)" "${rc}" 1
+has "a session runs: its pid" "${out}" 'pid 4242'
+has "a session runs: its terminal" "${out}" 'ttys009'
+has "a session runs: its folder" "${out}" '/proj/other'
+PS_STAT=T PS_COMM='  4242 /opt/x y/claude\n' run "${I}"
+is "a suspended session, by full path: refused (1)" "${rc}" 1
+has "a suspended session: says how to end it" "${out}" 'fg'
+PS_COMM='  77 /Users/x/.local/share/claude/versions/2.1.358\n' run "${I}"; is "a versioned binary: refused (1)" "${rc}" 1
+has "a versioned binary: its pid" "${out}" 'pid 77'
+PS_COMMAND='  78 node /lib/node_modules/@anthropic-ai/claude-code/cli.js\n' run "${I}"; is "the npm package: refused (1)" "${rc}" 1
+PS_COMM='  4242 claude\n  4243 claude\n' run "${I}"; is "two sessions: both named" "$(grep -c 'pid 424[23]' <<<"${out}")" 2
+PS_FAIL=1 run "${I}"; is "ps fails: refused (1)" "${rc}" 1
+has "ps fails: says why" "${out}" "can't be read"
+PATH="${REAL_PATH}" bash -c 'exec -a claude sleep 60' >/dev/null 2>&1 & FXP=$!
+if ! "${REAL_PS}" -o comm= -p "${FXP}" | grep -q 'claude'; then   # Linux reports the file's name, not argv0
+  kill "${FXP}" 2>/dev/null; cp "$(command -v sleep)" "${T}/claude"; "${T}/claude" 60 >/dev/null 2>&1 & FXP=$!
+fi
+for _ in $(seq 50); do "${REAL_PS}" -o comm= -p "${FXP}" | grep -q 'claude' && break; sleep 0.1; done
+out="$(HOME="${H}" PATH="${REAL_PATH}" "${I}" 2>&1)"; rc=$?
+is "the real ps, a live process named claude: refused (1)" "${rc}" 1
+has "the real ps: its pid" "${out}" "pid ${FXP}"
+kill "${FXP}" 2>/dev/null; wait "${FXP}" 2>/dev/null; FXP=""
+is "every refusal: nothing changed" "$(snap "${H}")" "$(cat "${T}/before")"
+
+# ---- the install -------------------------------------------------------------------
+home inst; snap "${H}/.claude" >"${T}/personal"; cp "${H}/.zshrc" "${T}/rc"; chmod 640 "${H}/.zshrc"
+PS_COMM='  50 claude-helper\n  51 /Applications/Claude.app/Contents/MacOS/Claude\n' run "${I}"
+is "install: exit 0 (a helper and the desktop app don't count)" "${rc}" 0
+B="$(backup)"; P="${H}/.claude-agent"; S="${P}/settings.json"
+has "install: prints the backup path" "${out}" "Backup complete and checked: ${B}"
+has "install: prints the rollback command" "${out}" "rollback-agent-profile.sh ${B}"
+is "the backup is printed before the install is" "$(grep -n 'Backup complete\|^Installed' <<<"${out}" | cut -d: -f2 | cut -c1-9 | tr '\n' ' ')" 'Backup co Installed '
+is "~/.claude is as it was" "$(snap "${H}/.claude")" "$(cat "${T}/personal")"
+is "the backup holds ~/.claude" "$(snap "${B}/claude")" "$(cat "${T}/personal")"
+cmp -s "${B}/claude.json" "${H}/.claude.json"; is "the backup holds .claude.json" "$?" 0
+cmp -s "${B}/zshrc" "${T}/rc"; is "the backup holds .zshrc as it was" "$?" 0
+is "only the owner can open the backup" "$(find "${B}" -maxdepth 0 -perm 700 | wc -l | tr -d ' ')" 1
+is "the profile's settings hold three keys" "$(jq -c keys "${S}")" '["hooks","permissions","sandbox"]'
+is "only the factory's hooks" "$(jq -c '[.hooks[][].hooks[].command]' "${S}")" "[\"${ROOT}/hooks/claude-delete-guard\",\"${ROOT}/hooks/claude-session-tmpdir\"]"
+is "a personal-only permission isn't there" "$(grep -c 'personal-only' "${S}")" 0
+is "every allow rule is a read or a script of this clone" "$(jq --arg r "${ROOT}" '[.permissions.allow[] | select((startswith("Bash(" + $r + "/scripts/") or . == "Read(/" + $r + "/**)") | not)] | length' "${S}")" 0
+is "each allowed script exists" "$(jq -r '.permissions.allow[] | select(startswith("Bash(")) | ltrimstr("Bash(") | rtrimstr(")") | rtrimstr(" *")' "${S}" | while IFS= read -r f; do [[ -x "${f}" ]] || echo "${f}"; done)" ""
+is "no WebFetch rule, no CLAUDE_CODE_TMPDIR" "$(grep -c 'WebFetch\|CLAUDE_CODE_TMPDIR' "${S}")" 0
+is "the skills are linked" "$(readlink "${P}/skills/factory-run") $(readlink "${P}/skills/factory-new")" "${ROOT}/skills/factory-run ${ROOT}/skills/factory-new"
+has "check.sandbox=ok" "${out}" 'check.sandbox=ok'
+has "check.delete_guard=ok" "${out}" 'check.delete_guard=ok'
+is ".zshrc: one line differs" "$(diff "${T}/rc" "${H}/.zshrc" | grep -c '^>')" 1
+is ".zshrc keeps its mode" "$(find "${H}/.zshrc" -perm 640 | wc -l | tr -d ' ')" 1
+# What the alias does, in a shell: claude gets the profile, and the rest of the line.
+printf '#!/bin/sh\necho "dir=$CLAUDE_CONFIG_DIR gh=$GH_CONFIG_DIR"\n' >"${T}/bin/claude"; chmod +x "${T}/bin/claude"
+is "claude-agent runs claude with the profile" "$(HOME="${H}" bash -c "shopt -s expand_aliases; . '${H}/.zshrc'; eval claude-agent")" "dir=${P} gh=${H}/.config/gh-agents"
+
+# The hooks, run as the profile names them.
+g="$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "${S}")"
+jq -n --arg c "rm -rf ${T}/usertmp/x" --arg d "${T}" '{session_id:"s-1",cwd:$d,tool_name:"Bash",tool_input:{command:$c}}' | HOME="${H}" "${g}" >/dev/null 2>&1; is "the profile's deletion guard denies (2)" "$?" 2
+: >"${T}/envf"; jq -n '{session_id:"s-1",cwd:"/p",source:"startup"}' | HOME="${H}" CLAUDE_ENV_FILE="${T}/envf" "$(jq -r '.hooks.SessionStart[0].hooks[0].command' "${S}")"
+has "the profile's TMPDIR hook writes the session's folder" "$(cat "${T}/envf")" "TMPDIR=${T}/scratchroot/"
+
+# ---- a second install --------------------------------------------------------------
+echo '{"account":"agent"}' >"${P}/.claude.json"; jq '.env = {"CLAUDE_CODE_TMPDIR":"/x"} | .permissions.allow += ["WebFetch(domain:x.org)"]' "${S}" >"${T}/loose"; cp "${T}/loose" "${S}"
+run "${I}" --dry-run; has "dry run over a loosened profile: shows what goes" "${out}" '-      "WebFetch(domain:x.org)"'
+sleep 1; run "${I}"; is "a second install: exit 0" "${rc}" 0
+is "a second install: the loosened settings are replaced" "$(jq -c '[has("env"), ([.permissions.allow[] | select(startswith("WebFetch"))] | length)]' "${S}")" '[false,0]'
+is "a second install: the sign-in stays" "$(cat "${P}/.claude.json")" '{"account":"agent"}'
+is "a second install: the alias is there once" "$(grep -c 'CLAUDE_CONFIG_DIR' "${H}/.zshrc")" 1
+B2="$(find "${H}" -maxdepth 1 -name 'claude-agent-backup-*' | LC_ALL=C sort | tail -1)"
+cmp -s "${B2}/claude-agent/settings.json" "${T}/loose"; is "a second install: the earlier profile is in its backup" "$?" 0
+
+# ---- the rollback ------------------------------------------------------------------
+echo 'export AFTER=1' >>"${H}/.zshrc"; snap "${H}" >"${T}/before"
+run "${RB}" "${B}" --dry-run; is "rollback, dry run: exit 0" "${rc}" 0
+is "rollback, dry run: nothing changed" "$(snap "${H}")" "$(cat "${T}/before")"
+PS_COMM='  4242 claude\n' run "${RB}" "${B}"; is "rollback while a session runs: refused (1)" "${rc}" 1
+has "rollback while a session runs: names it" "${out}" 'pid 4242'
+is "rollback refused: nothing changed" "$(snap "${H}")" "$(cat "${T}/before")"
+run "${RB}" "${B2}"; is "rollback of the second install: exit 0" "${rc}" 0
+cmp -s "${S}" "${T}/loose"; is "rollback of the second install: the earlier profile is back" "$?" 0
+sleep 1; run "${RB}" "${B}"; is "rollback of the first install: exit 0" "${rc}" 0
+[[ ! -e "${P}" ]]; is "rollback: the profile is gone from home" "$?" 0
+is "rollback: the profile is kept in the backup" "$(find "${B}" -path '*replaced-*/claude-agent/.claude.json' | wc -l | tr -d ' ')" 1
+is "rollback: .zshrc is as it was, with the later edit" "$(cat "${H}/.zshrc")" "$(cat "${T}/rc"; echo 'export AFTER=1')"
+is "rollback: ~/.claude is untouched" "$(snap "${H}/.claude")" "$(cat "${T}/personal")"
+echo '{"broken' >"${H}/.claude/settings.json"; sleep 1
+run "${RB}" "${B}" --personal-too; is "rollback --personal-too: exit 0" "${rc}" 0
+is "rollback --personal-too: ~/.claude is the backup's" "$(snap "${H}/.claude")" "$(cat "${T}/personal")"
+is "rollback --personal-too: the one it replaced is kept" "$(cat "${B}"/replaced-*/claude/settings.json)" '{"broken'
+is "rollback leaves the backup whole" "$(snap "${B}/claude")" "$(cat "${T}/personal")"
+snap "${H}" >"${T}/before"
+mkdir "${T}/nob"; run "${RB}" "${T}/nob"; is "a folder that isn't a backup: refused (1)" "${rc}" 1
+cp -R "${B}" "${T}/partial"; rm "${T}/partial/backup.json"; run "${RB}" "${T}/partial"; is "a backup cut short: refused (1)" "${rc}" 1
+H0="${H}"; home elsewhere; run "${RB}" "${B}"; is "another home's backup: refused (1)" "${rc}" 1; H="${H0}"
+run "${RB}"; is "rollback with no folder: usage (2)" "${rc}" 2
+is "refused rollbacks: nothing changed" "$(snap "${H}")" "$(cat "${T}/before")"
+
+# ---- refusals of the install, each with nothing changed ----------------------------
+home ref
+refused() { # NAME TEXT [VAR=value...]
+  local n="$1" t="$2" b; shift 2; b="$(snap "${H}")"
+  out="$(env HOME="${H}" "$@" "${CMD:-${I}}" 2>&1)"; rc=$?
+  is "${n}: refused (1)" "${rc}" 1; has "${n}: says why" "${out}" "${t}"; is "${n}: nothing changed" "$(snap "${H}")" "${b}"
+}
+refused "CLAUDE_CODE_TMPDIR in the shell" 'CLAUDE_CODE_TMPDIR' CLAUDE_CODE_TMPDIR=/x
+refused "CLAUDE_CONFIG_DIR in the shell" 'CLAUDE_CONFIG_DIR' CLAUDE_CONFIG_DIR=/x
+sed "s#^FACTORY_HOME=.*#FACTORY_HOME=\"${T}/app\"#" "${T}/config" >"${T}/cfg2"
+refused "another clone" 'FACTORY_HOME' FACTORY_CONFIG="${T}/cfg2"
+refused "no local config" 'config' FACTORY_CONFIG="${T}/none"
+cp "${H}/.zshrc" "${T}/rc"
+echo 'export CLAUDE_CODE_TMPDIR=/x' >>"${H}/.zshrc"; refused "CLAUDE_CODE_TMPDIR in .zshrc" 'CLAUDE_CODE_TMPDIR'
+grep -v claude-agent "${T}/rc" >"${H}/.zshrc"; refused "no alias" 'claude-agent'
+{ cat "${T}/rc"; echo "alias claude-agent='claude'"; } >"${H}/.zshrc"; refused "two aliases" '2 lines'
+echo 'alias claude-agent=claude' >"${H}/.zshrc"; refused "an alias with no quotes" 'quotes'
+echo "alias claude-agent='CLAUDE_CONFIG_DIR=/other claude'" >"${H}/.zshrc"; refused "an alias with another config folder" '/other'
+cp "${T}/rc" "${H}/.zshrc"
+# A clone whose profile/settings.json was loosened.
+FC="${T}/clone"; mkdir "${FC}"; cp -R "${ROOT}/scripts" "${ROOT}/hooks" "${ROOT}/bin" "${ROOT}/skills" "${ROOT}/profile" "${ROOT}/factory.yaml" "${FC}/"; FC="$(cd "${FC}" && pwd -P)"
+sed "s#^FACTORY_HOME=.*#FACTORY_HOME=\"${FC}\"#" "${T}/config" >"${T}/cfg3"; CMD="${FC}/scripts/install-agent-profile.sh"
+loosen() { jq "$1" "${ROOT}/profile/settings.json" >"${FC}/profile/settings.json"; }
+loosen '.env = {"CLAUDE_CODE_TMPDIR": "/x"}'; refused "a profile with CLAUDE_CODE_TMPDIR" 'CLAUDE_CODE_TMPDIR' FACTORY_CONFIG="${T}/cfg3"
+loosen '.permissions.allow += ["WebFetch(domain:x.org)"]'; refused "a profile with a WebFetch rule" 'WebFetch' FACTORY_CONFIG="${T}/cfg3"
+loosen '.permissions.allow += ["WebFetch"]'; refused "a profile with a bare WebFetch rule" 'WebFetch' FACTORY_CONFIG="${T}/cfg3"
+loosen '.enabledPlugins = {}'; refused "a profile with another key" 'enabledPlugins' FACTORY_CONFIG="${T}/cfg3"
+echo '{' >"${FC}/profile/settings.json"; refused "a profile that isn't JSON" 'profile/settings.json' FACTORY_CONFIG="${T}/cfg3"
+rm "${FC}/profile/settings.json"; refused "no profile/settings.json" 'profile/settings.json' FACTORY_CONFIG="${T}/cfg3"
+loosen .
+# K3: a copy that comes out wrong, or a session that starts during it, stops the install.
+printf '#!/bin/bash\n/bin/cp "$@"; r=$?; d="${@: -1}"; [[ -d "$d" ]] && echo x >>"$d/settings.json"; exit $r\n' >"${T}/bin/cp"; chmod +x "${T}/bin/cp"
+b0="$(snap "${H}")"; run "${I}"; is "a copy that differs: refused (1)" "${rc}" 1; has "a copy that differs: says so" "${out}" 'differs'
+[[ ! -e "${H}/.claude-agent" ]] && cmp -s "${H}/.zshrc" "${T}/rc"; is "a copy that differs: nothing changed" "$?" 0
+printf '#!/bin/bash\n: >"%s/started"; exec /bin/cp "$@"\n' "${T}" >"${T}/bin/cp"
+mv "${T}/bin/ps" "${T}/bin/ps0"; printf '#!/bin/bash\n[[ -e "%s/started" ]] && export PS_COMM="  4242 claude\\n"\nexec "%s/bin/ps0" "$@"\n' "${T}" "${T}" >"${T}/bin/ps"; chmod +x "${T}/bin/ps"
+sleep 1; run "${I}"; is "a session that starts during the copy: refused (1)" "${rc}" 1; has "a session that starts during the copy: named" "${out}" 'pid 4242'
+[[ ! -e "${H}/.claude-agent" ]] && cmp -s "${H}/.zshrc" "${T}/rc"; is "a session that starts during the copy: nothing changed" "$?" 0
+rm "${T}/bin/cp"; mv "${T}/bin/ps0" "${T}/bin/ps"
+# A step that fails after the backup says how to undo it.
+printf '#!/bin/bash\nexit 1\n' >"${T}/bin/ln"; chmod +x "${T}/bin/ln"
+sleep 1; run "${I}"; is "a link that fails: exit 1" "${rc}" 1; has "a link that fails: gives the rollback" "${out}" 'Undo it with'
+cmp -s "${H}/.zshrc" "${T}/rc"; is "a link that fails: the alias isn't changed after it" "$?" 0
+rm "${T}/bin/ln"
+run "${I}" --wat; is "an unknown argument: usage (2)" "${rc}" 2
+# .zshrc through a link (dotfiles), with no newline at its end.
+home link; mkdir "${H}/dot"; mv "${H}/.zshrc" "${H}/dot/zshrc"; ln -s dot/zshrc "${H}/.zshrc"
+run "${I}"; is "a linked .zshrc: exit 0" "${rc}" 0
+[[ -L "${H}/.zshrc" ]] && grep -q 'CLAUDE_CONFIG_DIR' "${H}/dot/zshrc"; is "a linked .zshrc: still a link, its file edited" "$?" 0
+
+echo "agent-profile: ${pass} passed, ${fail} failed"
+[[ ${fail} -eq 0 ]]

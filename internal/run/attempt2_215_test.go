@@ -51,6 +51,31 @@ func TestExecuteOverlayDeniesTheNotesAndTheClone(t *testing.T) {
 			}
 		}
 	}
+	// The work root, the prompts and the reports may be outside the notes repo
+	// (docs/ADOPTING.md §6): each is denied too (#146, from #215's review 2 N3).
+	e.DenyRoots = []string{t.TempDir(), t.TempDir(), ""}
+	if p, err = e.executeOverlay(it); err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal([]byte(read(t, p)), &o); err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range e.DenyRoots[:2] {
+		for _, tool := range []string{"Read", "Edit"} {
+			if r := tool + "(/" + root + "/**)"; !slices.Contains(o.Permissions.Deny, r) {
+				t.Errorf("deny %v has no %s", o.Permissions.Deny, r)
+			}
+		}
+	}
+	for _, r := range o.Permissions.Deny {
+		if r == "Read(//**)" || r == "Read(/./**)" {
+			t.Errorf("an unset root became the rule %s", r)
+		}
+	}
+	e.DenyRoots = []string{"relative/work"}
+	if _, err = e.executeOverlay(it); err == nil {
+		t.Error("a relative root was accepted: its rule would deny nothing")
+	}
 	// With no notes repo the overlay can't be made: fail closed.
 	e.NotesRepo = ""
 	if _, err = e.executeOverlay(it); err == nil {
