@@ -71,3 +71,39 @@ The kube context still names the dev cluster of the last window, which no longer
 
 Not run: `make teardown` and `make deploy` (nothing is deployed). What they do was read in the pilot's scripts/teardown.sh and
 scripts/deploy.sh at 7da4eba. Its main has no scripts/env-inventory.sh, the command that deploys.yaml names for the lists.
+
+== Attempt 2 (review 1, F1 to F6)
+The list block of the note as written, in a clean checkout of the pilot's main 7da4eba, against its dev project, reads only, nothing deployed:
+-- bash
+artifacts repositories list --location=us-central1 -> []
+beta managed-kafka schema-registries list --location=us-central1 -> []
+compute addresses list -> []
+compute disks list -> []
+compute forwarding-rules list -> []
+compute instances list -> []
+compute networks list -> [default]
+compute routers list -> []
+container clusters list -> []
+firestore databases list -> []
+managed-kafka clusters list --location=us-central1 -> []
+redis instances list --region=us-central1 -> []
+secrets list -> []
+-- zsh
+artifacts repositories list --location=us-central1 -> []
+beta managed-kafka schema-registries list --location=us-central1 -> []
+compute addresses list -> []
+compute disks list -> []
+compute forwarding-rules list -> []
+compute instances list -> []
+compute networks list -> [default]
+compute routers list -> []
+container clusters list -> []
+firestore databases list -> []
+managed-kafka clusters list --location=us-central1 -> []
+redis instances list --region=us-central1 -> []
+secrets list -> []
+A mistyped command prints its error and "FAILED: <the command>".
+kubectl config current-context, run the same way, names the dev cluster of the last window.
+`shasum -a 256 <settings> | cut -c1-16` equals the first 8 bytes of the file's SHA-256 in hex, the value train writes as `settings`.
+`cd` to a checkout that isn't there prints "STOP: no checkout".
+Read, not run: get-credentials, unset current-context, and make teardown.

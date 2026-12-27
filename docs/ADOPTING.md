@@ -281,25 +281,46 @@ An open window is written in up to three places. When one is damaged, the timer 
 **Tearing down by hand.** Only when no good block is left, or when `remaining` lists something and `live` doesn't. Otherwise `close` does the same with every check. When `close` refuses because something isn't the window's, that is no reason to do it by hand: find out whose it is first. **The repo's teardown destroys what is in the project, whoever made it**, and here no check of `factory train` stands in front of it. So look first. Run the repo's commands from `deploys.yaml` in `<state>/checkout`, with the window's settings and label and nothing else of your shell's, `<settings>` being the full path of `deploy/<owner>__<repo>.<environment>.env` beside the local config:
 
 ```bash
-cd <state>/checkout
+cd <state>/checkout || echo "STOP: no checkout"
 run() { grep -q '^PROJECT_ID=.' <settings> && env -i HOME="$HOME" PATH="$PATH" USER="$USER" $(grep -v '^#' <settings>) DEPLOY_WINDOW=<the id in lower case, without - and :> "$@"; }
 ```
 
-1. **Nothing may still be running:** `lsof <state>/running` names no process. A deploy whose session died can go on, and would make resources after your teardown. If it names one, wait for it to end, or stop it with all it started (`ps -o pgid= -p <pid>`, then `kill -- -<that number>`). Then look again.
-2. Read `<settings>`: is it the project you mean? `run` does nothing when the file isn't there or names no project.
-3. `git rev-parse HEAD` is the window's `commit`, in any text of the block you still have. If it isn't, `git checkout --detach <commit>`.
+1. **Nothing may still be running:** `lsof <state>/running` names no process. A deploy whose session died can go on, and would make resources after your teardown. If it names one, wait for it to end, or stop it with all it started (`ps -o pgid= -p <pid>`, then `kill -- -<that number>`). Then look again. `lsof` doesn't see containers: `docker ps` has to show none that this deploy started either.
+2. Read `<settings>`: is it the project you mean? `run` does nothing when the file isn't there or names no project. Where a text of the block is left, its `settings` value is what `shasum -a 256 <settings> | cut -c1-16` prints. If not, the file changed since the window was opened: put it back as it was.
+3. `git rev-parse HEAD` is the window's `commit`, in any text of the block you still have. If it isn't, `git checkout --detach <commit>`. With no text of the block left, leave it where it is: that is where the last command put it. `git status --porcelain` prints nothing: a changed checkout runs a changed teardown.
 4. `run <the live command>` and `run <the remaining command>`. Read each list like this:
    - It exits 0 and has **exactly one `project` line**, which names the project in `<settings>`, by its id or as `PROJECT_ID`. No such line, a second one or another project: **stop**. An empty output is a failed read, not an empty project.
    - In `live`, every `resource` line ends in the window's label. **If one doesn't, stop:** find out whose it is before anything is destroyed. `remaining` has no labels, so find out what a line is when `live` doesn't show it.
    - **"Nothing there" is the `project` line alone.** When both lists say so, go to 6. One of them isn't enough: a teardown that was cut can leave something that costs and that `live` doesn't show.
-5. `run <the down command>`. It has to exit 0. Then do 4 again. Anything still there: find out why, and don't go to 6.
-6. Only now set the manifest to `window: null` and move `window.yaml` and `deploying.json` away. A timer that is still there removes itself at its next tick. If `deploying.json` was there, the deploy has no row in the events file.
+5. If the teardown uses `kubectl`, check its current context first (below). `run <the down command>`. It has to exit 0. Then do 4 again. Anything still there: find out why, and don't go to 6.
+6. Only now set the manifest to `window: null` and move `window.yaml` and `deploying.json` away. A timer that is still there removes itself at its next tick. If `deploying.json` was there, the deploy may have no row in the events file: look before you add one.
 
 **A repo whose `main` doesn't have the list commands.** The pilot is one until [its #159](https://github.com/ae-lexs/realtime-messaging-platform/issues/159) lands. `factory train open` refuses there, so a person opens its window with `make deploy`. Then there is no timer, no `<state>` and no record except what you write in the manifest. Nothing tears it down but you:
 
-1. Work in a clean checkout of the deployed commit, with `run` as above but without `DEPLOY_WINDOW`. `run docker compose run --rm -T toolbox kubectl config current-context` has to name this environment's cluster: the pilot's teardown deletes the `messaging` namespace in whatever cluster that is, and goes on when it can't.
-2. `run make teardown`. It has to exit 0. Its last line asks you to check that nothing billable is left; it doesn't check that itself.
-3. List each kind that costs, as [the pilot's record of a teardown](https://github.com/ae-lexs/realtime-messaging-platform/blob/7da4eba/docs/artifacts/evidence/m1.1-teardown.log) does, and the schema registries (`gcloud beta managed-kafka schema-registries list`). Set `CLOUDSDK_COMPUTE_ALLOW_PARTIAL_ERROR=false`, or a zone that didn't answer is only a warning. **Every command has to exit 0 and list nothing.** One that fails, for a missing permission say, tells you nothing: use your own login, since the read-only account can't list most of these. Without the filter in that record, the `default` network is always there. It isn't the window's and costs nothing.
+1. Work in a clean checkout of the deployed commit, with `run` as above but without `DEPLOY_WINDOW`. `<settings>` has to name what `make deploy` was given: the project, and the region and state bucket if they weren't the defaults.
+2. `run docker compose run --rm -T toolbox kubectl config current-context` has to name this environment's cluster. **The pilot's teardown deletes the `messaging` namespace in whatever cluster that is**, and goes on when it can't. Another cluster: `run docker compose run --rm -T toolbox gcloud container clusters get-credentials <cluster> --region <region> --project <project>`, then look again. If this environment's cluster doesn't exist, use `kubectl config unset current-context` in its place.
+3. `run make teardown`. It has to exit 0. Its last line asks you to check that nothing billable is left; it doesn't check that itself.
+4. List what costs, each command with the project named. Without that, `gcloud` lists its own active project, which may be another one, and empty:
+
+   ```bash
+   list() { run docker compose run --rm -T -e CLOUDSDK_CORE_PROJECT=<project> -e CLOUDSDK_COMPUTE_ALLOW_PARTIAL_ERROR=false toolbox gcloud "$@" --format='value(name)' || echo "FAILED: $*"; }
+   list compute networks list
+   list container clusters list
+   list managed-kafka clusters list --location=<region>
+   list beta managed-kafka schema-registries list --location=<region>
+   list redis instances list --region=<region>
+   list firestore databases list
+   list compute instances list
+   list compute disks list
+   list compute forwarding-rules list
+   list compute addresses list
+   list compute routers list
+   list artifacts repositories list --location=<region>
+   list secrets list
+   ```
+
+   The first one lists `default`, which is always there and costs nothing. **No other name, and no `FAILED`.** A command that fails, for a missing permission say, tells you nothing: use your own login, since the read-only account can't list most of these.
+5. Only then write the closing in the manifest, and the deploy's row in the events file if it has none.
 
 **Never write a window from memory.** The teardown destroys what the record lists.
 
