@@ -59,9 +59,10 @@ dora         the four keys (https://dora.dev/guides/dora-metrics-four-keys/):
                          the number is "at least". Reviews are review.md,
                          review-<k>.md and review-<pr>-<k>.md in the item's
                          folder, <pr> as pr2 or 1a. The next review is the next
-                         one under the same <pr> that names no other pull
-                         request after "**Diff:** PR"; where one of the two names
-                         none, it may be another's, and it is counted.
+                         one of the same pull request: the one that both name in
+                         their header ("**Diff:** PR #N"). Where one names none,
+                         the <pr> of the file name decides, and with no <pr>
+                         either it may be another's: such stops are counted.
              An item says what it repairs in its manifest: repairs: OWNER/REPO#PR,
              the merged pull request that didn't work, or broke something, once
              on main. A gap that its review found and left open is not one.

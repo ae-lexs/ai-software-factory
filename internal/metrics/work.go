@@ -50,8 +50,8 @@ type sentBack struct {
 
 type review struct {
 	item     int
-	group    string // of a split item, which pull request its file name says
-	pr       int    // the pull request its Diff line names, or 0
+	groups   []string // which pull request its file name says, or "": one for each name it is kept under
+	pr       int      // the pull request its Diff line names, or 0
 	order    int
 	findings []iteration.Finding
 	body     string
@@ -147,7 +147,7 @@ func (w *work) item(r config.Repo, id string, p period) error {
 var reviewRE = regexp.MustCompile(`^review(?:-(pr[0-9]+|[0-9]+[a-z]))?(?:-([0-9]+))?\.md$`)
 
 // "PR for #N" and "the pull request for #N" name the issue, not the pull request.
-var diffRE = regexp.MustCompile(`\*\*Diff:\*\* (?:the )?(?:PR|pull request) \[?(?:#|https://github\.com/[^/\s]+/[^/\s]+/pull/)([1-9][0-9]*)`)
+var diffRE = regexp.MustCompile(`^(?:the )?(?:PR|pull request) \[?(?:#|https://github\.com/[^/\s]+/[^/\s]+/pull/)([1-9][0-9]*)`)
 
 // anyReview is a file that looks like a review, whatever its exact name.
 func anyReview(name string) bool {
@@ -196,7 +196,7 @@ func (w *work) readReviews(repo string, id int, dir string, p period) error {
 		if state != listed {
 			continue
 		}
-		rv.item, rv.group = id, m[1]
+		rv.item, rv.groups = id, []string{m[1]}
 		if rv.order == 0 {
 			rv.order = math.MaxInt // review.md with no attempt is the last one
 			if m[2] != "" {
@@ -207,16 +207,14 @@ func (w *work) readReviews(repo string, id int, dir string, p period) error {
 		}
 		// The last review is often kept twice, as review.md and by its number,
 		// and one copy may be edited since.
-		if !slices.ContainsFunc(out, rv.same) {
+		i := slices.IndexFunc(out, rv.same)
+		if i < 0 {
 			out = append(out, rv)
+		} else if !slices.Contains(out[i].groups, m[1]) {
+			out[i].groups = append(out[i].groups, m[1])
 		}
 	}
-	slices.SortStableFunc(out, func(a, b review) int {
-		if c := strings.Compare(a.group, b.group); c != 0 {
-			return c
-		}
-		return a.order - b.order
-	})
+	slices.SortStableFunc(out, func(a, b review) int { return a.order - b.order })
 	w.reviews = append(w.reviews, out...)
 	return errors.Join(errs...)
 }
@@ -259,8 +257,12 @@ func readReview(path, item string, p period) (review, int, error) {
 	if rv.findings, err = iteration.ReviewFindings(b, item); err != nil {
 		return rv, outside, err
 	}
-	if m := diffRE.FindSubmatch(b); m != nil {
-		if rv.pr, err = strconv.Atoi(string(m[1])); err != nil {
+	// The review's own Diff line is above its first section; below, a finding
+	// may quote another's.
+	head, _, _ := strings.Cut(rv.body, "\n## ")
+	_, diff, _ := strings.Cut(head, "**Diff:** ")
+	if m := diffRE.FindStringSubmatch(diff); m != nil {
+		if rv.pr, err = strconv.Atoi(m[1]); err != nil {
 			return rv, outside, fmt.Errorf("its pull request: %w", err)
 		}
 	}
@@ -269,13 +271,37 @@ func readReview(path, item string, p period) (review, int, error) {
 }
 
 // same reports whether o is another copy of r: the same text, or the same round
-// with the same findings.
+// of one pull request with the same findings.
 func (r review) same(o review) bool {
-	return o.body == r.body || o.group == r.group && o.order == r.order && !r.apart(o) && slices.EqualFunc(o.findings, r.findings, sameFinding)
+	yes, _ := r.together(o)
+	return o.body == r.body || yes && o.order == r.order && o.pr == r.pr && slices.EqualFunc(o.findings, r.findings, sameFinding)
 }
 
-// apart reports whether r and o name different pull requests.
-func (r review) apart(o review) bool { return r.pr != 0 && o.pr != 0 && r.pr != o.pr }
+// sharesName reports whether r and o have a file name of the same pull request;
+// plain names, which say none, count when plain is set.
+func (r review) sharesName(o review, plain bool) bool {
+	return slices.ContainsFunc(r.groups, func(g string) bool { return (g != "" || plain) && slices.Contains(o.groups, g) })
+}
+
+// together reports whether r and o are rounds of one pull request, and whether
+// that is known. The pull requests they name decide; their file names do where
+// one of them names none.
+func (r review) together(o review) (yes, sure bool) {
+	if r.pr != 0 && o.pr != 0 {
+		return r.pr == o.pr, true
+	}
+	return r.sharesName(o, true), r.sharesName(o, false)
+}
+
+// split is the pull request that r's file name says, or "".
+func (r review) split() string {
+	for _, g := range r.groups {
+		if g != "" {
+			return g
+		}
+	}
+	return ""
+}
 
 // sameFinding is one finding in two reviews. The id alone doesn't say so, since
 // reviews use the ids again (#278).
@@ -285,26 +311,28 @@ func sameFinding(a, b iteration.Finding) bool {
 
 func blocks(f iteration.Finding) bool { return f.Severity != "nice-to-have" }
 
-// next is the place of the review after the i-th, of the same item, that isn't
-// known to be of another pull request; -1 for none.
-func (w work) next(i int) int {
+// next is the place of the review after the i-th, of the same item and pull
+// request, or -1; and whether it is sure to be of the same one.
+func (w work) next(i int) (at int, sure bool) {
 	r := w.reviews[i]
-	for j := i + 1; j < len(w.reviews) && w.reviews[j].item == r.item && w.reviews[j].group == r.group; j++ {
-		if !r.apart(w.reviews[j]) {
-			return j
+	for j := i + 1; j < len(w.reviews) && w.reviews[j].item == r.item; j++ {
+		if yes, sure := r.together(w.reviews[j]); yes {
+			return j, sure
 		}
 	}
-	return -1
+	return -1, false
 }
 
 // closes reports whether finding f of the i-th review is one that a review
-// before it had, and that this one settles.
+// before it had, and that this one settles. In a pair that isn't sure, only one
+// that was open there: stops counts such a pair.
 func (w work) closes(i int, f iteration.Finding) bool {
 	if f.Status == "open" {
 		return false
 	}
 	for j := range i {
-		if w.next(j) == i && slices.ContainsFunc(w.reviews[j].findings, func(g iteration.Finding) bool { return sameFinding(f, g) }) {
+		at, sure := w.next(j)
+		if at == i && slices.ContainsFunc(w.reviews[j].findings, func(g iteration.Finding) bool { return sameFinding(f, g) && (sure || g.Status == "open") }) {
 			return true
 		}
 	}
@@ -332,13 +360,13 @@ func (w work) stops() (all, fixed, last, unsure int) {
 			continue
 		}
 		all++
-		j := w.next(i)
+		j, sure := w.next(i)
 		if j < 0 {
 			last++
 			continue
 		}
 		next := w.reviews[j]
-		if r.group == "" && (r.pr == 0 || next.pr == 0) {
+		if !sure {
 			unsure++
 		}
 		if slices.ContainsFunc(r.findings, func(f iteration.Finding) bool {
@@ -404,14 +432,14 @@ func (w work) corrections(out io.Writer, repo string, p period) {
 				continue
 			}
 			status := f.Status
-			if j := w.next(i); j >= 0 && status == "open" {
+			if j, _ := w.next(i); j >= 0 && status == "open" {
 				if status = w.reviews[j].settled(f); status == "" {
 					status = "the next review doesn't say"
 				}
 			}
 			id := f.ID
-			if r.group != "" {
-				id = r.group + " " + id
+			if g := r.split(); g != "" {
+				id = g + " " + id
 			}
 			byKind[f.Kind] = append(byKind[f.Kind], found{r.item, id, status, r.said(f.ID)})
 		}

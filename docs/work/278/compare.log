@@ -19,3 +19,20 @@ The notes hold no review of #215, so their number doesn't change with this fix.
 corrections, on the second set, lists #215's F1 open (review 1), and F1 fixed,
 F2 fixed and N1 open (review 2). main says F1 of review 1 is fixed, and leaves
 out F1 and F2 of review 2.
+
+== Attempt 2 (review 1, F1 to F6). The recount got the new pairing rule, written
+again on its own. This item's review 1 is one more stop in the notes.
+
+records                                  program          stops  fixed  no later  unsure
+the notes' work root (factory)           main (0.39.0)       45     18        17       -
+                                         0.39.1              45     18        17       8
+                                         recount             45     18        17       8
+the same, plus docs/work's reviews       main (0.39.0)       70     25        24       -
+                                         0.39.1              63     24        23      10
+                                         recount             63     24        23      10
+the pilot's work root                    0.39.1               3      2         1       0
+                                         recount              3      2         1       0
+
+"70 to 63": the six exact copies above, and an edited copy of #141's round 2 on
+PR #196, kept as review-1c-2.md and review-pr196-2.md.
+The spec's "19 to 18 of 48" was counted without #276's two reviews.

@@ -467,6 +467,15 @@ func TestCopiesOfAReview(t *testing.T) {
 	w.diff("app/work/1/review-1.md", "PR #5")
 	w.diff("app/work/1/review.md", "PR #6")
 	w.want(0, "dora o/app", "over 2 |", "2 have no later review")
+
+	// An edited copy under the other form of name, as #141 has.
+	w = newWorld(t)
+	w.item("app", 1, done, "execute 10:00 11:00")
+	w.review("review-1c-2.md", 1, 2, "2026-03-20", "F1 important other open")
+	w.review("review-pr196-2.md", 1, 2, "2026-03-21", "F1 important other open")
+	w.diff("app/work/1/review-1c-2.md", "PR #196")
+	w.diff("app/work/1/review-pr196-2.md", "PR #196")
+	w.want(0, "dora o/app", "over 1 |", "1 have no later review")
 }
 
 // The pull request is the one the review's own Diff line names, not one that a
