@@ -145,7 +145,7 @@ func TestRefusals(t *testing.T) {
 		"a stage before the last one left": {text(7, closed, visit("execute", "10:00", "12:00")+visit("review", "11:00", "12:00"), claim("10:00")), "before execute was left"},
 		"held before the first stage":      {text(7, closed, stage, claim("08:00")), "outside every stage"},
 		"held between two stages":          {text(7, closed, visit("execute", "10:00", "10:30")+visit("review", "10:45", "11:00"), claim("10:00")), "outside every stage"},
-		"another folder's item":            {ok(9, "1 day", 60), "says 9"},
+		"another folder's item":            {ok(9, "1 day", 60), "says o/app#9"},
 		"closed as something else":         {strings.Replace(ok(7, "1 day", 60), "closed_as: completed", "closed_as: finished", 1), "isn't a way to close"},
 		"a row that can't be read":         {text(7, closed, stage, "| 2026-13-01T10:00:00Z | x | Claimed by session `s`. |\n"), "line"},
 	} {

@@ -16,15 +16,16 @@ import (
 // Help is `factory appetite --help`.
 const Help = `usage: scripts/appetite.sh item OWNER/REPO#N | MANIFEST
        scripts/appetite.sh report [OWNER/REPO...]
-       scripts/appetite.sh post MANIFEST
+       scripts/appetite.sh post MANIFEST issue|pr
 
 item      one item's appetite against its actual time, by stage, as Markdown.
           It holds numbers only, so it can go on a public issue.
 report    how well the appetites held, over every closed item of the repos
           named, or of every configured one. Each closed item is in one row:
           scored, or not scored and why.
-post      item's text as a comment on the item's issue, and on its pull request
-          when it has one. manifest.sh runs it when an item goes to done.
+post      item's text as a comment on the item's issue, or on its pull request
+          (nothing when it has none). manifest.sh runs both when an item goes
+          to done. It doesn't look for an earlier one: twice is two comments.
 
 Actual is the time a session held the item: from each claim to its release, by
 the rows claim.sh writes in the manifest's log. A half day is 4 hours, 1 day 8,
@@ -33,6 +34,7 @@ actual. item and report write nothing.
 
 Exit 0: done. 1: a manifest can't be read or measured (named; report still
 prints the rest). 2: usage. 3: refused: the config, a work root, or the pin.
+post also passes on the tracker's own exit, such as 4 when it is deferred.
 `
 
 var (
@@ -50,15 +52,15 @@ func Run(args []string, env config.Env, now time.Time, stdout, stderr io.Writer)
 		return usage()
 	}
 	switch {
-	case args[0] == "item" && len(args) == 2 && strings.HasSuffix(args[1], "/manifest.md"):
-		return item(args[1], now, stdout, stderr)
+	case args[0] == "item" && len(args) == 2 && filepath.Base(args[1]) == "manifest.md":
+		return item(args[1], "", now, stdout, stderr)
 	case args[0] == "item" && len(args) == 2 && refRE.MatchString(args[1]):
 		m := refRE.FindStringSubmatch(args[1])
 		repos, code := configured(env, []string{m[1]}, stderr)
 		if code != config.OK {
 			return code
 		}
-		return item(filepath.Join(repos[0].Root, m[2], "manifest.md"), now, stdout, stderr)
+		return item(filepath.Join(repos[0].Root, m[2], "manifest.md"), args[1], now, stdout, stderr)
 	case args[0] == "report":
 		repos, code := configured(env, args[1:], stderr)
 		if code != config.OK {
@@ -90,13 +92,29 @@ func configured(env config.Env, names []string, stderr io.Writer) ([]config.Repo
 		if i < 0 {
 			return refuse("%s isn't in FACTORY_REPOS", n)
 		}
-		out = append(out, c.Repos[i])
+		if !slices.Contains(out, c.Repos[i]) {
+			out = append(out, c.Repos[i])
+		}
 	}
 	return out, config.OK
 }
 
-func item(path string, now time.Time, stdout, stderr io.Writer) int {
+// readAs reads the manifest at path, which has to be the item ref's own.
+func readAs(ref, path string, now time.Time) (Item, error) {
 	it, err := Read(path, now)
+	if own := fmt.Sprintf("%s#%d", it.Repo, it.ID); err == nil && !strings.EqualFold(own, ref) {
+		err = fmt.Errorf("%w: it is in the folder of %s and says %s", errManifest, ref, own)
+	}
+	return it, err
+}
+
+// item prints one; ref is "" when the manifest was named by its path.
+func item(path, ref string, now time.Time, stdout, stderr io.Writer) int {
+	read := func() (Item, error) { return Read(path, now) }
+	if ref != "" {
+		read = func() (Item, error) { return readAs(ref, path, now) }
+	}
+	it, err := read()
 	if err != nil {
 		fmt.Fprintf(stderr, "appetite: %v\n", err)
 		return 1
@@ -117,12 +135,10 @@ func report(repos []config.Repo, now time.Time, stdout, stderr io.Writer) int {
 			if !numberRE.MatchString(e.Name()) {
 				continue
 			}
-			it, err := Read(filepath.Join(repo.Root, e.Name(), "manifest.md"), now)
-			if err == nil && !strings.EqualFold(it.Repo, repo.Name) {
-				err = fmt.Errorf("%w: it is in the work root of %s and says %s", errManifest, repo.Name, it.Repo)
-			}
+			ref := repo.Name + "#" + e.Name()
+			it, err := readAs(ref, filepath.Join(repo.Root, e.Name(), "manifest.md"), now)
 			if err != nil {
-				r.bad = append(r.bad, fmt.Sprintf("%s#%s: %v", repo.Name, e.Name(), err))
+				r.bad = append(r.bad, fmt.Sprintf("%s: %v", ref, err))
 				continue
 			}
 			r.add(it)

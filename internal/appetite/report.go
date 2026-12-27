@@ -9,7 +9,7 @@ import (
 )
 
 func short(d time.Duration) string {
-	m := int(d.Round(time.Minute) / time.Minute)
+	m := int(d / time.Minute)
 	if m < 60 {
 		return fmt.Sprintf("%d min", m)
 	}
@@ -100,12 +100,16 @@ func names(its []Item) string {
 	return strings.Join(out, " ")
 }
 
-// at is the value a share p of ds is no more than (nearest rank).
-func at(ds []time.Duration, p float64) time.Duration {
-	ds = slices.Clone(ds)
-	slices.Sort(ds)
-	i := int(p*float64(len(ds)) + 0.999999)
-	return ds[min(max(i, 1), len(ds))-1]
+func median(ds []time.Duration) time.Duration {
+	ds = slices.Sorted(slices.Values(ds))
+	n := len(ds)
+	return (ds[(n-1)/2] + ds[n/2]) / 2
+}
+
+// p90 is the value nine in ten are no more than (nearest rank).
+func p90(ds []time.Duration) time.Duration {
+	ds = slices.Sorted(slices.Values(ds))
+	return ds[(9*len(ds)+9)/10-1]
 }
 
 func (r *result) print(w io.Writer) {
@@ -151,8 +155,8 @@ func (r *result) print(w io.Writer) {
 				in++
 			}
 		}
-		rows = append(rows, []string{name, fmt.Sprint(len(its)), short(at(act, .5)), short(at(act, .9)), percent(in, len(its)),
-			fmt.Sprint(n["half day"]), fmt.Sprint(n["1 day"]), fmt.Sprint(n["2 days"]), fmt.Sprint(n["more"]), short(at(ela, .5))})
+		rows = append(rows, []string{name, fmt.Sprint(len(its)), short(median(act)), short(p90(act)), percent(in, len(its)),
+			fmt.Sprint(n["half day"]), fmt.Sprint(n["1 day"]), fmt.Sprint(n["2 days"]), fmt.Sprint(n["more"]), short(median(ela))})
 	}
 	for _, s := range sizes {
 		its := slices.DeleteFunc(slices.Clone(r.scored), func(it Item) bool { return it.Appetite != s.name })
@@ -182,11 +186,11 @@ func (r *result) print(w io.Writer) {
 		if all > 0 {
 			share = fmt.Sprintf("%.0f%%", 100*sum.Hours()/all.Hours())
 		}
-		rows = append(rows, []string{st, fmt.Sprint(len(ds)), short(at(ds, .5)), short(at(ds, .9)), share})
+		rows = append(rows, []string{st, fmt.Sprint(len(ds)), short(median(ds)), short(p90(ds)), share})
 	}
 	fmt.Fprintln(w)
 	table(w, rows)
-	fmt.Fprint(w, "\nActual is the time a session held the item, waits inside a claim included. Elapsed runs from the first claim to the close.\n")
+	fmt.Fprint(w, "\nActual is the time a session held the item, waits inside a claim included. Elapsed runs from the first claim to the close. The 90th percentile is an item's own value: the lowest that nine in ten don't pass.\n")
 }
 
 func table(w io.Writer, rows [][]string) {

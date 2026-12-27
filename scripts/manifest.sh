@@ -372,20 +372,8 @@ evidence_check() { # evidence
 # other failure logs "mirror failed" and exits 3. Either way the manifest has
 # already changed: retry the mirror with tracker-gh.sh set-stage (and close).
 # FACTORY_TRACKER replaces tracker-gh.sh (a test seam).
-# The closing comment: appetite against actual (factory#11). The item is closed
-# by now, and a comment that can't be posted doesn't undo that (D6): it is
-# logged, with what to run.
-closing_comment() { # stage
-  local crc=0
-  "${HERE}/appetite.sh" post "${f}" >/dev/null || crc=$?
-  [[ ${crc} -ne 0 ]] || return 0
-  append_log "$1" "closing comment failed (exit ${crc}); if the issue doesn't have it yet, run scripts/appetite.sh post on this manifest" >/dev/null \
-    || echo "manifest: and the failure could not be logged" >&2
-  echo "manifest: the item is closed, but its closing comment failed (exit ${crc}); if the issue doesn't have it yet, run ${HERE}/appetite.sh post ${f}" >&2
-}
-
 mirror() { # stage [closed_as]
-  local tr="${FACTORY_TRACKER:-${HERE}/tracker-gh.sh}" repo id reason="" rc=0 step=set-stage
+  local tr="${FACTORY_TRACKER:-${HERE}/tracker-gh.sh}" repo id reason="" rc=0 step=set-stage owed=""
   repo="$(get repo)"; id="$(get id)"
   case "${2:-}" in
     "") ;;
@@ -399,12 +387,29 @@ mirror() { # stage [closed_as]
   if [[ ${rc} -eq 0 && -n "${reason}" ]]; then step=close; "${tr}" close "${repo}" "${id}" "${reason}" >/dev/null || rc=$?; fi
   if [[ ${rc} -eq 0 && "${2:-}" == completed ]]; then closing_comment "$1"; fi
   if [[ ${rc} -eq 0 ]]; then return 0; fi
+  # At done the closing comment is still owed: it comes after the close (#11).
+  [[ "${2:-}" != completed ]] || owed="; the closing comment isn't posted either: once the issue is closed, run scripts/appetite.sh post on this manifest, for issue and for pr"
   if [[ ${rc} -eq 4 ]]; then
-    append_log "$1" "mirror deferred: tracker ${step} exit 4 (budget or rate limit); the manifest is at $1; retry at the next stop" >/dev/null || exit 2
-    echo "manifest: the manifest is at $1; the tracker mirror is deferred (${step}, exit 4); retry at the next stop" >&2; exit 4
+    append_log "$1" "mirror deferred: tracker ${step} exit 4 (budget or rate limit); the manifest is at $1; retry at the next stop${owed}" >/dev/null || exit 2
+    echo "manifest: the manifest is at $1; the tracker mirror is deferred (${step}, exit 4); retry at the next stop${owed}" >&2; exit 4
   fi
-  append_log "$1" "mirror failed: tracker ${step} exit ${rc} for '${repo}#${id}'; the manifest is at $1; nothing after ${step} ran" >/dev/null || exit 2
-  echo "manifest: the manifest is at $1, but the tracker ${step} failed (exit ${rc}); nothing after it ran" >&2; exit 3
+  append_log "$1" "mirror failed: tracker ${step} exit ${rc} for '${repo}#${id}'; the manifest is at $1; nothing after ${step} ran${owed}" >/dev/null || exit 2
+  echo "manifest: the manifest is at $1, but the tracker ${step} failed (exit ${rc}); nothing after it ran${owed}" >&2; exit 3
+}
+
+# The closing comment: appetite against actual (factory#11), on the issue and on
+# the pull request. The item is closed by now, and a comment that can't be
+# posted doesn't undo that (D6): each one that failed is logged, with what to
+# run. The subshell keeps append_log's exit from ending the close.
+closing_comment() { # stage
+  local to crc
+  for to in issue pr; do
+    crc=0; "${HERE}/appetite.sh" post "${f}" "${to}" >/dev/null || crc=$?
+    [[ ${crc} -ne 0 ]] || continue
+    ( append_log "$1" "closing comment not posted: ${to} (exit ${crc}); the item is closed; run scripts/appetite.sh post MANIFEST ${to} on this manifest" >/dev/null ) \
+      || echo "manifest: the next line could not be logged" >&2
+    echo "manifest: the item is closed, but its closing comment wasn't posted (exit ${crc}); run ${HERE}/appetite.sh post ${f} ${to}" >&2
+  done
 }
 
 # Execute attempts (Alexis, 2026-12-11, #177): two per item, factory.yaml's

@@ -41,6 +41,9 @@ func fits(d time.Duration) string {
 	return "more"
 }
 
+// closings are the schema's closed_as values.
+var closings = []string{"completed", "wont-do", "duplicate", "merged"}
+
 var stages = []string{"context", "spec", "split", "execute", "review", "verify"}
 
 // errManifest is a manifest whose record of time can't be trusted.
@@ -113,6 +116,9 @@ func measure(path string, b []byte, now time.Time) (Item, error) {
 	if done != (m.ClosedAs != "") || m.ID == 0 || m.Repo == "" || len(m.Stages) == 0 {
 		return it, errors.New("its id, repo, stages, or how it closed is missing")
 	}
+	if done && !slices.Contains(closings, m.ClosedAs) {
+		return it, fmt.Errorf("closed_as %q isn't a way to close", m.ClosedAs)
+	}
 	if _, ok := sizeOf(m.Appetite); !ok && m.Appetite != "" {
 		return it, fmt.Errorf("the appetite %q isn't one of the sizes", m.Appetite)
 	}
@@ -124,6 +130,9 @@ func measure(path string, b []byte, now time.Time) (Item, error) {
 		}
 		if visits[i].from, err = time.Parse(time.RFC3339, s.Entered); err != nil {
 			return it, err
+		}
+		if i > 0 && visits[i].from.Before(visits[i-1].to) {
+			return it, fmt.Errorf("the stage %s was entered before %s was left", s.Name, m.Stages[i-1].Name)
 		}
 		if s.Reopened != "" {
 			it.Reopened++
@@ -141,22 +150,27 @@ func measure(path string, b []byte, now time.Time) (Item, error) {
 		if visits[i].to.Before(visits[i].from) {
 			return it, fmt.Errorf("the stage %s was left before it was entered", s.Name)
 		}
-		if visits[i].to.After(end) {
-			end = visits[i].to
-		}
+		end = visits[i].to
 	}
 	holds, err := held(b, end)
 	if err != nil {
 		return it, err
 	}
 	it.Claims = len(holds)
+	var all time.Duration
 	for _, h := range holds {
+		all += h.overlap(span{h.from, end})
 		for i, v := range visits {
 			d := h.overlap(v)
 			it.Stage[m.Stages[i].Name] += d
 			it.Actual += d
 		}
 	}
+	if all != it.Actual {
+		return it, fmt.Errorf("it was held for %s outside every stage", all-it.Actual)
+	}
+	// Whole minutes, as they are printed: the size and the time beside it agree.
+	it.Actual = it.Actual.Truncate(time.Minute)
 	if len(holds) > 0 {
 		it.Elapsed = end.Sub(holds[0].from)
 	}
@@ -167,16 +181,18 @@ func measure(path string, b []byte, now time.Time) (Item, error) {
 func held(b []byte, end time.Time) ([]span, error) {
 	rows, err := clock.Rows(clock.Body(b))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("below the frontmatter, %w", err)
 	}
 	var out []span
-	var since time.Time
+	var since, last time.Time
 	for _, r := range rows {
 		claimed := strings.HasPrefix(r.Change, "Claimed by session")
 		released := strings.HasPrefix(r.Change, "Released by session") || strings.HasPrefix(r.Change, "Stale claim by ")
 		switch {
 		case claimed && !since.IsZero():
 			return nil, fmt.Errorf("claimed at %s while it was already held", r.When.Format(time.RFC3339))
+		case claimed && r.When.Before(last):
+			return nil, fmt.Errorf("claimed at %s, before the last release", r.When.Format(time.RFC3339))
 		case claimed:
 			since = r.When
 		case released && since.IsZero():
@@ -185,7 +201,7 @@ func held(b []byte, end time.Time) ([]span, error) {
 			return nil, fmt.Errorf("released at %s, before it was claimed", r.When.Format(time.RFC3339))
 		case released:
 			out = append(out, span{since, r.When})
-			since = time.Time{}
+			since, last = time.Time{}, r.When
 		}
 	}
 	if !since.IsZero() {
