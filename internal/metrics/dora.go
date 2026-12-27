@@ -88,7 +88,7 @@ type keys struct {
 	failed, attempts int
 	restored         []time.Duration
 	notRestored      int
-	unsaid           bool     // no item says what it repairs, so failures aren't known
+	rate, restore    string   // as they are printed
 	notes            []string // what isn't measured
 }
 
@@ -107,7 +107,7 @@ func dora(ctx context.Context, r config.Repo, w work, p period, o Opts, out io.W
 	trained := err == nil
 	switch {
 	case trained:
-		k, err = byDeploy(ctx, r, d, in, p)
+		k, err = byDeploy(ctx, r, d, all, p)
 	case errors.Is(err, train.ErrNoTrain):
 		k, err = byMerge(in), nil
 	}
@@ -127,25 +127,38 @@ func dora(ctx context.Context, r config.Repo, w work, p period, o Opts, out io.W
 	if !trained {
 		k.failed, k.attempts, k.restored, k.notRestored = broke, len(in), restored, open
 	}
-	unsaid := len(w.repairs) == 0 && len(in) > 0 // nobody has said, which isn't "none failed"
-	k.unsaid = unsaid && !trained
+	// Only what an item says is known, so it is the least there is, and none
+	// said isn't none failed.
+	rate, restore := "none to measure", "none to measure"
+	switch {
+	case broke > 0:
+		rate, restore = "at least "+percent(broke, len(in)), spread(restored, open)
+	case len(in) > 0:
+		rate, restore = unknown, unknown
+	}
+	k.rate, k.restore = percent(k.failed, k.attempts), spread(k.restored, k.notRestored)
+	if !trained {
+		k.rate, k.restore = rate, restore
+	}
 	k.print(out, r.Name, p)
 	if trained {
-		s := unknown
-		if !unsaid {
-			s = percent(broke, len(in)) + "; time to repair: " + spread(restored, open)
+		if broke > 0 {
+			rate += "; time to repair: " + restore
 		}
-		fmt.Fprintf(out, "| Changes repaired after their merge | %s |\n", s)
+		fmt.Fprintf(out, "| Changes repaired after their merge | %s |\n", rate)
 	}
 	w.print(out)
 	for _, n := range k.notes {
 		fmt.Fprintf(out, "- %s\n", n)
 	}
+	if n := len(w.bad) + len(bad); n > 0 {
+		fmt.Fprintf(out, "- **Records that can't be read, so left out: %d.** The numbers above are without them.\n", n)
+	}
 	fmt.Fprintln(out)
 	return bad, nil
 }
 
-const unknown = "not known: no item says what it repairs"
+const unknown = "not known: no item says that it repairs one of these"
 
 func byMerge(in []change) keys {
 	k := keys{what: "a merge to main"}
@@ -156,7 +169,7 @@ func byMerge(in []change) keys {
 	return k
 }
 
-func byDeploy(ctx context.Context, r config.Repo, d train.Declared, in []change, p period) (keys, error) {
+func byDeploy(ctx context.Context, r config.Repo, d train.Declared, all []change, p period) (keys, error) {
 	k := keys{what: "a deploy to " + d.Environment}
 	env, err := train.ReadEnvironment(r.Root, r.Name, d.Environment)
 	if err != nil {
@@ -168,24 +181,24 @@ func byDeploy(ctx context.Context, r config.Repo, d train.Declared, in []change,
 	}
 	slices.SortStableFunc(es, func(a, b train.Event) int { return a.Finished.Compare(b.Finished) })
 	prev := ""
-	var began time.Time
-	seen := map[int]bool{}
+	out := map[int]time.Time{} // when a change was first deployed; zero for one in the first deploy on record
 	for i, e := range es {
 		if e.Outcome == "success" {
-			if prev == "" {
-				began = e.Finished
-			} else {
-				shas, err := train.Between(ctx, r.Clone, prev, e.Commit, d.Paths)
-				if err != nil {
-					return k, err
+			shas, err := train.Between(ctx, r.Clone, prev, e.Commit, d.Paths)
+			if err != nil {
+				return k, err
+			}
+			for _, c := range all {
+				if _, seen := out[c.number]; seen || !slices.Contains(shas, c.commit) {
+					continue
 				}
-				for _, c := range in {
-					if !seen[c.number] && slices.Contains(shas, c.commit) {
-						seen[c.number] = true
-						if p.has(e.Finished) {
-							k.lead = append(k.lead, max(0, e.Finished.Sub(c.first)))
-						}
-					}
+				if prev == "" {
+					out[c.number] = time.Time{}
+					continue
+				}
+				out[c.number] = e.Finished
+				if p.has(e.Finished) {
+					k.lead = append(k.lead, max(0, e.Finished.Sub(c.first)))
 				}
 			}
 			prev = e.Commit
@@ -205,17 +218,21 @@ func byDeploy(ctx context.Context, r config.Repo, d train.Declared, in []change,
 			k.notRestored++
 		}
 	}
-	early, rest := 0, 0
-	for _, c := range in {
-		switch {
-		case seen[c.number]:
-		case prev == "" || c.merged.Before(began):
-			early++
-		default:
+	in, first, rest := 0, 0, 0
+	for _, c := range all {
+		if !p.has(c.merged) {
+			continue
+		}
+		switch at, seen := out[c.number]; {
+		case !seen:
 			rest++
+		case at.IsZero():
+			first++
+		default:
+			in++
 		}
 	}
-	k.notes = append(k.notes, fmt.Sprintf("Lead time: %d of the %d merged changes have one. %d were merged before the first good deploy on record, so when they were first deployed isn't known; %d touch nothing a deploy takes, or aren't deployed yet.", len(k.lead), len(in), early, rest))
+	k.notes = append(k.notes, fmt.Sprintf("Lead time is over the %d changes a deploy of the period took out first. Of the %d merged in the period, %d are among them; %d were in the first good deploy on record, so when they went out isn't known; %d touch nothing a deploy takes, or aren't deployed.", len(k.lead), in+first+rest, in, first, rest))
 	return k, nil
 }
 
@@ -264,13 +281,9 @@ func (k keys) print(w io.Writer, repo string, p period) {
 	for _, t := range k.deploys {
 		on[t.UTC().Format(time.DateOnly)] = true
 	}
-	fmt.Fprintf(w, "| Deployment frequency | %d, %.1f a week, on %d of %d days |\n", len(k.deploys), float64(len(k.deploys))*7/float64(p.days), len(on), p.days)
+	fmt.Fprintf(w, "| Deployment frequency | %d, %.1f a week, on %d days |\n", len(k.deploys), float64(len(k.deploys))*7/float64(p.days), len(on))
 	fmt.Fprintf(w, "| Lead time for changes | %s |\n", spread(k.lead, 0))
-	rate, restore := percent(k.failed, k.attempts), spread(k.restored, k.notRestored)
-	if k.unsaid {
-		rate, restore = unknown, unknown
-	}
-	fmt.Fprintf(w, "| Change failure rate | %s |\n| Time to restore | %s |\n", rate, restore)
+	fmt.Fprintf(w, "| Change failure rate | %s |\n| Time to restore | %s |\n", k.rate, k.restore)
 }
 
 func (w work) print(out io.Writer) {
@@ -284,17 +297,26 @@ func (w work) print(out io.Writer) {
 		if it.Claims == 0 {
 			unclaimed++
 		}
-		held, again = held+it.Actual, again+it.Rework
+		again += it.Rework
+		for _, d := range it.Stage { // not Actual, which is cut to the minute
+			held += d
+		}
 	}
 	share := "not known"
 	if held > 0 {
 		share = fmt.Sprintf("%.0f%% of %.0f h held", 100*again.Hours()/held.Hours(), held.Hours())
 	}
 	fmt.Fprintf(out, "| Rework: finished items sent back | %s |\n| Rework: time in a stage's later visits | %s |\n", percent(back, len(w.built)), share)
-	s := w.stops()
-	known := s.confirmed + s.not
-	fmt.Fprintf(out, "| Gate precision: review stops that led to a fix | %s |\n| Gate precision: findings the next review says are fixed | %s |\n\n", percent(s.confirmed, known), percent(s.fixed, s.fixed+s.open))
-	fmt.Fprintf(out, "- Review stops not known yet, since no later review names their findings: %d of %d. Findings the next review doesn't name: %d. Reviews with no findings list, not read: %d.\n", s.all-known, s.all, s.silent, w.noList)
+	all, fixed, last := w.stops()
+	gate := "none to measure"
+	switch {
+	case fixed > 0:
+		gate = "at least " + percent(fixed, all)
+	case all > 0:
+		gate = fmt.Sprintf("not known: no later review says so, over %d", all)
+	}
+	fmt.Fprintf(out, "| Gate precision: review stops known to have led to a fix | %s |\n\n", gate)
+	fmt.Fprintf(out, "- Of the other review stops, %d have no later review, and %d have one that doesn't say a finding of theirs was fixed. %s\n", last, all-fixed-last, w.unread())
 	fmt.Fprintf(out, "- A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: %d.\n", len(w.repairs))
 	if unclaimed > 0 {
 		fmt.Fprintf(out, "- Finished items with no claim on record, so no time held: %d.\n", unclaimed)

@@ -27,6 +27,7 @@ type work struct {
 	back    []sentBack
 	reviews []review
 	noList  int // reviews in the period from before the findings list
+	odd     int // review files under a name that isn't a review's
 	bad     []string
 }
 
@@ -93,7 +94,7 @@ func (w *work) item(r config.Repo, id string, p period) error {
 	if err = yamlio.Decode(fm, &m); err != nil {
 		return err
 	}
-	if m.Repairs != "" {
+	if m.Repairs != "" && (it.ClosedAs == "" || it.ClosedAs == "completed") { // one that was dropped repairs nothing
 		of, ok := strings.CutPrefix(strings.ToLower(m.Repairs), strings.ToLower(r.Name)+"#")
 		if !ok || !numberRE.MatchString(of) {
 			return fmt.Errorf("repairs %q is not a pull request of %s", m.Repairs, r.Name)
@@ -130,7 +131,7 @@ func (w *work) item(r config.Repo, id string, p period) error {
 }
 
 // A split item's reviews are review-pr2-1.md or review-1a-1.md.
-var reviewRE = regexp.MustCompile(`^review(?:-([a-z][a-z0-9]*|[0-9]+[a-z]))?(?:-([0-9]+))?\.md$`)
+var reviewRE = regexp.MustCompile(`^review(?:-(pr[0-9]+|[0-9]+[a-z]))?(?:-([0-9]+))?\.md$`)
 
 func (w *work) readReviews(repo string, id int, dir string, p period) error {
 	ents, err := os.ReadDir(dir)
@@ -142,6 +143,9 @@ func (w *work) readReviews(repo string, id int, dir string, p period) error {
 	for _, e := range ents {
 		m := reviewRE.FindStringSubmatch(e.Name())
 		if m == nil {
+			if strings.HasPrefix(e.Name(), "review") && strings.HasSuffix(e.Name(), ".md") {
+				w.odd++
+			}
 			continue
 		}
 		rv, state, err := readReview(filepath.Join(dir, e.Name()), fmt.Sprintf("%s#%d", repo, id), p)
@@ -164,8 +168,9 @@ func (w *work) readReviews(repo string, id int, dir string, p period) error {
 				}
 			}
 		}
-		// The last review is often kept twice, as review.md and by its number.
-		if !slices.ContainsFunc(out, func(o review) bool { return o.group == rv.group && o.body == rv.body }) {
+		// The last review is often kept twice, as review.md and by its number,
+		// and one copy may be edited since.
+		if !slices.ContainsFunc(out, rv.same) {
 			out = append(out, rv)
 		}
 	}
@@ -221,49 +226,55 @@ func readReview(path, item string, p period) (review, int, error) {
 	return rv, listed, err
 }
 
-func blocks(f iteration.Finding) bool { return f.Severity != "nice-to-have" }
-
-// stops is what became of the reviews that stopped an item.
-type stops struct {
-	all, confirmed, not int // the rest aren't known: no later review names a finding of theirs
-	fixed, open, silent int // their findings in the next review; silent: it doesn't name them
+// same reports whether o is another copy of r.
+func (r review) same(o review) bool {
+	return o.group == r.group && o.order == r.order && slices.EqualFunc(o.findings, r.findings, func(a, b iteration.Finding) bool {
+		return a.ID == b.ID && a.Severity == b.Severity && a.Kind == b.Kind
+	})
 }
 
-func (w work) stops() stops {
-	var s stops
+func blocks(f iteration.Finding) bool { return f.Severity != "nice-to-have" }
+
+// next is the review after the i-th, of the same item and pull request.
+func (w work) next(i int) (review, bool) {
+	if i+1 >= len(w.reviews) || w.reviews[i+1].item != w.reviews[i].item || w.reviews[i+1].group != w.reviews[i].group {
+		return review{}, false
+	}
+	return w.reviews[i+1], true
+}
+
+// settled is what r says became of an earlier review's finding: fixed,
+// deferred, or nothing. One that is open under the same id may be a new finding,
+// since reviews use the ids again, so it says nothing.
+func (r review) settled(id string) string {
+	for _, f := range r.findings {
+		if f.ID == id && f.Status != "open" {
+			return f.Status
+		}
+	}
+	return ""
+}
+
+// stops is what became of the reviews that stopped an item: how many the next
+// review is known to have found a fix for, and how many have no next one.
+func (w work) stops() (all, fixed, last int) {
 	for i, r := range w.reviews {
 		if n, _ := iteration.Blocking(r.findings); n == 0 {
 			continue
 		}
-		s.all++
-		if i+1 == len(w.reviews) || w.reviews[i+1].item != r.item || w.reviews[i+1].group != r.group {
+		all++
+		next, ok := w.next(i)
+		if !ok {
+			last++
 			continue
 		}
-		next := w.reviews[i+1].findings
-		fixed, open := 0, 0
-		for _, f := range r.findings {
-			if !blocks(f) || f.Status != "open" {
-				continue
-			}
-			j := slices.IndexFunc(next, func(g iteration.Finding) bool { return g.ID == f.ID })
-			switch {
-			case j < 0:
-				s.silent++
-			case next[j].Status == "fixed":
-				fixed++
-			default:
-				open++
-			}
-		}
-		s.fixed, s.open = s.fixed+fixed, s.open+open
-		switch {
-		case fixed > 0:
-			s.confirmed++
-		case open > 0:
-			s.not++
+		if slices.ContainsFunc(r.findings, func(f iteration.Finding) bool {
+			return blocks(f) && f.Status == "open" && next.settled(f.ID) == "fixed"
+		}) {
+			fixed++
 		}
 	}
-	return s
+	return all, fixed, last
 }
 
 // said is a finding as its review's table has it, shortened.
@@ -287,36 +298,48 @@ func shorten(s string) string {
 	return string(r)
 }
 
+// unread is the reviews that hold nothing this can count.
+func (w work) unread() string {
+	s := fmt.Sprintf("Reviews with no findings list, not read: %d.", w.noList)
+	if w.odd > 0 {
+		s += fmt.Sprintf(" Review files with another name, not read: %d.", w.odd)
+	}
+	return s
+}
+
 // corrections prints what the retrospective reads.
 func (w work) corrections(out io.Writer, repo string, p period) {
 	fmt.Fprintf(out, "## %s, corrections from %s to %s\n\n### Sent back: %d\n\n", repo, p.from.Format(time.DateOnly), p.to.Format(time.DateOnly), len(w.back))
 	for _, b := range w.back {
 		fmt.Fprintf(out, "- #%d, %s, %s: %s\n", b.item, b.stage, b.at.Format(time.DateOnly), shorten(b.reason))
 	}
-	type key struct {
-		item      int
-		group, id string
-	}
 	type found struct {
-		key
-		status, text string
+		item             int
+		id, status, text string
 	}
 	byKind := map[string][]found{}
 	for i, r := range w.reviews {
 		for _, f := range r.findings {
-			k := key{r.item, r.group, f.ID}
-			if !blocks(f) || slices.ContainsFunc(byKind[f.Kind], func(o found) bool { return o.key == k }) {
+			if !blocks(f) {
 				continue
 			}
-			status := f.Status
-			for _, later := range w.reviews[i:] {
-				for _, g := range later.findings {
-					if later.item == r.item && later.group == r.group && g.ID == f.ID {
-						status = g.Status
-					}
+			// The review before had it, and this one says what became of it.
+			if i > 0 && f.Status != "open" {
+				if before, ok := w.next(i - 1); ok && before.item == r.item && slices.ContainsFunc(w.reviews[i-1].findings, func(g iteration.Finding) bool { return g.ID == f.ID }) {
+					continue
 				}
 			}
-			byKind[f.Kind] = append(byKind[f.Kind], found{k, status, r.said(f.ID)})
+			status := f.Status
+			if next, ok := w.next(i); ok && status == "open" {
+				if status = next.settled(f.ID); status == "" {
+					status = "the next review doesn't say"
+				}
+			}
+			id := f.ID
+			if r.group != "" {
+				id = r.group + " " + id
+			}
+			byKind[f.Kind] = append(byKind[f.Kind], found{r.item, id, status, r.said(f.ID)})
 		}
 	}
 	for _, kind := range iteration.Kinds {
@@ -330,12 +353,8 @@ func (w work) corrections(out io.Writer, repo string, p period) {
 		}
 		fmt.Fprintf(out, "\n### %s: %d findings, %d items\n\n", kind, len(fs), len(items))
 		for _, f := range fs {
-			id := f.id
-			if f.group != "" {
-				id = f.group + " " + id
-			}
-			fmt.Fprintf(out, "- #%d %s, %s: %s\n", f.item, id, f.status, f.text)
+			fmt.Fprintf(out, "- #%d %s, %s: %s\n", f.item, f.id, f.status, f.text)
 		}
 	}
-	fmt.Fprintf(out, "\nReviews with no findings list, not read: %d.\n\n", w.noList)
+	fmt.Fprintf(out, "\n%s\n\n", w.unread())
 }

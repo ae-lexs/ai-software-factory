@@ -37,28 +37,38 @@ dora         the four keys (https://dora.dev/guides/dora-metrics-four-keys/):
                          from the paths it touches, or else its merge.
   Change failure rate    A train: the deploys that failed or were stopped. Any
                          other: the merged changes that an item says it repairs.
+                         Only what an item says is known, so it is "at least",
+                         and "not known" when none says so, never 0%.
   Time to restore        A train: from a failed deploy's end to the next good
                          one's. Any other: from the change's merge to the merge
                          of the last pull request that repairs it.
              and the factory's own:
-  Rework                 Items sent back to an earlier stage, and the share of
-                         the time held that went to a stage's second or later
-                         visit. A split item's next planned pull request isn't
-                         sent back. An attempt made without reopening the stage
-                         isn't seen.
+  Rework                 Items finished (closed as completed, with an execute
+                         stage) that were sent back to an earlier stage, and
+                         the share of the time held that went to a stage's
+                         second or later visit. A stage reopened for a split
+                         item's next pull request isn't sent back: its reason
+                         starts "planned PR <k>". An attempt made without
+                         reopening the stage isn't seen.
   Gate precision         Review stops (a critical or important finding open)
                          whose next review says that one was fixed. It shows
                          that the stop led to a change, not that the reviewer
-                         was right. A stop isn't known yet when no later review
-                         names one of its findings.
+                         was right. It is "at least": an id that is open in the
+                         next review may be a new finding, since reviews use the
+                         ids again, so it isn't read as "not fixed". Reviews are
+                         review.md, review-<k>.md and review-<pr>-<k>.md in the
+                         item's folder, <pr> as pr2 or 1a. A round of a split
+                         item under another <pr> has no next review.
              An item says what it repairs in its manifest: repairs: OWNER/REPO#PR,
              the merged pull request that didn't work, or broke something, once
              on main. A gap that its review found and left open is not one.
 corrections  why each item was sent back, and each critical or important finding,
-             by kind, with its status in the last review. It quotes the notes, so
+             by kind, with what the next review says of it. One still open
+             there is listed again, so count items. It quotes the notes, so
              it is not for a public page. skills/retrospective reads it.
 
-What can't be measured is counted and named under each table.
+What can't be measured is counted under each table, and what can't be read too;
+its name is on stderr only.
 
 Exit 0: done. 1: a record can't be read (named; the rest is printed). 2: usage.
 3: refused: the config, a work root, GitHub, the deploy records, or the pin.
@@ -144,7 +154,7 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 			}
 		}
 		for _, b := range bad {
-			fmt.Fprintf(stderr, "metrics: not counted, %s\n", b)
+			fmt.Fprintf(stderr, "metrics: can't be read, so left out: %s\n", b)
 			code = max(code, 1)
 		}
 		if err != nil {

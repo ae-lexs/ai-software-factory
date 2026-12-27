@@ -296,9 +296,14 @@ func NotDeployed(ctx context.Context, clone, from string, paths []string) ([]Com
 	return cs, nil
 }
 
-// Between lists the commits of to that from doesn't have and that touch paths.
+// Between lists the commits of to that from doesn't have and that touch paths;
+// with no from, all of to's.
 func Between(ctx context.Context, clone, from, to string, paths []string) ([]string, error) {
-	args := []string{"rev-list", from + ".." + to, "--"}
+	span := to
+	if from != "" {
+		span = from + ".." + to
+	}
+	args := []string{"rev-list", span, "--"}
 	for _, p := range paths {
 		args = append(args, ":(top,literal)"+p)
 	}

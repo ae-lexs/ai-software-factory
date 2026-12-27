@@ -39,7 +39,9 @@ that did not work, or broke something, once on main, and that this item puts
 right; the change failure rate counts it, #12), blocked_by (a list of OWNER/REPO#N), closed_as (completed |
 duplicate | merged | wont-do; required on done, refused before it) and
 superseded_by (OWNER/REPO#N; required for duplicate and merged, else refused).
-A stage entry may carry `reopened: <reason>` instead of gate_evidence.
+A stage entry may carry `reopened: <reason>` instead of gate_evidence. Reopened
+for a split item's next planned pull request, the reason starts `planned PR <k>`:
+then it isn't counted as sent back (#12).
 Execute attempt 3 or later opens only with Alexis's line in this file's body,
 exactly `Override: execute attempt <n>, Alexis <YYYY-MM-DD>, <https link>`
 (manifest.sh advance and reopen check it, #177).

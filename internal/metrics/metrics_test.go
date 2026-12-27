@@ -228,7 +228,7 @@ func TestDoraEarlierDeploy(t *testing.T) {
 	w.events(deploy(first, "2026-01-05T00:00:00Z", "success"), deploy(a, "2026-03-10T11:00:00Z", "success"))
 	w.want(0, "dora o/dep", "| Deployment frequency | 1, ", "over 1 |", "| Change failure rate | 0 of 1 (0%) |", "| Time to restore | none to measure |",
 		"| Changes repaired after their merge | not known: no item says that it repairs one of these |")
-	w.want(0, "dora o/app", "| Change failure rate | none to measure |", "| Time to restore | none to measure |")
+	w.want(0, "dora o/app", "| Change failure rate | not known: no item says that it repairs one of these |", "| Time to restore | not known: ")
 }
 
 func TestRework(t *testing.T) {
@@ -283,7 +283,7 @@ func TestGatePrecision(t *testing.T) {
 	w.review("review.md", 7, 1, day, "F1 nice-to-have other open")
 	w.want(0, "dora o/app",
 		"| Gate precision: review stops known to have led to a fix | at least 1 of 5 (20%) |",
-		"- Of the other review stops, 1 have no later review, and 3 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 1.")
+		"- Of the other review stops, 2 have no later review, and 2 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 1.")
 	out := w.want(0, "corrections o/app",
 		"### fail-open: 1 findings, 1 items\n\n- #1 F1, fixed: What F1 says of round 1",
 		"### test-gap: 2 findings, 2 items\n\n- #2 F1, deferred:", "- #3 F1, the next review doesn't say:",
@@ -363,7 +363,7 @@ func TestLeadTimeEdges(t *testing.T) {
 		pr(3, b, "2026-03-11T09:00:00Z", "2026-03-11T10:00:00Z"), pr(4, never, "2026-03-01T13:00:00Z", "2026-03-02T00:00:00Z")}
 	w.merged(prs...)
 	w.events(deploy(first, "2026-01-05T00:00:00Z", "success"), deploy(a, "2026-03-10T11:00:00Z", "success"))
-	w.want(0, "dora o/dep", "| Lead time for changes | median 18.7 days, 90th percentile 37.5 days, over 2 |",
+	w.want(0, "dora o/dep", "| Lead time for changes | median 18.8 days, 90th percentile 37.5 days, over 2 |",
 		"Lead time is over the 2 changes a deploy of the period took out first. Of the 3 merged in the period, 1 are among them; 0 were")
 	w.events(deploy(a, "2026-03-10T11:00:00Z", "success"), deploy(first, "2026-03-11T00:00:00Z", "success"), deploy(b, "2026-03-20T11:00:00Z", "success"))
 	w.want(0, "dora o/dep", "over 1 |", "Of the 3 merged in the period, 1 are among them; 1 were in the first good deploy on record, so when they went out isn't known; 1 touch")
