@@ -15,6 +15,7 @@
 // factory#83: `factory mutation-report`, behind scripts/mutation-report.sh.
 // factory#263: `factory commit`, the commit make install stamped.
 // factory#266: `factory train`, behind scripts/train.sh.
+// factory#12: `factory metrics`, behind scripts/metrics.sh.
 // factory#149: `factory skills`, behind scripts/repo-standards.sh OWNER/REPO skills.
 package main
 
@@ -37,6 +38,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/iteration"
 	"github.com/ae-lexs/ai-software-factory/internal/manifest"
 	"github.com/ae-lexs/ai-software-factory/internal/mergeeligible"
+	"github.com/ae-lexs/ai-software-factory/internal/metrics"
 	"github.com/ae-lexs/ai-software-factory/internal/mutationreport"
 	"github.com/ae-lexs/ai-software-factory/internal/netcall"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
@@ -70,6 +72,7 @@ const usage = `usage: factory version | factory commit | factory pin FACTORY_YAM
        factory merge-eligible OWNER/REPO#ITEM PR SHA
        factory mutation-report [--repo DIR] [--limit SECONDS] SHA
        factory appetite item|report ...
+       factory metrics dora|corrections ...
        factory train pending|open|status|join|record|close OWNER/REPO ...
 
   factory version            print this binary's version (no pin check)
@@ -96,6 +99,8 @@ const usage = `usage: factory version | factory commit | factory pin FACTORY_YAM
                              environment; factory train --help
   factory appetite ...       appetite against actual time, for one item or over every
                              closed one; factory appetite --help
+  factory metrics ...        the four DORA keys, rework and gate precision, and the corrections
+                             the work received; factory metrics --help
   factory timeout ...        one network command with a limit, for the scripts; factory timeout --help
   factory skill-eval ...     run a skill's evals, or check every skill's recorded result;
                              factory skill-eval --help
@@ -109,7 +114,7 @@ versions, when its pin differs from this binary's or can't be read (ADR-001 D5).
 preflight runs that check itself, as its fourth check, and needs FACTORY_CLONE;
 preflight and run also refuse a binary older than main's last Go change, by commit (#263);
 run-attempt, iteration, review-folder, queue, merge-eligible, mutation-report,
-appetite and train need FACTORY_CLONE too.
+appetite, metrics and train need FACTORY_CLONE too.
 `
 
 type osEnv struct{}
@@ -371,6 +376,22 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			return config.Refused
 		}
 		return appetite.Run(args[1:], env, time.Now().UTC(), stdout, stderr)
+	case "metrics":
+		// The pin first: exit 3 is also metrics' refusal (ADR-001 D5).
+		if config.IsHelp(args[1:]) {
+			fmt.Fprint(stdout, metrics.Help)
+			return config.OK
+		}
+		clone := env.Getenv("FACTORY_CLONE")
+		if clone == "" {
+			fmt.Fprintln(stderr, "metrics: usage: run it through scripts/metrics.sh, which sets FACTORY_CLONE")
+			return config.Usage
+		}
+		if err := pin.Check(ctx, clone, version); err != nil {
+			fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+			return config.Refused
+		}
+		return metrics.Run(ctx, args[1:], metrics.Opts{Clone: clone, Env: env, Now: time.Now().UTC(), Merged: metrics.GitHub}, stdout, stderr)
 	case "train":
 		// The pin first: exit 3 is also train's refusal (ADR-001 D5).
 		if config.IsHelp(args[1:]) {

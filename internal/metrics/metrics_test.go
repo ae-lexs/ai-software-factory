@@ -49,7 +49,7 @@ func (w *world) write(name, body string) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 		w.t.Fatal(err)
 	}
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil { //nolint:gosec // G703: a test's own folder
 		w.t.Fatal(err)
 	}
 }
@@ -243,6 +243,19 @@ func TestRework(t *testing.T) {
 		t.Errorf("dora shows the notes' words:\n%s", out)
 	}
 	w.want(0, "corrections o/app", "### Sent back: 2\n", "- #1, review, 2026-03-20: F1 is wrong", "- #3, execute, 2026-03-20: dropped")
+}
+
+// An item from before the claims still counts as finished, and as sent back.
+func TestReworkWithoutClaims(t *testing.T) {
+	w := newWorld(t)
+	w.item("app", 1, done, "execute 10:00 11:00", "review 11:00 11:30 F1", "execute 11:30 12:00")
+	p := filepath.Join(w.d, "app/work/1/manifest.md")
+	b, err := os.ReadFile(p) //nolint:gosec // G304: a test's own file
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.write("app/work/1/manifest.md", strings.ReplaceAll(strings.ReplaceAll(string(b), "Claimed by", "Noted by"), "Released by", "Noted by"))
+	w.want(0, "dora o/app", "| Rework: finished items sent back | 1 of 1 (100%) |", "later visits | not known |", "- Finished items with no claim on record, so no time held: 1.")
 }
 
 func TestGatePrecision(t *testing.T) {

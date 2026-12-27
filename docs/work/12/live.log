@@ -1,0 +1,69 @@
+$ scripts/metrics.sh dora (2026-12-27, the real records of both repos)
+## ae-lexs/realtime-messaging-platform, 2026-11-29 to 2026-12-27 (28 days)
+
+A deployment here is a deploy to dev.
+
+| Measure | Value |
+|---|---|
+| Deployment frequency | 6, 1.5 a week, on 3 of 28 days |
+| Lead time for changes | median 4.3 days, 90th percentile 6.0 days, over 22 |
+| Change failure rate | 2 of 8 (25%) |
+| Time to restore | median 12 min, 90th percentile 18 min, over 2 |
+| Changes repaired after their merge | not known: no item says what it repairs |
+| Rework: finished items sent back | 23 of 42 (55%) |
+| Rework: time in a stage's later visits | 28% of 31 h held |
+| Gate precision: review stops that led to a fix | 2 of 2 (100%) |
+| Gate precision: findings the next review says are fixed | 5 of 7 (71%) |
+
+- Review stops not known yet, since no later review names their findings: 1 of 3. Findings the next review doesn't name: 0. Reviews with no findings list, not read: 53.
+- A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+- Lead time: 22 of the 50 merged changes have one. 6 were merged before the first good deploy on record, so when they were first deployed isn't known; 22 touch nothing a deploy takes, or aren't deployed yet.
+
+## ae-lexs/ai-software-factory, 2026-11-29 to 2026-12-27 (28 days)
+
+A deployment here is a merge to main.
+
+| Measure | Value |
+|---|---|
+| Deployment frequency | 71, 17.8 a week, on 15 of 28 days |
+| Lead time for changes | median 2 h 02 min, 90th percentile 20 h 51 min, over 71 |
+| Change failure rate | not known: no item says what it repairs |
+| Time to restore | not known: no item says what it repairs |
+| Rework: finished items sent back | 40 of 77 (52%) |
+| Rework: time in a stage's later visits | 27% of 200 h held |
+| Gate precision: review stops that led to a fix | 16 of 21 (76%) |
+| Gate precision: findings the next review says are fixed | 52 of 67 (78%) |
+
+- Review stops not known yet, since no later review names their findings: 19 of 40. Findings the next review doesn't name: 21. Reviews with no findings list, not read: 36.
+- A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+- Finished items with no claim on record, so no time held: 2.
+- Commits that reached main with no pull request, not measured: 159.
+
+## ae-lexs/factory-fixture, 2026-11-29 to 2026-12-27 (28 days)
+
+A deployment here is a merge to main.
+
+| Measure | Value |
+|---|---|
+| Deployment frequency | 2, 0.5 a week, on 2 of 28 days |
+| Lead time for changes | median 4 h 18 min, 90th percentile 8 h 33 min, over 2 |
+| Change failure rate | not known: no item says what it repairs |
+| Time to restore | not known: no item says what it repairs |
+| Rework: finished items sent back | none to measure |
+| Rework: time in a stage's later visits | not known |
+| Gate precision: review stops that led to a fix | none to measure |
+| Gate precision: findings the next review says are fixed | none to measure |
+
+- Review stops not known yet, since no later review names their findings: 0 of 0. Findings the next review doesn't name: 0. Reviews with no findings list, not read: 0.
+- A change counts as repaired only when an item's manifest says so (repairs:). Items that do, over all time: 0.
+- Commits that reached main with no pull request, not measured: 2.
+
+exit 0
+
+== The same numbers from a separate script, over the same window
+
+ai-software-factory: 71 merged on 15 days, lead time median 122 min; 77 finished, 40 sent back
+realtime-messaging-platform: 50 merged; lead time of 22 changes, median 4.3 days; 42 finished, 23 sent back
+It read GitHub, the manifests, the deploy events and git by itself. It first gave 77 finished where the command
+gave 75: two items with no claim on record were dropped. Fixed, with a test (TestReworkWithoutClaims).
+Not recomputed: the 90th percentiles, the share of held time, gate precision.
