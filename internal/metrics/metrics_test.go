@@ -469,6 +469,69 @@ func TestCopiesOfAReview(t *testing.T) {
 	w.want(0, "dora o/app", "over 2 |", "2 have no later review")
 }
 
+// The pull request is the one the review's own Diff line names, not one that a
+// finding quotes (#278, review 1 F1).
+func TestQuotedDiffLine(t *testing.T) {
+	for name, x := range map[string]struct{ own, want string }{
+		"its own names none": {"**Diff:** the pull request for #1, `main...abc`.\n", "at least 1 of 1"},
+		"it has none":        {"", "at least 1 of 1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.item("app", 1, done, "execute 10:00 11:00")
+			w.review("review-1.md", 1, 1, "2026-03-20", "F1 important other open")
+			w.review("review-2.md", 1, 2, "2026-03-20", "F1 important other fixed")
+			w.diff("app/work/1/review-1.md", "PR #5")
+			w.change("app/work/1/review-2.md", "---\n\n", "---\n\n# Review\n\n"+x.own+"\n## Findings\n\nThe earlier one says **Diff:** PR #9.\n\n")
+			w.want(0, "dora o/app", x.want, "0 have no later review", pair+"1.")
+		})
+	}
+}
+
+// One review kept under two forms of name belongs to both, and two forms are
+// one pull request's when both name it (#278, review 1 F2, F5).
+func TestTwoFormsOfName(t *testing.T) {
+	const open, fixed = "F1 important other open", "F1 important other fixed"
+	for name, x := range map[string]struct {
+		files []string // "name attempt pull-request finding"
+		want  []string
+	}{
+		"a copy, then a round under the second form": {[]string{"review-1.md 1 0 " + open, "review-pr2-1.md 1 0 " + open, "review-pr2-2.md 2 0 " + fixed}, []string{"at least 1 of 1"}},
+		"a copy, then a round under the first form":  {[]string{"review-1.md 1 0 " + open, "review-pr2-1.md 1 0 " + open, "review-2.md 2 0 " + fixed}, []string{"at least 1 of 1", pair + "1."}},
+		"rounds under two forms, both named":         {[]string{"review-pr2-1.md 1 5 " + open, "review.md 2 5 " + fixed}, []string{"at least 1 of 1", "0 have no later review"}},
+		"rounds under two forms, one not named":      {[]string{"review-pr2-1.md 1 5 " + open, "review.md 2 0 " + fixed}, []string{"over 1 |", "1 have no later review"}},
+		"one form, two pull requests":                {[]string{"review-pr2-1.md 1 5 " + open, "review-pr2-2.md 2 6 " + fixed}, []string{"over 1 |", "1 have no later review"}},
+		"equal lists, one not named":                 {[]string{"review-1.md 1 5 " + open, "review.md 1 0 " + open}, []string{"over 2 |", pair + "1."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.item("app", 1, done, "execute 10:00 11:00")
+			for _, f := range x.files {
+				s := strings.SplitN(f, " ", 4)
+				w.review(s[0], 1, int(s[1][0]-'0'), "2026-03-20", s[3])
+				if s[2] != "0" {
+					w.diff("app/work/1/"+s[0], "PR #"+s[2])
+				}
+			}
+			w.want(0, "dora o/app", x.want...)
+		})
+	}
+}
+
+// A finding is left out of the list only when its pair is sure, or counted as
+// unsure (#278, review 1 F4).
+func TestLeftOutOnlyWhenCounted(t *testing.T) {
+	for says, n := range map[string]int{"PR #5": 1, "the pull request for #1": 2} {
+		w := newWorld(t)
+		w.item("app", 1, done, "execute 10:00 11:00")
+		w.review("review-1.md", 1, 1, "2026-03-20", "F1 important other fixed")
+		w.review("review-2.md", 1, 2, "2026-03-20", "F1 important other fixed")
+		w.diff("app/work/1/review-1.md", "PR #5")
+		w.diff("app/work/1/review-2.md", says)
+		w.want(0, "corrections o/app", fmt.Sprintf("### other: %d findings, 1 items", n))
+	}
+}
+
 // What a repair's record leaves out is said (#278, N2, N3).
 func TestRepairsLeftOut(t *testing.T) {
 	const dropped, unmatched = "Items that say so but were closed without finishing, so not counted: ", "Finished repairs whose own pull request isn't one merged to main, so their time isn't known: "
