@@ -27,3 +27,17 @@ deploys:
       - scripts/auth-keys.sh
       - scripts/schema.sh
       - scripts/lib
+    # What a window runs (#267), each a list of words, in a checkout of the
+    # deployed commit. expected, live and remaining only read. While a window is
+    # open each gets its label in DEPLOY_WINDOW: up puts it on all it creates,
+    # and live says for each resource which window made it, or "-".
+    commands:
+      up: [make, deploy]
+      down: [make, teardown]
+      expected: [scripts/env-inventory.sh, expected]
+      live: [scripts/env-inventory.sh, live]
+      remaining: [scripts/env-inventory.sh, remaining]
+    limit_minutes: 180   # the teardown begins (Alexis, 2026-11-29)
+    up_minutes: 45       # a deploy still running is stopped; they took 5 to 43
+    down_minutes: 45     # a teardown still running is stopped and tried again; they took 12 to 16
+    cost_per_hour_usd: 0.57

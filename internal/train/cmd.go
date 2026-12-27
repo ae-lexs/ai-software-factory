@@ -8,6 +8,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +23,10 @@ const Help = `factory train (scripts/train.sh): the deploy train of a repo with 
 environment (factory#24).
 
 Usage: scripts/train.sh pending OWNER/REPO
+       scripts/train.sh open OWNER/REPO --rider N=DATA [--rider N=DATA ...]
+       scripts/train.sh status | record | close OWNER/REPO
+       scripts/train.sh join OWNER/REPO N=DATA
+       (the timer: tick OWNER/REPO --window ID)
 
 pending   what is merged and not deployed. It deploys nothing and changes no
           record; it fetches origin's main in the repo's clone. It prints:
@@ -30,33 +37,82 @@ pending   what is merged and not deployed. It deploys nothing and changes no
               ("no item" when the subject names only its pull request);
             - the items whose manifest says live_check: owed.
 
-A repo has a train when deploys.yaml names its environment and
-those paths. The records are <work root>/../env/<environment>.md, the
-environment manifest, and the deploy events file it names (standards/artifacts.md).
+open      opens a window and deploys origin/main's tip. THIS COSTS MONEY. N is
+          an item that rides it, DATA the test data it owns. It refuses when a
+          window is open or anything is already live. In this order it records
+          what the deploy is expected to create, arms the teardown, deploys,
+          and records what is live and one deploy event. A deploy past
+          up_minutes is stopped. After a failed one the window stays open and
+          its teardown armed. The deploy gets the window's label in
+          DEPLOY_WINDOW and puts it on all it creates.
+status    who is using the environment, at which commit, and the time left.
+          Exit 3 when a window is open and its teardown is not armed, or it is
+          past its limit and still there, with the last refusal, or the
+          manifest doesn't show the window that is open.
+join      adds a rider to the open window.
+record    adds what is live and carries the window's label to its record, and
+          names it. Anything else live is named, not added, and is exit 3.
+close     tears down now, with the same checks as the timer.
+tick      what the timer runs, every 5 minutes, and at the next wake when the
+          Mac was asleep. It is armed with one window's id and stops when that
+          isn't the open window. Before the deadline, limit_minutes after the
+          start, it does nothing. After it, it lists what is live and destroys
+          it only when all of it is in the window's record, carries the window's
+          label and is in the same project; anything else is named, nothing is
+          destroyed, and it tries again at the next tick. The window closes
+          once the teardown passed, nothing is live and nothing billable is
+          left. Then the timer removes itself. A command left running by a
+          session that died is stopped first, and a deploy cut that way is
+          recorded. A failed tick shows a notification.
 
-Exit 0: the lists are whole. Exit 1: the repo is not in the local config. Exit 2:
-usage, no local config, or a repo with no train. Exit 3: a list can't be trusted,
-and why: no successful deploy on record, a record or a manifest that is missing
-or can't be read, a failed fetch, a deployed commit that isn't on main, or a
-declared path that main doesn't have. What could be read is still printed.
+A repo has a train when deploys.yaml names its environment and those paths, and
+can open a window when it also has the commands and limits. The records are
+<work root>/../env/<environment>.md, the environment manifest, and the deploy
+events file it names (standards/artifacts.md). The settings, KEY=VALUE lines
+that name the cloud project, are in deploy/<owner>__<repo>.<environment>.env
+beside the local config, mode 600. In what this command prints and records, a
+value of four characters or more is replaced by its KEY, unless it is part of
+the repo's name; the raw output of each command, in logs/, may hold them. The timer is a launchd job of the user's (macOS). It works from
+${XDG_STATE_HOME:-~/.local/state}/ai-software-factory/train/, with its own clone
+of the repo, and its own copy of this binary, the config and the declaration; each command's
+output is in logs/ there.
+
+Exit 0: done, or the lists are whole. Exit 1: the repo is not in the local
+config. Exit 2: usage, no local config, or a repo with no train. Exit 3: refused
+or failed, and why. For pending: no successful deploy on record, a record or a
+manifest that is missing or can't be read, a failed fetch, a deployed commit
+that isn't on main, or a declared path that main doesn't have; what could be
+read is still printed.
 `
 
 // Opts is where a run reads from.
 type Opts struct {
 	Clone string // the factory clone
 	Env   config.Env
+
+	// What a window needs.
+	Binary    string // this binary, for the job's own copy
+	Runner    Runner
+	Scheduler Scheduler
+	Now       func() time.Time
+	Notify    func(context.Context, string) error
 }
+
+// gitLimit is for any git command: a hook that hangs would hold the teardown.
+const gitLimit = 2 * time.Minute
 
 // git runs git in dir, with no GIT_* variable of the caller's, and returns its
 // stdout. A fetch ends at the limit every network call has (netcall).
 func git(ctx context.Context, dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, gitLimit)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // G204: git, arguments as words
 	run := cmd.Run
 	if netcall.Is("git", args) {
 		cmd = exec.Command("git", args...) //nolint:gosec,noctx // G204: the same; netcall.Run ends it with ctx
 		run = func() error { return netcall.Run(ctx, cmd) }
 	}
-	cmd.Dir = dir
+	cmd.Dir, cmd.WaitDelay = dir, 5*time.Second
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "GIT_") {
 			cmd.Env = append(cmd.Env, kv)
@@ -73,18 +129,151 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 
 // Run runs one subcommand and returns its exit code.
 func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) int {
-	if len(args) != 2 || args[0] != "pending" {
-		fmt.Fprintln(stderr, "train: usage: scripts/train.sh pending OWNER/REPO (--help)")
+	riders, armed, ok := parse(args)
+	if !ok {
+		fmt.Fprintln(stderr, "train: usage: scripts/train.sh pending|status|record|close OWNER/REPO, open OWNER/REPO --rider N=DATA ..., join OWNER/REPO N=DATA (--help)")
 		return config.Usage
 	}
 	repo, err := locate(args[1], o.Env)
+	var d Declared
 	if err == nil {
-		var d Declared
-		if d, err = ReadDeclared(o.Clone, repo.Name); err == nil {
+		d, err = ReadDeclared(o.Clone, repo.Name)
+	}
+	if err == nil {
+		if args[0] == "pending" {
 			return pending(ctx, repo, d, stdout, stderr)
+		}
+		err = window(ctx, args[0], armed, repo, d, riders, o, stdout)
+	}
+	if err == nil {
+		return config.OK
+	}
+	if args[0] == "tick" { // nobody reads its output: whatever failed, tell someone
+		if nerr := o.Notify(ctx, "Teardown of "+args[1]+": "+err.Error()); nerr != nil {
+			fmt.Fprintf(stderr, "train: the notification failed too: %v\n", nerr)
 		}
 	}
 	return fail(stderr, err)
+}
+
+var riderRE = regexp.MustCompile(`^([1-9][0-9]{0,8})=(.*[^ ].*)$`)
+
+// parse checks the words, and reads the riders of open and join, and the window
+// that tick was armed for.
+func parse(args []string) (riders []Rider, armed string, ok bool) {
+	if len(args) == 4 && args[0] == "tick" && args[2] == "--window" {
+		_, err := time.Parse(stamp, args[3])
+		return nil, args[3], err == nil
+	}
+	riders, ok = parseRiders(args)
+	return riders, "", ok
+}
+
+func parseRiders(args []string) ([]Rider, bool) {
+	if len(args) < 2 {
+		return nil, false
+	}
+	var words []string
+	switch rest := args[2:]; args[0] {
+	case "pending", "status", "record", "close":
+		return nil, len(rest) == 0
+	case "join":
+		if len(rest) != 1 {
+			return nil, false
+		}
+		words = rest
+	case "open":
+		if len(rest) == 0 || len(rest)%2 != 0 {
+			return nil, false
+		}
+		for i := 0; i < len(rest); i += 2 {
+			if rest[i] != "--rider" {
+				return nil, false
+			}
+			words = append(words, rest[i+1])
+		}
+	default:
+		return nil, false
+	}
+	var out []Rider
+	for _, s := range words {
+		m := riderRE.FindStringSubmatch(s)
+		if m == nil || strings.ContainsAny(s, "\r\n") {
+			return nil, false
+		}
+		n, err := strconv.Atoi(m[1])
+		if err != nil || slices.ContainsFunc(out, func(r Rider) bool { return r.Item == n }) {
+			return nil, false
+		}
+		out = append(out, Rider{n, m[2]})
+	}
+	return out, true
+}
+
+// window runs a command on the environment, one at a time. No error leaves here
+// with a setting's value in it.
+func window(ctx context.Context, name, armed string, repo config.Repo, d Declared, riders []Rider, o Opts, stdout io.Writer) error {
+	k, err := newDesk(repo, d, o, stdout)
+	if err != nil {
+		return err
+	}
+	if name == "status" {
+		return k.mask(k.status(ctx, stdout))
+	}
+	release, err := k.lock()
+	if name == "tick" && errors.Is(err, errBusy) {
+		return nil // a deploy or a teardown is at work, and each has a limit
+	}
+	if err != nil {
+		return err
+	}
+	defer release()
+	err = k.mask(k.locked(ctx, name, armed, riders))
+	if name == "tick" {
+		err = errors.Join(err, k.remember(err))
+	}
+	return err
+}
+
+// locked runs one command that changes something, the lock held. armed is the
+// window the timer was armed for, and empty for a command by hand.
+func (k *desk) locked(ctx context.Context, name, armed string, riders []Rider) error {
+	e, err := k.read()
+	if err != nil {
+		return err
+	}
+	// Before anything else: what follows writes to this window, or destroys it.
+	// With none in the manifest and a copy kept, tick and close go to idle.
+	kept, err := k.current(e, armed)
+	if err != nil && (kept == nil || e.Window != nil || name != "tick" && name != "close") {
+		return err
+	}
+	if name == "record" || name == "close" {
+		// The window's own declaration, not what the clone has by now.
+		if d, derr := ReadDeclared(k.dir, k.repo.Name); derr == nil {
+			k.d = d
+		}
+	}
+	if name == "join" {
+		return k.join(e, riders[0])
+	}
+	if err = k.settle(ctx, &e); err != nil {
+		return err
+	}
+	switch {
+	case name == "open":
+		return k.open(ctx, e, riders)
+	case e.Window == nil && (name == "tick" || kept != nil):
+		return k.idle(ctx, kept)
+	case e.Window == nil:
+		return fmt.Errorf("%w: no window is open", ErrRefused)
+	case name == "record":
+		if err = k.mine(ctx, e.Window); err != nil {
+			return err
+		}
+		return k.record(ctx, &e, "Recorded by hand.")
+	}
+	return k.teardown(ctx, e, name == "close")
 }
 
 func fail(stderr io.Writer, err error) int {

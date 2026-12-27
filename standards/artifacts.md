@@ -32,7 +32,7 @@
 
 ## A paid environment
 
-One environment manifest per environment (#24 D6). Its frontmatter is the present: `window` (null, or the open one: id, owner, commit, start, deadline, riders with their test data), `next_window` (a date, or null: not scheduled) and `events`. Its body is the history, one section per window, appended and never rewritten.
+One environment manifest per environment (#24 D6). Its frontmatter is the present: `window` (null, or the open one: id, owner, commit, start, deadline, a digest of the settings, riders with their test data, and every resource its teardown may destroy), `next_window` (a date, or null: not scheduled) and `events`. Its body is the history, one section per window, appended and never rewritten.
 
 `events` names the deploy events file: CSV, one row per deploy attempt, a failed one too, with exactly this first line:
 
@@ -43,6 +43,8 @@ id,repo,environment,commit,previous_commit,started,finished,outcome,items,window
 `outcome` is `success`, `failed` or `stopped`; `commit` is the full id; the times are ISO 8601 UTC. A row that breaks this refuses the whole file, since it could be the last deploy.
 
 `factory train pending OWNER/REPO` (`scripts/train.sh`) reads all three.
+
+`factory train open`, `join`, `record`, `close` and its timer write them (#267, [ADR-002](../docs/adr/ADR-002.md)). Nobody edits an open `window` by hand: the teardown compares it with its own copy and refuses one that differs. It destroys what the window lists and the window's deploy labelled, nothing else.
 
 ## /factory-new
 
@@ -100,3 +102,4 @@ id,repo,environment,commit,previous_commit,started,finished,outcome,items,window
 | 2026-11-29 | v0.2. Review fixes (factory#21): `FACTORY_PROMPTS` and `FACTORY_REPORTS` are validator roots; `advance` refuses an unknown stage and checks the manifest it writes; `/factory-new` passes the check's exit 2 through; `claimed_at` is a timestamp or null. |
 | 2026-12-05 | v0.3. The manifest's `closed_as`, `superseded_by` and an entry's `reopened`; the migration adds `closed_as: completed` (#64). |
 | 2026-12-26 | v0.4. Two types, `environment` and `baseline`; the deploy events file; the manifest's `live_check` (#266). |
+| 2026-12-26 | v0.5. An open `window` holds a digest of the settings and every resource its teardown may destroy; `factory train` writes it (#267, ADR-002). |

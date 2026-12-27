@@ -1,0 +1,78 @@
+# Red, attempt 3: the new tests against attempt 2's code (5549fa0)
+
+--- FAIL: TestOpenRecordsArmsThenDeploys (0.04s)
+--- FAIL: TestTheJobNeedsNoClone (0.03s)
+--- FAIL: TestOpenADeployThatFails (0.06s)
+    --- FAIL: TestOpenADeployThatFails/stopped (0.03s)
+    --- FAIL: TestOpenADeployThatFails/failed (0.03s)
+--- FAIL: TestTickDestroysOnlyWhatIsRecorded (0.23s)
+    --- FAIL: TestTickDestroysOnlyWhatIsRecorded/recorded,_with_no_label (0.03s)
+    --- FAIL: TestTickDestroysOnlyWhatIsRecorded/a_list_with_no_labels (0.02s)
+    --- FAIL: TestTickDestroysOnlyWhatIsRecorded/another_window's_label (0.03s)
+    --- FAIL: TestTickDestroysOnlyWhatIsRecorded/neither,_and_both_named (0.03s)
+--- FAIL: TestRecordThenClose (0.03s)
+--- FAIL: TestWindowUsage (0.02s)
+--- FAIL: TestNoWindowAndSomethingLive (0.03s)
+--- FAIL: TestASignalDuringTheDeploy (0.03s)
+--- FAIL: TestADeadSessionsRecordTakesOnlyItsOwn (0.06s)
+--- FAIL: TestADeployThatDoesntLabel (0.03s)
+--- FAIL: TestTheLabelIsTheWindows (0.03s)
+--- FAIL: TestTheTimerActsOnlyOnItsOwnWindow (0.16s)
+    --- FAIL: TestTheTimerActsOnlyOnItsOwnWindow/an_earlier_window's_text (0.04s)
+    --- FAIL: TestTheTimerActsOnlyOnItsOwnWindow/another_window_is_current (0.03s)
+    --- FAIL: TestTheTimerActsOnlyOnItsOwnWindow/this_window_with_another_deadline (0.04s)
+    --- FAIL: TestTheTimerActsOnlyOnItsOwnWindow/no_window,_and_other_settings (0.03s)
+    --- FAIL: TestTheTimerActsOnlyOnItsOwnWindow/the_copy_is_gone_or_can't_be_read (0.02s)
+--- FAIL: TestCloseClearsACopyWithNothingLive (0.02s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/train	9.946s
+FAIL
+
+# Found while reading the change, before the review: after a timer that couldn't be armed, the next open was refused
+
+--- FAIL: TestOpenAgainAfterTheJobCouldNotBeArmed (0.05s)
+    window_test.go:996: exit 3, want 0
+    window_test.go:996: neither the output nor the manifest has "window: none open"
+    window_test.go:996: output:
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/train	0.052s
+FAIL
+
+# 36 changes to the finished code, each on its own copy: 34 caught, 2 equivalent (a window's id is its start time)
+
+caught 0 cmd: kept, err := k.current(e, armed) => kept, err := k.current(e, "")
+caught 1 cmd: if err != nil && (kept == nil || e.Window != nil || name != "tick" &&  => if false && err != nil {
+caught 2 cmd: || e.Window != nil || name != "tick" => || name != "tick"
+caught 3 cmd: name != "tick" && name != "close") { => name != "tick" && name != "close" && nam
+caught 4 cmd: name != "tick" && name != "close") { => name != "tick") {
+caught 5 cmd: return nil, args[3], err == nil => return nil, args[3], err == nil || true
+caught 6 cmd: (name == "tick" || kept != nil) => (name == "tick")
+caught 7 recover: if err != nil && !errors.Is(err, errForeign) { => if err != nil {
+caught 8 recover: return errors.Join(err, os.Remove(k.notePath())) => return os.Remove(k.notePath())
+caught 9 recover: err == nil && f.Window == nil => false
+caught 10 recover: case armed != "" && w != nil && w.ID != armed: => case false:
+caught 11 recover: case armed != "" && open != nil && open.ID != armed: => case false:
+caught 12 recover: case open == nil: 		return nil, fmt => case open == nil: 		return nil, nil 	cas
+SURVIVED 13 recover: w.ID != open.ID || => 
+caught 14 recover: w.Commit != open.Commit || => 
+caught 15 recover: w.Started != open.Started || => 
+caught 16 recover: w.Deadline != open.Deadline || => 
+caught 17 recover: || w.Settings != open.Settings => 
+caught 18 recover: if kept.Settings != k.hash { => if false {
+caught 19 window: if w == nil { 		return k.dropCopy() => if false { 		return k.dropCopy()
+caught 20 recover: if err := k.dropCopy(); err != nil { => if err := error(nil); err != nil {
+caught 21 recover: k.label = tag(kept.ID) => 
+caught 22 window: out = append(out, "DEPLOY_WINDOW="+k.label) => _ = k.label
+caught 23 window: strings.NewReplacer("-", "", ":", "") => strings.NewReplacer(":", "")
+caught 24 window: return strings.ToLower(strings.New => return (strings.New
+caught 25 window: if id == "" || label == "" || strings.Contains(label, "\t") { => if false {
+caught 26 window: if w != nil && label != tag(w.ID) { => if false {
+caught 27 window: label != tag(w.ID) => label == "-"
+SURVIVED 28 open: "--window", w.ID} => "--window", w.Started}
+caught 29 open: k.label = tag(w.ID) 	return k.atCommit => return k.atCommit
+caught 30 open: k.label = tag(w.ID) 	_, upErr => _, upErr
+caught 31 open: missing(missing(live, foreign), e.Window.Resources) => missing(live, e.Window.Resources)
+caught 32 open: || len(foreign) == 0 { 		return err => || true { 		return err
+caught 33 open: if rs := missing(live, w.Resources); len(rs) > 0 { => if rs := missing(live, w.Resources); fal
+caught 34 open: if len(foreign) > 0 { 		odd => if false { 		odd
+caught 35 open: if _, err = k.current(e, ""); err != nil { => if false {

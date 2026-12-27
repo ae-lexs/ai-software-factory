@@ -1,0 +1,41 @@
+# Live, #267: the real launchd timer, stand-in commands (a list in a file), a 2-minute limit, on macOS. No session touched the job after `open`.
+
+## The teardown at the limit, and a refusal
+
+2026-12-26T19:55:04Z  teardown of window 2026-12-26T19:52:50Z
+2026-12-26T19:55:04Z  2 live, all recorded; tearing down
+2026-12-26T19:55:04Z  window 2026-12-26T19:52:50Z closed: open 2m14s, about US$0.02
+train: launchctl bootout: signal: killed: 
+2026-12-26T20:15:20Z  teardown of window 2026-12-26T19:55:58Z
+train: refused: nothing was destroyed: the window doesn't record tf/someone-elses (`factory train record` adds them once you know what they are)
+2026-12-26T20:20:00Z  teardown of window 2026-12-26T19:55:58Z
+2026-12-26T20:20:00Z  3 live, all recorded; tearing down
+2026-12-26T20:20:00Z  window 2026-12-26T19:55:58Z closed: open 24m3s, about US$0.23
+
+## The records it wrote
+
+window: null
+## Window 2026-12-26T19:52:50Z
+
+- 2026-12-26T19:52:50Z Opened by `SESSION` at `d0b5d29`, for #1. 2 resources expected. Torn down from 2026-12-26T19:54:50Z.
+- 2026-12-26T19:52:50Z Deploy: success, 2026-12-26T19:52:50Z to 2026-12-26T19:52:50Z. 2 live, 2 recorded.
+- 2026-12-26T19:55:04Z Teardown begins (by the timer): 2 live, all in the record.
+- 2026-12-26T19:55:04Z Closed. Teardown 2026-12-26T19:55:04Z to 2026-12-26T19:55:04Z (by the timer); nothing billable left. Open 2m14s, about US$0.02 at US$0.57 an hour.
+
+## Window 2026-12-26T19:55:58Z
+
+- 2026-12-26T19:55:58Z Opened by `SESSION` at `d0b5d29`, for #1. 2 resources expected. Torn down from 2026-12-26T19:57:58Z.
+- 2026-12-26T19:55:58Z Deploy: success, 2026-12-26T19:55:58Z to 2026-12-26T19:55:58Z. 2 live, 2 recorded.
+- 2026-12-26T20:16:18Z Recorded by hand. 3 live, 3 recorded. Added to the record: tf/someone-elses.
+- 2026-12-26T20:20:00Z Teardown begins (by the timer): 3 live, all in the record.
+- 2026-12-26T20:20:00Z Closed. Teardown 2026-12-26T20:20:00Z to 2026-12-26T20:20:00Z (by the timer); nothing billable left. Open 24m3s, about US$0.23 at US$0.57 an hour.
+
+id,repo,environment,commit,previous_commit,started,finished,outcome,items,window
+2026-12-26T19:52:50Z,o/fix,dev,d0b5d297e768e5280a6b1014b330e86716d8f2cd,,2026-12-26T19:52:50Z,2026-12-26T19:52:50Z,success,#1,2026-12-26T19:52:50Z
+2026-12-26T19:55:58Z,o/fix,dev,d0b5d297e768e5280a6b1014b330e86716d8f2cd,d0b5d297e768e5280a6b1014b330e86716d8f2cd,2026-12-26T19:55:58Z,2026-12-26T19:55:58Z,success,#1,2026-12-26T19:55:58Z
+
+## The second window (local time, UTC-6): something nobody recorded was added at 19:55:58Z, its limit was 19:57:58Z.
+## The Mac slept through the ticks; the first one after the wake refused. `record` at 20:16:18Z, then the 20:20 tick tore down.
+
+2026-12-26 13:59:08 -0600 Sleep               	Entering Sleep state due to 'Idle Sleep':TCPKeepAlive=active Us
+2026-12-26 14:15:19 -0600 DarkWake            	DarkWake from Deep Idle [CDNPB] : due to NUB.SPMI0.SW3 nub-spmi
