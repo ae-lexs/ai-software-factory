@@ -44,3 +44,128 @@ repairs it as the note says, then runs record, status and close).
 --- PASS: TestManualTeardownByHandLive (0.03s)
 PASS
 ok  	github.com/ae-lexs/ai-software-factory/internal/train	0.422s
+
+== Attempt 2: the new steps, on main's code at d11a2c4, with the package's stand-in cloud
+=== RUN   TestManualLate
+    zz_manual2_test.go:30: tick 3 train: refused: the manifest shows no window and these are there, so the timer stays: k8s/made-by-a-controller, tf/a, tf/b; put the window back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml, or tear down by hand
+    zz_manual2_test.go:36: close 0 2026-03-01T14:17:00Z  teardown of window 2026-03-01T10:00:00Z
+        2026-03-01T14:17:00Z  3 live, all recorded and labelled; tearing down
+        2026-03-01T14:29:00Z  window 2026-03-01T10:00:00Z closed: open 4h29m0s, about US$2.24
+    zz_manual2_test.go:38: status 0 window: none open
+    zz_manual2_test.go:30: tick 3 train: refused: the manifest shows no window and these are there, so the timer stays: k8s/made-by-a-controller, tf/a, tf/b; put the window back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml, or tear down by hand
+    zz_manual2_test.go:33: tick 0 2026-03-01T14:17:00Z  teardown of window 2026-03-01T10:00:00Z
+        2026-03-01T14:17:00Z  3 live, all recorded and labelled; tearing down
+        2026-03-01T14:29:00Z  window 2026-03-01T10:00:00Z closed: open 4h29m0s, about US$2.24
+    zz_manual2_test.go:34: close 3 train: refused: no window is open
+    zz_manual2_test.go:38: status 0 window: none open
+--- PASS: TestManualLate (0.12s)
+=== RUN   TestManualNoTimer
+    zz_manual2_test.go:55: status 3 window: 2026-03-01T10:00:00Z, open by s-1 at c6eb9ee, 3 resources recorded
+          #7  x
+        torn down from 2026-03-01T13:00:00Z, in 2h43m0s
+        train: refused: the window is open and its teardown is NOT armed, or its files are gone: close it
+    zz_manual2_test.go:56: close 0 2026-03-01T10:17:00Z  teardown of window 2026-03-01T10:00:00Z
+        2026-03-01T10:17:00Z  3 live, all recorded and labelled; tearing down
+        2026-03-01T10:29:00Z  window 2026-03-01T10:00:00Z closed: open 29m0s, about US$0.24
+    zz_manual2_test.go:55: status 3 window: 2026-03-01T10:00:00Z, open by s-1 at c6eb9ee, 3 resources recorded
+          #7  x
+        PAST its limit since 2026-03-01T13:00:00Z
+        train: refused: the environment is still there, and no tick has said why: is the job running? See TMP/state/ai-software-factory/train/o__app.dev/logs/tick.log
+    zz_manual2_test.go:56: close 0 2026-03-01T14:17:00Z  teardown of window 2026-03-01T10:00:00Z
+        2026-03-01T14:17:00Z  3 live, all recorded and labelled; tearing down
+        2026-03-01T14:29:00Z  window 2026-03-01T10:00:00Z closed: open 4h29m0s, about US$2.24
+--- PASS: TestManualNoTimer (0.07s)
+=== RUN   TestManualWholeManifest
+    zz_manual2_test.go:68: status 3 train: the deploy records can't be trusted: the environment manifest TMP/notes/app/env/dev.md: refused: TMP/notes/app/env/dev.md is empty
+    zz_manual2_test.go:68: record 3 train: the deploy records can't be trusted: the environment manifest TMP/notes/app/env/dev.md: refused: TMP/notes/app/env/dev.md is empty
+    zz_manual2_test.go:68: close 3 train: the deploy records can't be trusted: the environment manifest TMP/notes/app/env/dev.md: refused: TMP/notes/app/env/dev.md is empty
+    zz_manual2_test.go:68: tick 3 train: the deploy records can't be trusted: the environment manifest TMP/notes/app/env/dev.md: refused: TMP/notes/app/env/dev.md is empty
+--- PASS: TestManualWholeManifest (0.04s)
+=== RUN   TestManualCutCopy
+    zz_manual2_test.go:79: status 3 train: refused: the manifest's window 2026-03-01T10:00:00Z isn't the open one, 2026-03-01T10:00:00Z: put it back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml
+    zz_manual2_test.go:79: record 3 train: refused: the manifest's window 2026-03-01T10:00:00Z isn't the open one, 2026-03-01T10:00:00Z: put it back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml
+    zz_manual2_test.go:79: close 3 train: refused: the manifest's window 2026-03-01T10:00:00Z isn't the open one, 2026-03-01T10:00:00Z: put it back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml
+    zz_manual2_test.go:79: tick 3 train: refused: the manifest's window 2026-03-01T10:00:00Z isn't the open one, 2026-03-01T10:00:00Z: put it back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml
+--- PASS: TestManualCutCopy (0.03s)
+=== RUN   TestManualWrongID
+    zz_manual2_test.go:91: record 3 2026-03-01T10:17:00Z  3 live, 3 recorded. Live and not this window's, not added: k8s/made-by-a-controller, tf/a, tf/b.
+        train: refused: not this window's: these don't carry its label: k8s/made-by-a-controller, tf/a, tf/b; its teardown refuses while they are there
+    zz_manual2_test.go:92: status 0 window: 2026-02-27T10:00:00Z, open by s-1 at c6eb9ee, 3 resources recorded
+          #7  x
+        torn down from 2026-03-01T13:00:00Z, in 2h43m0s
+--- PASS: TestManualWrongID (0.03s)
+=== RUN   TestManualNoteCheck
+=== RUN   TestManualNoteCheck/right
+    zz_manual2_test.go:108: tick 3 train: the deploy records can't be trusted: TMP/state/ai-software-factory/train/o__app.dev/deploying.json: unexpected end of JSON input; remove it once `factory train record` has recorded what is live
+    zz_manual2_test.go:114: record 0 2026-03-01T10:17:00Z  3 live, 3 recorded.
+        2026-03-01T10:17:00Z  The session that opened the dev window of o/app ended before its deploy was recorded. It is recorded now, as stopped, and torn down from 2026-03-01T13:00:00Z.
+        2026-03-01T10:17:00Z  3 live, 3 recorded.
+    zz_manual2_test.go:115: status 0 window: 2026-03-01T10:00:00Z, open by s-1 at c6eb9ee, 3 resources recorded
+          #7  x
+        torn down from 2026-03-01T13:00:00Z, in 2h43m0s
+    zz_manual2_test.go:119: note gone: true; a valid row for the window: true
+=== RUN   TestManualNoteCheck/wrong_id
+    zz_manual2_test.go:108: tick 3 train: the deploy records can't be trusted: TMP/state/ai-software-factory/train/o__app.dev/deploying.json: unexpected end of JSON input; remove it once `factory train record` has recorded what is live
+    zz_manual2_test.go:114: record 0 2026-03-01T10:17:00Z  3 live, 3 recorded.
+    zz_manual2_test.go:115: status 0 window: 2026-03-01T10:00:00Z, open by s-1 at c6eb9ee, 3 resources recorded
+          #7  x
+        torn down from 2026-03-01T13:00:00Z, in 2h43m0s
+    zz_manual2_test.go:119: note gone: false; a valid row for the window: false
+=== RUN   TestManualNoteCheck/wrong_outcome
+    zz_manual2_test.go:108: tick 3 train: the deploy records can't be trusted: TMP/state/ai-software-factory/train/o__app.dev/deploying.json: unexpected end of JSON input; remove it once `factory train record` has recorded what is live
+    zz_manual2_test.go:114: record 0 2026-03-01T10:17:00Z  3 live, 3 recorded.
+        2026-03-01T10:17:00Z  The session that opened the dev window of o/app ended before its deploy was recorded. It is recorded now, as succeeded, and torn down from 2026-03-01T13:00:00Z.
+        2026-03-01T10:17:00Z  3 live, 3 recorded.
+    zz_manual2_test.go:115: status 0 window: 2026-03-01T10:00:00Z, open by s-1 at c6eb9ee, 3 resources recorded
+          #7  x
+        torn down from 2026-03-01T13:00:00Z, in 2h43m0s
+    zz_manual2_test.go:119: note gone: true; a valid row for the window: false
+--- PASS: TestManualNoteCheck (0.09s)
+    --- PASS: TestManualNoteCheck/right (0.03s)
+    --- PASS: TestManualNoteCheck/wrong_id (0.03s)
+    --- PASS: TestManualNoteCheck/wrong_outcome (0.03s)
+=== RUN   TestManualManifestLost
+    zz_manual_test.go:57: status 3 train: refused: the manifest shows no window and 2026-03-01T10:00:00Z is open: put it back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml, or run `factory train close` when nothing is live
+    zz_manual_test.go:57: record 3 train: refused: the manifest shows no window and 2026-03-01T10:00:00Z is open: put it back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml, or run `factory train close` when nothing is live
+    zz_manual_test.go:57: close 3 train: refused: the manifest shows no window and these are there, so the timer stays: k8s/made-by-a-controller, tf/a, tf/b; put the window back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml, or tear down by hand
+    zz_manual_test.go:57: tick 3 train: refused: the manifest shows no window and these are there, so the timer stays: k8s/made-by-a-controller, tf/a, tf/b; put the window back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml, or tear down by hand
+--- PASS: TestManualManifestLost (0.04s)
+=== RUN   TestManualCopy
+    zz_manual_test.go:70: status 3 train: refused: TMP/state/ai-software-factory/train/o__app.dev/window.yaml, the copy of the open window, can't be read: EOF
+    zz_manual_test.go:70: record 3 train: refused: TMP/state/ai-software-factory/train/o__app.dev/window.yaml, the copy of the open window, can't be read: EOF
+    zz_manual_test.go:70: close 3 train: refused: TMP/state/ai-software-factory/train/o__app.dev/window.yaml, the copy of the open window, can't be read: EOF
+    zz_manual_test.go:70: tick 3 train: refused: TMP/state/ai-software-factory/train/o__app.dev/window.yaml, the copy of the open window, can't be read: EOF
+    zz_manual_test.go:70: status 3 train: refused: TMP/state/ai-software-factory/train/o__app.dev/window.yaml, the copy of the open window, can't be read: yaml: line 2: found unexpected end of stream
+    zz_manual_test.go:70: record 3 train: refused: TMP/state/ai-software-factory/train/o__app.dev/window.yaml, the copy of the open window, can't be read: yaml: line 2: found unexpected end of stream
+    zz_manual_test.go:70: close 3 train: refused: TMP/state/ai-software-factory/train/o__app.dev/window.yaml, the copy of the open window, can't be read: yaml: line 2: found unexpected end of stream
+    zz_manual_test.go:70: tick 3 train: refused: TMP/state/ai-software-factory/train/o__app.dev/window.yaml, the copy of the open window, can't be read: yaml: line 2: found unexpected end of stream
+    zz_manual_test.go:70: status 3 train: refused: the manifest shows the window 2026-03-01T10:00:00Z and there is no copy of it, TMP/state/ai-software-factory/train/o__app.dev/window.yaml: an older text of the manifest looks like this
+    zz_manual_test.go:70: record 3 train: refused: the manifest shows the window 2026-03-01T10:00:00Z and there is no copy of it, TMP/state/ai-software-factory/train/o__app.dev/window.yaml: an older text of the manifest looks like this
+    zz_manual_test.go:70: close 3 train: refused: the manifest shows the window 2026-03-01T10:00:00Z and there is no copy of it, TMP/state/ai-software-factory/train/o__app.dev/window.yaml: an older text of the manifest looks like this
+    zz_manual_test.go:70: tick 3 train: refused: the manifest shows the window 2026-03-01T10:00:00Z and there is no copy of it, TMP/state/ai-software-factory/train/o__app.dev/window.yaml: an older text of the manifest looks like this
+--- PASS: TestManualCopy (0.10s)
+=== RUN   TestManualBothFromHistory
+--- PASS: TestManualBothFromHistory (0.03s)
+=== RUN   TestManualNote
+    zz_manual_test.go:97: status 0 window: 2026-03-01T10:00:00Z, open by s-1 at 38d6bbb, 3 resources recorded
+          #7  x
+        torn down from 2026-03-01T13:00:00Z, in 2h43m0s
+    zz_manual_test.go:97: record 3 train: the deploy records can't be trusted: TMP/state/ai-software-factory/train/o__app.dev/deploying.json: unexpected end of JSON input; remove it once `factory train record` has recorded what is live
+    zz_manual_test.go:97: close 3 train: the deploy records can't be trusted: TMP/state/ai-software-factory/train/o__app.dev/deploying.json: unexpected end of JSON input; remove it once `factory train record` has recorded what is live
+    zz_manual_test.go:104: id,repo,environment,commit,previous_commit,started,finished,outcome,items,window
+        x,o/app,dev,38d6bbbe2a7da286063928904929e538680a6490,,2026-01-01T00:00:00Z,2026-01-02T00:00:00Z,success,#1,w
+        2026-03-01T10:00:00Z,o/app,dev,38d6bbbe2a7da286063928904929e538680a6490,38d6bbbe2a7da286063928904929e538680a6490,2026-03-01T10:00:00Z,2026-03-01T10:17:00Z,stopped,#7,2026-03-01T10:00:00Z
+        
+--- PASS: TestManualNote (0.03s)
+=== RUN   TestManualTeardownByHand
+    zz_manual_test.go:114: 0 
+--- PASS: TestManualTeardownByHand (0.03s)
+=== RUN   TestManualTeardownByHandLive
+    zz_manual_test.go:124: 3 train: refused: the manifest shows no window and these are there, so the timer stays: k8s/made-by-a-controller, tf/a, tf/b; put the window back from TMP/state/ai-software-factory/train/o__app.dev/window.yaml, or tear down by hand
+        
+--- PASS: TestManualTeardownByHandLive (0.03s)
+PASS
+ok  	github.com/ae-lexs/ai-software-factory/internal/train	0.647s
+
+== The run helper, in bash and in zsh, with a stray variable FOO in the shell: the command sees only
+HOME PATH USER PROJECT_ID REGION DEPLOY_WINDOW

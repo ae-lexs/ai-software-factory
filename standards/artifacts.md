@@ -44,7 +44,7 @@ id,repo,environment,commit,previous_commit,started,finished,outcome,items,window
 
 `factory train pending OWNER/REPO` (`scripts/train.sh`) reads all three.
 
-`factory train open`, `join`, `record`, `close` and its timer write them (#267, [ADR-002](../docs/adr/ADR-002.md)). Nobody edits an open `window` by hand: the teardown compares it with its own copy and refuses one that differs. It destroys what the window lists and the window's deploy labelled, nothing else.
+`factory train open`, `join`, `record`, `close` and its timer write them (#267, [ADR-002](../docs/adr/ADR-002.md)). Nobody edits an open `window` by hand, except to [repair a damaged one](../docs/ADOPTING.md#repairing-a-damaged-window-file-by-hand): the teardown compares it with its own copy and refuses one that differs. It destroys what the window lists and the window's deploy labelled, nothing else.
 
 ## /factory-new
 

@@ -245,7 +245,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 
 ### Repairing a damaged window file by hand
 
-An open window is written in up to three places. When one is cut, empty, missing or put back to an older text, `factory train` exits 3 and destroys nothing. The timer refuses too, so **the environment stays up, and costs, until a person repairs the file**. No command does it ([#271](https://github.com/ae-lexs/ai-software-factory/issues/271)).
+An open window is written in up to three places. When one is damaged, the timer usually refuses, so **the environment stays up, and costs, until a person repairs the file**. Nothing is destroyed meanwhile. No command does the repair ([#271](https://github.com/ae-lexs/ai-software-factory/issues/271)). It is the one case in which a person edits an open window's records.
 
 | What | Where | When |
 |---|---|---|
@@ -255,21 +255,37 @@ An open window is written in up to three places. When one is cut, empty, missing
 
 `<state>` is `${XDG_STATE_HOME:-~/.local/state}/ai-software-factory/train/<owner>__<repo>.<environment>`. Owner and repo are in lower case there, and in the name of the timer's file.
 
-1. **Let a running `factory train` finish**, and copy the damaged files somewhere else.
-2. **Find which window is open.** The timer was armed with its id, and neither file changes that: `grep -A1 -e '--window' "$HOME"/Library/LaunchAgents/com.github.ae-lexs.ai-software-factory.train.<owner>.<repo>.<environment>.plist`. No such file: no teardown is armed.
-3. **Repair the damaged file** from one that shows that id:
+1. **Let a running `factory train` finish. Copy all three files somewhere else**, the good ones too.
+2. **Find which window is open:** `grep -A1 -e '--window' "$HOME"/Library/LaunchAgents/com.github.ae-lexs.ai-software-factory.train.<owner>.<repo>.<environment>.plist` shows its id. **No such file: nothing will tear it down, or it is closed already.** List what is live (*Tearing down by hand*, 1 and 2). Nothing live: don't restore the window; go to 4 there. Something live: the end of each line is the id in lower case without `-` and `:`. Repair as in 3, then run `close`.
+3. **Repair the damaged file.** A block is good when it has that id **and** every field, from `id` to `resources`. A file cut halfway can still show the right id, so check this even when a message says which file to use.
 
    | Damaged | Repair |
    |---|---|
    | The manifest's block | Replace it, or `window: null`, with the whole text of `window.yaml` |
+   | The rest of the manifest, or all of it | Take the file from the notes repo's git history, then put in the block from `window.yaml` |
    | `window.yaml` | Write the manifest's block to it, from `window:` to the last resource |
-   | Both | Take a manifest text with that id from the notes repo's git history, then write `window.yaml` from it |
-   | `deploying.json` | Write one line: `{"window":"<id>","began":"<the window's started>","outcome":"stopped"}`. Use `success` or `failed` only when the output of `open` says so. Don't delete it: the deploy would get no row in the events file |
+   | Both blocks | Take a manifest text with a good block from the git history, then write `window.yaml` from it. Riders who joined after that text have to join again |
+   | `deploying.json`, damaged | Write one line: `{"window":"<id>","began":"<the window's started>","outcome":"stopped"}`. Use `success` or `failed` only when the output of `open` says so. Don't delete it: the deploy would get no row in the events file |
 
-   A damaged `deploying.json` is named by `record`, `close` and the timer, not by `status`. Their message says to remove it after `record`, but `record` refuses until it is repaired.
-4. **Check it.** `scripts/train.sh record OWNER/REPO` adds what an older text lacked: anything live that carries the window's label. Then `scripts/train.sh status OWNER/REPO` has to exit 0. If it says that the teardown is NOT armed, run `scripts/train.sh close OWNER/REPO`.
+4. **Check it.** Before the window's `deadline`, all of these have to hold:
+   - `scripts/train.sh record OWNER/REPO` exits 0. It also adds what an older text lacked: anything live that carries the window's label.
+   - `scripts/train.sh status OWNER/REPO` exits 0 and shows the id of step 2. Alone it isn't enough: it doesn't compare the id with the timer's.
+   - `deploying.json` is gone, and the events file has a row for that id with the outcome `success`, `failed` or `stopped`. A mistyped one is corrected there; left, it stops the next `open`.
 
-**Don't write a window from memory.** The teardown destroys what the record lists. When no text with the open window's id is left, tear down by hand, with the repo's own teardown at the commit in `<state>/checkout`. Then set the manifest to `window: null` and move `window.yaml` and `deploying.json` away. The timer removes itself at its next tick, once nothing is live.
+   **After the deadline**, or when `status` says that the teardown is NOT armed, run `scripts/train.sh close OWNER/REPO` instead: it tears down now, with the timer's own checks. If it says that no window is open, the timer was first: `status` then says "none open".
+
+**Tearing down by hand.** Only when no good block is left: `close` does the same with every check. **The repo's teardown destroys what is in the project, whoever made it**, and here no check of `factory train` stands in front of it. So look first. Run the repo's commands from `deploys.yaml` in `<state>/checkout`, with the window's settings and label and nothing else of your shell's, `<settings>` being `deploy/<owner>__<repo>.<environment>.env` beside the local config:
+
+```bash
+run() { env -i HOME="$HOME" PATH="$PATH" USER="$USER" $(grep -v '^#' <settings>) DEPLOY_WINDOW=<the id in lower case, without - and :> "$@"; }
+```
+
+1. Read `<settings>`: is it the project you mean?
+2. `run <the live command>`. It has to exit 0. Nothing live: go to 4. Every line has to end in the window's label. **If one doesn't, or the command fails, stop:** find out whose it is before anything is destroyed.
+3. `run <the down command>`, then `run <the live command>` and `run <the remaining command>`: both have to exit 0 and print nothing.
+4. Set the manifest to `window: null` and move `window.yaml` and `deploying.json` away. A timer that is still there removes itself at its next tick. If `deploying.json` was there, the deploy has no row in the events file.
+
+**Never write a window from memory.** The teardown destroys what the record lists.
 
 ## References
 
