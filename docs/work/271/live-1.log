@@ -1,0 +1,94 @@
+# Live, on e3198c1: the real launchd timer, stand-in commands, a 2-minute limit. b5b2b5f, after it, only removed a duplicate check.
+[a] 2026-12-27T03:29:26Z  window 2026-12-27T03:29:26Z: dev at e0cbd48, torn down from 2026-12-27T03:31:26Z; about US$0.02 if it runs to its limit
+[a] 2026-12-27T03:29:26Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fixa.dev)
+[a] 2026-12-27T03:29:26Z  deploy: success
+[a] 2026-12-27T03:29:26Z  3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+2026-12-27T03:29:26Z [a] the copy is cut to 40 bytes
+[b] 2026-12-27T03:29:26Z  window 2026-12-27T03:29:26Z: dev at e0cbd48, torn down from 2026-12-27T03:31:26Z; about US$0.02 if it runs to its limit
+[b] 2026-12-27T03:29:26Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fixb.dev)
+[b] 2026-12-27T03:29:26Z  deploy: success
+[b] 2026-12-27T03:29:26Z  3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+2026-12-27T03:29:26Z [b] the manifest shows no window and the copy is empty
+2026-12-27T03:29:32Z [c] open is killed (SIGKILL) in its deploy, and its note is cut: live: tf/a=20261227t032926z ; window: window:   id: "2026-12-27T03:29:26Z" ; jobs: 1
+[c] 2026-12-27T03:29:26Z  window 2026-12-27T03:29:26Z: dev at e0cbd48, torn down from 2026-12-27T03:31:26Z; about US$0.02 if it runs to its limit
+[c] 2026-12-27T03:29:26Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fixc.dev)
+2026-12-27T03:30:01Z [a] a tick refused, and names the repair: live: tf/a=20261227t032926z tf/b=20261227t032926z k8s/made-by-a-controller=20261227t032926z ; window: window:   id: "2026-12-27T03:29:26Z" ; jobs: 1
+2026-12-27T03:30:01Z [a] before the repair: live: tf/a=20261227t032926z tf/b=20261227t032926z k8s/made-by-a-controller=20261227t032926z ; window: window:   id: "2026-12-27T03:29:26Z" ; jobs: 1
+[a] repair: 2026-12-27T03:30:01Z  Repaired: its copy. What was there is in (state folder)/a/state/ai-software-factory/train/o__fixa.dev, as *.damaged-*.
+[a] repair: 2026-12-27T03:30:01Z  window 2026-12-27T03:29:26Z is on record, 3 resources, torn down from 2026-12-27T03:31:26Z
+2026-12-27T03:30:01Z [b] before the repair: live: tf/a=20261227t032926z tf/b=20261227t032926z k8s/made-by-a-controller=20261227t032926z someone-elses/db=- ; window: window: null next_window: null ; jobs: 1
+2026-12-27T03:30:01Z [a] after the repair: live: tf/a=20261227t032926z tf/b=20261227t032926z k8s/made-by-a-controller=20261227t032926z ; window: window:   id: "2026-12-27T03:29:26Z" ; jobs: 1
+[a] status: window: 2026-12-27T03:29:26Z, open by SESSION at e0cbd48, 3 resources recorded
+[a] status:   #1  none
+[a] status: WARNING: torn down from 2026-12-27T03:31:26Z, in 1m0s
+[b] repair: 2026-12-27T03:30:01Z  no file shows the window 2026-12-27T03:29:26Z: its record is made again from the timer and from what is live with its label. Its owner and riders are lost.
+[b] repair: 2026-12-27T03:30:01Z  Repaired: the manifest's window, its copy. What was there is in (state folder)/b/state/ai-software-factory/train/o__fixb.dev, as *.damaged-*.
+[b] repair: 2026-12-27T03:30:01Z  window 2026-12-27T03:29:26Z is on record, 3 resources, torn down from 2026-12-27T03:31:26Z
+2026-12-27T03:30:01Z [b] after the repair: live: tf/a=20261227t032926z tf/b=20261227t032926z k8s/made-by-a-controller=20261227t032926z someone-elses/db=- ; window: window:   id: "2026-12-27T03:29:26Z" ; jobs: 1
+[b] status: window: 2026-12-27T03:29:26Z, open by unknown at e0cbd48, 3 resources recorded
+[b] status: WARNING: torn down from 2026-12-27T03:31:26Z, in 1m0s
+2026-12-27T03:30:02Z [c] before the repair: live: tf/a=20261227t032926z ; window: window:   id: "2026-12-27T03:29:26Z" ; jobs: 1
+[c] repair: 2026-12-27T03:30:02Z  Repaired: the note of its deploy. What was there is in (state folder)/c/state/ai-software-factory/train/o__fixc.dev, as *.damaged-*.
+[c] repair: 2026-12-27T03:30:02Z  window 2026-12-27T03:29:26Z is on record, 2 resources, torn down from 2026-12-27T03:31:26Z
+2026-12-27T03:30:02Z [c] after the repair: live: tf/a=20261227t032926z ; window: window:   id: "2026-12-27T03:29:26Z" ; jobs: 1
+[c] status: window: 2026-12-27T03:29:26Z, open by SESSION at e0cbd48, 2 resources recorded
+[c] status:   #1  none
+[c] status: WARNING: torn down from 2026-12-27T03:31:26Z, in 1m0s
+2026-12-27T03:35:03Z [b] after a tick past the limit: live: tf/a=20261227t032926z tf/b=20261227t032926z k8s/made-by-a-controller=20261227t032926z someone-elses/db=- ; window: window:   id: "2026-12-27T03:29:26Z" ; jobs: 1
+2026-12-27T03:35:03Z [b] it is moved out
+2026-12-27T03:35:05Z [c] at the end: live: ; window: window: null next_window: null ; jobs: 0; kept:    1 deploying.json.damaged-* 
+2026-12-27T03:35:05Z [a] at the end: live: ; window: window: null next_window: null ; jobs: 0; kept:    1 dev.md.damaged-*    1 window.yaml.damaged-* 
+2026-12-27T03:40:03Z [b] at the end: live: ; window: window: null next_window: null ; jobs: 0; kept:    1 dev.md.damaged-*    1 window.yaml.damaged-* 
+
+## [a] the job's log
+train: refused: the copy of the open window can't be read; run `factory train repair o/fixa`, which destroys nothing: (state folder)/a/state/ai-software-factory/train/o__fixa.dev/window.yaml: yaml: line 4: could not find expected ':'
+2026-12-27T03:35:02Z  teardown of window 2026-12-27T03:29:26Z
+2026-12-27T03:35:02Z  3 live, all recorded and labelled; tearing down
+2026-12-27T03:35:02Z  window 2026-12-27T03:29:26Z closed: open 5m36s, about US$0.05
+
+## [a] the records
+## Window 2026-12-27T03:29:26Z
+
+- 2026-12-27T03:29:26Z Opened by `SESSION` at `e0cbd48`, for #1. 2 resources expected. Torn down from 2026-12-27T03:31:26Z.
+- 2026-12-27T03:29:26Z Deploy: success, 2026-12-27T03:29:26Z to 2026-12-27T03:29:26Z. 3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+- 2026-12-27T03:30:01Z Repaired: its copy. Nothing was destroyed.
+- 2026-12-27T03:35:02Z Teardown begins (by the timer): 3 live, all in the record and with its label.
+- 2026-12-27T03:35:02Z Closed. Teardown 2026-12-27T03:35:02Z to 2026-12-27T03:35:02Z (by the timer); nothing billable left. Open 5m36s, about US$0.05 at US$0.57 an hour.
+2026-12-27T03:29:26Z,o/fixa,dev,e0cbd48db3d358e1f4b6f649876ab173f158c65e,,2026-12-27T03:29:26Z,2026-12-27T03:29:26Z,success,#1,2026-12-27T03:29:26Z
+
+## [b] the job's log
+train: refused: the copy of the open window can't be read; run `factory train repair o/fixb`, which destroys nothing: (state folder)/b/state/ai-software-factory/train/o__fixb.dev/window.yaml: EOF
+2026-12-27T03:35:02Z  teardown of window 2026-12-27T03:29:26Z
+train: refused: nothing was destroyed: the window doesn't record someone-elses/db; these don't carry its label: someone-elses/db (`factory train record` adds what carries the label; move the rest out, or tear down by hand)
+2026-12-27T03:40:00Z  teardown of window 2026-12-27T03:29:26Z
+2026-12-27T03:40:00Z  3 live, all recorded and labelled; tearing down
+2026-12-27T03:40:00Z  window 2026-12-27T03:29:26Z closed: open 10m35s, about US$0.10
+
+## [b] the records
+## Window 2026-12-27T03:29:26Z
+
+- 2026-12-27T03:29:26Z Opened by `SESSION` at `e0cbd48`, for #1. 2 resources expected. Torn down from 2026-12-27T03:31:26Z.
+- 2026-12-27T03:29:26Z Deploy: success, 2026-12-27T03:29:26Z to 2026-12-27T03:29:26Z. 3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+- 2026-12-27T03:30:01Z Repaired: the manifest's window, its copy. Nothing was destroyed.
+- 2026-12-27T03:40:00Z Teardown begins (by the timer): 3 live, all in the record and with its label.
+- 2026-12-27T03:40:00Z Closed. Teardown 2026-12-27T03:40:00Z to 2026-12-27T03:40:00Z (by the timer); nothing billable left. Open 10m35s, about US$0.10 at US$0.57 an hour.
+2026-12-27T03:29:26Z,o/fixb,dev,e0cbd48db3d358e1f4b6f649876ab173f158c65e,,2026-12-27T03:29:26Z,2026-12-27T03:29:26Z,success,#1,2026-12-27T03:29:26Z
+
+## [c] the job's log
+2026-12-27T03:30:00Z  a command was still running and its session was gone: stopped
+train: the deploy records can't be trusted: the note of a deploy can't be read; run `factory train repair o/fixc`, which destroys nothing: (state folder)/c/state/ai-software-factory/train/o__fixc.dev/deploying.json: unexpected end of JSON input
+2026-12-27T03:35:02Z  1 live, 2 recorded.
+2026-12-27T03:35:02Z  The session that opened the dev window of o/fixc ended before its deploy was recorded. It is recorded now, as stopped, and torn down from 2026-12-27T03:31:26Z.
+2026-12-27T03:35:02Z  teardown of window 2026-12-27T03:29:26Z
+2026-12-27T03:35:02Z  1 live, all recorded and labelled; tearing down
+2026-12-27T03:35:02Z  window 2026-12-27T03:29:26Z closed: open 5m36s, about US$0.05
+
+## [c] the records
+## Window 2026-12-27T03:29:26Z
+
+- 2026-12-27T03:29:26Z Opened by `SESSION` at `e0cbd48`, for #1. 2 resources expected. Torn down from 2026-12-27T03:31:26Z.
+- 2026-12-27T03:35:02Z Deploy: stopped, 2026-12-27T03:29:26Z to 2026-12-27T03:35:02Z. 1 live, 2 recorded.
+- 2026-12-27T03:35:02Z Teardown begins (by the timer): 1 live, all in the record and with its label.
+- 2026-12-27T03:35:02Z Closed. Teardown 2026-12-27T03:35:02Z to 2026-12-27T03:35:02Z (by the timer); nothing billable left. Open 5m36s, about US$0.05 at US$0.57 an hour.
+2026-12-27T03:29:26Z,o/fixc,dev,e0cbd48db3d358e1f4b6f649876ab173f158c65e,,2026-12-27T03:29:26Z,2026-12-27T03:35:02Z,stopped,#1,2026-12-27T03:29:26Z
+DONE

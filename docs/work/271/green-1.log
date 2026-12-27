@@ -1,0 +1,75 @@
+# Green: the pinned Go image, with the race detector, on b5b2b5f
+--- PASS: TestEveryCommandSaysHowToRepair (0.51s)
+--- PASS: TestRepairThenTheTeardown (0.52s)
+--- PASS: TestRepairKeepsTheCutDeploysEvent (0.04s)
+--- PASS: TestRepairFromTheTimerAlone (0.34s)
+--- PASS: TestRepairRefusesAManifestDamagedElsewhere (0.08s)
+--- PASS: TestRepairOfARecordThatIsRight (0.03s)
+--- PASS: TestRepairPutsTheOpenWindowBack (0.06s)
+--- PASS: TestTheJobKnowsItsSettings (0.02s)
+--- PASS: TestTheEventsFileSaysHow (0.01s)
+--- PASS: TestLoadedReadsTheJob (0.00s)
+--- PASS: TestPendingNothingWaits (0.01s)
+--- PASS: TestPendingLists (0.03s)
+--- PASS: TestPendingStartsAtTheLastSuccess (0.02s)
+--- PASS: TestPendingRefusals (0.22s)
+--- PASS: TestPendingAnUnreadableManifestMayOweACheck (0.05s)
+--- PASS: TestPendingEveryItemFolder (0.03s)
+--- PASS: TestPendingFetchHasALimit (1.01s)
+--- PASS: TestUsageAndConfig (0.02s)
+--- PASS: TestReadDeclared (0.01s)
+--- PASS: TestOpenRecordsArmsThenDeploys (0.04s)
+--- PASS: TestTheJobNeedsNoClone (0.03s)
+--- PASS: TestOpenRefusals (0.22s)
+--- PASS: TestOpenADeployThatFails (0.06s)
+--- PASS: TestTickAtTheDeadline (0.04s)
+--- PASS: TestTickAfterSleep (0.03s)
+--- PASS: TestTickDestroysOnlyWhatIsRecorded (0.24s)
+--- PASS: TestRecordThenClose (0.04s)
+--- PASS: TestTickRetries (0.05s)
+--- PASS: TestTheJobIsRemovedLast (0.03s)
+--- PASS: TestOneAtATime (0.03s)
+--- PASS: TestStatusAndJoin (0.05s)
+--- PASS: TestTheHistoryIsAppended (0.03s)
+--- PASS: TestWindowUsage (0.01s)
+--- PASS: TestSystemRun (6.02s)
+--- PASS: TestTheSessionDiesDuringTheDeploy (0.11s)
+--- PASS: TestCloseStopsWhatStillRuns (0.03s)
+--- PASS: TestTheRecordIsFinishedLater (0.03s)
+--- PASS: TestNoWindowAndSomethingLive (0.04s)
+--- PASS: TestAWindowClosesOnlyWhenProvenEmpty (0.04s)
+--- PASS: TestEveryFailedTickIsTold (0.07s)
+--- PASS: TestNoSettingIsShown (0.03s)
+--- PASS: TestTheTeardownIsTheWindowsOwn (0.04s)
+--- PASS: TestASignalDuringTheDeploy (0.02s)
+--- PASS: TestTheRecordsStayReadable (0.03s)
+--- PASS: TestSystemStop (0.75s)
+--- PASS: TestADeadSessionsRecordTakesOnlyItsOwn (0.07s)
+--- PASS: TestADeployThatDoesntLabel (0.03s)
+--- PASS: TestTheLabelIsTheWindows (0.03s)
+--- PASS: TestTheTimerActsOnlyOnItsOwnWindow (0.26s)
+--- PASS: TestCloseClearsACopyWithNothingLive (0.05s)
+--- PASS: TestOpenAgainAfterTheJobCouldNotBeArmed (0.05s)
+PASS
+ok  	github.com/ae-lexs/ai-software-factory/internal/train	12.635s
+
+# Each behaviour taken out in turn: the tests that notice
+caught | the copy is taken even if the timer names another window | TestRepairPutsTheOpenWindowBack
+caught | no new note for a cut deploy | TestRepairKeepsTheCutDeploysEvent
+caught | a rebuilt window skips the settings check | TestRepairFromTheTimerAlone
+caught | the astray timer is not named | TestRepairOfARecordThatIsRight
+caught | a tick with no copy passes over the settings | TestTheJobKnowsItsSettings
+caught | the damaged manifest is not kept | TestRepairThenTheTeardown TestRepairPutsTheOpenWindowBack
+caught | a new note though the event is there | TestRepairThenTheTeardown
+caught | no digest in the job: no refusal | TestRepairFromTheTimerAlone
+caught | an older deadline is trusted | TestRepairFromTheTimerAlone TestRepairPutsTheOpenWindowBack
+caught | an empty job file is a job | TestLoadedReadsTheJob
+caught | the damaged copy is not kept | TestRepairThenTheTeardown
+caught | an unreadable job is no job | TestRepairFromTheTimerAlone
+caught | no manifest, no copy, no timer: read as closed | TestRepairRefusesAManifestDamagedElsewhere
+caught | pending passes over the copy | TestEveryCommandSaysHowToRepair
+caught | the damaged note is not set aside | TestRepairThenTheTeardown
+caught | what is there is not looked at | TestRepairFromTheTimerAlone
+caught | two files in one second: overwritten | TestRepairPutsTheOpenWindowBack
+caught | status passes over the note | TestEveryCommandSaysHowToRepair
+caught | a stranger's resource joins the rebuilt window | TestRepairFromTheTimerAlone (on e3198c1; since b5b2b5f taking it out doesn't compile)
