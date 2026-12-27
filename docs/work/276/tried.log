@@ -1,0 +1,73 @@
+The teardown by hand of ADOPTING section 9, tried on main at 9171f88 with internal/train's own stand-in cloud.
+A throwaway test, not committed. "by hand" is the repo's command itself, its output as printed, with no check of factory train.
+
+=== RUN   Test276ByHandToTheEnd
+    zz_manual276_test.go:50: by hand, live      -> "project\tPROJECT_ID\nresource\ttf/a\t20260301t100000z\nresource\ttf/b\t20260301t100000z\nresource\tk8s/made-by-a-controller\t20260301t100000z\n" err=<nil>
+    zz_manual276_test.go:56: by hand, remaining -> "project\tPROJECT_ID\n" err=<nil>
+    zz_manual276_test.go:57: by hand, down      -> "" err=<nil>
+    zz_manual276_test.go:58: by hand, live      -> "project\tPROJECT_ID\n" err=<nil>
+    zz_manual276_test.go:58: by hand, remaining -> "project\tPROJECT_ID\n" err=<nil>
+    zz_manual276_test.go:62: the timer after step 6: exit 0 
+--- PASS: Test276ByHandToTheEnd (0.07s)
+=== RUN   Test276RemainingOnly
+    zz_manual276_test.go:73: close, nothing live and one thing remaining (ran: live remaining): exit 3 2026-03-01T10:17:00Z  teardown of window 2026-03-01T10:00:00Z / train: the window stays open: still there after the teardown: gcp/disk/x
+    zz_manual276_test.go:77: by hand, live      -> "project\tPROJECT_ID\n" err=<nil>
+    zz_manual276_test.go:77: by hand, remaining -> "project\tPROJECT_ID\nresource\tgcp/disk/x\n" err=<nil>
+--- PASS: Test276RemainingOnly (0.05s)
+=== RUN   Test276WhatFactoryTrainRefuses
+    zz_manual276_test.go:91: a second project: close: exit 3 2026-03-01T10:17:00Z  teardown of window 2026-03-01T10:00:00Z / train: refused: another project is involved: other:p2; remove it from this environment's configuration, or tear it down by hand
+    zz_manual276_test.go:95: by hand, live      -> "project\tPROJECT_ID\nproject\tother:p2\nresource\ttf/a\t20260301t100000z\nresource\ttf/b\t20260301t100000z\nresource\tk8s/made-by-a-controller\t20260301t100000z\n" err=<nil>
+    zz_manual276_test.go:91: no project line: close: exit 3 2026-03-01T10:17:00Z  teardown of window 2026-03-01T10:00:00Z / train: refused: can't read what is live: a line that is neither a project nor a resource: ""
+    zz_manual276_test.go:95: by hand, live      -> "" err=<nil>
+--- PASS: Test276WhatFactoryTrainRefuses (0.09s)
+=== RUN   Test276PastTheDeadline
+=== RUN   Test276PastTheDeadline/wrong_outcome
+    zz_manual276_test.go:114: close past the deadline: exit 0 2026-03-01T14:17:00Z  3 live, 3 recorded. / 2026-03-01T14:17:00Z  The session that opened the dev window of o/app ended before its deploy was recorded. It is recorded now, as stoped, and torn down from 2026-03-01T13:00:00Z. / 2026-03-01T14:17:00Z  teardown of window 2026-03-01T10:00:00Z / 2026-03-01T14:17:00Z  3 live, all recorded and labelled; tearing down / 2026-03-01T14:29:00Z  window 2026-03-01T10:00:00Z closed: open 4h29m0s, about US$2.24
+    zz_manual276_test.go:117: deploying.json still there: false; events readable: false, rows 0
+    zz_manual276_test.go:123: the next open: exit 3 train: the deploy records can't be trusted: the deploy events TMP/notes/app/metrics/deploys.csv: line 3: outcome "stoped"
+=== RUN   Test276PastTheDeadline/wrong_id
+    zz_manual276_test.go:114: close past the deadline: exit 0 2026-03-01T14:17:00Z  teardown of window 2026-03-01T10:00:00Z / 2026-03-01T14:17:00Z  3 live, all recorded and labelled; tearing down / 2026-03-01T14:29:00Z  window 2026-03-01T10:00:00Z closed: open 4h29m0s, about US$2.24
+    zz_manual276_test.go:117: deploying.json still there: true; events readable: true, rows 1
+    zz_manual276_test.go:123: the next open: exit 0 2026-03-01T14:29:00Z  window 2026-03-01T14:29:00Z: dev at ee19dac, torn down from 2026-03-01T17:29:00Z; about US$1.50 if it runs to its limit / 2026-03-01T14:29:00Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.app.dev) / 2026-03-01T14:46:00Z  deploy: success / 2026-03-01T14:46:00Z  3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+=== RUN   Test276PastTheDeadline/right
+    zz_manual276_test.go:114: close past the deadline: exit 0 2026-03-01T14:17:00Z  3 live, 3 recorded. / 2026-03-01T14:17:00Z  The session that opened the dev window of o/app ended before its deploy was recorded. It is recorded now, as stopped, and torn down from 2026-03-01T13:00:00Z. / 2026-03-01T14:17:00Z  teardown of window 2026-03-01T10:00:00Z / 2026-03-01T14:17:00Z  3 live, all recorded and labelled; tearing down / 2026-03-01T14:29:00Z  window 2026-03-01T10:00:00Z closed: open 4h29m0s, about US$2.24
+    zz_manual276_test.go:117: deploying.json still there: false; events readable: true, rows 2
+    zz_manual276_test.go:123: the next open: exit 0 2026-03-01T14:29:00Z  window 2026-03-01T14:29:00Z: dev at ee19dac, torn down from 2026-03-01T17:29:00Z; about US$1.50 if it runs to its limit / 2026-03-01T14:29:00Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.app.dev) / 2026-03-01T14:46:00Z  deploy: success / 2026-03-01T14:46:00Z  3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+--- PASS: Test276PastTheDeadline (0.13s)
+    --- PASS: Test276PastTheDeadline/wrong_outcome (0.04s)
+    --- PASS: Test276PastTheDeadline/wrong_id (0.04s)
+    --- PASS: Test276PastTheDeadline/right (0.04s)
+=== RUN   Test276TheCheckoutMoves
+    zz_manual276_test.go:143: record with an older commit in both blocks: exit 0 2026-03-01T10:17:00Z  3 live, 3 recorded.
+    zz_manual276_test.go:144: the checkout moved: true
+--- PASS: Test276TheCheckoutMoves (0.04s)
+PASS
+ok
+
+== The run helper, in bash and in zsh, with a stray variable FOO in the shell: the names the command sees, and its exit code
+good: DEPLOY_WINDOW HOME PATH PROJECT_ID REGION USER  exit=0
+noproj:  exit=1
+empty:  exit=1
+missing: grep: TMP/missing.env: No such file or directory exit=2
+Docker Compose version v5.1.1
+-- zsh
+good: DEPLOY_WINDOW HOME PATH PROJECT_ID REGION USER  exit=0
+noproj:  exit=1
+empty:  exit=1
+missing: grep: TMP/missing.env: No such file or directory exit=2
+Docker Compose version v5.1.1
+
+== lsof on the file `running`, held the way launchd.go holds it (a process group with the file open and locked, its id in it)
+running: lsof exit 0, names 2 processes; `ps -o pgid=` of one is the id in the file
+after `kill -- -<pgid>`: lsof exit 1, names none
+
+== The pilot's dev project, 2026-12-27, reads only, nothing deployed. Counts of `--format='value(name)'` lines, every command's exit code checked
+The operator's login: addresses 0, artifact repositories 0, disks 0, Firestore databases 0, forwarding rules 0, GKE clusters 0,
+  instances 0, Managed Kafka clusters 0, Memorystore 0, routers 0, schema registries (beta) 0, secrets 0, dashboards 0,
+  networks 1 (default); Terraform state: 0 resources
+The read-only account: Firestore databases 0; GKE, Kafka, Memorystore, every compute kind, artifact repositories, secrets and
+  schema registries fail with "permission denied"
+The kube context still names the dev cluster of the last window, which no longer exists
+
+Not run: `make teardown` and `make deploy` (nothing is deployed). What they do was read in the pilot's scripts/teardown.sh and
+scripts/deploy.sh at 7da4eba. Its main has no scripts/env-inventory.sh, the command that deploys.yaml names for the lists.
