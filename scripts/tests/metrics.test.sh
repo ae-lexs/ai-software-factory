@@ -2,7 +2,7 @@
 # Tests for scripts/metrics.sh (#12): it runs its own clone's binary, from
 # anywhere and through links, with FACTORY_CLONE set to that clone. What
 # `factory metrics` does is tested in internal/metrics.
-# Usage: scripts/tests/train.test.sh
+# Usage: scripts/tests/metrics.test.sh
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"

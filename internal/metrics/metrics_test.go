@@ -184,13 +184,13 @@ func TestDoraByMerge(t *testing.T) {
 	w.item("app", 4, done+"pr: https://github.com/o/app/pull/11\nrepairs: o/app#10\n", "execute 10:00 11:00")
 	w.want(0, "dora o/app",
 		"## o/app, 2026-03-01 to 2026-03-29 (28 days)", "A deployment here is a merge to main.",
-		"| Deployment frequency | 3, 0.8 a week, on 2 of 28 days |",
+		"| Deployment frequency | 3, 0.8 a week, on 2 days |",
 		"| Lead time for changes | median 2 h 00 min, 90th percentile 3 h 00 min, over 3 |",
-		"| Change failure rate | 2 of 3 (67%) |",
+		"| Change failure rate | at least 2 of 3 (67%) |",
 		"| Time to restore | median 2.0 days, 90th percentile 2.0 days, over 1; not restored: 1 |",
 		"- Commits that reached main with no pull request, not measured: 1.",
 		"Items that do, over all time: 4.")
-	w.want(0, "dora --days 60 o/app", "| Change failure rate | 3 of 4 (75%) |")
+	w.want(0, "dora --days 60 o/app", "| Change failure rate | at least 3 of 4 (75%) |")
 }
 
 const c14 = "2026-03-12T10:00:00Z"
@@ -211,12 +211,12 @@ func TestDoraByDeploy(t *testing.T) {
 		deploy(a, "2026-03-10T11:00:00Z", "success"), deploy(b, "2026-03-11T12:30:00Z", "failed"), deploy(b, "2026-03-13T00:00:00Z", "stopped"))
 	w.item("dep", 1, done+"pr: https://github.com/o/dep/pull/4\nrepairs: o/dep#2\n", "execute 10:00 11:00")
 	w.want(0, "dora o/dep", "A deployment here is a deploy to dev.",
-		"| Deployment frequency | 3, 0.8 a week, on 3 of 28 days |",
+		"| Deployment frequency | 3, 0.8 a week, on 3 days |",
 		"| Lead time for changes | median 3 h 00 min, 90th percentile 4 h 00 min, over 2 |",
 		"| Change failure rate | 2 of 5 (40%) |",
 		"| Time to restore | median 30 min, 90th percentile 30 min, over 1; not restored: 1 |",
-		"| Changes repaired after their merge | 1 of 5 (20%); time to repair: median 24 h 00 min,",
-		"Lead time: 2 of the 5 merged changes have one. 1 were merged before the first good deploy on record, so when they were first deployed isn't known; 2 touch nothing")
+		"| Changes repaired after their merge | at least 1 of 5 (20%); time to repair: median 24 h 00 min,",
+		"- Lead time is over the 2 changes a deploy of the period took out first. Of the 5 merged in the period, 2 are among them; 1 were in the first good deploy on record, so when they went out isn't known; 2 touch nothing a deploy takes, or aren't deployed.")
 }
 
 // A deploy from before the period still says which changes it held.
@@ -227,8 +227,8 @@ func TestDoraEarlierDeploy(t *testing.T) {
 	w.merged(pr(2, a, "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z"))
 	w.events(deploy(first, "2026-01-05T00:00:00Z", "success"), deploy(a, "2026-03-10T11:00:00Z", "success"))
 	w.want(0, "dora o/dep", "| Deployment frequency | 1, ", "over 1 |", "| Change failure rate | 0 of 1 (0%) |", "| Time to restore | none to measure |",
-		"| Changes repaired after their merge | not known: no item says what it repairs |")
-	w.want(0, "dora o/app", "| Change failure rate | not known: no item says what it repairs |", "| Time to restore | not known: ")
+		"| Changes repaired after their merge | not known: no item says that it repairs one of these |")
+	w.want(0, "dora o/app", "| Change failure rate | none to measure |", "| Time to restore | none to measure |")
 }
 
 func TestRework(t *testing.T) {
@@ -282,13 +282,12 @@ func TestGatePrecision(t *testing.T) {
 	w.write("app/work/6/review-1.md", "---\ntype: review\nwork_item: o/app#6\ncreated: 2026-03-20\n---\n")
 	w.review("review.md", 7, 1, day, "F1 nice-to-have other open")
 	w.want(0, "dora o/app",
-		"| Gate precision: review stops that led to a fix | 1 of 2 (50%) |",
-		"| Gate precision: findings the next review says are fixed | 1 of 3 (33%) |",
-		"- Review stops not known yet, since no later review names their findings: 3 of 5. Findings the next review doesn't name: 1. Reviews with no findings list, not read: 1.")
+		"| Gate precision: review stops known to have led to a fix | at least 1 of 5 (20%) |",
+		"- Of the other review stops, 1 have no later review, and 3 have one that doesn't say a finding of theirs was fixed. Reviews with no findings list, not read: 1.")
 	out := w.want(0, "corrections o/app",
 		"### fail-open: 1 findings, 1 items\n\n- #1 F1, fixed: What F1 says of round 1",
-		"### test-gap: 2 findings, 2 items\n\n- #2 F1, deferred:", "- #3 F1, open:",
-		"### other: 3 findings, 2 items\n\n- #1 F2, open:", "- #4 pr1 F1, open:", "- #4 pr2 F1, fixed:",
+		"### test-gap: 2 findings, 2 items\n\n- #2 F1, deferred:", "- #3 F1, the next review doesn't say:",
+		"- #1 F2, the next review doesn't say:", "- #1 F2, open:", "- #4 pr1 F1, open:", "- #4 pr2 F1, fixed:",
 		"Reviews with no findings list, not read: 1.")
 	if strings.Contains(out, "F3") {
 		t.Errorf("a nice-to-have finding is listed:\n%s", out)
@@ -325,6 +324,72 @@ func TestBadRecords(t *testing.T) {
 			w.want(1, "dora o/app", x.want, "| Deployment frequency | 2, ")
 		})
 	}
+}
+
+// The factory's reviews use an id again for a new finding (#12 review 1, F1).
+func TestIDsUsedAgain(t *testing.T) {
+	w := newWorld(t)
+	w.item("app", 1, done, "execute 10:00 11:00")
+	day := "2026-03-20"
+	w.review("review-1.md", 1, 1, day, "F1 important fail-open open")
+	w.review("review-2.md", 1, 2, day, "F1 important test-gap open")
+	w.review("review.md", 1, 3, day, "F1 important test-gap fixed")
+	w.want(0, "dora o/app", "| at least 1 of 2 (50%) |", "0 have no later review, and 1 have one that doesn't say")
+	w.want(0, "corrections o/app", "### fail-open: 1 findings, 1 items\n\n- #1 F1, the next review doesn't say: What F1 says of round 1",
+		"### test-gap: 1 findings, 1 items\n\n- #1 F1, fixed: What F1 says of round 2")
+}
+
+// The last review kept twice, one copy edited since, is one review; a review
+// under a name that isn't one is counted as not read (F5, F10).
+func TestReviewFiles(t *testing.T) {
+	w := newWorld(t)
+	w.item("app", 1, done, "execute 10:00 11:00")
+	w.review("review-1.md", 1, 1, "2026-03-20", "F1 important other open")
+	w.review("review.md", 1, 1, "2026-03-21", "F1 important other open")
+	w.review("review-attempt-3.md", 1, 3, "2026-03-20", "F1 important other open")
+	w.want(0, "dora o/app", "| not known: no later review says so, over 1 |", "Review files with another name, not read: 1.")
+}
+
+// A change that waited since before the period counts when it is deployed in it,
+// and a rollback of the first deploy on record starts nothing again (F2, F6).
+func TestLeadTimeEdges(t *testing.T) {
+	w := newWorld(t)
+	first := w.git("origin", "rev-parse", "HEAD")
+	old := w.commit("cmd/old", "2026-02-02T00:00:00Z")
+	a := w.commit("cmd/a", "2026-03-10T10:00:00Z")
+	b := w.commit("cmd/b", "2026-03-11T10:00:00Z")
+	never := w.commit("cmd/never", "2026-03-02T00:00:00Z")
+	prs := []string{pr(1, old, "2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z"), pr(2, a, "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z"),
+		pr(3, b, "2026-03-11T09:00:00Z", "2026-03-11T10:00:00Z"), pr(4, never, "2026-03-01T13:00:00Z", "2026-03-02T00:00:00Z")}
+	w.merged(prs...)
+	w.events(deploy(first, "2026-01-05T00:00:00Z", "success"), deploy(a, "2026-03-10T11:00:00Z", "success"))
+	w.want(0, "dora o/dep", "| Lead time for changes | median 18.7 days, 90th percentile 37.5 days, over 2 |",
+		"Lead time is over the 2 changes a deploy of the period took out first. Of the 3 merged in the period, 1 are among them; 0 were")
+	w.events(deploy(a, "2026-03-10T11:00:00Z", "success"), deploy(first, "2026-03-11T00:00:00Z", "success"), deploy(b, "2026-03-20T11:00:00Z", "success"))
+	w.want(0, "dora o/dep", "over 1 |", "Of the 3 merged in the period, 1 are among them; 1 were in the first good deploy on record, so when they went out isn't known; 1 touch")
+}
+
+// What couldn't be read is said under the table too, without its name, and a
+// rate is never 0% because nobody said (F3, F7, F9).
+func TestSaidUnderTheTable(t *testing.T) {
+	w := newWorld(t)
+	w.merged(pr(8, strings.Repeat("a", 40), "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z"), pr(7, strings.Repeat("b", 40), "2026-02-01T09:00:00Z", "2026-02-01T10:00:00Z"),
+		pr(9, strings.Repeat("c", 40), "2026-03-11T09:00:00Z", "2026-03-11T10:00:00Z"))
+	w.item("app", 1, done+"repairs: o/app#99\n", "execute 10:00 11:00")
+	w.item("app", 2, done+"repairs: o/app#7\npr: https://github.com/o/app/pull/8\n", "execute 10:00 11:00")
+	w.write("app/work/3/manifest.md", "x\n")
+	_, out, _ := w.run("dora", "o/app")
+	for _, h := range []string{"| Change failure rate | not known: no item says that it repairs one of these |", "- **Records that can't be read, so left out: 2.**"} {
+		if !strings.Contains(out, h) {
+			t.Errorf("no %q in\n%s", h, out)
+		}
+	}
+	// A repair that was dropped holds nothing open.
+	w = newWorld(t)
+	w.merged(pr(8, strings.Repeat("a", 40), "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z"), pr(9, strings.Repeat("c", 40), "2026-03-11T09:00:00Z", "2026-03-11T10:00:00Z"))
+	w.item("app", 1, "stage: done\nclosed_as: wont-do\nrepairs: o/app#8\n", "execute 10:00 11:00")
+	w.item("app", 2, done+"repairs: o/app#8\npr: https://github.com/o/app/pull/9\n", "execute 10:00 11:00")
+	w.want(0, "dora o/app", "| at least 1 of 2 (50%) |", "| Time to restore | median 24 h 00 min, 90th percentile 24 h 00 min, over 1 |")
 }
 
 func (w *world) move(from, to string) {
