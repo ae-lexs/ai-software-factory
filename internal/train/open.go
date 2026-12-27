@@ -36,7 +36,7 @@ func (k *desk) lock() (release func(), err error) {
 	return func() { _ = f.Close() }, nil
 }
 
-func (k *desk) label() string {
+func (k *desk) jobLabel() string {
 	return "com.github.ae-lexs.ai-software-factory.train." + strings.ReplaceAll(filepath.Base(k.dir), "__", ".")
 }
 
@@ -67,15 +67,20 @@ func (k *desk) atCommit(ctx context.Context, commit string) error {
 // commit.
 func (k *desk) mine(ctx context.Context, w *Window) error {
 	if w.Settings != k.hash {
-		return fmt.Errorf("%w: the settings are not the ones the window was opened with, so this may be another project; put %s back as it was", ErrRefused, k.file)
+		return k.otherSettings()
 	}
+	k.label = tag(w.ID)
 	return k.atCommit(ctx, w.Commit)
 }
 
-// job is the teardown job. It runs copies kept in the environment's own
+func (k *desk) otherSettings() error {
+	return fmt.Errorf("%w: the settings are not the ones the window was opened with, so this may be another project; put %s back as it was", ErrRefused, k.file)
+}
+
+// job is the teardown job of the window w, and of no other. It runs copies kept in the environment's own
 // folder, so a pull that makes bin/factory stale, or a changed config, can't
 // disarm it (#267).
-func (k *desk) job() (Job, error) {
+func (k *desk) job(w *Window) (Job, error) {
 	bin := filepath.Join(k.dir, "bin", "factory")
 	cfg := filepath.Join(k.dir, "config")
 	for to, from := range map[string]string{
@@ -103,8 +108,8 @@ func (k *desk) job() (Job, error) {
 		}
 	}
 	return Job{
-		Label: k.label(),
-		Argv:  []string{bin, "train", "tick", k.repo.Name},
+		Label: k.jobLabel(),
+		Argv:  []string{bin, "train", "tick", k.repo.Name, "--window", w.ID},
 		Env: map[string]string{
 			"HOME": k.o.Env.Getenv("HOME"), "PATH": k.o.Env.Getenv("PATH"), "USER": k.o.Env.Getenv("USER"),
 			"XDG_STATE_HOME": filepath.Dir(filepath.Dir(filepath.Dir(k.dir))),
@@ -138,7 +143,7 @@ func (k *desk) open(ctx context.Context, e Environment, riders []Rider) error {
 	if err = k.atCommit(ctx, commit); err != nil {
 		return err
 	}
-	live, err := k.inventory(ctx, "live", k.d.Commands.Live)
+	live, _, err := k.live(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -165,7 +170,7 @@ func (k *desk) open(ctx context.Context, e Environment, riders []Rider) error {
 		k.line("Opened by `%s` at `%s`, for %s. %d resources expected. Torn down from %s.", owner, commit[:7], items(riders), len(want), w.Deadline)); err != nil {
 		return err
 	}
-	j, err := k.job()
+	j, err := k.job(w)
 	if err == nil {
 		err = k.o.Scheduler.Arm(ctx, j)
 	}
@@ -181,6 +186,7 @@ func (k *desk) open(ctx context.Context, e Environment, riders []Rider) error {
 	if err = k.note(dep); err != nil {
 		return errors.Join(err, k.save(&e, nil, k.line("Closed: the deploy could not be noted; nothing was deployed.")))
 	}
+	k.label = tag(w.ID)
 	_, upErr := k.command(ctx, "up", k.d.Commands.Up, time.Duration(k.d.UpMinutes)*time.Minute)
 	dep.Outcome = "success"
 	switch {
@@ -211,14 +217,15 @@ func (k *desk) line(format string, a ...any) string {
 	return "- " + k.now().Format(stamp) + " " + k.clean.Replace(fmt.Sprintf(format, a...))
 }
 
-// record adds what is live to what the window records, and names it. Only an
-// owner who looked at the names runs it by hand.
+// record adds what is live and carries the window's label to what the window
+// records, and names it. Something live that isn't the window's is never added,
+// however late this runs: it is named in an error (errForeign), after the save.
 func (k *desk) record(ctx context.Context, e *Environment, note string) error {
-	live, err := k.inventory(ctx, "live", k.d.Commands.Live)
+	live, foreign, err := k.live(ctx, e.Window)
 	if err != nil {
 		return err
 	}
-	added := missing(live, e.Window.Resources)
+	added := missing(missing(live, foreign), e.Window.Resources)
 	w := *e.Window
 	w.Resources = slices.Concat(w.Resources, added)
 	slices.Sort(w.Resources)
@@ -226,13 +233,20 @@ func (k *desk) record(ctx context.Context, e *Environment, note string) error {
 	if len(added) > 0 {
 		names = " Added to the record: " + strings.Join(added, ", ") + "."
 	}
+	if len(foreign) > 0 {
+		names += " Live and not this window's, not added: " + strings.Join(foreign, ", ") + "."
+	}
 	k.say("%d live, %d recorded.%s", len(live), len(w.Resources), names)
-	return k.save(e, &w, k.line("%s %d live, %d recorded.%s", note, len(live), len(w.Resources), names))
+	if err = k.save(e, &w, k.line("%s %d live, %d recorded.%s", note, len(live), len(w.Resources), names)); err != nil || len(foreign) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w: %w: these don't carry its label: %s; its teardown refuses while they are there", ErrRefused, errForeign, strings.Join(foreign, ", "))
 }
 
 // teardown is what the job runs at every tick and `close` runs on demand.
 // Before the deadline a tick does nothing. After it, or on demand, it destroys
-// what is live only when every bit of it is in the window's record.
+// what is live only when every bit of it is in the window's record and carries
+// the window's label.
 func (k *desk) teardown(ctx context.Context, e Environment, onDemand bool) error {
 	w := e.Window
 	deadline, err := time.Parse(stamp, w.Deadline)
@@ -252,23 +266,30 @@ func (k *desk) teardown(ctx context.Context, e Environment, onDemand bool) error
 	if err = k.mine(ctx, w); err != nil {
 		return err
 	}
-	live, err := k.inventory(ctx, "live", k.d.Commands.Live)
+	live, foreign, err := k.live(ctx, w)
 	if err != nil {
 		return err
 	}
-	if odd := missing(live, w.Resources); len(odd) > 0 {
-		return fmt.Errorf("%w: nothing was destroyed: the window doesn't record %s (`factory train record` adds them once you know what they are)", ErrRefused, strings.Join(odd, ", "))
+	var odd []string
+	if rs := missing(live, w.Resources); len(rs) > 0 {
+		odd = append(odd, "the window doesn't record "+strings.Join(rs, ", "))
+	}
+	if len(foreign) > 0 {
+		odd = append(odd, "these don't carry its label: "+strings.Join(foreign, ", "))
+	}
+	if len(odd) > 0 {
+		return fmt.Errorf("%w: nothing was destroyed: %s (`factory train record` adds what carries the label; move the rest out, or tear down by hand)", ErrRefused, strings.Join(odd, "; "))
 	}
 	if len(live) > 0 {
-		k.say("%d live, all recorded; tearing down", len(live))
-		if err = k.save(&e, w, k.line("Teardown begins (%s): %d live, all in the record.", why(onDemand), len(live))); err != nil {
+		k.say("%d live, all recorded and labelled; tearing down", len(live))
+		if err = k.save(&e, w, k.line("Teardown begins (%s): %d live, all in the record and with its label.", why(onDemand), len(live))); err != nil {
 			return err
 		}
 		if _, err = k.command(ctx, "down", k.d.Commands.Down, time.Duration(k.d.DownMinutes)*time.Minute); err != nil {
 			return errors.Join(err, k.save(&e, w, k.line("Teardown failed; it is tried again at the next tick.")))
 		}
 		// Its exit code isn't proof.
-		if live, err = k.inventory(ctx, "live", k.d.Commands.Live); err != nil {
+		if live, _, err = k.live(ctx, w); err != nil {
 			return fmt.Errorf("the window stays open: %w", err)
 		}
 	}
@@ -287,7 +308,7 @@ func (k *desk) teardown(ctx context.Context, e Environment, onDemand bool) error
 		return err
 	}
 	_ = os.Remove(k.lastWindow())
-	return k.o.Scheduler.Disarm(ctx, k.label())
+	return k.o.Scheduler.Disarm(ctx, k.jobLabel())
 }
 
 func why(onDemand bool) string {
@@ -301,6 +322,9 @@ func why(onDemand bool) string {
 func (k *desk) status(ctx context.Context, stdout io.Writer) error {
 	e, err := k.read()
 	if err != nil {
+		return err
+	}
+	if _, err = k.current(e, ""); err != nil {
 		return err
 	}
 	w := e.Window
@@ -326,7 +350,7 @@ func (k *desk) status(ctx context.Context, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "torn down from %s, in %s\n", w.Deadline, left)
 		}
 	}
-	if !k.o.Scheduler.Armed(ctx, k.label()) || !k.jobFiles() {
+	if !k.o.Scheduler.Armed(ctx, k.jobLabel()) || !k.jobFiles() {
 		return fmt.Errorf("%w: the window is open and its teardown is NOT armed, or its files are gone: close it", ErrRefused)
 	}
 	return nil

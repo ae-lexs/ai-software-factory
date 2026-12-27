@@ -405,7 +405,7 @@ func TestTickDestroysOnlyWhatIsRecorded(t *testing.T) {
 		"recorded, with no label":    {func(c *cloud) { c.labels["tf/a"] = "-" }, "live", "don't carry its label: tf/a"},
 		"another window's label":     {func(c *cloud) { c.labels["tf/a"] = "20260201t100000z" }, "live", "don't carry its label: tf/a"},
 		"neither, and both named":    {func(c *cloud) { c.stray("x/db"); c.labels["tf/a"] = "-" }, "live", "doesn't record x/db; these don't carry its label: tf/a, x/db"},
-		"a list with no labels":      {func(c *cloud) { c.bare = true }, "live", "says no window for tf/a"},
+		"a list with no labels":      {func(c *cloud) { c.bare = true }, "live", "the list says no window for"},
 		"another project's resource": {func(c *cloud) { c.projects = []string{"PROJECT_ID", "other:prod"} }, "live", "other:prod"},
 		"live can't be read":         {func(c *cloud) { c.fail["live"] = true }, "live", "can't read what is live"},
 		"other settings":             {func(c *cloud) { c.settings("PROJECT_ID=some-other-project\n") }, "", "may be another project"},
@@ -926,11 +926,24 @@ func TestTheTimerActsOnlyOnItsOwnWindow(t *testing.T) {
 		c, _, _ := second(t)
 		refused(t, c, "armed for 2026-03-01T10:00:00Z", "tick", "o/app", "--window", "2026-03-01T10:00:00Z")
 	})
-	t.Run("this window with another deadline", func(t *testing.T) {
+	t.Run("this window, one field changed", func(t *testing.T) {
+		c, path, _ := second(t)
+		e, m := c.manifest()
+		for _, x := range [][2]string{
+			{`deadline: "2026-03-01T17:00:00Z"`, `deadline: "2026-03-01T14:01:00Z"`},
+			{`started: "2026-03-01T14:00:00Z"`, `started: "2026-03-01T10:00:00Z"`},
+			{`commit: "` + e.Window.Commit, `commit: "` + strings.Repeat("0", 40)},
+			{`settings: "` + e.Window.Settings, `settings: "0000000000000000`},
+		} {
+			write(t, path, strings.Replace(m, x[0], x[1], 1))
+			refused(t, c, "isn't the open one", c.job.Argv[2:]...)
+		}
+	})
+	t.Run("no window, and the open one is another", func(t *testing.T) {
 		c, path, _ := second(t)
 		_, m := c.manifest()
-		write(t, path, strings.Replace(m, `deadline: "2026-03-01T17:00:00Z"`, `deadline: "2026-03-01T14:01:00Z"`, 1))
-		refused(t, c, "window.yaml", c.job.Argv[2:]...)
+		write(t, path, m[:strings.Index(m, "window:")]+"window: null\n"+m[strings.Index(m, "next_window:"):])
+		refused(t, c, "the open window is 2026-03-01T14:00:00Z", "tick", "o/app", "--window", "2026-03-01T10:00:00Z")
 	})
 	t.Run("no window, and other settings", func(t *testing.T) {
 		c := newCloud(t)
@@ -948,7 +961,7 @@ func TestTheTimerActsOnlyOnItsOwnWindow(t *testing.T) {
 		p := filepath.Join(c.base(), "state/ai-software-factory/train/o__app.dev/window.yaml")
 		for _, body := range []string{"", "window: null\n", "window: [\n"} {
 			write(t, p, body)
-			refused(t, c, "window.yaml", c.job.Argv[2:]...)
+			refused(t, c, "the copy of the open window, can't be read", c.job.Argv[2:]...)
 		}
 		if err := os.Remove(p); err != nil {
 			t.Fatal(err)
@@ -965,6 +978,9 @@ func TestCloseClearsACopyWithNothingLive(t *testing.T) {
 	c.opens()
 	write(t, e.Path, before)
 	c.expect(3, "live remaining", "these are there")(c.train("close", "o/app"))
+	if !slices.Contains(c.env, "DEPLOY_WINDOW=20260301t100000z") {
+		t.Errorf("the lists ran with %q", c.env)
+	}
 	c.live = nil
 	c.expect(0, "live remaining disarm")(c.train("close", "o/app"))
 	c.expect(3, "", "no window is open")(c.train("close", "o/app"))

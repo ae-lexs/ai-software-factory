@@ -26,6 +26,7 @@ Usage: scripts/train.sh pending OWNER/REPO
        scripts/train.sh open OWNER/REPO --rider N=DATA [--rider N=DATA ...]
        scripts/train.sh status | record | close OWNER/REPO
        scripts/train.sh join OWNER/REPO N=DATA
+       (the timer: tick OWNER/REPO --window ID)
 
 pending   what is merged and not deployed. It deploys nothing and changes no
           record; it fetches origin's main in the repo's clone. It prints:
@@ -42,20 +43,23 @@ open      opens a window and deploys origin/main's tip. THIS COSTS MONEY. N is
           what the deploy is expected to create, arms the teardown, deploys,
           and records what is live and one deploy event. A deploy past
           up_minutes is stopped. After a failed one the window stays open and
-          its teardown armed.
+          its teardown armed. The deploy gets the window's label in
+          DEPLOY_WINDOW and puts it on all it creates.
 status    who is using the environment, at which commit, and the time left.
           Exit 3 when a window is open and its teardown is not armed, or it is
-          past its limit and still there, with the last refusal.
+          past its limit and still there, with the last refusal, or the
+          manifest doesn't show the window that is open.
 join      adds a rider to the open window.
-record    adds what is live now to the window's record, and names it. The
-          teardown destroys only what is recorded: look at the names first.
+record    adds what is live and carries the window's label to its record, and
+          names it. Anything else live is named, not added, and is exit 3.
 close     tears down now, with the same checks as the timer.
 tick      what the timer runs, every 5 minutes, and at the next wake when the
-          Mac was asleep. Before the deadline, limit_minutes after the start, it
-          does nothing. After it, it lists what is live and destroys it only
-          when all of it is in the window's record and in the same project;
-          anything else is named, nothing is destroyed, and it tries again at
-          the next tick. The window closes once the teardown passed, nothing is
+          Mac was asleep. It is armed with one window's id and stops when that
+          isn't the open window. Before the deadline, limit_minutes after the
+          start, it does nothing. After it, it lists what is live and destroys
+          it only when all of it is in the window's record, carries the window's
+          label and is in the same project; anything else is named, nothing is
+          destroyed, and it tries again at the next tick. The window closes once the teardown passed, nothing is
           live and nothing billable is left. Then the timer removes itself. A
           command left running by a session that died is stopped first, and
           a deploy cut that way is recorded. A failed tick shows a notification.
@@ -124,7 +128,7 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 
 // Run runs one subcommand and returns its exit code.
 func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) int {
-	riders, ok := parse(args)
+	riders, armed, ok := parse(args)
 	if !ok {
 		fmt.Fprintln(stderr, "train: usage: scripts/train.sh pending|status|record|close OWNER/REPO, open OWNER/REPO --rider N=DATA ..., join OWNER/REPO N=DATA (--help)")
 		return config.Usage
@@ -138,7 +142,7 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 		if args[0] == "pending" {
 			return pending(ctx, repo, d, stdout, stderr)
 		}
-		err = window(ctx, args[0], repo, d, riders, o, stdout)
+		err = window(ctx, args[0], armed, repo, d, riders, o, stdout)
 	}
 	if err == nil {
 		return config.OK
@@ -153,14 +157,24 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 
 var riderRE = regexp.MustCompile(`^([1-9][0-9]{0,8})=(.*[^ ].*)$`)
 
-// parse checks the words, and reads the riders of open and join.
-func parse(args []string) ([]Rider, bool) {
+// parse checks the words, and reads the riders of open and join, and the window
+// that tick was armed for.
+func parse(args []string) (riders []Rider, armed string, ok bool) {
+	if len(args) == 4 && args[0] == "tick" && args[2] == "--window" {
+		_, err := time.Parse(stamp, args[3])
+		return nil, args[3], err == nil
+	}
+	riders, ok = parseRiders(args)
+	return riders, "", ok
+}
+
+func parseRiders(args []string) ([]Rider, bool) {
 	if len(args) < 2 {
 		return nil, false
 	}
 	var words []string
 	switch rest := args[2:]; args[0] {
-	case "pending", "status", "record", "close", "tick":
+	case "pending", "status", "record", "close":
 		return nil, len(rest) == 0
 	case "join":
 		if len(rest) != 1 {
@@ -197,7 +211,7 @@ func parse(args []string) ([]Rider, bool) {
 
 // window runs a command on the environment, one at a time. No error leaves here
 // with a setting's value in it.
-func window(ctx context.Context, name string, repo config.Repo, d Declared, riders []Rider, o Opts, stdout io.Writer) error {
+func window(ctx context.Context, name, armed string, repo config.Repo, d Declared, riders []Rider, o Opts, stdout io.Writer) error {
 	k, err := newDesk(repo, d, o, stdout)
 	if err != nil {
 		return err
@@ -213,17 +227,24 @@ func window(ctx context.Context, name string, repo config.Repo, d Declared, ride
 		return err
 	}
 	defer release()
-	err = k.mask(k.locked(ctx, name, riders))
+	err = k.mask(k.locked(ctx, name, armed, riders))
 	if name == "tick" {
 		err = errors.Join(err, k.remember(err))
 	}
 	return err
 }
 
-// locked runs one command that changes something, the lock held.
-func (k *desk) locked(ctx context.Context, name string, riders []Rider) error {
+// locked runs one command that changes something, the lock held. armed is the
+// window the timer was armed for, and empty for a command by hand.
+func (k *desk) locked(ctx context.Context, name, armed string, riders []Rider) error {
 	e, err := k.read()
 	if err != nil {
+		return err
+	}
+	// Before anything else: what follows writes to this window, or destroys it.
+	// With none in the manifest and a copy kept, tick and close go to idle.
+	kept, err := k.current(e, armed)
+	if err != nil && (kept == nil || e.Window != nil || name != "tick" && name != "close") {
 		return err
 	}
 	if name == "record" || name == "close" {
@@ -241,8 +262,8 @@ func (k *desk) locked(ctx context.Context, name string, riders []Rider) error {
 	switch {
 	case name == "open":
 		return k.open(ctx, e, riders)
-	case e.Window == nil && name == "tick":
-		return k.idle(ctx)
+	case e.Window == nil && (name == "tick" || kept != nil):
+		return k.idle(ctx, kept)
 	case e.Window == nil:
 		return fmt.Errorf("%w: no window is open", ErrRefused)
 	case name == "record":

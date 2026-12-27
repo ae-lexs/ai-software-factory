@@ -79,6 +79,13 @@ type desk struct {
 	hash  string   // the settings file's, so a changed project is noticed
 	file  string   // the settings file
 	clean *strings.Replacer
+	label string // the open window's, for the repo's commands
+}
+
+// tag is a window's label, as every resource of it carries it: its id, in the
+// characters that both Google Cloud and Kubernetes take.
+func tag(id string) string {
+	return strings.ToLower(strings.NewReplacer("-", "", ":", "").Replace(id))
 }
 
 func newDesk(repo config.Repo, d Declared, o Opts, out io.Writer) (*desk, error) {
@@ -161,7 +168,11 @@ func (k *desk) env() []string {
 			out = append(out, n+"="+v)
 		}
 	}
-	return append(append(out, "LANG=en_US.UTF-8"), k.vars...)
+	out = append(append(out, "LANG=en_US.UTF-8"), k.vars...)
+	if k.label != "" {
+		out = append(out, "DEPLOY_WINDOW="+k.label)
+	}
+	return out
 }
 
 func (k *desk) now() time.Time { return k.o.Now().UTC() }
@@ -209,6 +220,7 @@ func (t *tail) String() string {
 // inventory runs one of the three commands that list resources: "project" lines
 // and "resource" lines. Each must name the project, so that an empty list is an
 // answer and not a failure. A resource of another project is an error, by name.
+// The live list also says which window each resource belongs to (live).
 func (k *desk) inventory(ctx context.Context, name string, argv []string) ([]string, error) {
 	out, err := k.command(ctx, name, argv, readLimit)
 	if err != nil {
@@ -237,6 +249,26 @@ func (k *desk) inventory(ctx context.Context, name string, argv []string) ([]str
 	}
 	slices.Sort(rs)
 	return slices.Compact(rs), nil
+}
+
+// live is what is live now, and which of it w didn't make: it carries another
+// window's label, or none. A list that doesn't say is an error.
+func (k *desk) live(ctx context.Context, w *Window) (all, foreign []string, err error) {
+	rows, err := k.inventory(ctx, "live", k.d.Commands.Live)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, r := range rows {
+		id, label, _ := strings.Cut(r, "\t")
+		if id == "" || label == "" || strings.Contains(label, "\t") {
+			return nil, nil, fmt.Errorf("%w: can't read what is live: the list says no window for %s (none is \"-\")", ErrRefused, id)
+		}
+		all = append(all, id)
+		if w != nil && label != tag(w.ID) {
+			foreign = append(foreign, id)
+		}
+	}
+	return slices.Compact(all), slices.Compact(foreign), nil
 }
 
 func missing(from, in []string) []string {

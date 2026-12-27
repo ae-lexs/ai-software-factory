@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/ae-lexs/ai-software-factory/internal/yamlio"
 )
 
 // What a later command does about a process that died, a manifest that was put
@@ -42,10 +44,56 @@ func (k *desk) finish(ctx context.Context, e *Environment, d deploying) error {
 	if err := k.event(*e, e.Window, d.Began, d.Outcome); err != nil {
 		return err
 	}
-	if err := k.record(ctx, e, fmt.Sprintf("Deploy: %s, %s to %s.", d.Outcome, d.Began.Format(stamp), k.now().Format(stamp))); err != nil {
+	err := k.record(ctx, e, fmt.Sprintf("Deploy: %s, %s to %s.", d.Outcome, d.Began.Format(stamp), k.now().Format(stamp)))
+	if err != nil && !errors.Is(err, errForeign) {
 		return fmt.Errorf("only the expected resources are recorded; the next tick tries again: %w", err)
 	}
-	return os.Remove(k.notePath())
+	return errors.Join(err, os.Remove(k.notePath()))
+}
+
+var (
+	// errForeign is something live that the window didn't make.
+	errForeign  = errors.New("not this window's")
+	errNoWindow = errors.New("it holds no window")
+)
+
+// current refuses a manifest that doesn't show the window that is open, which is
+// the one in this environment's own copy, and a timer armed for another one. An
+// earlier text of the manifest names the same resources and an earlier deadline.
+// The copy comes back with the refusal, unless the refusal is about the copy.
+func (k *desk) current(e Environment, armed string) (*Window, error) {
+	p := k.lastWindow()
+	var f struct {
+		Window *Window `yaml:"window"`
+	}
+	b, err := os.ReadFile(p)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	if err == nil {
+		if err = yamlio.Decode(b, &f); err == nil && f.Window == nil {
+			err = errNoWindow
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s, the copy of the open window, can't be read: %w", ErrRefused, p, err)
+		}
+	}
+	w, open := e.Window, f.Window
+	switch {
+	case armed != "" && w != nil && w.ID != armed:
+		return open, fmt.Errorf("%w: this timer is armed for %s and the manifest shows %s, so it did nothing; the open window is in %s", ErrRefused, armed, w.ID, p)
+	case armed != "" && open != nil && open.ID != armed:
+		return nil, fmt.Errorf("%w: this timer is armed for %s and the open window is %s, so it did nothing; see %s", ErrRefused, armed, open.ID, p)
+	case w == nil && open == nil:
+		return nil, nil //nolint:nilnil // no window is open, and nothing says otherwise
+	case w == nil:
+		return open, fmt.Errorf("%w: the manifest shows no window and %s is open: put it back from %s, or run `factory train close` when nothing is live", ErrRefused, open.ID, p)
+	case open == nil:
+		return nil, fmt.Errorf("%w: the manifest shows the window %s and there is no copy of it, %s: an older text of the manifest looks like this", ErrRefused, w.ID, p)
+	case w.ID != open.ID || w.Commit != open.Commit || w.Started != open.Started || w.Deadline != open.Deadline || w.Settings != open.Settings:
+		return open, fmt.Errorf("%w: the manifest's window %s isn't the open one, %s: put it back from %s", ErrRefused, w.ID, open.ID, p)
+	}
+	return open, nil
 }
 
 // settle stops a command that a dead process left running, before anything
@@ -91,9 +139,16 @@ func (k *desk) settle(ctx context.Context, e *Environment) error {
 	return nil
 }
 
-// idle is a tick with no window on record. A manifest put back to an older text
-// looks the same as a closed window, so the job goes only when nothing is there.
-func (k *desk) idle(ctx context.Context) error {
+// idle is a tick, or a close, with no window in the manifest. A manifest put back
+// to an older text looks the same as a closed window, so the job goes only when
+// nothing is there, in the project of kept, the window's own copy.
+func (k *desk) idle(ctx context.Context, kept *Window) error {
+	if kept != nil {
+		if kept.Settings != k.hash {
+			return k.otherSettings()
+		}
+		k.label = tag(kept.ID)
+	}
 	commit, err := git(ctx, k.checkout(), "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {
 		if commit, err = git(ctx, k.repo.Clone, "rev-parse", "--verify", mainRef+"^{commit}"); err != nil {
@@ -103,7 +158,7 @@ func (k *desk) idle(ctx context.Context) error {
 	if err = k.atCommit(ctx, strings.TrimSpace(commit)); err != nil {
 		return err
 	}
-	live, err := k.inventory(ctx, "live", k.d.Commands.Live)
+	live, _, err := k.live(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -115,7 +170,10 @@ func (k *desk) idle(ctx context.Context) error {
 		return fmt.Errorf("%w: the manifest shows no window and these are there, so the timer stays: %s; put the window back from %s, or tear down by hand", ErrRefused, strings.Join(there, ", "), k.lastWindow())
 	}
 	_ = os.Remove(k.notePath())
-	return k.o.Scheduler.Disarm(ctx, k.label())
+	if err := os.Remove(k.lastWindow()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w: %w", ErrRecords, err)
+	}
+	return k.o.Scheduler.Disarm(ctx, k.jobLabel())
 }
 
 // both is the names in either list, once each.
