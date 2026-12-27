@@ -192,11 +192,5 @@ func held(b []byte, end time.Time) ([]span, error) {
 		out = append(out, span{since, end})
 	}
 	// What came after the close is bookkeeping.
-	out = slices.DeleteFunc(out, func(s span) bool { return !s.from.Before(end) })
-	for i := range out {
-		if out[i].to.After(end) {
-			out[i].to = end
-		}
-	}
-	return out, nil
+	return slices.DeleteFunc(out, func(s span) bool { return !s.from.Before(end) }), nil
 }

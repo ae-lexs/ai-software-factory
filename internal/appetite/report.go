@@ -33,9 +33,9 @@ func comment(w io.Writer, it Item) {
 	default:
 		fmt.Fprintf(w, "**Appetite:** %s (%.0f h).", s.name, s.time.Hours())
 	}
-	so := ""
+	so, until := "", "the close"
 	if it.ClosedAs == "" {
-		so = " so far"
+		so, until = " so far", "now"
 	}
 	if it.Claims == 0 {
 		fmt.Fprintf(w, " **Actual:** not known, no session's claim is on record.\n")
@@ -44,9 +44,10 @@ func comment(w io.Writer, it Item) {
 	fmt.Fprintf(w, " **Actual%s:** %s", so, short(it.Actual))
 	if sized {
 		fmt.Fprintf(w, ", %.0f%% of it", 100*it.Actual.Hours()/s.time.Hours())
+		// An open item's time still grows: only "more" is certain.
 		if f := fits(it.Actual); f == "more" {
 			fmt.Fprint(w, "; more than any appetite")
-		} else if f != s.name {
+		} else if f != s.name && it.ClosedAs != "" {
 			fmt.Fprintf(w, "; it fits in %s", f)
 		}
 	}
@@ -56,7 +57,7 @@ func comment(w io.Writer, it Item) {
 			fmt.Fprintf(w, "| %s | %s |\n", st, short(d))
 		}
 	}
-	fmt.Fprintf(w, "\nActual is the time a session held the item, waits for checks and reviews inside a claim included. From the first claim to the close: %s. Sent back to an earlier stage: %s.\n", short(it.Elapsed), times(it.Reopened))
+	fmt.Fprintf(w, "\nActual is the time a session held the item, waits for checks and reviews inside a claim included. From the first claim to %s: %s. Sent back to an earlier stage: %s.\n", until, short(it.Elapsed), times(it.Reopened))
 }
 
 func times(n int) string {

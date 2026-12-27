@@ -111,12 +111,13 @@ func TestItemByStage(t *testing.T) {
 
 func TestItemShapes(t *testing.T) {
 	for name, x := range map[string]struct{ body, want string }{
-		"still open":              {text(7, "stage: execute\nappetite: 1 day\n", visit("execute", "20:00", "null"), claim("22:00")), "**Actual so far:** 2 h 00 min, 25% of it; it fits in half day."},
-		"no appetite":             {text(7, closed, visit("execute", "10:00", "11:00"), claim("10:00")), "**Appetite:** none was set. **Actual:** 1 h 00 min."},
-		"no claim":                {text(7, closed+"appetite: 1 day\n", visit("execute", "10:00", "11:00"), ""), "**Actual:** not known, no session's claim is on record."},
-		"over":                    {ok(7, "half day", 17*60), "17 h 00 min, 425% of it; more than any appetite."},
-		"exactly its size":        {ok(7, "half day", 240), "4 h 00 min, 100% of it."},
-		"claimed after it closed": {text(7, closed+"appetite: 1 day\n", visit("execute", "10:00", "11:00"), claim("10:00")+release("11:00")+claim("12:00")+release("12:10")), "**Actual:** 1 h 00 min,"},
+		"still open":                   {text(7, "stage: execute\nappetite: 1 day\n", visit("execute", "20:00", "null"), claim("22:00")), "**Actual so far:** 2 h 00 min, 25% of it.\n"},
+		"no appetite":                  {text(7, closed, visit("execute", "10:00", "11:00"), claim("10:00")), "**Appetite:** none was set. **Actual:** 1 h 00 min."},
+		"no claim":                     {text(7, closed+"appetite: 1 day\n", visit("execute", "10:00", "11:00"), ""), "**Actual:** not known, no session's claim is on record."},
+		"over":                         {ok(7, "half day", 17*60), "17 h 00 min, 425% of it; more than any appetite."},
+		"exactly its size":             {ok(7, "half day", 240), "4 h 00 min, 100% of it."},
+		"claimed only after it closed": {text(7, closed+"appetite: 1 day\n", visit("execute", "10:00", "11:00"), claim("12:00")+release("12:10")), "**Actual:** not known"},
+		"claimed after it closed":      {text(7, closed+"appetite: 1 day\n", visit("execute", "10:00", "11:00"), claim("10:00")+release("11:00")+claim("12:00")+release("12:10")), "**Actual:** 1 h 00 min,"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			newWorld(t, map[string]string{"7": x.body}).want(0, []string{"item", "o/app#7"}, x.want)
