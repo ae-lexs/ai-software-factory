@@ -111,11 +111,18 @@ func (k *desk) idle(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if there := slices.Concat(live, left); len(there) > 0 {
+	if there := both(live, left); len(there) > 0 {
 		return fmt.Errorf("%w: the manifest shows no window and these are there, so the timer stays: %s; put the window back from %s, or tear down by hand", ErrRefused, strings.Join(there, ", "), k.lastWindow())
 	}
 	_ = os.Remove(k.notePath())
 	return k.o.Scheduler.Disarm(ctx, k.label())
+}
+
+// both is the names in either list, once each.
+func both(a, b []string) []string {
+	out := slices.Concat(a, b)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func (k *desk) refusalPath() string { return filepath.Join(k.dir, "refusal") }

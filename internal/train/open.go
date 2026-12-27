@@ -276,7 +276,7 @@ func (k *desk) teardown(ctx context.Context, e Environment, onDemand bool) error
 	if err != nil {
 		return fmt.Errorf("the window stays open: %w", err)
 	}
-	if still := slices.Concat(live, left); len(still) > 0 {
+	if still := both(live, left); len(still) > 0 {
 		return fmt.Errorf("the window stays open: still there after the teardown: %s", strings.Join(still, ", "))
 	}
 	end := k.now()

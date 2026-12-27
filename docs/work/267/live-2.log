@@ -1,0 +1,55 @@
+# Live, #267, attempt 2: the real launchd timer, stand-in commands (a list in a file), a 2-minute limit, on macOS
+
+Built from 4d8e95b. The change after it only stops a refusal from naming a resource twice.
+Between 23:30 and 23:49 the Mac slept (its power log shows it go back to sleep at 23:49:42Z, the second of the first tick after).
+Not shown: that the notification appeared on the screen. It was sent with no error, or the job's log would say so.
+
+## 1. open is killed outright (SIGKILL) while its deploy hangs
+2026-12-26T23:25:42Z  window 2026-12-26T23:25:42Z: dev at b08965a, torn down from 2026-12-26T23:27:42Z; about US$0.02 if it runs to its limit
+2026-12-26T23:25:42Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fix.dev)
+2026-12-26T23:25:54Z open killed; still running: 1 process(es); live: tf/a k8s/made-by-a-controller 
+(shell) Killed: 9               "$B" train open o/fix --rider 1=none
+2026-12-26T23:30:05Z no window on record; live: 0
+2026-12-26T23:30:05Z deploy processes left: 0; jobs: 0
+
+## 2. the manifest is put back to its older text while a window is open
+2026-12-26T23:30:05Z  window 2026-12-26T23:30:05Z: dev at b08965a, torn down from 2026-12-26T23:32:05Z; about US$0.02 if it runs to its limit
+2026-12-26T23:30:05Z  teardown armed (com.github.ae-lexs.ai-software-factory.train.o.fix.dev)
+2026-12-26T23:30:05Z  deploy: success
+2026-12-26T23:30:05Z  3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+2026-12-26T23:49:43Z the tick refused; live: tf/a k8s/made-by-a-controller tf/b ; jobs: 1
+  2026-12-26T23:49:42Z refused: the manifest shows no window and these are there, so the timer stays: k8s/made-by-a-controller, tf/a, tf/b, k8s/made-by-a-controller, tf/a, tf/b; put the window back from (state folder)/ai-software-factory/train/o__fix.dev/window.yaml, or tear down by hand
+2026-12-26T23:49:43Z the window is put back
+2026-12-26T23:54:52Z no window on record; live: 0
+2026-12-26T23:54:56Z jobs: 0
+
+## The job's log
+
+2026-12-26T23:30:00Z  a command was still running and its session was gone: stopped
+2026-12-26T23:30:00Z  2 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+2026-12-26T23:30:00Z  The session that opened the dev window of o/fix ended before its deploy was recorded. It is recorded now, as stopped, and torn down from 2026-12-26T23:27:42Z.
+2026-12-26T23:30:00Z  teardown of window 2026-12-26T23:25:42Z
+2026-12-26T23:30:01Z  2 live, all recorded; tearing down
+2026-12-26T23:30:01Z  window 2026-12-26T23:25:42Z closed: open 4m19s, about US$0.04
+train: refused: the manifest shows no window and these are there, so the timer stays: k8s/made-by-a-controller, tf/a, tf/b, k8s/made-by-a-controller, tf/a, tf/b; put the window back from (state folder)/ai-software-factory/train/o__fix.dev/window.yaml, or tear down by hand
+2026-12-26T23:54:50Z  teardown of window 2026-12-26T23:30:05Z
+2026-12-26T23:54:50Z  3 live, all recorded; tearing down
+2026-12-26T23:54:50Z  window 2026-12-26T23:30:05Z closed: open 24m46s, about US$0.24
+
+## The records it wrote
+
+## Window 2026-12-26T23:25:42Z
+
+- 2026-12-26T23:25:42Z Opened by `SESSION` at `b08965a`, for #1. 2 resources expected. Torn down from 2026-12-26T23:27:42Z.
+- 2026-12-26T23:30:00Z Deploy: stopped, 2026-12-26T23:25:42Z to 2026-12-26T23:30:00Z. 2 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+- 2026-12-26T23:30:01Z Teardown begins (by the timer): 2 live, all in the record.
+- 2026-12-26T23:30:01Z Closed. Teardown 2026-12-26T23:30:00Z to 2026-12-26T23:30:01Z (by the timer); nothing billable left. Open 4m19s, about US$0.04 at US$0.57 an hour.
+
+## Window 2026-12-26T23:30:05Z
+
+- 2026-12-26T23:30:05Z Opened by `SESSION` at `b08965a`, for #1. 2 resources expected. Torn down from 2026-12-26T23:32:05Z.
+- 2026-12-26T23:30:05Z Deploy: success, 2026-12-26T23:30:05Z to 2026-12-26T23:30:05Z. 3 live, 3 recorded. Added to the record: k8s/made-by-a-controller.
+- 2026-12-26T23:54:50Z Teardown begins (by the timer): 3 live, all in the record.
+- 2026-12-26T23:54:50Z Closed. Teardown 2026-12-26T23:54:50Z to 2026-12-26T23:54:50Z (by the timer); nothing billable left. Open 24m46s, about US$0.24 at US$0.57 an hour.
+2026-12-26T23:25:42Z,o/fix,dev,b08965ac88431966c3ee655b0bcd84f2fc6bf331,d0b5d297e768e5280a6b1014b330e86716d8f2cd,2026-12-26T23:25:42Z,2026-12-26T23:30:00Z,stopped,#1,2026-12-26T23:25:42Z
+2026-12-26T23:30:05Z,o/fix,dev,b08965ac88431966c3ee655b0bcd84f2fc6bf331,d0b5d297e768e5280a6b1014b330e86716d8f2cd,2026-12-26T23:30:05Z,2026-12-26T23:30:05Z,success,#1,2026-12-26T23:30:05Z

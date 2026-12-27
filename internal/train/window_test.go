@@ -615,6 +615,8 @@ func TestNoWindowAndSomethingLive(t *testing.T) {
 	if err != nil || !strings.Contains(during, string(copied)) {
 		t.Errorf("the copy isn't the window: %v\n%s", err, copied)
 	}
+	c.live, c.left = []string{"tf/a"}, "gcp/disk/x tf/a"
+	c.expect(3, "live remaining", "stays: gcp/disk/x, tf/a;")(c.train("tick", "o/app"))
 	c.live, c.left = nil, "gcp/disk/x"
 	c.expect(3, "live remaining", "gcp/disk/x")(c.train("tick", "o/app"))
 	c.left = ""
