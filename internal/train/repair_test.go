@@ -266,7 +266,7 @@ func TestRepairFromTheTimerAlone(t *testing.T) {
 		"the job can't be read":      {func(c *cloud) { c.jobErr = errors.New("cut") }, "the timer's own file"},
 		"the job names no window":    {func(c *cloud) { c.job.Argv = c.job.Argv[:4] }, "the timer's own file"},
 		"the job has no digest":      {func(c *cloud) { delete(c.job.Env, "FACTORY_TRAIN_DIGEST") }, "doesn't say its settings"},
-		"no timer":                   {func(c *cloud) { c.armed = false }, "nothing says which window is open"},
+		"no timer":                   {func(c *cloud) { c.armed = false }, "nothing shows which window made these"},
 		"the manifest can't be read": {func(c *cloud) { write(c.t, c.path(), "no frontmatter\n") }, "take it back from git"},
 	}
 	for name, x := range refuses {
@@ -328,7 +328,7 @@ func TestRepairOfARecordThatIsRight(t *testing.T) {
 func TestRepairPutsTheOpenWindowBack(t *testing.T) {
 	c := newCloud(t)
 	c.opens()
-	first := c.read(c.path())
+	first, firstCopy := c.read(c.path()), c.read(c.state("window.yaml"))
 	c.expect(0, "live down live remaining disarm")(c.train("close", "o/app"))
 	c.at = time.Date(2026, 3, 1, 14, 0, 0, 0, time.UTC)
 	c.opens()
@@ -342,11 +342,19 @@ func TestRepairPutsTheOpenWindowBack(t *testing.T) {
 	write(t, c.path(), first)
 	c.remove(c.state("window.yaml"))
 	c.repairs(0, "window 2026-03-01T14:00:00Z is on record")
+	// The copy is the first window's too: the timer still says the second.
+	second, _ := c.manifest()
+	write(t, c.path(), strings.Replace(c.read(c.path()), "window:", "x:", 1))
+	write(t, c.state("window.yaml"), firstCopy)
+	c.repairs(0, "window 2026-03-01T14:00:00Z is on record", "Its owner and riders are lost")
+	if e, _ := c.manifest(); e.Window == nil || !slices.Equal(e.Window.Resources, second.Window.Resources) {
+		t.Errorf("window %+v", e.Window)
+	}
 	// Two repairs in one second keep both.
 	write(t, c.path(), first)
 	c.repairs(0)
-	if n := len(c.kept("dev.md")); n != 3 {
-		t.Errorf("%d kept manifests, want 3", n)
+	if n := len(c.kept("dev.md")); n != 4 {
+		t.Errorf("%d kept manifests, want 4", n)
 	}
 }
 

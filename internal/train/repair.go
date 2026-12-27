@@ -181,7 +181,7 @@ func (k *desk) which(ctx context.Context, f found) (*Window, error) {
 		if f.envEr != nil {
 			return nil, fmt.Errorf("%w: the manifest can't be read, there is no whole copy of its window and no timer is armed, so nothing says whether a window is open; take the manifest back from git and run this again: %w", ErrRefused, f.envEr)
 		}
-		return nil, k.nothing(ctx, "")
+		return nil, k.nothing(ctx)
 	}
 	w := &Window{Owner: "unknown"}
 	if seen != nil {
@@ -216,28 +216,21 @@ func (k *desk) which(ctx context.Context, f found) (*Window, error) {
 		return nil, err
 	}
 	w.Resources = missing(live, foreign)
-	switch {
-	case len(w.Resources) > 0:
-		k.say("no file shows the window %s: its record is made again from the timer and from what is live with its label. Its owner and riders are lost.", w.ID)
-		return w, nil
-	case len(foreign) > 0:
-		return nil, fmt.Errorf("%w: no file shows the window %s and nothing live carries its label, but these are there: %s; move them out, or tear down by hand, and run this again", ErrRefused, w.ID, strings.Join(foreign, ", "))
+	if len(w.Resources) == 0 {
+		return nil, k.nothing(ctx)
 	}
-	return nil, k.nothing(ctx, w.Settings)
+	k.say("no file shows the window %s: its record is made again from the timer and from what is live with its label. Its owner and riders are lost.", w.ID)
+	return w, nil
 }
 
-// nothing is an error when something is there while no window is known. settings
-// is the digest of the project to look in, when it is known.
-func (k *desk) nothing(ctx context.Context, settings string) error {
-	if settings != "" && settings != k.hash {
-		return k.otherSettings()
-	}
+// nothing is an error when something is there that no known window made.
+func (k *desk) nothing(ctx context.Context) error {
 	there, err := k.there(ctx)
 	if err != nil {
 		return err
 	}
 	if len(there) > 0 {
-		return fmt.Errorf("%w: nothing says which window is open and these are there: %s; tear down by hand and run this again", ErrRefused, strings.Join(there, ", "))
+		return fmt.Errorf("%w: nothing shows which window made these, and they are there: %s; move them out, or tear down by hand, and run this again", ErrRefused, strings.Join(there, ", "))
 	}
 	return nil
 }
