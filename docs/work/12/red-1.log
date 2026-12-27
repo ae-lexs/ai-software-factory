@@ -1,0 +1,48 @@
+$ go test ./internal/metrics (a stub in place of the code)
+--- FAIL: TestDoraByMerge
+--- FAIL: TestDoraByDeploy
+--- FAIL: TestDoraEarlierDeploy
+--- FAIL: TestRework
+--- FAIL: TestGatePrecision
+--- FAIL: TestBadRecords
+    --- FAIL: TestBadRecords/a_review_with_a_bad_finding
+    --- FAIL: TestBadRecords/a_review_with_no_created_day
+    --- FAIL: TestBadRecords/a_manifest_that_isn't_one
+    --- FAIL: TestBadRecords/no_manifest
+    --- FAIL: TestBadRecords/a_review_of_another_item
+    --- FAIL: TestBadRecords/another_item's_manifest
+    --- FAIL: TestBadRecords/repairs_an_issue_elsewhere
+    --- FAIL: TestBadRecords/repairs_what_never_merged
+    --- FAIL: TestBadRecords/repairs_what_came_after
+--- FAIL: TestRefusals
+    --- FAIL: TestRefusals/main_can't_be_fetched
+    --- FAIL: TestRefusals/no_events_file
+    --- FAIL: TestRefusals/a_repo_not_configured
+    --- FAIL: TestRefusals/no_config
+    --- FAIL: TestRefusals/an_error_with_data
+    --- FAIL: TestRefusals/a_page_that_repeats
+    --- FAIL: TestRefusals/no_merge_commit
+    --- FAIL: TestRefusals/a_bad_event
+    --- FAIL: TestRefusals/no_repository
+    --- FAIL: TestRefusals/no_page_info
+    --- FAIL: TestRefusals/the_second_page_fails
+    --- FAIL: TestRefusals/no_first_commit
+    --- FAIL: TestRefusals/a_deploy_git_can't_see
+    --- FAIL: TestRefusals/no_work_root
+    --- FAIL: TestRefusals/bad_declared_deploys
+    --- FAIL: TestRefusals/no_environment
+    --- FAIL: TestRefusals/gh_fails
+    --- FAIL: TestRefusals/not_JSON
+--- FAIL: TestEveryRepoOnItsOwn
+--- FAIL: TestUsage
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/metrics	0.720s
+FAIL
+
+$ scripts/tests/metrics.test.sh
+cp: scripts/metrics.sh: No such file or directory
+exit 2
+
+$ scripts/tests/artifact-check.test.sh
+FAIL manifest: repairs: o/app#7 is valid: 0 (#12) (want=0 got=1)
+artifact-check: 179 passed, 1 failed

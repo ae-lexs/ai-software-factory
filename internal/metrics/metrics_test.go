@@ -1,0 +1,381 @@
+package metrics
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+type mapEnv map[string]string
+
+func (m mapEnv) Getenv(k string) string { return m[k] }
+
+var now = time.Date(2026, 3, 29, 12, 0, 0, 0, time.UTC)
+
+// world is a factory clone, a repo with a clone, and its records. o/app is
+// merged to main; o/dep has a deploy train. Both have the same work root rules.
+type world struct {
+	t     *testing.T
+	d     string
+	pages map[string]string // cursor: GitHub's answer
+	err   error
+}
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	w := &world{t: t, d: t.TempDir()}
+	w.write("factory/deploys.yaml", "deploys:\n  - repo: o/dep\n    environment: dev\n    paths: [cmd]\n")
+	w.write("config", "FACTORY_REPOS=(\n  \"o/app|"+w.d+"/app/work|"+w.d+"/clone\"\n  \"o/dep|"+w.d+"/dep/work|"+w.d+"/clone\"\n)\n")
+	w.write("app/work/README.md", "not an item\n")
+	w.write("dep/work/README.md", "not an item\n")
+	w.write("dep/env/dev.md", "---\ntype: environment\nschema_version: 1\nproject: o/dep\nenvironment: dev\nevents: ../metrics/deploys.csv\nwindow: null\nnext_window: null\n---\n")
+	w.git(".", "init", "-q", "-b", "main", "origin")
+	w.commit("cmd/first", "2026-01-01T00:00:00Z")
+	w.git(".", "clone", "-q", "origin", "clone")
+	w.merged()
+	return w
+}
+
+func (w *world) write(name, body string) {
+	w.t.Helper()
+	p := filepath.Join(w.d, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) git(dir string, args ...string) string {
+	w.t.Helper()
+	return w.gitAt(dir, "2026-01-01T00:00:00Z", args...)
+}
+
+func (w *world) gitAt(dir, at string, args ...string) string {
+	w.t.Helper()
+	args = append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)
+	c := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // G204: a test's own arguments
+	c.Dir = filepath.Join(w.d, dir)
+	c.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_AUTHOR_DATE="+at, "GIT_COMMITTER_DATE="+at)
+	out, err := c.CombinedOutput()
+	if err != nil {
+		w.t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// commit puts a file on origin's main at a time.
+func (w *world) commit(path, at string) string {
+	w.t.Helper()
+	w.write("origin/"+path, path+at)
+	w.git("origin", "add", "-A")
+	w.gitAt("origin", at, "commit", "-q", "--no-verify", "-m", path)
+	return w.git("origin", "rev-parse", "HEAD")
+}
+
+func pr(n int, commit, first, merged string) string {
+	return fmt.Sprintf(`{"number":%d,"mergedAt":%q,"mergeCommit":{"oid":%q},"commits":{"nodes":[{"commit":{"authoredDate":%q}}]}}`, n, merged, commit, first)
+}
+
+func page(next string, prs ...string) string {
+	return fmt.Sprintf(`{"data":{"repository":{"pullRequests":{"pageInfo":{"hasNextPage":%t,"endCursor":%q},"nodes":[%s]}}}}`, next != "", next, strings.Join(prs, ","))
+}
+
+func (w *world) merged(prs ...string) { w.pages = map[string]string{"": page("", prs...)} }
+
+func (w *world) events(rows ...string) {
+	w.t.Helper()
+	w.write("dep/metrics/deploys.csv", "id,repo,environment,commit,previous_commit,started,finished,outcome,items,window\n"+strings.Join(rows, "\n")+"\n")
+}
+
+func deploy(commit, finished, outcome string) string {
+	return "x,o/dep,dev," + commit + ",,2026-01-01T00:00:00Z," + finished + "," + outcome + ",#1,w"
+}
+
+// item is a finished item with one claim over its stages; stages are
+// "name entered left [why it was sent back]", with hh:mm on 20 March.
+func (w *world) item(repo string, n int, head string, stages ...string) {
+	w.t.Helper()
+	at := func(s string) string { return "2026-03-20T" + s + ":00Z" }
+	b := fmt.Sprintf("---\nid: %d\ntitle: \"SECRET\"\nrepo: o/%s\nissue: https://github.com/o/%s/issues/%d\n%sstages:\n", n, repo, repo, n, head)
+	first, last := "", ""
+	for _, s := range stages {
+		f := strings.SplitN(s, " ", 4)
+		b += "  - name: " + f[0] + "\n    entered: " + at(f[1]) + "\n    left: " + at(f[2]) + "\n"
+		if len(f) == 4 {
+			b += "    reopened: \"" + f[3] + "\"\n"
+		}
+		if first == "" {
+			first = f[1]
+		}
+		last = f[2]
+	}
+	b += "---\n\n## Log\n\n| When (UTC) | Stage | Change |\n|---|---|---|\n| " + at(first) + " | x | Claimed by session `s`. |\n| " + at(last) + " | x | Released by session `s`. |\n"
+	w.write(fmt.Sprintf("%s/work/%d/manifest.md", repo, n), b)
+}
+
+const done = "stage: done\nclosed_as: completed\n"
+
+// review writes a review; findings are "id severity kind status".
+func (w *world) review(name string, n, attempt int, created string, findings ...string) {
+	w.t.Helper()
+	b := fmt.Sprintf("---\ntype: review\nwork_item: o/app#%d\ncreated: %s\nattempt: %d\nfindings:\n", n, created, attempt)
+	rows := ""
+	for _, s := range findings {
+		f := strings.Fields(s)
+		b += fmt.Sprintf("  - {id: %s, severity: %s, kind: %s, status: %s}\n", f[0], f[1], f[2], f[3])
+		rows += fmt.Sprintf("| %s | %s | **What %s says** of round %d | seen |\n", f[0], f[1], f[0], attempt)
+	}
+	if len(findings) == 0 {
+		b = strings.Replace(b, "findings:", "findings: []", 1)
+	}
+	w.write(fmt.Sprintf("app/work/%d/%s", n, name), b+"---\n\n"+rows)
+}
+
+func (w *world) run(args ...string) (code int, stdout, stderr string) {
+	w.t.Helper()
+	var out, errs bytes.Buffer
+	code = Run(context.Background(), args, Opts{
+		Clone: filepath.Join(w.d, "factory"), Env: mapEnv{"FACTORY_CONFIG": filepath.Join(w.d, "config"), "HOME": w.d}, Now: now,
+		Merged: func(_ context.Context, _, cursor string) ([]byte, error) { return []byte(w.pages[cursor]), w.err },
+	}, &out, &errs)
+	return code, out.String(), errs.String()
+}
+
+func (w *world) want(code int, args string, has ...string) string {
+	w.t.Helper()
+	got, out, errs := w.run(strings.Fields(args)...)
+	bad := got != code
+	for _, h := range has {
+		if !strings.Contains(out+errs, h) {
+			bad = true
+			w.t.Errorf("no %q", h)
+		}
+	}
+	if bad {
+		w.t.Fatalf("exit %d, want %d\nstdout:\n%s\nstderr:\n%s", got, code, out, errs)
+	}
+	return out
+}
+
+// Four merges over two pages, one before the period and one commit with no
+// pull request. #11 is repaired twice, #12's repair hasn't merged.
+func TestDoraByMerge(t *testing.T) {
+	w := newWorld(t)
+	var c []string
+	for _, at := range []string{"2026-02-01T00:00:00Z", "2026-03-10T10:00:00Z", "2026-03-10T20:00:00Z", "2026-03-12T10:00:00Z", "2026-03-13T00:00:00Z"} {
+		c = append(c, w.commit("x"+at, at))
+	}
+	w.pages = map[string]string{
+		"":   page("p2", pr(14, c[3], "2026-03-12T07:00:00Z", c14), pr(12, c[2], "2026-03-10T19:00:00Z", "2026-03-10T20:00:00Z")),
+		"p2": page("", pr(11, c[1], "2026-03-10T08:00:00Z", "2026-03-10T10:00:00Z"), pr(10, c[0], "2026-01-31T00:00:00Z", "2026-02-01T00:00:00Z")),
+	}
+	w.item("app", 1, done+"pr: https://github.com/o/app/pull/12\nrepairs: o/app#11\n", "execute 10:00 11:00")
+	w.item("app", 2, done+"pr: https://github.com/o/app/pull/14\nrepairs: O/app#11\n", "execute 10:00 11:00")
+	w.item("app", 3, "stage: execute\npr: null\nrepairs: o/app#12\n", "execute 10:00 11:00")
+	w.item("app", 4, done+"pr: https://github.com/o/app/pull/11\nrepairs: o/app#10\n", "execute 10:00 11:00")
+	w.want(0, "dora o/app",
+		"## o/app, 2026-03-01 to 2026-03-29 (28 days)", "A deployment here is a merge to main.",
+		"| Deployment frequency | 3, 0.8 a week, on 2 of 28 days |",
+		"| Lead time for changes | median 2 h 00 min, 90th percentile 3 h 00 min, over 3 |",
+		"| Change failure rate | 2 of 3 (67%) |",
+		"| Time to restore | median 2.0 days, 90th percentile 2.0 days, over 1; not restored: 1 |",
+		"- Commits that reached main with no pull request, not measured: 1.",
+		"Items that do, over all time: 4.")
+	w.want(0, "dora --days 60 o/app", "| Change failure rate | 3 of 4 (75%) |")
+}
+
+const c14 = "2026-03-12T10:00:00Z"
+
+// A train's keys come from its events: a deploy fails and the next good one
+// restores it, a last one is still down, and each change's lead time ends at
+// the first good deploy that holds it.
+func TestDoraByDeploy(t *testing.T) {
+	w := newWorld(t)
+	first := w.git("origin", "rev-parse", "HEAD")
+	a := w.commit("cmd/a", "2026-03-10T10:00:00Z")
+	docs := w.commit("docs/x", "2026-03-10T11:00:00Z")
+	b := w.commit("cmd/b", "2026-03-11T10:00:00Z")
+	late := w.commit("cmd/c", "2026-03-12T10:00:00Z")
+	w.merged(pr(1, first, "2026-03-02T00:00:00Z", "2026-03-02T01:00:00Z"), pr(2, a, "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z"),
+		pr(3, docs, "2026-03-10T09:00:00Z", "2026-03-10T11:00:00Z"), pr(4, b, "2026-03-11T09:00:00Z", "2026-03-11T10:00:00Z"), pr(5, late, "2026-03-12T09:00:00Z", "2026-03-12T10:00:00Z"))
+	w.events(deploy(b, "2026-03-11T13:00:00Z", "success"), deploy(first, "2026-03-05T00:00:00Z", "success"),
+		deploy(a, "2026-03-10T11:00:00Z", "success"), deploy(b, "2026-03-11T12:30:00Z", "failed"), deploy(b, "2026-03-13T00:00:00Z", "stopped"))
+	w.item("dep", 1, done+"pr: https://github.com/o/dep/pull/4\nrepairs: o/dep#2\n", "execute 10:00 11:00")
+	w.want(0, "dora o/dep", "A deployment here is a deploy to dev.",
+		"| Deployment frequency | 3, 0.8 a week, on 3 of 28 days |",
+		"| Lead time for changes | median 3 h 00 min, 90th percentile 4 h 00 min, over 2 |",
+		"| Change failure rate | 2 of 5 (40%) |",
+		"| Time to restore | median 30 min, 90th percentile 30 min, over 1; not restored: 1 |",
+		"| Changes repaired after their merge | 1 of 5 (20%); time to repair: median 24 h 00 min,",
+		"Lead time: 2 of the 5 merged changes have one. 1 were merged before the first good deploy on record, so when they were first deployed isn't known; 2 touch nothing")
+}
+
+// A deploy from before the period still says which changes it held.
+func TestDoraEarlierDeploy(t *testing.T) {
+	w := newWorld(t)
+	first := w.git("origin", "rev-parse", "HEAD")
+	a := w.commit("cmd/a", "2026-03-10T10:00:00Z")
+	w.merged(pr(2, a, "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z"))
+	w.events(deploy(first, "2026-01-05T00:00:00Z", "success"), deploy(a, "2026-03-10T11:00:00Z", "success"))
+	w.want(0, "dora o/dep", "| Deployment frequency | 1, ", "over 1 |", "| Change failure rate | 0 of 1 (0%) |", "| Time to restore | none to measure |",
+		"| Changes repaired after their merge | not known: no item says what it repairs |")
+	w.want(0, "dora o/app", "| Change failure rate | not known: no item says what it repairs |", "| Time to restore | not known: ")
+}
+
+func TestRework(t *testing.T) {
+	w := newWorld(t)
+	w.item("app", 1, done, "execute 10:00 11:00", "review 11:00 11:30 F1 is wrong", "execute 11:30 12:00", "review 12:00 12:30")
+	w.item("app", 2, done, "execute 10:00 10:30", "review 10:30 10:45 planned PR 2 of 2, after PR 1's merge", "execute 10:45 11:30")
+	w.item("app", 3, "stage: done\nclosed_as: wont-do\n", "execute 10:00 11:00 dropped")
+	w.item("app", 4, done, "context 10:00 11:00")
+	out := w.want(0, "dora o/app", "| Rework: finished items sent back | 1 of 2 (50%) |", "| Rework: time in a stage's later visits | 25% of 4 h held |",
+		"| Change failure rate | none to measure |", "| Lead time for changes | none to measure |")
+	if strings.Contains(out, "SECRET") || strings.Contains(out, "F1 is wrong") || strings.Contains(out, w.d) {
+		t.Errorf("dora shows the notes' words:\n%s", out)
+	}
+	w.want(0, "corrections o/app", "### Sent back: 2\n", "- #1, review, 2026-03-20: F1 is wrong", "- #3, execute, 2026-03-20: dropped")
+}
+
+func TestGatePrecision(t *testing.T) {
+	w := newWorld(t)
+	for n := 1; n <= 7; n++ {
+		w.item("app", n, done, "execute 10:00 11:00")
+	}
+	day := "2026-03-20"
+	// 1: one fixed, one not; review.md is the last one, kept by its number too.
+	w.review("review-1.md", 1, 1, day, "F1 critical fail-open open", "F2 important other open", "F3 nice-to-have other open")
+	w.review("review-2.md", 1, 2, day, "F1 critical fail-open fixed", "F2 important other open", "F3 nice-to-have other fixed")
+	w.review("review.md", 1, 2, day, "F1 critical fail-open fixed", "F2 important other open", "F3 nice-to-have other fixed")
+	// 2: not fixed, then no stop.
+	w.review("review-1.md", 2, 1, day, "F1 important test-gap open")
+	w.review("review.md", 2, 2, day, "F1 important test-gap deferred")
+	// 3: the next review doesn't name it.
+	w.review("review-1.md", 3, 1, day, "F1 important test-gap open")
+	w.review("review.md", 3, 2, day)
+	// 4: two pull requests of a split item, each with its own rounds.
+	w.review("review-pr1-1.md", 4, 1, day, "F1 important other open")
+	w.review("review-pr2-1.md", 4, 1, day, "F1 important other fixed")
+	// 5: another time. 6: no list. 7: nothing blocks.
+	w.review("review-1.md", 5, 1, "2026-01-20", "F1 important other open")
+	w.write("app/work/6/review-1.md", "---\ntype: review\nwork_item: o/app#6\ncreated: 2026-03-20\n---\n")
+	w.review("review.md", 7, 1, day, "F1 nice-to-have other open")
+	w.want(0, "dora o/app",
+		"| Gate precision: review stops that led to a fix | 1 of 2 (50%) |",
+		"| Gate precision: findings the next review says are fixed | 1 of 3 (33%) |",
+		"- Review stops not known yet, since no later review names their findings: 3 of 5. Findings the next review doesn't name: 1. Reviews with no findings list, not read: 1.")
+	out := w.want(0, "corrections o/app",
+		"### fail-open: 1 findings, 1 items\n\n- #1 F1, fixed: What F1 says of round 1",
+		"### test-gap: 2 findings, 2 items\n\n- #2 F1, deferred:", "- #3 F1, open:",
+		"### other: 3 findings, 2 items\n\n- #1 F2, open:", "- #4 pr1 F1, open:", "- #4 pr2 F1, fixed:",
+		"Reviews with no findings list, not read: 1.")
+	if strings.Contains(out, "F3") {
+		t.Errorf("a nice-to-have finding is listed:\n%s", out)
+	}
+}
+
+// K1: a record that can't be trusted is named, and the rest still counts.
+func TestBadRecords(t *testing.T) {
+	for name, x := range map[string]struct {
+		spoil func(w *world)
+		want  string
+	}{
+		"a manifest that isn't one":  {func(w *world) { w.write("app/work/2/manifest.md", "x\n") }, "o/app#2: "},
+		"no manifest":                {func(w *world) { w.write("app/work/2/spec.md", "x\n") }, "o/app#2: "},
+		"another item's manifest":    {func(w *world) { w.item("app", 3, done, "execute 10:00 11:00"); w.move("app/work/3", "app/work/2") }, "o/app#2: its manifest is o/app#3's"},
+		"repairs an issue elsewhere": {func(w *world) { w.item("app", 2, done+"repairs: o/dep#1\n", "execute 10:00 11:00") }, `repairs "o/dep#1" is not a pull request of o/app`},
+		"repairs what never merged":  {func(w *world) { w.item("app", 2, done+"repairs: o/app#99\n", "execute 10:00 11:00") }, "it repairs #99, which isn't a pull request merged to main"},
+		"repairs what came after": {func(w *world) {
+			w.item("app", 2, done+"pr: https://github.com/o/app/pull/8\nrepairs: o/app#9\n", "execute 10:00 11:00")
+		}, "it repairs #9, which merged after it"},
+		"a review of another item": {func(w *world) {
+			w.review("review.md", 1, 1, "2026-03-20")
+			w.move("app/work/1/review.md", "app/work/2/review.md")
+			w.item("app", 2, done, "execute 10:00 11:00")
+		}, "o/app#2: review.md: "},
+		"a review with a bad finding":  {func(w *world) { w.review("review.md", 1, 1, "2026-03-20", "F1 huge other open") }, `severity "huge"`},
+		"a review with no created day": {func(w *world) { w.review("review.md", 1, 1, "soon") }, "its created date"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.merged(pr(8, strings.Repeat("a", 40), "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z"), pr(9, strings.Repeat("b", 40), "2026-03-10T09:00:00Z", "2026-03-10T11:00:00Z"))
+			w.item("app", 1, done, "execute 10:00 11:00")
+			x.spoil(w)
+			w.want(1, "dora o/app", x.want, "| Deployment frequency | 2, ")
+		})
+	}
+}
+
+func (w *world) move(from, to string) {
+	w.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(w.d, to)), 0o750); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(w.d, from), filepath.Join(w.d, to)); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// K1: without these no number is right, so none is printed.
+func TestRefusals(t *testing.T) {
+	good := pr(8, "c", "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z")
+	for name, x := range map[string]struct {
+		spoil func(w *world)
+		repo  string
+		want  string
+	}{
+		"gh fails":              {func(w *world) { w.err = errors.New("HTTP 502") }, "o/app", "HTTP 502"},
+		"not JSON":              {func(w *world) { w.pages[""] = "<html>" }, "o/app", "merged pull requests"},
+		"an error with data":    {func(w *world) { w.pages[""] = strings.Replace(page("", good), "{", `{"errors":[{"message":"x"}],`, 1) }, "o/app", "an error, or not a whole page"},
+		"no repository":         {func(w *world) { w.pages[""] = `{"data":{"repository":null}}` }, "o/app", "not a whole page"},
+		"no page info":          {func(w *world) { w.pages[""] = `{"data":{"repository":{"pullRequests":{"nodes":[]}}}}` }, "o/app", "not a whole page"},
+		"the second page fails": {func(w *world) { w.pages[""] = page("p2", good) }, "o/app", "merged pull requests"},
+		"a page that repeats":   {func(w *world) { w.pages[""] = page("p2", good); w.pages["p2"] = page("p2", good) }, "o/app", "a page with no next one"},
+		"no merge commit":       {func(w *world) { w.merged(pr(8, "", "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z")) }, "o/app", "#8 has no merge"},
+		"no first commit": {func(w *world) {
+			w.merged(strings.Replace(good, `{"commit":{"authoredDate":"2026-03-10T09:00:00Z"}}`, "", 1))
+		}, "o/app", "#8 has no merge, or no first commit"},
+		"main can't be fetched": {func(w *world) { w.move("origin", "gone") }, "o/app", "can't fetch main"},
+		"no work root":          {func(w *world) { w.move("app/work", "gone") }, "o/app", "its work root can't be read"},
+		"bad declared deploys":  {func(w *world) { w.write("factory/deploys.yaml", "deploys: 3\n") }, "o/app", "deploys.yaml"},
+		"no events file":        {func(*world) {}, "o/dep", "deploys.csv"},
+		"a bad event":           {func(w *world) { w.events("x,y") }, "o/dep", "deploys.csv"},
+		"no environment":        {func(w *world) { w.move("dep/env", "gone") }, "o/dep", "dev.md"},
+		"a deploy git can't see": {func(w *world) {
+			w.events(deploy(strings.Repeat("a", 40), "2026-03-05T00:00:00Z", "success"), deploy(strings.Repeat("b", 40), "2026-03-06T00:00:00Z", "success"))
+		}, "o/dep", "can't list commits"},
+		"a repo not configured": {func(*world) {}, "o/else", "o/else isn't in FACTORY_REPOS"},
+		"no config":             {func(w *world) { w.move("config", "gone") }, "o/app", "REFUSED"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			x.spoil(w)
+			if out := w.want(3, "dora "+x.repo, x.want); strings.Contains(out, "|") {
+				t.Errorf("a refusal printed numbers:\n%s", out)
+			}
+		})
+	}
+}
+
+// One repo that is refused doesn't hide the other, and the exit says so.
+func TestEveryRepoOnItsOwn(t *testing.T) {
+	w := newWorld(t)
+	w.want(3, "dora", "## o/app,", "metrics: o/dep: REFUSED")
+}
+
+func TestUsage(t *testing.T) {
+	w := newWorld(t)
+	for _, a := range []string{"", "x", "dora --days", "dora --days 0", "dora --days x", "dora --all", "corrections --days -1"} {
+		if out := w.want(2, a, "usage: "); out != "" {
+			t.Errorf("%q printed to stdout", a)
+		}
+	}
+}

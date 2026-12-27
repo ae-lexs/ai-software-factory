@@ -127,6 +127,10 @@ manifest "${T}/envbad/owed/manifest.md" "live_check: owed"
 check "manifest: live_check: owed is valid: 0"        0 -- "${CHECK}" "${T}/envbad/owed/manifest.md"
 manifest "${T}/envbad/maybe/manifest.md" "live_check: maybe"
 check "manifest: live_check: maybe: 1"                1 'live_check' -- "${CHECK}" "${T}/envbad/maybe/manifest.md"
+manifest "${T}/envbad/repairs/manifest.md" "repairs: o/app#7"
+check "manifest: repairs: o/app#7 is valid: 0 (#12)"  0 -- "${CHECK}" "${T}/envbad/repairs/manifest.md"
+manifest "${T}/envbad/repairsbare/manifest.md" 'repairs: "#7"'
+check "manifest: repairs: #7 without its repo: 1 (#12)" 1 'repairs' -- "${CHECK}" "${T}/envbad/repairsbare/manifest.md"
 
 # 2-4. Manifest rules.
 manifest "${T}/bad/stray/manifest.md" "artifacts_note: stray"
