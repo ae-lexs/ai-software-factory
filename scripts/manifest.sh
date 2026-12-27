@@ -37,7 +37,9 @@
 #       needs `threat_class` (exit 2, #177). Opening an execute attempt past
 #       factory.yaml's execute retry_budget (2) needs Alexis's override line
 #       (exit 2, #177; see attempt_guard). To done it also writes `closed_as: completed`. After the write it mirrors
-#       NEXT to the tracker (set-stage, then close at done), the steps in order,
+#       NEXT to the tracker (set-stage, then close at done, then the closing
+#       comment, appetite against actual, #11: logged when it fails, never
+#       failing the close), the steps in order,
 #       each one's status tested: exit 4 when the tracker is deferred (logged
 #       "mirror deferred"), exit 3 when it failed (logged "mirror failed");
 #       the manifest has changed either way.
@@ -370,6 +372,18 @@ evidence_check() { # evidence
 # other failure logs "mirror failed" and exits 3. Either way the manifest has
 # already changed: retry the mirror with tracker-gh.sh set-stage (and close).
 # FACTORY_TRACKER replaces tracker-gh.sh (a test seam).
+# The closing comment: appetite against actual (factory#11). The item is closed
+# by now, and a comment that can't be posted doesn't undo that (D6): it is
+# logged, with what to run.
+closing_comment() { # stage
+  local crc=0
+  "${HERE}/appetite.sh" post "${f}" >/dev/null || crc=$?
+  [[ ${crc} -ne 0 ]] || return 0
+  append_log "$1" "closing comment failed (exit ${crc}); if the issue doesn't have it yet, run scripts/appetite.sh post on this manifest" >/dev/null \
+    || echo "manifest: and the failure could not be logged" >&2
+  echo "manifest: the item is closed, but its closing comment failed (exit ${crc}); if the issue doesn't have it yet, run ${HERE}/appetite.sh post ${f}" >&2
+}
+
 mirror() { # stage [closed_as]
   local tr="${FACTORY_TRACKER:-${HERE}/tracker-gh.sh}" repo id reason="" rc=0 step=set-stage
   repo="$(get repo)"; id="$(get id)"
@@ -383,6 +397,7 @@ mirror() { # stage [closed_as]
   if [[ ${rc} -eq 0 && ( -z "${repo}" || -z "${id}" ) ]]; then rc=2; fi
   if [[ ${rc} -eq 0 ]]; then "${tr}" set-stage "${repo}" "${id}" "$1" >/dev/null || rc=$?; fi
   if [[ ${rc} -eq 0 && -n "${reason}" ]]; then step=close; "${tr}" close "${repo}" "${id}" "${reason}" >/dev/null || rc=$?; fi
+  if [[ ${rc} -eq 0 && "${2:-}" == completed ]]; then closing_comment "$1"; fi
   if [[ ${rc} -eq 0 ]]; then return 0; fi
   if [[ ${rc} -eq 4 ]]; then
     append_log "$1" "mirror deferred: tracker ${step} exit 4 (budget or rate limit); the manifest is at $1; retry at the next stop" >/dev/null || exit 2

@@ -36,7 +36,7 @@
 - Inconclusive stays in verify, with a longer window or more data.
 
 ## Next stage
-done: set the Project's `Stage` to `done` (`scripts/tracker-gh.sh set-stage <repo> <n> done`), then close the issue with its own operation (`scripts/tracker-gh.sh close <repo> <n>`). `set-stage` never closes an issue (#26). An exit 4 from either (budget spent, or a rate limit not waited out) is logged as "deferred" and retried at the next stop.
+done: set the Project's `Stage` to `done` (`scripts/tracker-gh.sh set-stage <repo> <n> done`), then close the issue with its own operation (`scripts/tracker-gh.sh close <repo> <n>`). `manifest.sh advance … done` does both, then posts the closing comment, the item's appetite against its actual time, on the issue and on its pull request (`scripts/appetite.sh`, #11). `set-stage` never closes an issue (#26). An exit 4 from either (budget spent, or a rate limit not waited out) is logged as "deferred" and retried at the next stop.
 
 ## Open questions
 - Single-environment projects with no CD, such as RMP: verify runs in a deploy window, so it may lag the merge by days. `scripts/train.sh pending` lists what waits; `open` deploys and arms the teardown, `join` adds an item to an open window with the test data it owns, and `close` tears down as soon as the checks are done, never waiting for the three-hour limit ([ADR-002](../docs/adr/ADR-002.md)). The deploy event is the row `open` writes.
