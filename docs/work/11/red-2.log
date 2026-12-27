@@ -1,0 +1,24 @@
+# Red: attempt 2's tests on attempt 1's code (31ba196)
+## go test ./internal/appetite
+--- FAIL: TestRefusals
+    --- FAIL: TestRefusals/a_claim_before_the_last_release
+    --- FAIL: TestRefusals/another_folder's_item
+    --- FAIL: TestRefusals/held_before_the_first_stage
+    --- FAIL: TestRefusals/closed_as_something_else
+    --- FAIL: TestRefusals/a_stage_before_the_last_one_left
+    --- FAIL: TestRefusals/held_between_two_stages
+--- FAIL: TestReport
+--- FAIL: TestSecondsDontChangeTheSize
+--- FAIL: TestItemInItsOwnFolder
+## scripts/tests/manifest-mirror.test.sh
+FAIL it is logged, and says what to run
+FAIL a pull request of another repo: no comment there, the close stands
+FAIL only the pull request's comment fails: the log names it alone
+FAIL posted again: there, and not on the issue
+FAIL post without where:
+FAIL set-stage exit 4: the owed comment is logged and told
+FAIL close exit 4: the owed comment is logged and told
+FAIL close exit 1: the owed comment is logged and told
+FAIL a comment that fails and can't be logged: still exit 0
+FAIL and it says so
+manifest-mirror: 87 passed, 10 failed

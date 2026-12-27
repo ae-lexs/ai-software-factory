@@ -129,19 +129,25 @@ func TestItemShapes(t *testing.T) {
 func TestRefusals(t *testing.T) {
 	stage := visit("execute", "10:00", "11:00")
 	for name, x := range map[string]struct{ body, want string }{
-		"empty":                    {"", "is empty"},
-		"cut":                      {ok(7, "1 day", 60)[:90], "no closing"},
-		"another appetite":         {ok(7, "3 days", 60), "isn't one of the sizes"},
-		"a time that isn't one":    {strings.Replace(ok(7, "1 day", 60), "entered: "+on("08:00"), "entered: soon", 1), "soon"},
-		"a stage that isn't one":   {strings.Replace(ok(7, "1 day", 60), "name: execute", "name: build", 1), "isn't one"},
-		"closed, a stage open":     {text(7, closed, visit("execute", "10:00", "null"), claim("10:00")), "was never left"},
-		"left before entered":      {text(7, closed, visit("execute", "11:00", "10:00"), claim("10:00")), "left before it was entered"},
-		"done, not how":            {text(7, "stage: done\n", stage, claim("10:00")), "how it closed is missing"},
-		"no stages":                {text(7, closed, "", ""), "is missing"},
-		"a release with no claim":  {text(7, closed, stage, release("10:30")), "nobody held it"},
-		"claimed twice":            {text(7, closed, stage, claim("10:00")+claim("10:10")), "already held"},
-		"released before":          {text(7, closed, stage, claim("10:30")+release("10:00")), "before it was claimed"},
-		"a row that can't be read": {text(7, closed, stage, "| 2026-13-01T10:00:00Z | x | Claimed by session `s`. |\n"), "line"},
+		"empty":                            {"", "is empty"},
+		"cut":                              {ok(7, "1 day", 60)[:90], "no closing"},
+		"another appetite":                 {ok(7, "3 days", 60), "isn't one of the sizes"},
+		"a time that isn't one":            {strings.Replace(ok(7, "1 day", 60), "entered: "+on("08:00"), "entered: soon", 1), "soon"},
+		"a stage that isn't one":           {strings.Replace(ok(7, "1 day", 60), "name: execute", "name: build", 1), "isn't one"},
+		"closed, a stage open":             {text(7, closed, visit("execute", "10:00", "null"), claim("10:00")), "was never left"},
+		"left before entered":              {text(7, closed, visit("execute", "11:00", "10:00"), claim("10:00")), "left before it was entered"},
+		"done, not how":                    {text(7, "stage: done\n", stage, claim("10:00")), "how it closed is missing"},
+		"no stages":                        {text(7, closed, "", ""), "is missing"},
+		"a release with no claim":          {text(7, closed, stage, release("10:30")), "nobody held it"},
+		"claimed twice":                    {text(7, closed, stage, claim("10:00")+claim("10:10")), "already held"},
+		"released before":                  {text(7, closed, stage, claim("10:30")+release("10:00")), "before it was claimed"},
+		"a claim before the last release":  {text(7, closed, stage, claim("10:00")+release("10:40")+claim("10:20")+release("10:50")), "before the last release"},
+		"a stage before the last one left": {text(7, closed, visit("execute", "10:00", "12:00")+visit("review", "11:00", "12:00"), claim("10:00")), "before execute was left"},
+		"held before the first stage":      {text(7, closed, stage, claim("08:00")), "outside every stage"},
+		"held between two stages":          {text(7, closed, visit("execute", "10:00", "10:30")+visit("review", "10:45", "11:00"), claim("10:00")), "outside every stage"},
+		"another folder's item":            {ok(9, "1 day", 60), "says 9"},
+		"closed as something else":         {strings.Replace(ok(7, "1 day", 60), "closed_as: completed", "closed_as: finished", 1), "isn't a way to close"},
+		"a row that can't be read":         {text(7, closed, stage, "| 2026-13-01T10:00:00Z | x | Claimed by session `s`. |\n"), "line"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, map[string]string{"7": x.body, "8": ok(8, "1 day", 60)})
@@ -169,10 +175,23 @@ func TestReport(t *testing.T) {
 		"   1  not scored: no appetite was set  o/app#14", "   1  not scored: no claim is on record  o/app#15", "Open items, not counted: 1. Manifests that can't be measured, not counted: 0.",
 		"Within the appetite: 4 of 6 (67%). The right size: 3 of 6 (50%).",
 		"| half day (4 h) | 3 | 1 h 00 min | 5 h 00 min | 2 of 3 (67%) | 2 | 1 | 0 | 0 | 1 h 00 min |",
-		"| 1 day (8 h) | 2 | 2 h 00 min | 6 h 00 min | 2 of 2 (100%) | 1 | 1 | 0 | 0 |",
+		"| 1 day (8 h) | 2 | 4 h 00 min | 6 h 00 min | 2 of 2 (100%) | 1 | 1 | 0 | 0 |",
 		"| 2 days (16 h) | 1 | 20 h 00 min | 20 h 00 min | 0 of 1 (0%) | 0 | 0 | 0 | 1 |",
-		"| execute | 6 | 2 h 00 min | 20 h 00 min | 100% |")
+		"| execute | 6 | 3 h 30 min | 20 h 00 min | 100% |")
+	w.want(0, []string{"report", "o/app", "O/APP"}, "over 12 closed items")
 	newWorld(t, map[string]string{"16": text(16, "stage: execute\n", visit("execute", "10:00", "null"), "")}).want(0, []string{"report"}, "over 0 closed items")
+}
+
+// The size and the time printed beside it agree: both are whole minutes.
+func TestSecondsDontChangeTheSize(t *testing.T) {
+	body := strings.ReplaceAll(ok(7, "half day", 240), "T12:00:00Z", "T12:00:40Z")
+	newWorld(t, map[string]string{"7": body}).want(0, []string{"item", "o/app#7"}, "4 h 00 min, 100% of it.\n")
+}
+
+func TestItemInItsOwnFolder(t *testing.T) {
+	w := newWorld(t, map[string]string{"7": ok(7, "1 day", 60)})
+	t.Chdir(filepath.Join(w.dir, "work/7"))
+	w.want(0, []string{"item", "manifest.md"}, "1 h 00 min")
 }
 
 func TestUsageAndConfig(t *testing.T) {
