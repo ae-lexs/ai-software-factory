@@ -1,0 +1,92 @@
+# Green, attempt 2: the pinned Go image, with the race detector, on b93cc50
+--- PASS: TestEveryCommandSaysHowToRepair (0.80s)
+--- PASS: TestRepairThenTheTeardown (0.74s)
+--- PASS: TestRepairKeepsTheCutDeploysEvent (0.05s)
+--- PASS: TestRepairFromTheTimerAlone (0.49s)
+--- PASS: TestRepairRefusesAManifestDamagedElsewhere (0.10s)
+--- PASS: TestRepairOfARecordThatIsRight (0.03s)
+--- PASS: TestRepairPutsTheOpenWindowBack (0.07s)
+--- PASS: TestTheJobKnowsItsSettings (0.03s)
+--- PASS: TestTheEventsFileSaysHow (0.01s)
+--- PASS: TestLoadedReadsTheJob (0.00s)
+--- PASS: TestRepairKeepsTheWindowsCommit (0.09s)
+--- PASS: TestRepairWithNoTimer (0.15s)
+--- PASS: TestTheNoteIsMissing (0.25s)
+--- PASS: TestRepairSaysWhatItStopped (0.03s)
+--- PASS: TestRepairOfTwoEarlierFiles (0.06s)
+--- PASS: TestRepairWithADamagedDeclaration (0.03s)
+--- PASS: TestPendingNothingWaits (0.01s)
+--- PASS: TestPendingLists (0.03s)
+--- PASS: TestPendingStartsAtTheLastSuccess (0.02s)
+--- PASS: TestPendingRefusals (0.26s)
+--- PASS: TestPendingAnUnreadableManifestMayOweACheck (0.06s)
+--- PASS: TestPendingEveryItemFolder (0.04s)
+--- PASS: TestPendingFetchHasALimit (1.02s)
+--- PASS: TestUsageAndConfig (0.01s)
+--- PASS: TestReadDeclared (0.00s)
+--- PASS: TestOpenRecordsArmsThenDeploys (0.03s)
+--- PASS: TestTheJobNeedsNoClone (0.03s)
+--- PASS: TestOpenRefusals (0.26s)
+--- PASS: TestOpenADeployThatFails (0.08s)
+--- PASS: TestTickAtTheDeadline (0.04s)
+--- PASS: TestTickAfterSleep (0.03s)
+--- PASS: TestTickDestroysOnlyWhatIsRecorded (0.25s)
+--- PASS: TestRecordThenClose (0.05s)
+--- PASS: TestTickRetries (0.04s)
+--- PASS: TestTheJobIsRemovedLast (0.03s)
+--- PASS: TestOneAtATime (0.03s)
+--- PASS: TestStatusAndJoin (0.05s)
+--- PASS: TestTheHistoryIsAppended (0.03s)
+--- PASS: TestWindowUsage (0.01s)
+--- PASS: TestSystemRun (6.00s)
+--- PASS: TestTheSessionDiesDuringTheDeploy (0.09s)
+--- PASS: TestCloseStopsWhatStillRuns (0.04s)
+--- PASS: TestTheRecordIsFinishedLater (0.09s)
+--- PASS: TestNoWindowAndSomethingLive (0.05s)
+--- PASS: TestAWindowClosesOnlyWhenProvenEmpty (0.11s)
+--- PASS: TestEveryFailedTickIsTold (0.15s)
+--- PASS: TestNoSettingIsShown (0.04s)
+--- PASS: TestTheTeardownIsTheWindowsOwn (0.05s)
+--- PASS: TestASignalDuringTheDeploy (0.03s)
+--- PASS: TestTheRecordsStayReadable (0.03s)
+--- PASS: TestSystemStop (0.75s)
+--- PASS: TestADeadSessionsRecordTakesOnlyItsOwn (0.05s)
+--- PASS: TestADeployThatDoesntLabel (0.03s)
+--- PASS: TestTheLabelIsTheWindows (0.03s)
+--- PASS: TestTheTimerActsOnlyOnItsOwnWindow (0.26s)
+--- PASS: TestCloseClearsACopyWithNothingLive (0.05s)
+--- PASS: TestOpenAgainAfterTheJobCouldNotBeArmed (0.03s)
+PASS
+ok  	github.com/ae-lexs/ai-software-factory/internal/train	14.260s
+
+# Each behaviour taken out in turn: the tests that notice (28 on f369289, the last 2 on b93cc50; a 31st, a distinction no test needed, was removed)
+caught | the commit comes from the files, not the job | TestRepairThenTheTeardown
+caught | other settings pass, with a job | TestRepairWithNoTimer
+caught | an unloaded job counts as armed | TestRepairWithNoTimer
+caught | no manifest, no copy, no job: closed | TestRepairRefusesAManifestDamagedElsewhere
+caught | strangers are not named | TestRepairFromTheTimerAlone
+caught | a tick passes over a missing note | TestTheNoteIsMissing
+caught | status passes over the note | TestEveryCommandSaysHowToRepair TestTheNoteIsMissing
+caught | the damaged note is not set aside | TestEveryCommandSaysHowToRepair TestRepairThenTheTeardown
+caught | the deadline comes from the files, not the job | TestRepairThenTheTeardown
+caught | other settings pass, with no job | TestRepairWithNoTimer
+caught | no job counts as armed | TestRepairWithNoTimer
+caught | repair does not stop and say | TestRepairSaysWhatItStopped
+caught | a damaged events file stops the teardown | TestTheNoteIsMissing
+caught | a damaged declaration is not told | TestRepairWithADamagedDeclaration
+caught | an empty job file is a job | TestRepairThenTheTeardown TestLoadedReadsTheJob
+caught | another window is merged in | TestRepairPutsTheOpenWindowBack
+caught | a job with no commit is taken | TestRepairFromTheTimerAlone
+caught | disagreeing files pass with no job | TestRepairWithNoTimer
+caught | what is there is not looked at | TestRepairFromTheTimerAlone
+caught | no file and a timer: nothing open | TestEveryCommandSaysHowToRepair TestRepairFromTheTimerAlone
+caught | the damaged manifest is not kept | TestRepairThenTheTeardown TestRepairPutsTheOpenWindowBack
+caught | a tick with no copy passes over the settings | TestEveryCommandSaysHowToRepair TestRepairThenTheTeardown TestTheJobKnowsItsSettings
+caught | two earlier files win over the timer | TestRepairThenTheTeardown TestRepairKeepsTheCutDeploysEvent TestRepairFromTheTimerAlone
+caught | a job with no settings is taken | TestRepairFromTheTimerAlone
+caught | a damaged copy, no window, no job: closed | TestRepairFromTheTimerAlone
+caught | a stranger joins the rebuilt window | TestRepairFromTheTimerAlone
+caught | two earlier files: close is named | TestRepairOfTwoEarlierFiles
+caught | the damaged copy is not kept | TestRepairThenTheTeardown
+caught | an earlier copy wins with no job | TestRepairWithNoTimer
+caught | the missing note is not written by repair | TestTheNoteIsMissing
