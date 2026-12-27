@@ -87,10 +87,7 @@ func (k *desk) repair(ctx context.Context) error {
 		}
 	}
 	after.Window = want
-	begun, err := k.unnoted(after, f)
-	if err != nil {
-		return err
-	}
+	begun := k.unnoted(after, f)
 	if f.notEr != nil || begun != nil {
 		wrong = append(wrong, "the note of its deploy")
 	}
@@ -149,22 +146,22 @@ func damagedElsewhere(err error) error {
 }
 
 // unnoted is the note to write: a deploy began and nothing that can be read says
-// so. A damaged events file stops it only when the note is what needs repair.
-func (k *desk) unnoted(e Environment, f found) (*deploying, error) {
+// so. nil: none is needed, or the events file can't be read; the tick that can
+// read it does the same (settle).
+func (k *desk) unnoted(e Environment, f found) *deploying {
 	if e.Window == nil {
-		return nil, nil //nolint:nilnil // no window, no deploy
+		return nil
 	}
 	if f.notEr == nil {
-		if d, err := k.noted(); err != nil || d != nil && d.Window == e.Window.ID {
-			return nil, err
+		if d, err := k.noted(); err == nil && d != nil && d.Window == e.Window.ID {
+			return nil
 		}
 	}
 	lost, err := k.lost(e)
-	if err != nil && f.notEr == nil {
+	if err != nil {
 		k.say("whether the deploy is on record isn't known: %v", err)
-		return nil, nil //nolint:nilnil // the window matters more
 	}
-	return lost, err
+	return lost
 }
 
 func shown(w *Window, armed bool) string {

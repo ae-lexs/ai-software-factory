@@ -19,7 +19,7 @@ An open window is written in three places: the environment manifest, the window'
 
 1. When the manifest's window, the copy or the note is damaged, missing or disagrees, `status`, `join`, `record`, `close`, `open`, the timer and `pending` each exit 3 and say which file is wrong and what to run. The timer's notification has both before macOS cuts it.
 2. `factory train repair OWNER/REPO` makes the three agree again, and the next command works. The timer's own job says which window is open.
-3. It destroys nothing: it runs no deploy and no teardown, stops no process and removes no timer. Each file it replaces is kept beside the original.
+3. It destroys nothing: it runs no deploy and no teardown, and removes no timer. Before it lists what is live, it stops a command that a dead session left running, as every tick does. Each file it replaces is kept beside the original.
 4. It never invents: what it can't know from the files, the job, the window's checkout and the repo's own list of what is live, it refuses, and says what to do by hand.
 5. The copy and the note are written whole or not at all.
 6. Tests, red then green, and a live run with the real timer and stand-in commands.

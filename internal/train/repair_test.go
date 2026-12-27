@@ -501,6 +501,13 @@ func TestRepairWithNoTimer(t *testing.T) {
 			t.Error("a refused repair changed the manifest")
 		}
 	})
+	t.Run("the copy is an earlier window's", func(t *testing.T) {
+		c := newCloud(t)
+		c.opens()
+		c.armed = false
+		write(t, c.path(), strings.ReplaceAll(c.read(c.path()), "2026-03-01T1", "2026-03-02T1"))
+		c.repairs(3, "the copy shows an earlier window than the manifest")
+	})
 	t.Run("other settings", func(t *testing.T) {
 		c := newCloud(t)
 		c.opens()
@@ -544,6 +551,7 @@ func TestTheNoteIsMissing(t *testing.T) {
 				}
 				if first == "repair" {
 					c.repairs(0, "the note of its deploy")
+					c.repairs(0, "nothing to repair")
 				}
 				c.expect(0, "live", "as stopped", "Added to the record: k8s/made-late")(c.tick())
 				e, _ := c.manifest()
@@ -554,6 +562,15 @@ func TestTheNoteIsMissing(t *testing.T) {
 			}
 		})
 	}
+	t.Run("cut, and the events file is damaged", func(t *testing.T) {
+		c := cut(t, "{")
+		e, _ := c.manifest()
+		good := c.read(e.Events)
+		c.events("x")
+		c.repairs(0, "the note of its deploy", "isn't known")
+		write(t, e.Events, good)
+		c.expect(0, "live", "as stopped")(c.tick())
+	})
 	t.Run("and the events file is damaged", func(t *testing.T) {
 		c := cut(t, "")
 		c.live = []string{"tf/a"}
