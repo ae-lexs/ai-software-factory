@@ -38,6 +38,7 @@ type cloud struct {
 	armErr   error
 	lost     bool // arming passes and the job isn't there
 	job      Job
+	jobErr   error // the job's own file can't be read
 	notes    []string
 	dir      string // where the last command ran
 	head     string // what was checked out there
@@ -168,6 +169,9 @@ func (c *cloud) Arm(_ context.Context, j Job) error {
 }
 func (c *cloud) Awake(context.Context)              { c.awake = true }
 func (c *cloud) Armed(context.Context, string) bool { return c.armed }
+func (c *cloud) Loaded(context.Context, string) (Job, bool, error) {
+	return c.job, c.armed, c.jobErr
+}
 func (c *cloud) Disarm(context.Context, string) error {
 	c.calls = append(c.calls, "disarm")
 	c.armed = false
@@ -179,6 +183,9 @@ func (c *cloud) train(args ...string) (int, string) {
 	var out bytes.Buffer
 	c.awake = false
 	env := mapEnv{"FACTORY_CONFIG": filepath.Join(c.base(), "config"), "XDG_STATE_HOME": filepath.Join(c.base(), "state"), "HOME": "/home/x", "PATH": "/bin", "FACTORY_SESSION_ID": "s-1", "GIT_DIR": "x"}
+	if args[0] == "tick" {
+		env["FACTORY_TRAIN_DIGEST"] = c.job.Env["FACTORY_TRAIN_DIGEST"]
+	}
 	code := Run(c.ctx, args, Opts{Clone: c.factory, Env: env, Binary: filepath.Join(c.base(), "bin"), Runner: c, Scheduler: c,
 		Now: func() time.Time { return c.at }, Notify: func(_ context.Context, s string) error { c.notes = append(c.notes, s); return c.notify }}, &out, &out)
 	return code, out.String()
@@ -963,7 +970,7 @@ func TestTheTimerActsOnlyOnItsOwnWindow(t *testing.T) {
 		p := filepath.Join(c.base(), "state/ai-software-factory/train/o__app.dev/window.yaml")
 		for _, body := range []string{"", "window: null\n", "window: [\n"} {
 			write(t, p, body)
-			refused(t, c, "the copy of the open window, can't be read", c.job.Argv[2:]...)
+			refused(t, c, "the copy of the open window can't be read", c.job.Argv[2:]...)
 		}
 		if err := os.Remove(p); err != nil {
 			t.Fatal(err)
