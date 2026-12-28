@@ -463,5 +463,42 @@ is "attempt 3: a step that never ends: one line" "$(grep -c . <<<"${r}")" 1
 is "attempt 3: a step that never ends: within 15 s" "$([[ $((t1-t0)) -le 14 ]] && echo yes || echo "$((t1-t0)) s")" yes
 is "attempt 3: a step that never ends: it is stopped" "$(while read -r p; do kill -0 "${p}" 2>/dev/null && { echo "${p} runs"; kill "${p}"; }; done <"${T}/hang/pids")" ""
 
+# ---- #285: what a real work item needs, and nothing wider ------------------------------
+# Each rule was measured in a sandboxed session (docs/work/285/). The notes repo gets its
+# .git, for commits, never its hooks or config: git runs those outside the sandbox later.
+mkdir -p "${N}/.git/hooks" "${N}/metrics"; : >"${N}/gap-review-candidates.md"; : >"${N}/STATUS.md"; : >"${N}/.git/config"
+NSF="${T}/s285.json"; cp "${T}/rel-r" "${NSF}"
+stn() { CLAUDE_SETTINGS_FILE="$1" "${I}" status 2>/dev/null; }
+is "285: an earlier install lacks the new roots: WARN names the .git" "$(stn "${NSF}" | grep -c "^check.sandbox=WARN allowWrite lacks .*${N}/\.git")" 1
+CLAUDE_SETTINGS_FILE="${T}/none285.json" "${I}" render >"${NSF}" 2>/dev/null; is "285: render: exit 0" "$?" 0
+jn() { jq -c --arg n "${N}" "$1" "${NSF}"; }
+is "285: a child session reaches the model" "$(jn '[.sandbox.network.allowedDomains[] | select(test("anthropic"))]')" '["api.anthropic.com"]'
+is "285: no telemetry, module or package host" "$(jn '[.sandbox.network.allowedDomains[] | select(test("datadog|golang|pypi|npm|claude\\.ai"))]')" '[]'
+is "285: the write roots in the notes repo, each one" "$(jn '[.sandbox.filesystem.allowWrite[] | select(startswith($n)) | ltrimstr($n)] | sort')" '["/.git","/gap-review-candidates.md","/metrics","/prompts","/reports","/work"]'
+is "285: its git hooks and config stay denied" "$(jn '[.sandbox.filesystem.denyWrite[] | select(startswith($n)) | ltrimstr($n)] | sort')" '["/.git/config","/.git/hooks"]'
+is "285: status: ok" "$(stn "${NSF}")" check.sandbox=ok
+warnn() { jq --arg n "${N}" "$2" "${NSF}" >"${T}/w285.json"; is "$1" "$(stn "${T}/w285.json" | grep -c "^check.sandbox=WARN.*$3")" 1; }
+warnn "285: status, no api.anthropic.com: WARN" '.sandbox.network.allowedDomains -= ["api.anthropic.com"]' 'allowedDomains lacks api.anthropic.com'
+warnn "285: status, the notes repo's hooks not denied: WARN" '.sandbox.filesystem.denyWrite -= [$n + "/.git/hooks"]' 'denyWrite lacks .*/\.git/hooks'
+warnn "285: status, the notes repo's config not denied: WARN" '.sandbox.filesystem.denyWrite -= [$n + "/.git/config"]' 'denyWrite lacks .*/\.git/config'
+r285() { FACTORY_CONFIG="$1" CLAUDE_SETTINGS_FILE="${T}/none285.json" "${I}" render 2>/dev/null | jq -c --arg n "${N}" '[.sandbox.filesystem | (.allowWrite + .denyWrite)[] | select(startswith($n)) | ltrimstr($n)] | sort'; }
+grep -v '^FACTORY_NOTES_REPO=' "${T}/config" >"${T}/cfg-nonotes"
+is "285: no FACTORY_NOTES_REPO: only the configured folders" "$(r285 "${T}/cfg-nonotes")" '["/prompts","/reports","/work"]'
+sed "s#^FACTORY_REPORTS=.*#FACTORY_REPORTS=\"${X1}/reports\"#" "${T}/config" >"${T}/cfg-reports"; mkdir -p "${X1}/reports" "${X1}/metrics"
+is "285: reports outside the notes repo: no folder beside them" "$(FACTORY_CONFIG="${T}/cfg-reports" CLAUDE_SETTINGS_FILE="${T}/none285.json" "${I}" render 2>/dev/null | jq -c '[.sandbox.filesystem.allowWrite[] | select(endswith("/metrics") or endswith("gap-review-candidates.md"))]')" '[]'
+rm -rf "${N}/metrics" "${N}/gap-review-candidates.md"
+is "285: what isn't there isn't a root" "$(r285 "${T}/config")" '["/.git","/.git/config","/.git/hooks","/prompts","/reports","/work"]'
+
+# The notes repo's commit hook runs in that repo's top folder, which a sandboxed command
+# can't write to. macOS's bash 3.2 needs a writable folder for a here-document (it tries
+# /var/tmp, then the current one), so the hook moves to TMPDIR before the check.
+FX="${T}/fx"; mkdir -p "${FX}/hooks" "${FX}/scripts" "${T}/nr" "${T}/hooktmp"
+cp "${HERE}/../hooks/notes-pre-commit" "${FX}/hooks/"
+printf '#!/bin/sh\npwd -P >"%s/seen-cwd"\nprintf "%%s\\n" "$@" >"%s/seen-args"\n' "${T}" "${T}" >"${FX}/scripts/artifact-check.sh"; chmod +x "${FX}/scripts/artifact-check.sh"
+( cd "${T}/nr" && git init -q . && echo a >a.md && git add a.md && TMPDIR="${T}/hooktmp" "${FX}/hooks/notes-pre-commit" ) >/dev/null 2>&1; is "285: the notes hook: exit 0" "$?" 0
+is "285: the notes hook runs the check in TMPDIR" "$(cat "${T}/seen-cwd")" "$(cd "${T}/hooktmp" && pwd -P)"
+is "285: the notes hook names the file by its full path" "$(cat "${T}/seen-args")" "$(cd "${T}/nr" && pwd -P)/a.md"
+( cd "${T}/nr" && TMPDIR="${T}/not-there" "${FX}/hooks/notes-pre-commit" ) >/dev/null 2>&1; is "285: no TMPDIR folder: the check still runs" "$?|$(cat "${T}/seen-cwd")" "0|$(cd "${T}/nr" && pwd -P)"
+
 echo "claude-sandbox: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
