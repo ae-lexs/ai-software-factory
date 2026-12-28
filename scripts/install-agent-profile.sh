@@ -75,11 +75,12 @@ jq --arg h "${CLONE}" 'walk(if type == "string" then gsub("\\{\\{FACTORY_HOME\\}
   "${CLONE}/profile/settings.json" >"${W}/base.json" || die "profile/settings.json can't be read"
 out="$(CLAUDE_SETTINGS_FILE="${W}/base.json" "${HERE}/claude-hook.sh" install 2>&1)" || die "the deletion guard: ${out}"
 CLAUDE_SETTINGS_FILE="${W}/base.json" "${HERE}/claude-sandbox.sh" render >"${W}/settings.json" 2>"${W}/err" || die "the sandbox: $(cat "${W}/err")"
-why="$(jq -r '["autoMode", "env", "hooks", "permissions", "sandbox"] as $ours
+# env is checked in the profile file itself: render fills in the two variables (#285).
+why="$(jq -r --slurpfile base "${W}/base.json" '["autoMode", "env", "hooks", "permissions", "sandbox"] as $ours
   | if ((.env // {}) | has("CLAUDE_CODE_TMPDIR")) then "env.CLAUDE_CODE_TMPDIR is set; it moves the sandbox temp folder"
     elif ([(.permissions.allow // [])[] | select(test("^WebFetch(\\(|$)"))] | length) > 0 then "it has a WebFetch allow rule, which opens the sandbox network"
     elif (keys - $ours | length) > 0 then "it holds " + (keys - $ours | join(", ")) + "; only autoMode, env, hooks, permissions and sandbox belong there"
-    elif .env != {DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1"} then "its env may hold only DISABLE_TELEMETRY and DISABLE_ERROR_REPORTING, both 1 (#285)"
+    elif $base[0].env != {DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1"} then "its env may hold only DISABLE_TELEMETRY and DISABLE_ERROR_REPORTING, both 1 (#285)"
     elif has("autoMode") and (.autoMode | type != "object" or keys != ["soft_deny"]) then "its autoMode may hold only soft_deny rules"
     elif has("autoMode") and (.autoMode.soft_deny | type != "array" or index("$defaults") == null) then "its autoMode.soft_deny lacks \"$defaults\", which keeps Claude Code\u0027s own rules"
     else "" end' "${W}/settings.json")" || die "the profile's settings can't be checked"

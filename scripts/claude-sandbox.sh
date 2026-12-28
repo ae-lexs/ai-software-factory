@@ -78,6 +78,8 @@ STATUS_LIMIT=10   # seconds; a normal status takes under one
 # shellcheck source=scripts/lib/time-limit.sh
 . "${HERE}/lib/time-limit.sh" || exit 1
 
+# Telemetry and error reports go to hosts the sandbox denies: off by environment (#285).
+ENV_OFF='{"DISABLE_TELEMETRY":"1","DISABLE_ERROR_REPORTING":"1"}'
 DOMAINS='["github.com","*.github.com","*.githubusercontent.com","ghcr.io","registry-1.docker.io","auth.docker.io","*.docker.io","production.cloudflare.docker.com","api.anthropic.com"]'
 EDIT_DENY='["Edit(//var/folders/**)","Edit(//private/var/folders/**)"]'
 
@@ -147,9 +149,11 @@ wanted() {
   # The notes repo (#285): commits need its .git. Its hooks and config stay denied: git
   # obeys them outside the sandbox, the next time a person runs it there. The two notes
   # beside the reports folder are the ones sessions write from the shell.
-  if [[ -n "${FACTORY_NOTES_REPO}" && -d "${FACTORY_NOTES_REPO}/.git" ]]; then
+  # .git/commondir, normally not there, would send git to another folder's hooks and config.
+  if [[ -n "${FACTORY_NOTES_REPO}" ]]; then
+    [[ -d "${FACTORY_NOTES_REPO}/.git" ]] || { echo "FACTORY_NOTES_REPO (${FACTORY_NOTES_REPO}) has no .git folder, so a notes commit can't be allowed: set it to the top folder of the repo's main checkout"; return 1; }
     roots+=("${FACTORY_NOTES_REPO}/.git")
-    deny+=("${FACTORY_NOTES_REPO}/.git/hooks" "${FACTORY_NOTES_REPO}/.git/config")
+    deny+=("${FACTORY_NOTES_REPO}/.git/hooks" "${FACTORY_NOTES_REPO}/.git/config" "${FACTORY_NOTES_REPO}/.git/commondir")
   fi
   if [[ -n "${FACTORY_NOTES_REPO}" && -n "${FACTORY_REPORTS}" ]]; then
     beside="$(dirname "${FACTORY_REPORTS}")"
@@ -177,9 +181,9 @@ wanted() {
   [[ "${ut}" == /private/var/* ]] && deny+=("${ut#/private}")
   jq -n --argjson w "$(jq -n '$ARGS.positional' --args "${roots[@]}")" \
         --argjson d "$(jq -n '$ARGS.positional' --args "${deny[@]}")" \
-        --argjson dom "${DOMAINS}" --argjson ed "${EDIT_DENY}" --arg h "${HOOK}" \
+        --argjson dom "${DOMAINS}" --argjson env "${ENV_OFF}" --argjson ed "${EDIT_DENY}" --arg h "${HOOK}" \
         --argjson so "$(jq -n '$ARGS.positional' --args "${HOME}/.docker/run/docker.sock" /var/run/docker.sock)" \
-    '{allow: $w, deny: $d, domains: $dom, edit: $ed, hook: $h, sockets: $so}'
+    '{allow: $w, deny: $d, domains: $dom, env: $env, edit: $ed, hook: $h, sockets: $so}'
 }
 
 # Sessions the install would reach (#70; Alexis, 2026-12-05, D1-D3). Settings
@@ -265,6 +269,7 @@ case "${1:-}" in
     why="$(jq -r --argjson w "${w}" '
       def bare: sub("\\(.*"; "");
       def missing(a; b): (a // []) as $a | [b[] | select(. as $x | $a | any(.[]; . == $x) | not)];
+      . as $s |
       if .sandbox.enabled != true then "sandbox.enabled is not true"
       elif .sandbox.filesystem.disabled == true then "sandbox.filesystem.disabled is true (no filesystem isolation)"
       elif ([(.sandbox.excludedCommands // [])[] | select(. != "docker *")] | length) > 0 then "excludedCommands holds more than docker * (" + ([(.sandbox.excludedCommands // [])[] | select(. != "docker *")] | join(", ")) + "): each runs outside the sandbox"
@@ -273,6 +278,7 @@ case "${1:-}" in
       elif (missing(.sandbox.filesystem.allowWrite; $w.allow) | length) > 0 then "allowWrite lacks " + (missing(.sandbox.filesystem.allowWrite; $w.allow) | join(", "))
       elif (missing(.sandbox.filesystem.denyWrite; $w.deny) | length) > 0 then "denyWrite lacks " + (missing(.sandbox.filesystem.denyWrite; $w.deny) | join(", "))
       elif (missing(.sandbox.network.allowedDomains; $w.domains) | length) > 0 then "allowedDomains lacks " + (missing(.sandbox.network.allowedDomains; $w.domains) | join(", "))
+      elif ([$w.env | to_entries[] | select(.value != $s.env[.key])] | length) > 0 then "env lacks " + ([$w.env | to_entries[] | select(.value != $s.env[.key]) | "\(.key)=\(.value)"] | join(", ")) + " (each session tries a telemetry host the sandbox denies)"
       elif .sandbox.enableWeakerNetworkIsolation != true then "sandbox.enableWeakerNetworkIsolation is not true (the GitHub CLI fails to check certificates)"
       elif (missing(.sandbox.network.allowUnixSockets; $w.sockets) | length) > 0 then "allowUnixSockets lacks the Docker socket (make and the commit hook fail to run Docker)"
       elif (missing(.permissions.deny; $w.edit) | length) > 0 then "the Edit deny rules for the temp folders are missing"
@@ -300,10 +306,11 @@ case "${1:-}" in
     merged="$(jq --argjson w "${w}" '
       def obj(x): (x // {}) | type == "object"; def arr(x): (x // []) | type == "array";
       def union(a; b): (a // []) as $a | $a + [b[] | select(. as $x | $a | any(.[]; . == $x) | not)];
-      if (obj(.sandbox) and obj(.sandbox.filesystem) and obj(.sandbox.network) and obj(.hooks) and obj(.permissions)
+      if (obj(.sandbox) and obj(.sandbox.filesystem) and obj(.sandbox.network) and obj(.hooks) and obj(.permissions) and obj(.env)
         and arr(.sandbox.excludedCommands) and arr(.sandbox.filesystem.allowWrite) and arr(.sandbox.filesystem.denyWrite)
         and arr(.sandbox.network.allowedDomains) and arr(.sandbox.network.allowUnixSockets)
         and arr(.permissions.deny) and arr(.hooks.SessionStart)) then . else error("shape") end
+      | .env = ((.env // {}) + $w.env)
       | .sandbox.enabled = true
       | .sandbox.failIfUnavailable = true
       | .sandbox.allowUnsandboxedCommands = false
@@ -317,7 +324,7 @@ case "${1:-}" in
       | if ([(.hooks.SessionStart // [])[] | (.hooks // [])[] | select((.command // "") | endswith("/hooks/claude-session-tmpdir"))] | length) > 0 then .
         else .hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: $w.hook}]}]) end
     ' <<<"${cur}" 2>/dev/null)" && [[ -n "${merged}" ]] \
-      || die "${SF} isn't shaped like Claude Code settings (an object or list where one is expected, under sandbox, hooks or permissions); not touching it"
+      || die "${SF} isn't shaped like Claude Code settings (an object or list where one is expected, under sandbox, hooks, permissions or env); not touching it"
     while IFS= read -r r; do
       if broad "${r}"; then die "allowWrite in ${SF} holds ${r}: the home folder, or one that holds it, is too broad for a write scope; not touching it"; fi
     done < <(jq -r '.sandbox.filesystem.allowWrite[] | strings' <<<"${merged}")

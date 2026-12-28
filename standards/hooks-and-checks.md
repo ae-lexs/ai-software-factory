@@ -72,7 +72,7 @@ A Claude Code hook is a check too, and the same rule holds: never disabled, test
 **The install** (`scripts/claude-sandbox.sh`, run by `scripts/install-agent-profile.sh`, #146) goes into the agent profile's settings, `~/.claude-agent/settings.json`, and never into the personal ones: `run-attempt` launches no sandboxed reviewer while the personal settings hold a `sandbox` block. It sets:
 - `sandbox.enabled` and `failIfUnavailable`: `true`; `allowUnsandboxedCommands`: `false`, so Claude can't retry a failed command outside the sandbox. Without that, there is no guarantee.
 - `sandbox.filesystem.allowWrite`: the work roots and clones, prompts, reports, the scratch root and `FACTORY_DELETE_ROOTS`, from the local config, the cache folder of `scripts/tracker-gh.sh`, and the measured needs below (#285). The session's working directory is writable too (the harness grants it).
-- `sandbox.filesystem.denyWrite`: the per-user temp folder (`getconf DARWIN_USER_TEMP_DIR` on macOS), the folder of #46's incident, which the sandbox would otherwise leave writable; and the notes repo's `.git/hooks` and `.git/config` (#285).
+- `sandbox.filesystem.denyWrite`: the per-user temp folder (`getconf DARWIN_USER_TEMP_DIR` on macOS), the folder of #46's incident, which the sandbox would otherwise leave writable; and the notes repo's `.git/hooks`, `.git/config` and `.git/commondir` (#285).
 - **`TMPDIR` in the session's scratch.** A `SessionStart` hook (`hooks/claude-session-tmpdir`) writes `export TMPDIR=<scratch>/scratchpad/tmp` to `CLAUDE_ENV_FILE`, so tools that write temp files keep working. With no config it writes nothing and the deny still holds. A bad payload or a refused config is exit 1 (factory#163); the hook is Go behind a wrapper (above).
 - `sandbox.excludedCommands`: `docker *`. `sandbox.network.allowedDomains`: GitHub, the Docker registries and `api.anthropic.com` (#285); add a host when a measured run needs one.
 - **Two widenings, each for a command that failed without it** (measured on #146, 2026-12-27, Claude Code 2.1.358):
@@ -104,12 +104,12 @@ The process check has test seams (`CLAUDE_SANDBOX_PS`, `CLAUDE_SANDBOX_START_PID
 | Rule | What failed without it |
 |---|---|
 | host `api.anthropic.com` | a child session, `claude -p`. Its sign-in is a Keychain entry, which the sandbox doesn't hide |
-| write `.git` of `FACTORY_NOTES_REPO` | a commit of the notes. Its `hooks` and `config` stay denied: git obeys them outside the sandbox, the next time a person runs it there |
+| write `.git` of `FACTORY_NOTES_REPO` | a commit of the notes. Its `hooks`, `config` and `commondir` (which points git at another folder's) stay denied: git obeys them outside the sandbox, the next time a person runs it there. The cost: a sandboxed command can now damage the notes' history, commits not pushed included; the deletion guard still refuses a plain delete of it |
 | write `metrics/` beside `FACTORY_REPORTS` | the flow row each item adds. The folder, not the file: `sed -i` makes a new file beside it |
 | write `gap-review-candidates.md` beside `FACTORY_REPORTS` | recording a candidate from the shell. The file only, so `sed -i` still fails on it; append, or use the Edit tool |
 | write `~/.docker/buildx/activity` and `refs` | an image build that make or a script starts, such as `docker compose up --build` |
 
-Nothing was added for Go: its modules, toolchain and build cache are in containers, which Docker runs outside the sandbox. `hooks/notes-pre-commit` moves to `TMPDIR` before its check, because macOS's bash 3.2 can't make a here-document in a folder it can't write; the other fix was to open `/var/tmp`. Opening `api.anthropic.com` also lets any sandboxed command send data there.
+Nothing was added for Go: its modules, toolchain and build cache are in containers, which Docker runs outside the sandbox. `hooks/notes-pre-commit` moves to `TMPDIR` before its check, because macOS's bash 3.2 can't make a here-document in a folder it can't write; the other fix was to open `/var/tmp`. Opening `api.anthropic.com` also lets any sandboxed command send data there. Telemetry and error reports are off by environment (`DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`), so no telemetry host is opened; `check.sandbox` warns when either variable is missing.
 
 What the sandbox still refuses, as wanted: writes to the home folder, `~/.claude`, `~/Library/LaunchAgents` and a repo's `.git/config`. So `git worktree add -b` takes `--no-track`, and a sandboxed session can't start `factory run`, `factory train` or a sandboxed child.
 

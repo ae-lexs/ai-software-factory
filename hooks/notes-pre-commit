@@ -24,7 +24,7 @@ while IFS= read -r -d '' p; do files+=("${p}"); done \
 partial="$(git diff --name-only -- "${files[@]}")"
 if [[ -n "${partial}" ]]; then
   echo "notes-pre-commit: these staged files also have unstaged changes; stage or stash them first:" >&2
-  sed 's/^/  /' <<<"${partial}" >&2
+  printf '%s\n' "${partial}" | sed 's/^/  /' >&2   # no here-string: see the cd below (#285)
   exit 1
 fi
 

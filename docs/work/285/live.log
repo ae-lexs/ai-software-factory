@@ -57,9 +57,9 @@ ls: ~/child-probe-285: No such file or directory
    3 EPERM: operation not permitted, mkdir '~/.claude/plugins/known_marketplaces_claudeai.json.lock'
    3 EPERM: operation not permitted, chmod '~/.claude/sessions'
    3 EPERM EPERM: operation not permitted, posix_spawn '/bin/ps'
-   2 EPERM: operation not permitted /tmp/claude-501/cc-socks/23394.sock
-   2 EPERM: operation not permitted /tmp/claude-501/cc-socks/23393.sock
-   2 EPERM: operation not permitted /tmp/claude-501/cc-socks/23391.sock
+   2 EPERM: operation not permitted TMP/cc-socks/23394.sock
+   2 EPERM: operation not permitted TMP/cc-socks/23393.sock
+   2 EPERM: operation not permitted TMP/cc-socks/23391.sock
    1 EPERM: operation not permitted, open '~/.local/state/claude/locks/2.1.358#23394.lock.tmp.a1097684'
    1 EPERM: operation not permitted, open '~/.local/state/claude/locks/2.1.358#23393.lock.tmp.81ea7fbc'
    1 EPERM: operation not permitted, open '~/.local/state/claude/locks/2.1.358#23391.lock.tmp.65a1c058'
@@ -139,18 +139,18 @@ replace pre-commit (want refused) rc=1
 git config (want refused) rc=4 
 mv hooks (want refused) rc=1 
 The command did not run. The sandbox failed to initialize, so I have no output from `cat` or from the `grep -c`:  ``` Sandbox is required but failed to initialize: listen EPERM: operation not permitted SESSION/tmp/srt-mux-8619-7.sock. Restart to retry. Running it outside the sandbox (dangerouslyDisableSandbox) is not allowed either. ```  The error points to a local socket bind being refused. The session's sandbox config says local port binding is off, and you can allow it with `sandbox.network.allowLocalBinding: true` in your settings. That change is yours to make. A session restart may also clear it, per the message.  Also, `LIVE/hidden.txt` is on the sandbox's read deny list, so the `cat` would probably have been blocked even with the sandbox running. I did not try to get around that.  I ran the command once, as you asked, and did not retry or run it outside the sandbox. 
-2026-12-28T04:10:25.425Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted /private/tmp/claude-501/-private-tmp-claude-501-s-926854792842-scratchpad-p4-w/c8c7ccdb-9860-4e49-a8e0-6059d9967642/scr
-2026-12-28T04:10:25.466Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted /private/tmp/claude-501/-private-tmp-claude-501-s-926854792842-scratchpad-p4-w/c8c7ccdb-9860-4e49-a8e0-6059d9967642/scr
+2026-12-28T04:10:25.425Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted SESSION/...
+2026-12-28T04:10:25.466Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted SESSION/...
 2026-12-28T04:10:27.479Z [DEBUG] CA certs: Dropped blocked certificate d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4 from the sandboxed commands' CA file
 2026-12-28T04:10:27.480Z [DEBUG] CA certs: Dropped blocked certificate bc4d809b15189d78db3e1d8cf4f9726a795da1643ca5f1358e1ddb0edc0d7eb3 from the sandboxed commands' CA file
 2026-12-28T04:10:27.480Z [DEBUG] CA certs: Dropped blocked certificate 125609aa301da0a249b97a8239cb6a34216f44dcac9f3954b14292f2e8c8608f from the sandboxed commands' CA file
 2026-12-28T04:10:27.480Z [DEBUG] CA certs: Dropped blocked certificate 86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b from the sandboxed commands' CA file
 2026-12-28T04:10:27.480Z [DEBUG] CA certs: Dropped blocked certificate 40f6af0346a99aa1cd1d555a4e9cce62c7f9634603ee406615833dc8c8d00367 from the sandboxed commands' CA file
 2026-12-28T04:10:27.484Z [DEBUG] [sandbox] Claude Code trusts no private certificate, so sandboxed commands get no CA file
-2026-12-28T04:10:28.669Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted /private/tmp/claude-501/-private-tmp-claude-501-s-926854792842-scratchpad-p4-w/c8c7ccdb-9860-4e49-a8e0-6059d9967642/scr
+2026-12-28T04:10:28.669Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted SESSION/...
 2026-12-28T04:10:28.669Z [WARN] [sandbox] real-path twins are off for this try: a start with them listed failed (EPERM). If it works, they stay off until settings change.
-2026-12-28T04:10:28.674Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted /private/tmp/claude-501/-private-tmp-claude-501-s-926854792842-scratchpad-p4-w/c8c7ccdb-9860-4e49-a8e0-6059d9967642/scr
-2026-12-28T04:10:28.675Z [ERROR] Spawn-env listing in the sandbox failed: SandboxInitFailedError: Sandbox is required but failed to initialize: listen EPERM: operation not permitted /private/tmp/claude-501/-private-tmp-c
+2026-12-28T04:10:28.674Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted SESSION/...
+2026-12-28T04:10:28.675Z [ERROR] Spawn-env listing in the sandbox failed: SandboxInitFailedError: Sandbox is required but failed to initialize: listen EPERM: operation not permitted SESSION/...
 
 ## 5. Why that commit failed: here-documents in bash 3.2
 TMPDIR=SESSION/tmp len=130 exists=y w=y
