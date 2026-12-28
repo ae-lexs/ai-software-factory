@@ -320,6 +320,14 @@ func TestFactoryHomeIsTheSnapshotSHA(t *testing.T) {
 	if b := readFile(t, filepath.Join(home, "bin", "factory")); !strings.Contains(b, "9.9.9") {
 		t.Errorf("snapshot bin/factory is not the clone's: %q", b)
 	}
+	// The snapshot is a clone of its own (#290): the factory clone lists no
+	// worktree for it.
+	if fi, serr := os.Stat(filepath.Join(f.out, "snapshot", ".git")); serr != nil || !fi.IsDir() {
+		t.Errorf("the snapshot is not a clone of its own: %v", serr)
+	}
+	if l := tgit(t, f.clone, "worktree", "list"); strings.Contains(l, "snapshot") {
+		t.Errorf("the factory clone has a worktree for the snapshot:\n%s", l)
+	}
 	// Read-only: no write bit on its files or folders.
 	for _, p := range []string{home, filepath.Join(home, "factory.yaml"), filepath.Join(home, "scripts"), filepath.Join(home, "bin", "factory")} {
 		fi, err := os.Stat(p)
@@ -714,13 +722,13 @@ func TestLateRefusals(t *testing.T) {
 		{"no session id", func(*testing.T, *fx) func() (string, error) {
 			return func() (string, error) { return "", fmt.Errorf("no entropy") }
 		}, Refused, "can't pick a session id: no entropy", false},
-		{"snapshot worktree fails", func(t *testing.T, f *fx) func() (string, error) {
+		{"snapshot clone fails", func(t *testing.T, f *fx) func() (string, error) {
 			t.Helper()
 			return func() (string, error) {
 				write(t, filepath.Join(f.out, "snapshot", "squat"), "x", 0o600)
 				return fixedID, nil
 			}
-		}, NotReady, "can't add the snapshot worktree", false},
+		}, NotReady, "can't make the snapshot clone", false},
 		{"prompt gone before it is filled", func(t *testing.T, f *fx) func() (string, error) {
 			t.Helper()
 			return func() (string, error) {
