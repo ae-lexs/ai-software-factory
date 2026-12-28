@@ -29,5 +29,8 @@ if [[ -n "${partial}" ]]; then
 fi
 
 abs=(); for p in "${files[@]}"; do abs+=("${top}/${p}"); done
+# In a sandboxed session this folder, the repo's top, isn't writable, and macOS's bash
+# needs a writable one for a here-document: it tries /var/tmp, then this one (#285).
+cd "${TMPDIR:-/tmp}" 2>/dev/null || true
 "${FACTORY}/scripts/artifact-check.sh" "${abs[@]}" || {
   echo "notes-pre-commit: commit refused; fix the artifacts above (standards/artifacts.md)" >&2; exit 1; }

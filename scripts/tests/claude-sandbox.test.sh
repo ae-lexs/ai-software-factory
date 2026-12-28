@@ -474,6 +474,7 @@ CLAUDE_SETTINGS_FILE="${T}/none285.json" "${I}" render >"${NSF}" 2>/dev/null; is
 jn() { jq -c --arg n "${N}" "$1" "${NSF}"; }
 is "285: a child session reaches the model" "$(jn '[.sandbox.network.allowedDomains[] | select(test("anthropic"))]')" '["api.anthropic.com"]'
 is "285: no telemetry, module or package host" "$(jn '[.sandbox.network.allowedDomains[] | select(test("datadog|golang|pypi|npm|claude\\.ai"))]')" '[]'
+# shellcheck disable=SC2016  # jq's variables
 is "285: the write roots in the notes repo, each one" "$(jn '[.sandbox.filesystem.allowWrite[] | select(startswith($n)) | ltrimstr($n)] | sort')" '["/.git","/gap-review-candidates.md","/metrics","/prompts","/reports","/work"]'
 # shellcheck disable=SC2016  # jq's variables
 is "285: its git hooks and config stay denied" "$(jn '[.sandbox.filesystem.denyWrite[] | select(startswith($n)) | ltrimstr($n)] | sort')" '["/.git/config","/.git/hooks"]'

@@ -71,10 +71,10 @@ A Claude Code hook is a check too, and the same rule holds: never disabled, test
 
 **The install** (`scripts/claude-sandbox.sh`, run by `scripts/install-agent-profile.sh`, #146) goes into the agent profile's settings, `~/.claude-agent/settings.json`, and never into the personal ones: `run-attempt` launches no sandboxed reviewer while the personal settings hold a `sandbox` block. It sets:
 - `sandbox.enabled` and `failIfUnavailable`: `true`; `allowUnsandboxedCommands`: `false`, so Claude can't retry a failed command outside the sandbox. Without that, there is no guarantee.
-- `sandbox.filesystem.allowWrite`: the work roots and clones, prompts, reports, the scratch root and `FACTORY_DELETE_ROOTS`, from the local config, and the cache folder of `scripts/tracker-gh.sh`. The session's working directory is writable too (the harness grants it).
-- `sandbox.filesystem.denyWrite`: the per-user temp folder (`getconf DARWIN_USER_TEMP_DIR` on macOS), the folder of #46's incident, which the sandbox would otherwise leave writable.
+- `sandbox.filesystem.allowWrite`: the work roots and clones, prompts, reports, the scratch root and `FACTORY_DELETE_ROOTS`, from the local config, the cache folder of `scripts/tracker-gh.sh`, and the measured needs below (#285). The session's working directory is writable too (the harness grants it).
+- `sandbox.filesystem.denyWrite`: the per-user temp folder (`getconf DARWIN_USER_TEMP_DIR` on macOS), the folder of #46's incident, which the sandbox would otherwise leave writable; and the notes repo's `.git/hooks` and `.git/config` (#285).
 - **`TMPDIR` in the session's scratch.** A `SessionStart` hook (`hooks/claude-session-tmpdir`) writes `export TMPDIR=<scratch>/scratchpad/tmp` to `CLAUDE_ENV_FILE`, so tools that write temp files keep working. With no config it writes nothing and the deny still holds. A bad payload or a refused config is exit 1 (factory#163); the hook is Go behind a wrapper (above).
-- `sandbox.excludedCommands`: `docker *`. `sandbox.network.allowedDomains`: GitHub and the Docker registries; add a host when a measured run needs one.
+- `sandbox.excludedCommands`: `docker *`. `sandbox.network.allowedDomains`: GitHub, the Docker registries and `api.anthropic.com` (#285); add a host when a measured run needs one.
 - **Two widenings, each for a command that failed without it** (measured on #146, 2026-12-27, Claude Code 2.1.358):
   - `enableWeakerNetworkIsolation`: `true`. It opens macOS's certificate service, `com.apple.trustd.agent`; without it `gh` fails (`x509: OSStatus -26276`). Claude Code's docs call it a possible way to send data out.
   - `network.allowUnixSockets`: the Docker socket, in both places Docker Desktop puts it. `docker *` excludes only a `docker` command Claude types; `make`, the scripts and the commit hook start Docker themselves. A command that reaches the socket can write anywhere through a mount. Docker was already outside the guarantee; this makes scripts part of that exception.
@@ -98,6 +98,18 @@ The process check has test seams (`CLAUDE_SANDBOX_PS`, `CLAUDE_SANDBOX_START_PID
 | The same, inside the write scope | nothing: that scope is the work |
 | The Write and Edit tools | permission rules only; they run outside the sandbox |
 | `docker run -v`, a script that starts Docker, and commands a person types after `!` | nothing |
+
+**What a real work item needs** (#285; measured in sandboxed sessions, 2026-12-27, Claude Code 2.1.358; [the runs](../docs/work/285/live.log)). Each rule is there because a command failed without it:
+
+| Rule | What failed without it |
+|---|---|
+| host `api.anthropic.com` | a child session, `claude -p`. Its sign-in is a Keychain entry, which the sandbox doesn't hide |
+| write `.git` of `FACTORY_NOTES_REPO` | a commit of the notes. Its `hooks` and `config` stay denied: git obeys them outside the sandbox, the next time a person runs it there |
+| write `metrics/` beside `FACTORY_REPORTS` | the flow row each item adds. The folder, not the file: `sed -i` makes a new file beside it |
+| write `gap-review-candidates.md` beside `FACTORY_REPORTS` | recording a candidate from the shell. The file only, so `sed -i` still fails on it; append, or use the Edit tool |
+| write `~/.docker/buildx/activity` and `refs` | an image build that make or a script starts, such as `docker compose up --build` |
+
+Nothing was added for Go: its modules, toolchain and build cache are in containers, which Docker runs outside the sandbox. `hooks/notes-pre-commit` moves to `TMPDIR` before its check, because macOS's bash 3.2 can't make a here-document in a folder it can't write; the other fix was to open `/var/tmp`. Opening `api.anthropic.com` also lets any sandboxed command send data there.
 
 What the sandbox still refuses, as wanted: writes to the home folder, `~/.claude`, `~/Library/LaunchAgents` and a repo's `.git/config`. So `git worktree add -b` takes `--no-track`, and a sandboxed session can't start `factory run`, `factory train` or a sandboxed child.
 
@@ -205,6 +217,7 @@ Every execute run reads this section **before it writes code** (`stages/execute.
 
 | Date | Change |
 |---|---|
+| 2026-12-27 | v0.21. What a real work item needs inside the sandbox, rule by rule; preflight needs the sandbox's status to be ok (#285). |
 | 2026-12-27 | v0.19. The sandbox moves to the agent profile, with two measured widenings; broad roots and a dead `TMPDIR` hook are caught; the guard denies the install's test seams; which overwrites are covered; what the install's last check proves (#146, #56, #78, #47). |
 | 2026-12-26 | v0.18. `pin-bump` on pushes to `main`, report-only; the commit check is what refuses an older binary (#263). |
 | 2026-12-22 | v0.17. The gate and the merge checks refuse a branch with a commit that isn't the agent account's; what the pre-push identity list doesn't tell apart (#222). |
