@@ -48,7 +48,7 @@ repos:
       skills: [go, terraform]           # #149, #80: its own docs/standards/GO.md and TERRAFORM.md win where they differ
   ae-lexs/ai-software-factory:
     merge: pull-request   # #105: main takes changes through pull requests; gate-check.sh stays execute's evidence (#123)
-    gate: [install, test, lint, go, scan]   # scripts/gate-check.sh runs these on a clean worktree of the SHA (#71); install builds bin/factory first (#134)
+    gate: [install, test, macos-native, lint, go, scan]   # scripts/gate-check.sh runs these on a clean worktree of the SHA (#71); install builds bin/factory first (#134); test and macos-native are what the status macos-native reports (#289)
     standards:
       sources: [CONTRIBUTING.md, standards/README.md]   # #77: the factory's own CONTRIBUTING.md first
       branch: "{type}/{issue}-{slug}"   # D4: the same pattern as RMP
@@ -105,7 +105,7 @@ adapters:
 # from the local config. An unknown, repeated or empty name refuses (exit 3).
 # Order rules: execute owns green checks, and review starts on a head green
 # except the late checks (stages.execute.late_checks), which the merge waits
-# for (#207); review completes, with review.md committed, before the merge; Alexis
+# for when main requires them (#207, #289); review completes, with review.md committed, before the merge; Alexis
 # merges, or the agent under stages/review.md Agent merge (#125); verify
 # happens after the merge.
 stages:
@@ -138,7 +138,7 @@ stages:
     clock_minutes: 90  # hard limit per attempt, wall-clock: run-attempt's soft hook, then its watchdog after run.grace_minutes (#138 D8)
     target_minutes: 30 # target, not enforced: overruns go to metrics/flow.csv execute_over_target (#138 D8)
     exit: [gate-pass, ci-green]   # the exit predicate: names from a fixed set, read by `factory iteration`; nothing here runs (#139 D2)
-    late_checks: [test-macos]      # checks execute's CI wait doesn't hold for: they may finish after it, the merge waits for them (merge-checks --late; the macOS runner queue stalled #177, #197, #206; #207)
+    late_checks: [test-macos]      # checks execute's CI wait doesn't hold for: they may finish after it; the merge waits for those main requires (#289) (merge-checks --late; the macOS runner queue stalled #177, #197, #206; #207)
   review:
     contract: stages/review.md
     inputs: [spec]
@@ -178,4 +178,4 @@ run:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.41.1
+    version: 0.42.0

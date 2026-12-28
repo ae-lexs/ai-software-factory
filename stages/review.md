@@ -5,7 +5,7 @@
 **Order rule.** Review completes, with `docs/work/<id>/review.md` committed to the PR branch, **before the merge**. A merge without a committed review artifact is a process failure; it happened once, in RMP #34.
 
 ## Inputs
-- The pull request, **on a head green except the late checks**: review starts only after execute's gate (Alexis, 2026-11-29), whose wait lets the late checks (`test-macos`) finish later; the merge waits for every check (#207). The diff, the ticket and the manifest.
+- The pull request, **on a head green except the late checks**: review starts only after execute's gate (Alexis, 2026-11-29), whose wait lets the late checks (`test-macos`) finish later; the merge waits for the checks `main` requires (#207, #289). The diff, the ticket and the manifest.
 
 ## Outputs
 - **`docs/work/<id>/review.md`**, committed to the PR branch:
@@ -48,7 +48,7 @@
 
 **Agent merge** (Alexis, 2026-12-05, #125; replaces the 2026-11-29 "planned change, not active"). Only in a run whose prompt from Alexis allows it, as the agent identity (write access, no admin, no bypass; #105). Otherwise Alexis merges.
 - **Every change goes through a PR.** The agent merges its own PR as a **squash merge** (Alexis, 2026-12-06; the repo allows squash merges only), and only when all of these hold. **`scripts/merge-eligible.sh --manifest <manifest> OWNER/REPO#<id> <pr> <head>` exits 0** right before the merge (#104): the one required check for the parts a program can read, which are the pull request itself, the required checks, the branch current with `main`, `review.md` written by the head commit, what that review found, by the landing condition below (#231), and the review rounds within the attempt cap or each round past it under Alexis's override line in the manifest (#253). The rounds are the higher of two independent records: the manifest's execute entries, and the rounds on every pull request linked to the item on GitHub, open, closed, merged or reverted, added up from each one's commits and the attempt its review states (#256). For an item that isn't split, the review files in the head's tree and the review's attempt count too, when higher. So the cap holds when a session working by hand never reopened execute, and after a revert or an overwrite of `review.md`. The pull request has to be linked to its item (its description, or a comment on it, names the issue), or it refuses. A hand session numbers its review by the attempt on its own pull request, 1 for the first. A split item counts its current planned PR's rounds only. A missing or unreadable input refuses. `factory run --agent-merge` runs it and can't merge without it; a session that merges by hand runs it too. The conditions:
-  - all required checks are green on the head, the late checks included: execute's wait lets `stages.execute.late_checks` (`test-macos`) finish later, the merge doesn't (`merge-checks.sh` with no `--late`; branch protection's required checks also hold the merge on GitHub's side; #207);
+  - every check `main` requires is green on the head, and no other check there has failed. **The merge waits for the required checks only** (orchestrator, 2026-12-28, #289): a check `main` doesn't require may still be pending, a late one (`stages.execute.late_checks`, `test-macos`) included once it isn't required. `merge-eligible.sh` reads them (`merge-checks.sh --required-only`), and with `--wait` polls for the required ones for at most 10 minutes; branch protection holds them on GitHub's side too. In the factory's own repo, `macos-native` is a status the agent account posts from the gate's log (`stages/execute.md`, Gate);
   - every commit of the branch is the agent account's, author and committer (`merge-checks.sh`, #222);
   - the branch is up to date with `main`;
   - a fresh-context review is committed as `review.md`, and its findings meet the landing condition below (Standing rules): it passes at attempt 1; from review attempt 2 on, nothing critical and no in-class safety finding; at any attempt, the pull request doesn't make `main` worse (Standing rules, **Never worse than `main`**; no program checks this one);
@@ -101,6 +101,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | Agent merge: the merge waits for the checks `main` requires, not for every check; a failed one still refuses (orchestrator, 2026-12-28, #289; replaces the 2026-12-14 row). |
 | 2026-12-26 | Agent merge: the rounds count across every pull request linked to the item (#256). |
 | 2026-12-26 | Agent merge: `merge-eligible.sh` takes the manifest and refuses a review round past the attempt cap without Alexis's override line (#253). |
 | 2026-12-26 | The repo's skills: lens L5 for the `terraform` skill (#80). |

@@ -56,43 +56,43 @@ run() { # VERSION ARM64_SUM AMD64_SUM, with a new cache unless CACHE is set
 }
 
 reset; run go1.26.11 "${SUM}" x; check "a pass: exit 0, the last line" 0 "macos-native: ok"
-[[ "${out}" == *"macOS 26.6.2, go version go1.26.11 darwin/arm64"* ]]; ok "$((1-$?))" "the log names the system and the Go version"
-[[ "$(cat "${T}/gos")" == "test -race -count=1 ./...|local||off|$(cd "${T}/mod" && pwd -P)" ]]; ok "$((1-$?))" "it runs the race tests in the current folder, without the caller's Go settings ($(cat "${T}/gos"))"
-grep -q "https://go.dev/dl/${A}" "${T}/curls"; ok "$((1-$?))" "the archive comes from go.dev"
+ok "$([[ "${out}" == *"macOS 26.6.2, go version go1.26.11 darwin/arm64"* ]] && echo 1 || echo 0)" "the log names the system and the Go version"
+ok "$([[ "$(cat "${T}/gos")" == "test -race -count=1 ./...|local||off|$(cd "${T}/mod" && pwd -P)" ]] && echo 1 || echo 0)" "it runs the race tests in the current folder, without the caller's Go settings ($(cat "${T}/gos"))"
+ok "$(grep -q "https://go.dev/dl/${A}" "${T}/curls" && echo 1 || echo 0)" "the archive comes from go.dev"
 
 reset; echo 1 >"${T}/gorc"; run go1.26.11 "${SUM}" x; check "a failing test: exit 1" 1 "macos-native: FAILED"
-[[ "${out}" != *"macos-native: ok"* ]]; ok "$((1-$?))" "a failing test never says ok"
+ok "$([[ "${out}" != *"macos-native: ok"* ]] && echo 1 || echo 0)" "a failing test never says ok"
 
 reset; echo Linux >"${T}/os"; run go1.26.11 "${SUM}" x; check "another system: refused" 2 "not macOS"
-[[ ! -s "${T}/gos" && ! -s "${T}/curls" ]]; ok "$((1-$?))" "another system: nothing downloaded or run"
+ok "$([[ ! -s "${T}/gos" && ! -s "${T}/curls" ]] && echo 1 || echo 0)" "another system: nothing downloaded or run"
 reset; echo ppc >"${T}/arch"; run go1.26.11 "${SUM}" x; check "an unknown machine: refused" 2 "ppc"
 
 reset; run go1.26.11 "${SUM/[0-9a-f]/z}" x; check "a sum that isn't one: refused" 2 "checksum"
 BAD="$(printf '%064d' 0)"
 reset; run go1.26.11 "${BAD}" "${SUM}"; check "another checksum: refused" 2 "checksum"
-[[ ! -s "${T}/gos" ]]; ok "$((1-$?))" "another checksum: nothing run"
+ok "$([[ ! -s "${T}/gos" ]] && echo 1 || echo 0)" "another checksum: nothing run"
 reset; run go1.26.11; check "no checksums: usage" 2 "Usage"
 reset; run go1.26.12 "${SUM}" x; check "the download fails: refused" 2 "download"
 archive go1.26.11.darwin-amd64.tar.gz go1.25.0
 OLD="$(shasum -a 256 "${T}/srv/go1.26.11.darwin-amd64.tar.gz" | cut -d' ' -f1)"
 reset; echo x86_64 >"${T}/arch"; run go1.26.11 "${SUM}" "${OLD}"; check "an archive that holds another version: refused" 2 "go1.25.0"
-[[ ! -s "${T}/gos" ]]; ok "$((1-$?))" "another version: no test run"
+ok "$([[ ! -s "${T}/gos" ]] && echo 1 || echo 0)" "another version: no test run"
 
 # The cache: used when its checksum holds, replaced when it doesn't.
 CACHE="${T}/kept"
 reset; run go1.26.11 "${SUM}" x; reset; run go1.26.11 "${SUM}" x; check "a second run" 0 "macos-native: ok"
-[[ ! -s "${T}/curls" ]]; ok "$((1-$?))" "a second run downloads nothing"
+ok "$([[ ! -s "${T}/curls" ]] && echo 1 || echo 0)" "a second run downloads nothing"
 echo damaged >"${CACHE}/${A}"; reset; run go1.26.11 "${SUM}" x; check "a damaged copy in the cache is replaced" 0 "macos-native: ok"
-[[ -s "${T}/curls" ]]; ok "$((1-$?))" "a damaged copy is downloaded again"
+ok "$([[ -s "${T}/curls" ]] && echo 1 || echo 0)" "a damaged copy is downloaded again"
 CACHE=""
 
 # The make target, and the gate's list.
 sums="$(sed -n 's/^GO_DARWIN_[A-Z0-9]*_SHA256 := //p' "${ROOT}/Makefile")"
-rc=0; out="${sums}"; [[ "$(grep -cE '^[0-9a-f]{64}$' <<<"${sums}")" -eq 2 ]]; ok "$((1-$?))" "the Makefile pins both archives' checksums"
+rc=0; out="${sums}"; ok "$([[ "$(grep -cE '^[0-9a-f]{64}$' <<<"${sums}")" -eq 2 ]] && echo 1 || echo 0)" "the Makefile pins both archives' checksums"
 rc=0; out="$(env -u MAKEFLAGS -u MFLAGS -u GNUMAKEFLAGS make -n -C "${ROOT}" macos-native 2>&1)" || rc=$?
 check "make macos-native passes the pinned version" 0 "scripts/macos-native.sh go1.26.11 "
 out="$(. "${ROOT}/scripts/lib/gate-log.sh"; gate_list ae-lexs/ai-software-factory <"${ROOT}/factory.yaml")"; rc=0
-[[ " ${out} " == *" test "* && " ${out} " == *" macos-native "* ]]; ok "$((1-$?))" "the factory's gate runs test and macos-native"
+ok "$([[ " ${out} " == *" test "* && " ${out} " == *" macos-native "* ]] && echo 1 || echo 0)" "the factory's gate runs test and macos-native"
 
 echo "macos-native: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

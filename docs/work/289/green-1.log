@@ -1,0 +1,27 @@
+# green-1: #289's targeted runs before the gate; the whole gate is in gate-<sha>.log
+## vet
+exit 0
+## go
+ok  	github.com/ae-lexs/ai-software-factory/internal/mergeeligible	0.402s
+ok  	github.com/ae-lexs/ai-software-factory/internal/iteration	6.477s
+ok  	github.com/ae-lexs/ai-software-factory/cmd/factory	4.559s
+exit 0
+## macos-native
+macos-native: 23 passed, 0 failed
+exit 0
+## macos-native-status
+macos-native-status: 28 passed, 0 failed
+exit 0
+## merge-checks
+merge-checks: 144 passed, 0 failed
+exit 0
+## merge-eligible
+merge-eligible: 56 passed, 0 failed
+exit 0
+## late-checks-docs
+20 passed, 0 failed
+exit 0
+## internal/run, after the download got its limit (it failed first on that rule: macos-native.sh:45, no limit)
+ok (EveryScript|Merge|Wait); the whole package is in the gate's log
+## nine mutants of the two scripts, all caught
+status: no stop at other changes; a pass hides a failure; any log passes; any file of the item allowed; a closed pull request. runner: a bad download runs; a bad cached copy runs; a failing test passes; the caller's GOENV reaches the run
