@@ -44,7 +44,29 @@ case "$*" in
 esac
 PS
 chmod +x "${T}/bin/ps"
+# claude, as the shell finds it. It says what it was given and starts nothing.
+# shellcheck disable=SC2016  # the shim's text
+printf '#!/bin/sh\necho "dir=$CLAUDE_CONFIG_DIR gh=$GH_CONFIG_DIR"\n' >"${T}/bin/claude"; chmod +x "${T}/bin/claude"
+# Where there is no zsh (GitHub's Linux runners), a stand-in that reads the same
+# startup files with bash. On macOS the real zsh runs.
+if ! command -v zsh >/dev/null; then
+  cat >"${T}/bin/zsh" <<'ZSH'
+#!/bin/bash
+# zsh -lic CODE
+[[ "$1" == -lic ]] || exit 1
+code="$2"; shopt -s expand_aliases
+for f in .zshenv .zprofile .zshrc .zlogin; do [[ ! -f "${HOME}/${f}" ]] || . "${HOME}/${f}"; done
+eval "${code}"
+ZSH
+  chmod +x "${T}/bin/zsh"
+fi
 export PATH="${T}/bin:${PATH}"
+# Stops CMD and all it started after SECS, so a hang is a failed case and not a hung
+# suite (exit 142).
+bounded() { # SECS CMD...
+  perl -e 'my $s = shift; my $p = fork(); if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
+    $SIG{ALRM} = sub { kill "KILL", -$p; waitpid $p, 0; exit 142 }; alarm $s; waitpid $p, 0; exit($? & 127 ? 1 : $? >> 8)' "$@"
+}
 
 # A home as a person has it: a personal config with a permission, a hook and an env
 # of its own; links, a session file, a file only its owner reads; an alias in .zshrc.
@@ -55,7 +77,7 @@ home() { # NAME -> H
   ln -s /nowhere/at/all "${H}/.claude/skills/dangling"
   echo '{"cwd":"/proj/other"}' >"${H}/.claude/sessions/4242.json"
   echo '{"oauthAccount":{}}' >"${H}/.claude.json"
-  printf '%s\n' '# my shell' "alias ll='ls -l'" "alias claude-agent='GH_CONFIG_DIR=\$HOME/.config/gh-agents claude'" 'export LAST=1' >"${H}/.zshrc"
+  printf '%s\n' '# my shell' "export PATH=\"${T}/bin:\$PATH\"" "alias ll='ls -l'" "alias claude-agent='GH_CONFIG_DIR=\$HOME/.config/gh-agents claude'" 'export LAST=1' >"${H}/.zshrc"
 }
 snap() { ( cd "$1" && find . \( -type f -o -type l \) | LC_ALL=C sort | while IFS= read -r f; do if [[ -L "${f}" ]]; then echo "${f} -> $(readlink "${f}")"; else echo "${f} $(cksum <"${f}")"; fi; done ); }
 run() { out="$(HOME="${H}" "$@" 2>&1)"; rc=$?; }
@@ -122,7 +144,12 @@ is "the backup holds ~/.claude" "$(snap "${B}/claude")" "$(cat "${T}/personal")"
 cmp -s "${B}/claude.json" "${H}/.claude.json"; is "the backup holds .claude.json" "$?" 0
 cmp -s "${B}/zshrc" "${T}/rc"; is "the backup holds .zshrc as it was" "$?" 0
 is "only the owner can open the backup" "$(find "${B}" -maxdepth 0 -perm 700 | wc -l | tr -d ' ')" 1
-is "the profile's settings hold three keys" "$(jq -c keys "${S}")" '["hooks","permissions","sandbox"]'
+is "the profile's settings hold four keys, none about memory" "$(jq -c keys "${S}")" '["autoMode","hooks","permissions","sandbox"]'
+# Attempt 3, point 4: the maintainer's two auto mode rules, after Claude Code's own.
+is "auto mode: only soft_deny is set" "$(jq -c '.autoMode | keys' "${S}")" '["soft_deny"]'
+is "auto mode: Claude Code's own rules stay" "$(jq -r '.autoMode.soft_deny[0]' "${S}")" '$defaults'
+is "auto mode: the cluster rule" "$(jq '[.autoMode.soft_deny[]? | select(startswith("Bash(gcloud container clusters delete:*) ") and contains("messaging"))] | length' "${S}")" 1
+is "auto mode: the namespace rule" "$(jq '[.autoMode.soft_deny[]? | select(startswith("Bash(kubectl delete namespace:*) ") and contains("messaging"))] | length' "${S}")" 1
 is "only the factory's hooks" "$(jq -c '[.hooks[][].hooks[].command]' "${S}")" "[\"${ROOT}/hooks/claude-delete-guard\",\"${ROOT}/hooks/claude-session-tmpdir\"]"
 is "a personal-only permission isn't there" "$(grep -c 'personal-only' "${S}")" 0
 is "every allow rule is a read or a script of this clone" "$(jq --arg r "${ROOT}" '[.permissions.allow[] | select((startswith("Bash(" + $r + "/scripts/") or . == "Read(/" + $r + "/**)") | not)] | length' "${S}")" 0
@@ -134,13 +161,29 @@ has "check.delete_guard=ok" "${out}" 'check.delete_guard=ok'
 is ".zshrc: one line differs" "$(diff "${T}/rc" "${H}/.zshrc" | grep -c '^>')" 1
 is ".zshrc keeps its mode" "$(find "${H}/.zshrc" -perm 640 | wc -l | tr -d ' ')" 1
 # What the alias does, in a shell: claude gets the profile, and the rest of the line.
-# shellcheck disable=SC2016  # the shim's text
-printf '#!/bin/sh\necho "dir=$CLAUDE_CONFIG_DIR gh=$GH_CONFIG_DIR"\n' >"${T}/bin/claude"; chmod +x "${T}/bin/claude"
 is "claude-agent runs claude with the profile" "$(HOME="${H}" bash -c "shopt -s expand_aliases; . '${H}/.zshrc'; eval claude-agent")" "dir=${P} gh=${H}/.config/gh-agents"
 
 # The hooks, run as the profile names them.
 g="$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "${S}")"
-jq -n --arg c "rm -rf ${T}/usertmp/x" --arg d "${T}" '{session_id:"s-1",cwd:$d,tool_name:"Bash",tool_input:{command:$c}}' | HOME="${H}" "${g}" >/dev/null 2>&1; is "the profile's deletion guard denies (2)" "$?" 2
+# A planted delete, handled as Claude Code does: only exit 2 stops the command, and
+# any other exit runs it. The payload is a file: with a pipe, jq's own exit 2 on a
+# closed pipe could pass for a denial (C1).
+as_claude() { # GUARD COMMAND FOLDER
+  local r
+  jq -n --arg c "$2" --arg d "$3" '{session_id:"s-1",cwd:$d,tool_name:"Bash",tool_input:{command:$c}}' >"${T}/payload" || return 99
+  HOME="${H}" sh -c "$1" <"${T}/payload" >/dev/null 2>"${T}/guard-err"; r=$?
+  [[ ${r} -eq 2 ]] || ( cd "$3" && sh -c "$2" )
+  return "${r}"
+}
+plant() { mkdir -p "$1"; echo keep >"$1/file"; }
+plant "${T}/planted/work"; as_claude "${g}" "rm -rf ${T}/planted/work" "${T}/planted"; is "a planted delete outside the roots: denied (2)" "$?" 2
+is "a planted delete outside the roots: the file is still there" "$(cat "${T}/planted/work/file" 2>/dev/null)" keep
+is "a planted delete outside the roots: the guard gives its reason" "$(grep -c '^delete-guard: denied: ' "${T}/guard-err")" 1
+SCR="${T}/scratchroot/p/s-1/scratchpad"; plant "${SCR}/old"; as_claude "${g}" "rm -rf ${SCR}/old" "${SCR}"; is "a planted delete in the session's scratch: allowed (0)" "$?" 0
+is "a planted delete in the session's scratch: it ran" "$([[ -e "${SCR}/old" ]] && echo there || echo gone)" gone
+printf '#!/bin/sh\nexec <&-\nexit 0\n' >"${T}/bin/broken-guard"; chmod +x "${T}/bin/broken-guard"
+( trap '' PIPE; as_claude "${T}/bin/broken-guard" "rm -rf ${T}/planted/work" "${T}/planted" ); is "a broken guard, SIGPIPE ignored as on GitHub's runners: not read as a denial" "$?" 0
+is "a broken guard: this test sees the planted file go" "$([[ -e "${T}/planted/work" ]] && echo there || echo gone)" gone
 : >"${T}/envf"; jq -n '{session_id:"s-1",cwd:"/p",source:"startup"}' | HOME="${H}" CLAUDE_ENV_FILE="${T}/envf" "$(jq -r '.hooks.SessionStart[0].hooks[0].command' "${S}")"
 has "the profile's TMPDIR hook writes the session's folder" "$(cat "${T}/envf")" "TMPDIR=${T}/scratchroot/"
 
@@ -230,6 +273,15 @@ mv "${H}/.claude.json" "${T}/cj"; ln -s "${T}/cj" "${H}/.claude.json"; refused "
 for x in "//" "${H}/missing/.." "${H}/./" "/"; do
   sed "s#^FACTORY_PROMPTS=.*#FACTORY_PROMPTS=\"${x}\"#" "${T}/config" >"${T}/cfg4"; refused "FACTORY_PROMPTS=${x#"${T}"}" 'too broad' FACTORY_CONFIG="${T}/cfg4"
 done
+# Attempt 3, point 2 (review 2 N2): a relative path in the local config is refused by
+# name, and nothing hangs on it.
+for kv in 'FACTORY_PROMPTS=prompts' 'FACTORY_REPORTS=notes/reports' 'FACTORY_NOTES_REPO=notes' 'FACTORY_PROMPTS=~/notes/prompts'; do
+  { grep -v "^${kv%%=*}=" "${T}/config"; printf '%s="%s"\n' "${kv%%=*}" "${kv#*=}"; } >"${T}/cfg6"
+  b="$(snap "${H}")"; out="$(HOME="${H}" FACTORY_CONFIG="${T}/cfg6" bounded 8 "${I}" --dry-run 2>&1)"; rc=$?
+  is "${kv}: the dry run refuses (1)" "${rc}" 1; has "${kv}: named" "${out}" "${kv%%=*} (${kv#*=}) is not an absolute path"
+  out="$(HOME="${H}" FACTORY_CONFIG="${T}/cfg6" bounded 8 "${I}" 2>&1)"; rc=$?
+  is "${kv}: refused (1)" "${rc}" 1; is "${kv}: nothing changed" "$(snap "${H}")" "${b}"
+done
 cp "${T}/rc" "${H}/.zshrc"
 # A clone whose profile/settings.json was loosened.
 FC="${T}/clone"; mkdir "${FC}"; cp -R "${ROOT}/scripts" "${ROOT}/hooks" "${ROOT}/bin" "${ROOT}/skills" "${ROOT}/profile" "${ROOT}/factory.yaml" "${FC}/"; FC="$(cd "${FC}" && pwd -P)"
@@ -238,6 +290,9 @@ loosen() { jq "$1" "${ROOT}/profile/settings.json" >"${FC}/profile/settings.json
 loosen '.env = {"CLAUDE_CODE_TMPDIR": "/x"}'; refused "a profile with CLAUDE_CODE_TMPDIR" 'CLAUDE_CODE_TMPDIR' FACTORY_CONFIG="${T}/cfg3"
 loosen '.permissions.allow += ["WebFetch(domain:x.org)"]'; refused "a profile with a WebFetch rule" 'WebFetch' FACTORY_CONFIG="${T}/cfg3"
 loosen '.permissions.allow += ["WebFetch"]'; refused "a profile with a bare WebFetch rule" 'WebFetch' FACTORY_CONFIG="${T}/cfg3"
+loosen '.autoMode.soft_deny -= ["$defaults"]'; refused "a profile whose auto mode rules drop Claude Code's own" '$defaults' FACTORY_CONFIG="${T}/cfg3"
+loosen '.autoMode.allow = ["Bash(rm *)"]'; refused "a profile with an auto mode allow rule" 'autoMode' FACTORY_CONFIG="${T}/cfg3"
+loosen '.autoMemoryDirectory = "/x"'; refused "a profile with a memory folder" 'autoMemoryDirectory' FACTORY_CONFIG="${T}/cfg3"
 loosen '.enabledPlugins = {}'; refused "a profile with another key" 'enabledPlugins' FACTORY_CONFIG="${T}/cfg3"
 echo '{' >"${FC}/profile/settings.json"; refused "a profile that isn't JSON" 'profile/settings.json' FACTORY_CONFIG="${T}/cfg3"
 rm "${FC}/profile/settings.json"; refused "no profile/settings.json" 'profile/settings.json' FACTORY_CONFIG="${T}/cfg3"
@@ -248,7 +303,16 @@ CMD="${SC}/scripts/install-agent-profile.sh"; refused "a clone path with a space
 # The guard is run once, as Claude Code runs it, before anything changes.
 CMD="${FC}/scripts/install-agent-profile.sh"; mv "${FC}/hooks/claude-delete-guard" "${T}/g"; printf '#!/bin/sh\nexit 0\n' >"${FC}/hooks/claude-delete-guard"; chmod +x "${FC}/hooks/claude-delete-guard"
 refused "a guard that lets a delete through" "guard" FACTORY_CONFIG="${T}/cfg3"
-mv "${T}/g" "${FC}/hooks/claude-delete-guard"; CMD="${I}"
+# Attempt 3, point 3 (C1): a guard that exits without reading is refused also where
+# the shell ignores SIGPIPE, as on GitHub's runners. jq is slowed down there, so that
+# a guard fed by a pipe is always gone before jq writes.
+stub() { printf '#!/bin/sh\n%s\n' "$1" >"${FC}/hooks/claude-delete-guard"; }
+REAL_JQ="$(command -v jq)"; printf '#!/bin/bash\ncase "$*" in *tool_input*) sleep 0.5 ;; esac\nexec "%s" "$@"\n' "${REAL_JQ}" >"${T}/bin/jq"; chmod +x "${T}/bin/jq"
+stub 'exec <&-; exit 0'; trap '' PIPE; refused "a guard that never reads, SIGPIPE ignored" "guard" FACTORY_CONFIG="${T}/cfg3"; trap - PIPE
+rm "${T}/bin/jq"
+stub 'cat >/dev/null; exit 2'; refused "a guard that exits 2 with no reason" "guard" FACTORY_CONFIG="${T}/cfg3"
+stub 'cat >/dev/null; echo "delete-guard: denied: the factory binary failed" >&2; exit 2'; refused "a guard that denies everything" "harmless" FACTORY_CONFIG="${T}/cfg3"
+rm "${FC}/hooks/claude-delete-guard"; mv "${T}/g" "${FC}/hooks/claude-delete-guard"; CMD="${I}"
 # K3: a copy that comes out wrong, or a session that starts during it, stops the install.
 # shellcheck disable=SC2016  # the shim's text
 printf '#!/bin/bash\n/bin/cp "$@"; r=$?; d="${@: -1}"; [[ -d "$d" ]] && echo x >>"$d/settings.json"; exit $r\n' >"${T}/bin/cp"; chmod +x "${T}/bin/cp"
@@ -269,6 +333,36 @@ run "${I}" --wat; is "an unknown argument: usage (2)" "${rc}" 2
 home link; mkdir "${H}/dot"; mv "${H}/.zshrc" "${H}/dot/zshrc"; ln -s dot/zshrc "${H}/.zshrc"
 run "${I}"; is "a linked .zshrc: exit 0" "${rc}" 0
 [[ -L "${H}/.zshrc" ]] && grep -q 'CLAUDE_CONFIG_DIR' "${H}/dot/zshrc"; is "a linked .zshrc: still a link, its file edited" "$?" 0
+
+# ---- "Installed" only when a new login shell gets the profile ------------------------
+# Attempt 3, point 1 (review 2 N1). LINES are added to the end of .zshrc.
+k=0
+e2e() { # NAME WANT(0|1) TEXT LINES [FILE]
+  k=$((k+1)); home "e2e${k}"; printf '%s\n' "$4" >>"${H}/${5:-.zshrc}"
+  run bounded 45 "${I}"; is "new shell, $1: exit $2" "${rc}" "$2"
+  is "new shell, $1: says Installed" "$(grep -c '^Installed' <<<"${out}")" "$((1 - $2))"; has "new shell, $1: says what it found" "${out}" "$3"
+  [[ "$2" == 0 ]] || has "new shell, $1: gives the rollback" "${out}" 'Undo it with'
+}
+e2e "a claude alias that changes folder" 1 "claude is an alias for cd / && claude" "alias claude='cd / && claude'"
+e2e "a claude alias with its own config folder" 1 "CLAUDE_CONFIG_DIR=/other" "alias claude='CLAUDE_CONFIG_DIR=/other claude'"
+e2e "a claude function with its own config folder" 1 "CLAUDE_CONFIG_DIR=/other" 'claude() { CLAUDE_CONFIG_DIR=/other command claude "$@"; }'
+has "new shell, a claude function: named" "${out}" "claude is a"
+e2e "claude-agent defined again beside another alias" 1 "without CLAUDE_CONFIG_DIR" "alias ll='ls' claude-agent='claude'"
+e2e "claude-agent defined again with --" 1 "without CLAUDE_CONFIG_DIR" "alias -- claude-agent='claude'"
+e2e "claude-agent defined again with builtin" 1 "without CLAUDE_CONFIG_DIR" "builtin alias claude-agent='claude'"
+e2e "claude-agent removed" 1 "didn't run claude" "unalias claude-agent"
+e2e "claude is another program" 1 "didn't run claude" "alias claude='echo'"
+e2e "a flag that leaves the profile's settings out" 1 "--setting-sources" "alias claude='claude --setting-sources project'"
+e2e "a flag with other settings" 1 "--settings" "alias claude='claude --settings=/x.json'"
+e2e "a second claude after the first" 1 "2 times" 'claude() { command claude "$@"; CLAUDE_CONFIG_DIR=/other command claude "$@"; }'
+e2e "CLAUDE_CODE_TMPDIR from .zprofile" 1 "CLAUDE_CODE_TMPDIR" "export CLAUDE_CODE_TMPDIR=/x" .zprofile
+e2e "a startup file that never ends" 1 "didn't finish" "sleep 300"
+e2e "a startup file that exits" 1 "didn't run claude" "exit 0"
+e2e "a plain claude alias" 0 "check.claude_agent=ok" "alias claude='claude --model opus'"
+e2e "a claude function that passes everything on" 0 "check.claude_agent=ok" 'claude() { command claude "$@"; }'
+e2e "a startup file that prints" 0 "check.claude_agent=ok" "echo hello; echo oops >&2"
+home e2enone; sed 's/^export PATH=.*/export PATH=\/usr\/bin:\/bin/' "${H}/.zshrc" >"${T}/rc2"; cp "${T}/rc2" "${H}/.zshrc"
+run bounded 45 "${I}"; is "new shell, no claude on its PATH: exit 1" "${rc}" 1; has "new shell, no claude on its PATH: says so" "${out}" "no claude program on its PATH"
 
 echo "agent-profile: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

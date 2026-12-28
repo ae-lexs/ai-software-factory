@@ -434,5 +434,34 @@ r="$(printf '%s' '{"session_id":"s-1","cwd":"/x\ud800"}' | tp)"; is "163 F1 a lo
 grep -q 'surrogate' <<<"${r}"; is "163 F1 lone surrogate: named" "$?" 0
 is "163 F1: nothing written" "$(wc -c <"${EF5}" | tr -d ' ')" 0
 
+# ---- #146 attempt 3: relative paths, and a time limit on status ----------------------
+# Stops CMD and all it started after SECS, so a hang is a failed case and not a hung
+# suite (exit 142).
+bounded() { # SECS CMD...
+  perl -e 'my $s = shift; my $p = fork(); if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
+    $SIG{ALRM} = sub { kill "KILL", -$p; waitpid $p, 0; exit 142 }; alarm $s; waitpid $p, 0; exit($? & 127 ? 1 : $? >> 8)' "$@"
+}
+RSF="${T}/rel-settings.json"; CLAUDE_SETTINGS_FILE="${RSF}" "${I}" render >"${T}/rel-r" 2>/dev/null; cp "${T}/rel-r" "${RSF}"
+is "attempt 3: the settings pass before the config is changed" "$(CLAUDE_SETTINGS_FILE="${RSF}" "${I}" status)" "check.sandbox=ok"
+for kv in 'FACTORY_PROMPTS=prompts' 'FACTORY_REPORTS=a/b' 'FACTORY_SCRATCH_ROOT=scratch' 'FACTORY_NOTES_REPO=notes' 'FACTORY_PROMPTS=~/notes'; do
+  { grep -v "^${kv%%=*}=" "${T}/config"; printf '%s="%s"\n' "${kv%%=*}" "${kv#*=}"; } >"${T}/config.rel"
+  r="$(FACTORY_CONFIG="${T}/config.rel" CLAUDE_SETTINGS_FILE="${RSF}" bounded 15 "${I}" status 2>/dev/null)"; rc=$?
+  is "attempt 3: ${kv}: status exits 0" "${rc}" 0
+  is "attempt 3: ${kv}: status names it" "$(grep -cF "check.sandbox=WARN ${kv%%=*} (${kv#*=}) is not an absolute path" <<<"${r}")" 1
+  r="$(FACTORY_CONFIG="${T}/config.rel" CLAUDE_SETTINGS_FILE="${RSF}" bounded 8 "${I}" render 2>&1)"; rc=$?
+  is "attempt 3: ${kv}: render refuses (1)" "${rc}" 1
+  is "attempt 3: ${kv}: render names it" "$(grep -cF "${kv%%=*} (${kv#*=}) is not an absolute path" <<<"${r}")" 1
+done
+r="$(XDG_CACHE_HOME=rel CLAUDE_SETTINGS_FILE="${RSF}" bounded 15 "${I}" status 2>/dev/null)"
+is "attempt 3: a relative XDG_CACHE_HOME: named" "$(grep -c 'WARN XDG_CACHE_HOME (rel) is not an absolute path' <<<"${r}")" 1
+# Anything else that never ends: here, jq.
+mkdir -p "${T}/hang"; printf '#!/bin/sh\necho $$ >>"%s/hang/pids"\nexec sleep 300\n' "${T}" >"${T}/hang/jq"; chmod +x "${T}/hang/jq"
+t0=$(date +%s); r="$(PATH="${T}/hang:${PATH}" CLAUDE_SETTINGS_FILE="${RSF}" bounded 15 "${I}" status 2>/dev/null)"; rc=$?; t1=$(date +%s)
+is "attempt 3: a step that never ends: status exits 0" "${rc}" 0
+is "attempt 3: a step that never ends: WARN, with the reason" "$(grep -c "^check.sandbox=WARN the check didn't finish in" <<<"${r}")" 1
+is "attempt 3: a step that never ends: one line" "$(grep -c . <<<"${r}")" 1
+is "attempt 3: a step that never ends: within 15 s" "$([[ $((t1-t0)) -le 14 ]] && echo yes || echo "$((t1-t0)) s")" yes
+is "attempt 3: a step that never ends: it is stopped" "$(while read -r p; do kill -0 "${p}" 2>/dev/null && { echo "${p} runs"; kill "${p}"; }; done <"${T}/hang/pids")" ""
+
 echo "claude-sandbox: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
