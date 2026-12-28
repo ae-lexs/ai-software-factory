@@ -84,6 +84,8 @@ has "a suspended session: says how to end it" "${out}" 'fg'
 PS_COMM='  77 /Users/x/.local/share/claude/versions/2.1.358\n' run "${I}"; is "a versioned binary: refused (1)" "${rc}" 1
 has "a versioned binary: its pid" "${out}" 'pid 77'
 PS_COMMAND='  78 node /lib/node_modules/@anthropic-ai/claude-code/cli.js\n' run "${I}"; is "the npm package: refused (1)" "${rc}" 1
+PS_COMMAND='  79 node /opt/bin/claude --resume\n' run "${I}"; is "node with claude as its script: refused (1)" "${rc}" 1
+PS_COMM='  80 /x/claude.exe\n' run "${I}"; is "claude.exe: refused (1)" "${rc}" 1
 PS_COMM='  4242 claude\n  4243 claude\n' run "${I}"; is "two sessions: both named" "$(grep -c 'pid 424[23]' <<<"${out}")" 2
 PS_FAIL=1 run "${I}"; is "ps fails: refused (1)" "${rc}" 1
 has "ps fails: says why" "${out}" "can't be read"
@@ -142,6 +144,9 @@ jq -n --arg c "rm -rf ${T}/usertmp/x" --arg d "${T}" '{session_id:"s-1",cwd:$d,t
 : >"${T}/envf"; jq -n '{session_id:"s-1",cwd:"/p",source:"startup"}' | HOME="${H}" CLAUDE_ENV_FILE="${T}/envf" "$(jq -r '.hooks.SessionStart[0].hooks[0].command' "${S}")"
 has "the profile's TMPDIR hook writes the session's folder" "$(cat "${T}/envf")" "TMPDIR=${T}/scratchroot/"
 
+# Review 1 F11: CLAUDE_SETTINGS_FILE in the shell doesn't reach the checks.
+out="$(HOME="${H}" CLAUDE_SETTINGS_FILE="${T}/config" "${I}" --dry-run 2>&1)"; rc=$?; is "CLAUDE_SETTINGS_FILE in the shell: ignored" "${rc}" 0
+
 # ---- a second install --------------------------------------------------------------
 echo '{"account":"agent"}' >"${P}/.claude.json"; jq '.env = {"CLAUDE_CODE_TMPDIR":"/x"} | .permissions.allow += ["WebFetch(domain:x.org)"]' "${S}" >"${T}/loose"; cp "${T}/loose" "${S}"
 run "${I}" --dry-run; has "dry run over a loosened profile: shows what goes" "${out}" '-      "WebFetch(domain:x.org)"'
@@ -196,6 +201,35 @@ grep -v claude-agent "${T}/rc" >"${H}/.zshrc"; refused "no alias" 'claude-agent'
 { cat "${T}/rc"; echo "alias claude-agent='claude'"; } >"${H}/.zshrc"; refused "two aliases" '2 lines'
 echo 'alias claude-agent=claude' >"${H}/.zshrc"; refused "an alias with no quotes" 'quotes'
 echo "alias claude-agent='CLAUDE_CONFIG_DIR=/other claude'" >"${H}/.zshrc"; refused "an alias with another config folder" '/other'
+# Review 1 F3: the variable must reach claude, so the alias is assignments, then claude.
+while IFS= read -r a; do
+  printf '%s\n' "${a}" >"${H}/.zshrc"; refused "alias ${a#alias claude-agent=}" 'one command'
+done <<'ALIASES'
+alias claude-agent='cd /work && claude'
+alias claude-agent='export GH_CONFIG_DIR=/x; claude'
+alias claude-agent='CLAUDE_CONFIG_DIR=$HOME/.claude-agent CLAUDE_CONFIG_DIR=/other claude'
+alias claude-agent='CLAUDE_CONFIG_DIR=$HOME/.claude-agent cd /work && claude'
+alias claude-agent='X=$(date) claude'
+alias claude-agent='claude' other='x'
+alias claude-agent='claude
+alias claude-agent='env X=1 claude'
+ALIASES
+# Review 1 F1 and F2: a link where a folder is expected.
+cp "${T}/rc" "${H}/.zshrc"
+mkdir "${T}/away"; echo '{"mine":"earlier"}' >"${T}/away/settings.json"
+ln -s "${T}/away" "${H}/.claude-agent"; refused "the profile is a link" '.claude-agent is a link'; mv "${H}/.claude-agent" "${T}/l1"
+is "the profile is a link: what it points to is as it was" "$(cat "${T}/away/settings.json")" '{"mine":"earlier"}'
+ln -s "${H}/.claude" "${H}/.claude-agent"; refused "the profile is a link to the personal folder" 'is a link'; mv "${H}/.claude-agent" "${T}/l2"
+mkdir "${H}/.claude-agent"; ln -s "${H}/.claude/skills" "${H}/.claude-agent/skills"; refused "the profile's skills is a link" 'skills is a link'; mv "${H}/.claude-agent" "${T}/l3"
+mkdir -p "${H}/.claude-agent/skills/factory-run"; refused "a real folder where a skill's link goes" "skills/factory-run isn't a link"; mv "${H}/.claude-agent" "${T}/l4"
+mv "${H}/.claude" "${H}/real"; ln -s "${H}/real" "${H}/.claude"; refused "the personal folder is a link" '.claude is a link'
+mv "${H}/.claude" "${T}/l5"; ln -s real "${H}/.claude"; ( cd "${H}/real" && HOME="${H}" "${I}" >"${T}/o" 2>&1 ); is "a relative link, run from inside it: refused (1)" "$?" 1
+mv "${H}/.claude" "${T}/l6"; mv "${H}/real" "${H}/.claude"
+mv "${H}/.claude.json" "${T}/cj"; ln -s "${T}/cj" "${H}/.claude.json"; refused ".claude.json is a link" '.claude.json is a link'; mv "${H}/.claude.json" "${T}/l7"; mv "${T}/cj" "${H}/.claude.json"
+# Review 1 F4: a broad write root, however it is spelled.
+for x in "//" "${H}/missing/.." "${H}/./" "/"; do
+  sed "s#^FACTORY_PROMPTS=.*#FACTORY_PROMPTS=\"${x}\"#" "${T}/config" >"${T}/cfg4"; refused "FACTORY_PROMPTS=${x#"${T}"}" 'too broad' FACTORY_CONFIG="${T}/cfg4"
+done
 cp "${T}/rc" "${H}/.zshrc"
 # A clone whose profile/settings.json was loosened.
 FC="${T}/clone"; mkdir "${FC}"; cp -R "${ROOT}/scripts" "${ROOT}/hooks" "${ROOT}/bin" "${ROOT}/skills" "${ROOT}/profile" "${ROOT}/factory.yaml" "${FC}/"; FC="$(cd "${FC}" && pwd -P)"
@@ -208,6 +242,13 @@ loosen '.enabledPlugins = {}'; refused "a profile with another key" 'enabledPlug
 echo '{' >"${FC}/profile/settings.json"; refused "a profile that isn't JSON" 'profile/settings.json' FACTORY_CONFIG="${T}/cfg3"
 rm "${FC}/profile/settings.json"; refused "no profile/settings.json" 'profile/settings.json' FACTORY_CONFIG="${T}/cfg3"
 loosen .
+# Review 1 F5: a clone path with a space, where the hooks' commands can't run.
+SC="${T}/my clone"; cp -R "${FC}" "${SC}"; SC="$(cd "${SC}" && pwd -P)"; sed "s#^FACTORY_HOME=.*#FACTORY_HOME=\"${SC}\"#" "${T}/config" >"${T}/cfg5"
+CMD="${SC}/scripts/install-agent-profile.sh"; refused "a clone path with a space" "${SC}" FACTORY_CONFIG="${T}/cfg5"
+# The guard is run once, as Claude Code runs it, before anything changes.
+CMD="${FC}/scripts/install-agent-profile.sh"; mv "${FC}/hooks/claude-delete-guard" "${T}/g"; printf '#!/bin/sh\nexit 0\n' >"${FC}/hooks/claude-delete-guard"; chmod +x "${FC}/hooks/claude-delete-guard"
+refused "a guard that lets a delete through" "guard" FACTORY_CONFIG="${T}/cfg3"
+mv "${T}/g" "${FC}/hooks/claude-delete-guard"; CMD="${I}"
 # K3: a copy that comes out wrong, or a session that starts during it, stops the install.
 # shellcheck disable=SC2016  # the shim's text
 printf '#!/bin/bash\n/bin/cp "$@"; r=$?; d="${@: -1}"; [[ -d "$d" ]] && echo x >>"$d/settings.json"; exit $r\n' >"${T}/bin/cp"; chmod +x "${T}/bin/cp"

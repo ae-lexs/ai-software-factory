@@ -308,6 +308,23 @@ warn "56 N6: allowWrite holds /: WARN" '.sandbox.filesystem.allowWrite += ["/"]'
 warn "56 N6: allowWrite holds ~: WARN" '.sandbox.filesystem.allowWrite += ["~"]' 'allowWrite holds ~'
 warn "56 N6: allowWrite holds the home folder with a slash: WARN" ".sandbox.filesystem.allowWrite += [\"${HOME}/\"]" 'allowWrite holds'
 warn "56 N6: allowWrite holds a parent of home: WARN" ".sandbox.filesystem.allowWrite += [\"${T}\"]" 'allowWrite holds'
+for x in "//" "/**" "${HOME}/**" "~/**" "${HOME}/missing/.." "~/missing/.." "/." "${HOME}/*"; do
+  jq --arg x "${x}" '.sandbox.filesystem.allowWrite += [$x]' "${SF}" >"${T}/w.json"
+  st "${T}/w.json" | grep -q '^check.sandbox=WARN.*allowWrite holds'; is "146 F4: allowWrite holds ${x#"${T}"}: WARN" "$?" 0
+done
+warn "146 F8: additionalDirectories: WARN" '.permissions.additionalDirectories = ["/"]' additionalDirectories
+warn "146 F8: an Edit allow rule: WARN" '.permissions.allow = ["Edit(//**)"]' 'Edit(//'
+warn "146 F8: a Write allow rule: WARN" '.permissions.allow = ["Write"]' 'Write'
+warn "146 F8: every domain: WARN" '.sandbox.network.allowedDomains += ["*"]' 'allowedDomains'
+warn "146 F8: every socket: WARN" '.sandbox.network.allowAllUnixSockets = true' allowAllUnixSockets
+warn "146 F8: hooks off: WARN" '.disableAllHooks = true' disableAllHooks
+jq '.sandbox.filesystem.allowWrite = "/"' "${SF}" >"${T}/w.json"; out="$(st "${T}/w.json" 2>&1)"; rc=$?
+is "146 F8: allowWrite is text: exit 0, one WARN line" "${rc} $(grep -c '' <<<"${out}") $(cut -c1-18 <<<"${out}")" "0 1 check.sandbox=WARN"
+jq '.hooks.PreToolUse = [{matcher: "Bash", hooks: [{type: "command", command: "/gone/hooks/claude-delete-guard"}]}]' "${SF}" >"${T}/w.json"
+out="$(CLAUDE_SETTINGS_FILE="${T}/w.json" "${HERE}/claude-hook.sh" status)"; is "146 F8: the guard's file is gone: WARN" "${out%% *}" check.delete_guard=WARN
+mkdir -p "${T}/sp ace"; cp -R "${HERE}" "${HERE}/../hooks" "${T}/sp ace/"
+echo '{}' >"${T}/sp.json"; CLAUDE_SETTINGS_FILE="${T}/sp.json" "${T}/sp ace/scripts/claude-hook.sh" install >/dev/null 2>&1; is "146 F5: the guard from a path with a space: refused (1)" "$?" 1
+is "146 F5: nothing written" "$(cat "${T}/sp.json")" '{}'
 jq --arg h "${HOME}" '.sandbox.filesystem.allowWrite += [$h]' "${SF}" >"${T}/br.json"; cp "${T}/br.json" "${T}/br0.json"
 CLAUDE_SETTINGS_FILE="${T}/br.json" "${I}" install >/dev/null 2>&1; is "56 N6: install over a broad write root: refused (1)" "$?" 1
 cmp -s "${T}/br.json" "${T}/br0.json"; is "56 N6: nothing written" "$?" 0
