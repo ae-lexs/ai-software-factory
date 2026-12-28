@@ -1,16 +1,105 @@
-# Tried with the pilot's toolbox container and the real gcloud, an empty home (no login) and a project that doesn't exist: 15 s
-teardown-check: project factory-280-no-such-project, region us-central1
+# Tried with the pilot's toolbox container and the real gcloud, an empty home (no login) and a project that doesn't exist: 15 s.
+# Compose's own two lines for each container are left out; nothing else is.
+teardown-check: project factory-280-no-such-project, region us-central1 (the default: the settings have no REGION)
 FAIL compute networks list: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.compute.networks.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL container clusters list: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.container.clusters.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL managed-kafka clusters list --location=us-central1: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.managed-kafka.clusters.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL beta managed-kafka schema-registries list --location=us-central1: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.beta.managed-kafka.schema-registries.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL redis instances list --region=us-central1: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.redis.instances.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL firestore databases list: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.firestore.databases.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL compute instances list: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.compute.instances.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL compute disks list: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.compute.disks.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL compute forwarding-rules list: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.compute.forwarding-rules.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL compute addresses list: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.compute.addresses.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL compute routers list: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.compute.routers.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 FAIL artifacts repositories list --location=us-central1: the list failed (exit 1), so it says nothing
+     /usr/bin/../lib/google-cloud-sdk/lib/third_party/google/api_core/_python_version_support.py:266: FutureWarning: You are using a Python version (3.11.2) which Google will stop supporting in new releases of google.api_core once it reaches its end of life (2027-10-24). Please upgrade to the latest Python version, or at least Python 3.12, to continue receiving updates for google.api_core past that date.
+       warnings.warn(message, FutureWarning)
+     Listing items under project factory-280-no-such-project, location us-central1.
+     ERROR: (gcloud.artifacts.repositories.list) 'NoActiveAccountException' object has no attribute 'content'
 FAIL secrets list: the list failed (exit 1), so it says nothing
+     ERROR: (gcloud.secrets.list) You do not currently have an active account selected.
+     Please run:
+       $ gcloud auth login
+     to obtain new credentials.
+     If you have already logged in with a different account, run:
+       $ gcloud config set account ACCOUNT
+     to select an already authenticated account to use.
 teardown-check: NOT CLEAN, 0 of 13 passed

@@ -1,0 +1,25 @@
+# Green, #280, attempt 2
+
+## macOS (bash 3.2, zsh)
+teardown-check: 120 passed, 0 failed
+PASS no temp file can be written: nothing says CLEAN
+PASS no temp file can be written and nothing is left: still not CLEAN
+PASS a block read by bash -s: 13 results, then the next line
+PASS a block read by bash: 13 results, then the next line
+PASS a block read by zsh -s: 13 results, then the next line
+
+## Linux (golang:1.26.11; no zsh there)
+teardown-check: 119 passed, 0 failed
+PASS compute networks list, one left: named, 12 others pass
+PASS container clusters list, one left: named, 12 others pass
+PASS managed-kafka clusters list, one left: named, 12 others pass
+PASS beta managed-kafka schema-registries list, one left: named, 12 others pass
+PASS redis instances list, one left: named, 12 others pass
+PASS firestore databases list, one left: named, 12 others pass
+PASS compute instances list, one left: named, 12 others pass
+PASS compute disks list, one left: named, 12 others pass
+PASS compute forwarding-rules list, one left: named, 12 others pass
+PASS compute addresses list, one left: named, 12 others pass
+PASS compute routers list, one left: named, 12 others pass
+PASS artifacts repositories list, one left: named, 12 others pass
+PASS secrets list, one left: named, 12 others pass

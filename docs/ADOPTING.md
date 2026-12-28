@@ -309,9 +309,9 @@ When no text of the block is left and `live` shows nothing, there is no label to
    scripts/teardown-check.sh <settings> <the checkout>
    ```
 
-   It runs 13 lists of what costs, in the project that `<settings>` names, and prints `PASS` or `FAIL` for each with its name. **Clean is one last line only: `teardown-check: CLEAN, 13 of 13 passed`.** A list that fails, warns that it may be incomplete, or shows a name is a `FAIL`, and so is a run that was cut. Use your own login: the read-only account can't list most of these.
+   It runs 13 lists of what costs, in the project that `<settings>` names, and prints `PASS` or `FAIL` for each with its name. **Clean is one last line only: `teardown-check: CLEAN, 13 of 13 passed`.** A list that fails, warns that it may be incomplete, or shows a name is a `FAIL`. A run that was cut has no such last line, so it isn't clean either. Use your own login: the read-only account can't list most of these.
 
-   **A `FAIL` that shows a name:** that is still there, and costs. Run the teardown again; if it stays, delete it by its name in the console, once you know it is this environment's. **A `FAIL` with no name** tells you nothing about the project: put right what its message says. Then run the check again, until it is clean.
+   **A `FAIL` that shows a name:** that is still there, and may cost. Find out whose it is. If it is this environment's, look at the cluster again (3) and run the teardown again; if it stays, delete it by its name in the console. If it isn't, leave it, write its name and owner in the closing, and count that list as looked at: the check can't be clean while it is there. **A `FAIL` with no name** tells you nothing about the project: put right what its message says. Then run the check again, until it is clean or every name left has an owner in the closing.
 5. Only then write the closing in the manifest, and the deploy's row in the events file if it has none.
 
 **Never write a window from memory.** The teardown destroys what the record lists.

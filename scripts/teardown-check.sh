@@ -7,11 +7,11 @@
 # Usage: scripts/teardown-check.sh SETTINGS CHECKOUT
 #   SETTINGS   deploy/<owner>__<repo>.<environment>.env: KEY=VALUE lines, with
 #              PROJECT_ID, and REGION when it isn't us-central1
-#   CHECKOUT   the repo's checkout, whose compose file has the service `toolbox`
+#   CHECKOUT   the repo's checkout, with a compose file that has the service `toolbox`
 #
 # A check passes only when its list ran, exited 0, warned of nothing left out and
 # showed no name (compute networks may show `default`, which costs nothing). A
-# failure prints why under its line. The lists see SETTINGS, HOME, PATH and USER,
+# failure prints why, and the command's own messages under its line. The lists see SETTINGS, HOME, PATH and USER,
 # and nothing else of your shell's; the project is the one in SETTINGS, not
 # gcloud's active one. Use your own login: the read-only account can't list most.
 #
@@ -24,16 +24,20 @@ set -uo pipefail
 die() { echo "teardown-check: $*" >&2; exit 2; }
 [[ $# -eq 2 && "$1" != -* ]] || { sed -n '/^# Usage:/,/^# Exit/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
-TOTAL=13; ran=0; passed=0; ended=0
+TOTAL=13; ran=0; passed=0; ended=0; errf=""
 settings="$1"; checkout="$2"
+unset CDPATH
 [[ -f "${settings}" && -r "${settings}" ]] || die "the settings ${settings} can't be read"
-cd "${checkout}" 2>/dev/null || die "the checkout ${checkout} isn't a folder"
-[[ "${settings}" == /* ]] || settings="${OLDPWD}/${settings}"
+[[ -n "${checkout}" ]] || die "the checkout is empty"
+[[ "${settings}" == /* ]] || settings="${PWD}/${settings}"
+cd -- "${checkout}" 2>/dev/null || die "the checkout ${checkout} isn't a folder"
+[[ -f compose.yaml || -f compose.yml || -f docker-compose.yaml || -f docker-compose.yml ]] || die "the checkout ${checkout} has no compose file"
 
-vars=()
+vars=(); ln=0
 while IFS= read -r l || [[ -n "${l}" ]]; do
+  ln=$((ln+1))
   [[ -n "${l}" && "${l}" != \#* ]] || continue
-  [[ "${l}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || die "a line of ${settings} isn't KEY=VALUE"
+  [[ "${l}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || die "line ${ln} of ${settings} isn't KEY=VALUE"
   vars+=("${l}")
 done <"${settings}"
 value() { # KEY: its one value in the settings; empty when it isn't there
@@ -44,12 +48,19 @@ value() { # KEY: its one value in the settings; empty when it isn't there
 }
 project="$(value PROJECT_ID)" || die "${settings} names PROJECT_ID more than once"
 region="$(value REGION)" || die "${settings} names REGION more than once"
-region="${region:-us-central1}"   # the default of the pilot's deploy and teardown
-[[ "${project}" =~ ^[a-z0-9.:-]+$ ]] || die "${settings} has no usable PROJECT_ID (${project:-unset})"
-[[ "${region}" =~ ^[a-z0-9-]+$ ]] || die "${settings} has no usable REGION (${region})"
+note=""
+if [[ -z "${region}" ]]; then
+  for l in ${vars[@]+"${vars[@]}"}; do
+    case "${l%%=*}" in *[Rr][Ee][Gg][Ii][Oo][Nn]*) die "${settings} has ${l%%=*} and no REGION; name the region as REGION" ;; esac
+  done
+  region=us-central1; note=" (the default: the settings have no REGION)"   # the pilot's deploy and teardown use it too
+fi
+[[ "${project}" =~ ^[a-z0-9.:-]+$ ]] || die "${settings} has no usable PROJECT_ID ($(printf '%q' "${project}"))"
+[[ "${region}" =~ ^[a-z0-9-]+$ ]] || die "${settings} has no usable REGION ($(printf '%q' "${region}"))"
 
 tmp_file errf
 # Cut short (Ctrl-C, a closed terminal, an error here), it never ends as clean.
+# shellcheck disable=SC2329  # the EXIT trap calls it
 finish() {
   local rc=$?
   rm -f "${errf}"
@@ -59,27 +70,42 @@ finish() {
 trap finish EXIT
 trap 'exit 1' INT TERM HUP
 
+# No here-strings below: bash 3.2 writes each to a temp file, and on a full disk the
+# text would be lost and the check would pass. For the same reason the messages end
+# with a mark, and a list whose mark is missing fails.
+MARK="teardown-check: end of messages"
 check() { # ALLOWED gcloud-args...
-  local allowed="$1" out rc err="" names="" why="" n; shift
+  local allowed="$1" out rc shown="" names="" why="" l warned=0 marked=0; shift
   # </dev/null: `docker compose run -T` reads standard input, so in a pasted block
   # it would take the lines after it (#276 N1).
   out="$(env -i HOME="${HOME:-}" PATH="${PATH}" USER="${USER:-}" ${vars[@]+"${vars[@]}"} \
     docker compose run --rm -T -e CLOUDSDK_CORE_PROJECT="${project}" -e CLOUDSDK_COMPUTE_ALLOW_PARTIAL_ERROR=false \
+    -e CLOUDSDK_CORE_VERBOSITY=warning -e CLOUDSDK_CORE_USER_OUTPUT_ENABLED=true \
     toolbox gcloud "$@" --format='value(name)' 2>"${errf}" </dev/null)"; rc=$?
-  err="$(cat "${errf}")" || { rc=1; err="the command's messages can't be read"; }
-  while IFS= read -r n; do
-    [[ -z "${n//[[:space:]]/}" || "${n}" == "${allowed}" ]] || names+="${names:+, }${n}"
-  done <<<"${out}"
-  if [[ ${rc} -ne 0 ]]; then why="the list failed (exit ${rc}), so it says nothing"
+  printf '\n%s\n' "${MARK}" >>"${errf}" 2>/dev/null
+  while IFS= read -r l; do
+    [[ -z "${l//[[:space:]]/}" || "${l}" == "${allowed}" ]] || names+="${names:+, }${l}"
+  done < <(printf '%s\n' "${out}")
+  shopt -s nocasematch
+  while IFS= read -r l; do
+    [[ "${l}" == "${MARK}" ]] && { marked=1; break; }
+    [[ -n "${l}" ]] && shown+="     ${l}"$'\n'
+    # Compose's own lines name the checkout's folder; the notice about impersonation is no gap.
+    [[ "${l}" =~ ^[[:space:]]*(container|network|volume|time=) || "${l}" =~ ^warning:.*service\ account\ impersonation ]] && continue
+    [[ "${l}" =~ ^[[:space:]]*warning: || "${l}" =~ did\ not\ respond|incomplete|partial ]] && warned=1
+  done <"${errf}"
+  shopt -u nocasematch
+  if [[ ${rc} -ne 0 ]]; then why="the list failed (exit ${rc}), so it says nothing${names:+ but it did show: ${names}}"
   elif [[ -n "${names}" ]]; then why="still there: ${names}"
-  elif grep -qiE '^[[:space:]]*warning:|did not respond|incomplete|partial' <<<"${err}"; then why="the list may be incomplete"; fi
+  elif [[ ${marked} -ne 1 ]]; then why="its messages couldn't be kept (is the disk full?), so it says nothing"
+  elif [[ ${warned} -ne 0 ]]; then why="the list may be incomplete"; fi
   ran=$((ran+1))
   if [[ -z "${why}" ]]; then passed=$((passed+1)); echo "PASS $*"; return; fi
   echo "FAIL $*: ${why}"
-  [[ -z "${err}" ]] || tail -5 <<<"${err}" | sed 's/^/     /'
+  printf '%s' "${shown}"
 }
 
-echo "teardown-check: project ${project}, region ${region}"
+echo "teardown-check: project ${project}, region ${region}${note}"
 check default compute networks list
 check "" container clusters list
 check "" managed-kafka clusters list --location="${region}"
