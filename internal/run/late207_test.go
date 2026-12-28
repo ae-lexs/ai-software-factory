@@ -9,10 +9,9 @@ import (
 
 // #207: execute's CI wait holds only for the checks not named in
 // stages.execute.late_checks (test-macos, whose runner queue stalls); the
-// merge waits for every check. merge-checks.sh is a stub that plays the #206
-// state: the Linux checks green, test-macos in the state file (queued,
-// failure or success). With --late test-macos a queued macOS is exit 0;
-// without it, exit 3 (pending).
+// merge waits for the required checks (#289). merge-checks.sh is a stub that plays the #206
+// state: the Linux checks green, test-macos queued. With --late test-macos it
+// is exit 0; without it, exit 3 (pending).
 
 const yaml207 = `stages:
   execute:
@@ -24,38 +23,27 @@ const yaml207 = `stages:
 `
 
 // fixture207 is fixture201 with factory.yaml in the clone and that
-// merge-checks stub. It returns the state file and the stub's argument record.
-func fixture207(t *testing.T) (*Exec, Item, string, string, string, string) {
+// merge-checks stub. It returns the stub's argument record.
+func fixture207(t *testing.T) (*Exec, Item, string, string, string) {
 	t.Helper()
 	e, it, head, rec := fixture201(t)
 	if err := os.WriteFile(filepath.Join(e.Clone, "factory.yaml"), []byte(yaml207), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	state, args := filepath.Join(t.TempDir(), "macos"), filepath.Join(t.TempDir(), "mc.args")
+	args := filepath.Join(t.TempDir(), "mc.args")
 	stub := `#!/bin/sh
 echo "$*" >>"` + args + `"
-late=0; prev=""
-for a in "$@"; do [ "$prev" = --late ] && [ "$a" = test-macos ] && late=1; prev="$a"; done
-case "$(cat "` + state + `")" in
-  success) echo "test-macos	passed	-	completed/success"; exit 0 ;;
-  failure) echo "test-macos	FAILED	-	completed/failure"; exit 1 ;;
-  queued) if [ $late = 1 ]; then echo "test-macos	pending (late)	-	queued/-"; exit 0; fi
-          echo "test-macos	pending	-	queued/-"; echo "merge-checks: still pending" >&2; exit 3 ;;
-esac
-exit 9
+prev=""
+for a in "$@"; do
+  [ "$prev" = --late ] && [ "$a" = test-macos ] && { echo "test-macos	pending (late)	-	queued/-"; exit 0; }
+  prev="$a"
+done
+echo "test-macos	pending	-	queued/-"; echo "merge-checks: still pending" >&2; exit 3
 `
 	if err := os.WriteFile(filepath.Join(e.Clone, "scripts", "merge-checks.sh"), []byte(stub), 0o700); err != nil { //nolint:gosec // G306: a test's own stub script
 		t.Fatal(err)
 	}
-	setMacOS(t, state, "queued")
-	return e, it, head, rec, state, args
-}
-
-func setMacOS(t *testing.T, state, v string) {
-	t.Helper()
-	if err := os.WriteFile(state, []byte(v+"\n"), 0o600); err != nil { //nolint:gosec // G703: the test's own state file
-		t.Fatal(err)
-	}
+	return e, it, head, rec, args
 }
 
 func calls(t *testing.T, args string) []string {
@@ -67,7 +55,7 @@ func calls(t *testing.T, args string) []string {
 // Execute's wait passes with test-macos still queued, and asks merge-checks
 // to wait with test-macos late.
 func TestExecuteWaitPassesWithMacOSQueued(t *testing.T) {
-	e, it, head, _, _, args := fixture207(t)
+	e, it, head, _, args := fixture207(t)
 	if err := e.WaitChecks(it, head); err != nil {
 		t.Fatalf("execute's wait with test-macos queued: %v", err)
 	}
@@ -76,34 +64,37 @@ func TestExecuteWaitPassesWithMacOSQueued(t *testing.T) {
 	}
 }
 
-// The merge refuses while test-macos is queued or failed, merges nothing,
-// never passes --late; once test-macos is green it merges.
-func TestMergeRefusesUntilMacOSIsGreen(t *testing.T) {
-	e, it, head, rec, state, args := fixture207(t)
+// #289 (orchestrator, 2026-12-28; replaces #207's "the merge waits for every
+// check"): the merge leaves the checks to merge-eligible --wait, which waits
+// for the required ones only. A queued test-macos that main doesn't require
+// doesn't stop it, and a refusal from merge-eligible does.
+func TestMergeLeavesTheChecksToMergeEligible(t *testing.T) {
+	e, it, head, rec, args := fixture207(t) // test-macos is queued
 	nh, err := e.commitReview(it, reviewFile(t), 1, head)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"queued", "failure"} {
-		setMacOS(t, state, s)
-		if err := e.Merge(it, head, nh); err == nil {
-			t.Fatalf("test-macos %s: the merge went ahead", s)
-		}
-		if ghMerged(t, rec) {
-			t.Fatalf("test-macos %s: gh pr merge ran", s)
+	asked := filepath.Join(t.TempDir(), "eligible.args")
+	eligible := func(end string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(e.Clone, "scripts", "merge-eligible.sh"), []byte("#!/bin/sh\necho \"$*\" >>\""+asked+"\"\n"+end+"\n"), 0o700); err != nil { //nolint:gosec // G306: a test's own stub script
+			t.Fatal(err)
 		}
 	}
-	setMacOS(t, state, "success")
-	if err := e.Merge(it, head, nh); err != nil {
-		t.Fatalf("test-macos green: %v", err)
+	eligible("echo 'merge-eligible: no: required-checks: ci-pending:test-macos' >&2; exit 1")
+	if err := e.Merge(it, head, nh); err == nil || !strings.Contains(err.Error(), "ci-pending:test-macos") || ghMerged(t, rec) {
+		t.Fatalf("merge-eligible refused: err %v, merged %v", err, ghMerged(t, rec))
 	}
-	if !ghMerged(t, rec) {
-		t.Fatal("test-macos green: no gh pr merge")
+	eligible("exit 0")
+	if err := e.Merge(it, head, nh); err != nil || !ghMerged(t, rec) {
+		t.Fatalf("merge-eligible said yes: err %v, merged %v", err, ghMerged(t, rec))
 	}
-	for _, c := range calls(t, args) {
-		if strings.Contains(c, "--late") {
-			t.Fatalf("the merge passed --late: %q", c)
-		}
+	want := "--wait --manifest " + it.Path + " o/r#7 9 " + nh
+	if c := calls(t, asked); len(c) != 2 || c[0] != want || c[1] != want {
+		t.Fatalf("merge-eligible calls %q, want %q twice", c, want)
+	}
+	if _, err := os.Stat(args); err == nil {
+		t.Fatalf("the merge read the checks itself: %q", calls(t, args))
 	}
 }
 
@@ -117,7 +108,7 @@ func TestExecuteWaitRefusesAnUnreadableConfig(t *testing.T) {
 		"no exit lists": "stages:\n  execute:\n    late_checks: [test-macos]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			e, it, head, _, _, args := fixture207(t)
+			e, it, head, _, args := fixture207(t)
 			p := filepath.Join(e.Clone, "factory.yaml")
 			if body == "" {
 				_ = os.Remove(p)

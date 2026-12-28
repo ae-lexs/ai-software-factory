@@ -81,6 +81,14 @@ fixtures; change runs 's/"name":"test"/"name":"test (suite 5)"/'; check "test re
 fixtures; change runs 's/"name":"test"/"name":"test (suite integration)"/'; change branch 's/"test"/"test (suite integration)"/'; check "a name that holds (suite ...)" 0 "merge-eligible: yes" "${ask[@]}"
 fixtures; echo '{"total_count":2,"check_runs":[{"id":1,"name":"test","status":"completed","conclusion":"success","check_suite":{"id":1}},{"id":2,"name":"test","status":"completed","conclusion":"success","check_suite":{"id":2}}]}' >"${FIX}/runs"
 check "a required check in two suites" 0 "merge-eligible: yes" "${ask[@]}"
+# #289: a check main doesn't require may still be pending, never failed.
+two() { fixtures; echo '{"total_count":2,"check_runs":[{"id":1,"name":"test","status":"completed","conclusion":"success","check_suite":{"id":1}},{"id":2,"name":"slow",'"$1"',"check_suite":{"id":1}}]}' >"${FIX}/runs"; }
+queued='"status":"queued","conclusion":null'
+two "${queued}"; check "a pending check that main doesn't require" 0 "merge-eligible: yes" "${ask[@]}"
+check "the same, with --wait" 0 "merge-eligible: yes" --wait "${ask[@]}"
+change branch 's/"test"/"test","slow"/'; check "a pending check that main requires" 1 "ci-pending:slow" "${ask[@]}"
+MERGE_CHECKS_POLL="0 1 1 1" check "the same at the end of --wait" 1 "ci-pending:slow" --wait "${ask[@]}"
+two '"status":"completed","conclusion":"failure"'; check "a failed check that main doesn't require" 1 "ci:slow" "${ask[@]}"
 # #231: what the review on the head found.
 important='findings: [{id: F1, severity: important, kind: fail-open, status: open}]'
 fixtures; change review "s/^findings.*/${important}/; s/pass/fail/"; check "a review that failed at attempt 1" 1 "F1" "${ask[@]}"

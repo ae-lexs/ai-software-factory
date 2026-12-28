@@ -108,7 +108,7 @@ type Opts struct {
 	Get func(path string) ([]byte, error)
 	// Checks is merge-checks.sh's stdout, stderr and exit code for a commit,
 	// with a --require for each name.
-	Checks func(repo, sha string, require []string) (string, string, int, error)
+	Checks func(repo, sha string, require []string, wait bool) (string, string, int, error)
 	// ReadFile reads the manifest.
 	ReadFile func(path string) ([]byte, error)
 	// Budget is factory.yaml's stages.execute.retry_budget.
@@ -131,7 +131,7 @@ func New(ctx context.Context, clone string) Opts {
 			}
 			return out.Bytes(), nil
 		},
-		Checks: func(repo, sha string, require []string) (string, string, int, error) {
+		Checks: func(repo, sha string, require []string, _ bool) (string, string, int, error) {
 			args := []string{repo, sha}
 			for _, n := range require {
 				args = append(args, "--require", n)
@@ -339,7 +339,7 @@ func (q query) requiredChecks() error {
 	if err != nil {
 		return err
 	}
-	out, errs, code, err := q.o.Checks(q.repo, q.sha, names)
+	out, errs, code, err := q.o.Checks(q.repo, q.sha, names, false)
 	if err != nil {
 		return fmt.Errorf("merge-checks.sh can't run: %w", err)
 	}

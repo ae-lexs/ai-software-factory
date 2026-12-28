@@ -1,0 +1,91 @@
+# red-1: #289's tests on main's code d383020 (plus one unused parameter, which the Go tests need to compile). Failing lines only.
+## 1
+--- FAIL: TestWait (0.00s)
+    --- FAIL: TestWait/with (0.00s)
+        mergeeligible_test.go:130: exit 2, waited false; want 1, true: usage: scripts/merge-eligible.sh --manifest PATH OWNER/REPO#ITEM PR SHA
+            ok|REFUSED|UNREADABLE<TAB>why"):
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/mergeeligible	0.211s
+FAIL
+## 2
+--- FAIL: TestMergeNeedsMergeEligible (9.21s)
+    --- FAIL: TestMergeNeedsMergeEligible/another_head (1.52s)
+        eligible104_test.go:45: err merge-eligible.sh --manifest: exit 1: , merged false
+--- FAIL: TestMergeLeavesTheChecksToMergeEligible (0.90s)
+    late207_test.go:86: merge-eligible refused: err merge-checks exit 3: merge-checks: still pending, merged false
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	17.554s
+FAIL
+## s-macos-native
+FAIL a pass: exit 0, the last line: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL the log names the system and the Go version: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL it runs the race tests in the current folder, without the caller's Go settings (): rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or di
+FAIL the archive comes from go.dev: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL a failing test: exit 1: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL another system: refused: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL an unknown machine: refused: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL a sum that isn't one: refused: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL another checksum: refused: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL no checksums: usage: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL the download fails: refused: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL an archive that holds another version: refused: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL a second run: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL a damaged copy in the cache is replaced: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL a damaged copy is downloaded again: rc=127: scripts/tests/macos-native.test.sh: line 55: macos-native.sh: No such file or directory
+FAIL the Makefile pins both archives' checksums: rc=0: 
+FAIL make macos-native passes the pinned version: rc=2: make: *** No rule to make target `macos-native'.  Stop.
+FAIL the factory's gate runs test and macos-native: rc=0: install test lint go scan
+macos-native: 5 passed, 18 failed
+exit 1
+## s-macos-native-status
+FAIL the log committed on top of its commit: rc=127 (want 0), posted none (want success), no 'success' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-stat
+FAIL on the pull request's head: no 'repos/o/r/statuses/a4c17a91652a4b98a0d9e69a507b95444624f02c' in 
+FAIL the context: no 'context=macos-native' in 
+FAIL the log's path in the description: no 'description=gate PASS on 6199f35: docs/work/7/gate-6199f35d108e33163849754f40a07408af6876af.log' in 
+FAIL a link to the log at the head: no 'target_url=https://github.com/o/r/blob/a4c17a91652a4b98a0d9e69a507b95444624f02c/docs/work/7/gate-6199f35d108e33163849754f40a07408af6876af.log' in 
+FAIL a review on top of the log: rc=127 (want 0), posted none (want success), no 'success' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No su
+FAIL the gate failed at test: rc=127 (want 1), posted none (want failure), no 'failure' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No such 
+FAIL the gate failed at macos-native: rc=127 (want 1), posted none (want failure), no 'failure' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: 
+FAIL a pass on a later commit with the same code doesn't hide a failure: rc=127 (want 1), posted none (want failure), no 'failure' in: scripts/tests/macos-native-status.test.sh: line 55: wt2
+FAIL a failure on older code doesn't count: rc=127 (want 0), posted none (want success), no 'success' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-statu
+FAIL no log: rc=127 (want 2), posted none (want none), no 'no gate log' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No such file or director
+FAIL a log cut short: rc=127 (want 2), posted none (want none), no 'no gate log' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No such file or
+FAIL code changed after the gate: rc=127 (want 2), posted none (want none), no 'no gate log' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No 
+FAIL another file of the item changed after the gate: rc=127 (want 2), posted none (want none), no 'no gate log' in: scripts/tests/macos-native-status.test.sh: line 55: macos-n
+FAIL another item's review after the gate: rc=127 (want 2), posted none (want none), no 'no gate log' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-statu
+FAIL the gate failed at another target: rc=127 (want 2), posted none (want none), no 'no gate log' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.s
+FAIL a log with other targets than the list: rc=127 (want 2), posted none (want none), no 'no gate log' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-sta
+FAIL a gate that has no macos-native: rc=127 (want 2), posted none (want none), no 'macos-native' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh
+FAIL a log for main's commit: rc=127 (want 2), posted none (want none), no 'no gate log' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No such
+FAIL a log that isn't committed: rc=127 (want 2), posted none (want none), no 'no gate log' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No s
+FAIL a closed pull request: rc=127 (want 2), posted none (want none), no 'closed' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No such file o
+FAIL another account: rc=127 (want 2), posted none (want none), no 'person' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No such file or dire
+FAIL GitHub refuses the status: rc=127 (want 2), posted none (want none), no '403' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No such file 
+FAIL GitHub answers another state: rc=127 (want 2), posted none (want success), no 'pending' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No 
+FAIL the head isn't in this clone: rc=127 (want 2), posted none (want none), no '0123456' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No suc
+FAIL no head in the answer: rc=127 (want 2), posted none (want none), no 'head' in: scripts/tests/macos-native-status.test.sh: line 55: macos-native-status.sh: No such file or 
+FAIL usage: rc=127
+FAIL a bad item: rc=127
+macos-native-status: 0 passed, 28 failed
+exit 1
+## s-merge-checks
+FAIL 289: test-macos queued and not required: 0 (want=0 got=2)
+FAIL 289: the summary names it (want=0 got=2)
+FAIL 289: test-macos queued and required: pending, 3 (want=3 got=2)
+FAIL 289: --wait returns on the first read: 0 (want=0 got=2)
+FAIL 289: a required name that never ran: pending, 3 (want=3 got=2)
+FAIL 289: a required status that passed: 0 (want=0 got=2)
+FAIL 289: a required status that failed: 1 (want=1 got=2)
+FAIL 289: a check that isn't required and failed: 1 (want=1 got=2)
+FAIL 289: --required-only with no --require: usage, 2 (want=2 got=2)
+merge-checks: 135 passed, 9 failed
+exit 1
+## s-merge-eligible
+FAIL a pending check that main doesn't require: exit 1, want 0 with 'merge-eligible: yes': pull-request	ok	-
+required-checks	REFUSED	not every check is green: ci-pending:slow
+FAIL the same, with --wait: exit 2, want 0 with 'merge-eligible: yes': usage: scripts/merge-eligible.sh --manifest PATH OWNER/REPO#ITEM PR SHA
+ok|REFUSED|UNREADABLE<TAB>why"):
+FAIL the same at the end of --wait: exit 2, want 1 with 'ci-pending:slow': usage: scripts/merge-eligible.sh --manifest PATH OWNER/REPO#ITEM PR SHA
+ok|REFUSED|UNREADABLE<TAB>why"):
+merge-eligible: 53 passed, 3 failed
+exit 1

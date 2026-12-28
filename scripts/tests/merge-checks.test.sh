@@ -399,6 +399,22 @@ fixture rq2; runs "${FIX}/runs.json" "1|go|completed|success|1" "2|go|completed|
 check "104: a required name in two suites: 0"                     0 'go \(suite 2\)' -- "${MC}" "${R}" "${SHA}" --require go
 fixture rqwait; runs "${FIX}/runs.json" "1|a|completed|success"; runs "${FIX}/runs-2.json" "1|a|completed|success" "2|go|completed|success"
 check "104: --wait waits for a required name: 0"                  0 -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" --wait --require go
+# #289: --required-only, the agent merge's read. A check not named with --require
+# may stay pending; one that failed still fails, and a required one still holds.
+RO=(--require gitleaks --required-only)
+fixture ro; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|queued||9|${GA}"
+check "289: test-macos queued and not required: 0"                0 'test-macos[[:space:]]pending \(not required\)' -- "${MC}" "${R}" "${SHA}" "${RO[@]}"
+check "289: the summary names it"                                 0 'not required: test-macos' -- "${MC}" "${R}" "${SHA}" "${RO[@]}"
+check "289: test-macos queued and required: pending, 3"           3 'pending: test-macos' -- "${MC}" "${R}" "${SHA}" "${RO[@]}" --require test-macos
+check "289: --wait returns on the first read: 0"                  0 'not required' -- env MERGE_CHECKS_POLL="1 0 1 2" "${MC}" "${R}" "${SHA}" "${RO[@]}" --wait
+check "289: a required name that never ran: pending, 3"           3 'macos-native[[:space:]]pending.*never ran' -- "${MC}" "${R}" "${SHA}" "${RO[@]}" --require macos-native
+echo '[{"id":1,"context":"macos-native","state":"success","updated_at":"2026-12-28T00:00:00Z"}]' >"${FIX}/statuses.json"
+check "289: a required status that passed: 0"                     0 'macos-native[[:space:]]passed' -- "${MC}" "${R}" "${SHA}" "${RO[@]}" --require macos-native
+echo '[{"id":1,"context":"macos-native","state":"failure","updated_at":"2026-12-28T00:00:00Z"}]' >"${FIX}/statuses.json"
+check "289: a required status that failed: 1"                     1 'macos-native[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}" "${RO[@]}" --require macos-native
+fixture ro-fail; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|failure|9|${GA}"
+check "289: a check that isn't required and failed: 1"            1 'test-macos[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}" "${RO[@]}"
+check "289: --required-only with no --require: usage, 2"          2 'needs a --require' -- "${MC}" "${R}" "${SHA}" --required-only
 fixture part; runs "${FIX}/runs.json" "1|a|completed|success"; : >"${FIX}/statuses.json"
 check "104: an empty statuses answer: 2"                          2 'statuses' -- "${MC}" "${R}" "${SHA}"
 for b in 'null' '{"message":"x"}' '["x"]'; do echo "${b}" >"${FIX}/statuses.json"; check "104: statuses ${b}: 2" 2 'statuses' -- "${MC}" "${R}" "${SHA}"; done

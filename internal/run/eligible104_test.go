@@ -9,7 +9,7 @@ import (
 
 // #104: --agent-merge merges only when merge-eligible.sh says so, asked about
 // the item's manifest (#253), the item, its pull request and the head. No
-// script is a refusal too.
+// script is a refusal too. --wait: it does the merge's waiting (#289).
 func TestMergeNeedsMergeEligible(t *testing.T) {
 	for name, c := range map[string]struct {
 		stub   string
@@ -20,7 +20,7 @@ func TestMergeNeedsMergeEligible(t *testing.T) {
 		"unreadable":   {"exit 2", false},
 		"a stale pin":  {"exit 3", false},
 		"not there":    {"", false},
-		"another head": {`[ "$*" = "--manifest $(cat "$0.manifest") o/r#7 9 $(cat "$0.head")" ]`, true},
+		"another head": {`[ "$*" = "--wait --manifest $(cat "$0.manifest") o/r#7 9 $(cat "$0.head")" ]`, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, it, head, rec := fixture201(t)
