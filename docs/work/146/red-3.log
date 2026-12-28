@@ -1,0 +1,168 @@
+# Red, #146 planned PR 2, attempt 1: the tests on the code of 02cfc8e
+== ap
+FAIL dry run: exit 0, with a session open
+FAIL dry run: names the open session
+FAIL dry run: says a real run would refuse
+FAIL dry run: prints the settings
+FAIL dry run: prints the new alias line
+FAIL dry run: names the backup folder
+FAIL a session runs: refused (1)
+FAIL a session runs: its pid
+FAIL a session runs: its terminal
+FAIL a session runs: its folder
+FAIL a suspended session, by full path: refused (1)
+FAIL a suspended session: says how to end it
+FAIL a versioned binary: refused (1)
+FAIL a versioned binary: its pid
+FAIL the npm package: refused (1)
+FAIL two sessions: both named
+FAIL ps fails: refused (1)
+FAIL ps fails: says why
+FAIL the real ps, a live process named claude: refused (1)
+FAIL the real ps: its pid
+FAIL install: exit 0 (a helper and the desktop app don't count)
+FAIL install: prints the backup path
+FAIL install: prints the rollback command
+FAIL the backup is printed before the install is
+FAIL the backup holds ~/.claude
+FAIL the backup holds .claude.json
+FAIL the backup holds .zshrc as it was
+FAIL only the owner can open the backup
+FAIL the profile's settings hold three keys
+FAIL only the factory's hooks
+FAIL a personal-only permission isn't there
+FAIL every allow rule is a read or a script of this clone
+FAIL no WebFetch rule, no CLAUDE_CODE_TMPDIR
+FAIL the skills are linked
+FAIL check.sandbox=ok
+FAIL check.delete_guard=ok
+FAIL .zshrc: one line differs
+FAIL claude-agent runs claude with the profile
+FAIL the profile's deletion guard denies (2)
+FAIL the profile's TMPDIR hook writes the session's folder
+FAIL dry run over a loosened profile: shows what goes
+FAIL a second install: exit 0
+FAIL a second install: the loosened settings are replaced
+FAIL a second install: the sign-in stays
+FAIL a second install: the alias is there once
+FAIL a second install: the earlier profile is in its backup
+FAIL rollback, dry run: exit 0
+FAIL rollback while a session runs: refused (1)
+FAIL rollback while a session runs: names it
+FAIL rollback of the second install: exit 0
+FAIL rollback of the second install: the earlier profile is back
+FAIL rollback of the first install: exit 0
+FAIL rollback: the profile is kept in the backup
+FAIL rollback --personal-too: exit 0
+FAIL rollback --personal-too: ~/.claude is the backup's
+FAIL rollback --personal-too: the one it replaced is kept
+FAIL rollback leaves the backup whole
+FAIL a folder that isn't a backup: refused (1)
+FAIL a backup cut short: refused (1)
+FAIL another home's backup: refused (1)
+FAIL rollback with no folder: usage (2)
+FAIL CLAUDE_CODE_TMPDIR in the shell: refused (1)
+FAIL CLAUDE_CODE_TMPDIR in the shell: says why
+FAIL CLAUDE_CONFIG_DIR in the shell: refused (1)
+FAIL CLAUDE_CONFIG_DIR in the shell: says why
+FAIL another clone: refused (1)
+FAIL another clone: says why
+FAIL no local config: refused (1)
+FAIL no local config: says why
+FAIL CLAUDE_CODE_TMPDIR in .zshrc: refused (1)
+FAIL CLAUDE_CODE_TMPDIR in .zshrc: says why
+FAIL no alias: refused (1)
+FAIL no alias: says why
+FAIL two aliases: refused (1)
+FAIL two aliases: says why
+FAIL an alias with no quotes: refused (1)
+FAIL an alias with no quotes: says why
+FAIL an alias with another config folder: refused (1)
+FAIL an alias with another config folder: says why
+FAIL a profile with CLAUDE_CODE_TMPDIR: refused (1)
+FAIL a profile with CLAUDE_CODE_TMPDIR: says why
+FAIL a profile with a WebFetch rule: refused (1)
+FAIL a profile with a WebFetch rule: says why
+FAIL a profile with a bare WebFetch rule: refused (1)
+FAIL a profile with a bare WebFetch rule: says why
+FAIL a profile with another key: refused (1)
+FAIL a profile with another key: says why
+FAIL a profile that isn't JSON: refused (1)
+FAIL a profile that isn't JSON: says why
+FAIL no profile/settings.json: refused (1)
+FAIL no profile/settings.json: says why
+FAIL a copy that differs: refused (1)
+FAIL a copy that differs: says so
+FAIL a session that starts during the copy: refused (1)
+FAIL a session that starts during the copy: named
+FAIL a link that fails: exit 1
+FAIL a link that fails: gives the rollback
+FAIL an unknown argument: usage (2)
+FAIL a linked .zshrc: exit 0
+FAIL a linked .zshrc: still a link, its file edited
+agent-profile: 29 passed, 100 failed
+== sb
+FAIL 146: gh's TLS service is open
+FAIL 146: the Docker socket is open
+FAIL 146: the tracker's cache is a write root
+FAIL 146: status, gh's TLS service closed: WARN
+FAIL 146: status, no Docker socket: WARN
+FAIL 56 N3: a TMPDIR hook whose file is gone: WARN
+FAIL 56 N3: a TMPDIR hook that can't be run: WARN
+FAIL 56 N6: allowWrite holds /: WARN
+FAIL 56 N6: allowWrite holds ~: WARN
+FAIL 56 N6: allowWrite holds the home folder with a slash: WARN
+FAIL 56 N6: allowWrite holds a parent of home: WARN
+FAIL 56 N6: install over a broad write root: refused (1)
+FAIL 56 N6: the home folder as a root: refused (1)
+FAIL 56 N5: a scratch root spelled /via-link: refused (1)
+FAIL 56 N5: a scratch root spelled //usertmp/inner: refused (1)
+FAIL 56 N5: a scratch root spelled /scratchroot/../usertmp/inner: refused (1)
+FAIL 56 N5: a scratch root spelled /via-link/not-made-yet: refused (1)
+FAIL 56 N5: nothing written
+FAIL 146: render with a session open: exit 0
+FAIL 146: render prints the sandbox and keeps the rest
+FAIL 146: status reads CLAUDE_CONFIG_DIR's settings
+FAIL 146: the guard's status reads them too
+FAIL 146: install into the personal settings: refused (1)
+FAIL 146: it names the install to use
+FAIL 146: the personal settings are as they were
+FAIL 78: a bad file and a session: the file is reported
+FAIL 78: a missing parent: its pid is named
+FAIL 78: a chain that is too deep: says so
+claude-sandbox: 147 passed, 28 failed
+== dg
+FAIL 78: CLAUDE_SANDBOX_PS=x before a command: denied (want=2 got=0)
+FAIL 78: env CLAUDE_SANDBOX_PS=x: denied (want=2 got=0)
+FAIL 78: export CLAUDE_SANDBOX_PS=x: denied (want=2 got=0)
+FAIL 78: CLAUDE_SANDBOX_START_PID=x before a command: denied (want=2 got=0)
+FAIL 78: env CLAUDE_SANDBOX_START_PID=x: denied (want=2 got=0)
+FAIL 78: export CLAUDE_SANDBOX_START_PID=x: denied (want=2 got=0)
+FAIL 78: CLAUDE_SANDBOX_SESSIONS_DIR=x before a command: denied (want=2 got=0)
+FAIL 78: env CLAUDE_SANDBOX_SESSIONS_DIR=x: denied (want=2 got=0)
+FAIL 78: export CLAUDE_SANDBOX_SESSIONS_DIR=x: denied (want=2 got=0)
+FAIL 78: a seam quoted for bash -c: denied (want=2 got=0)
+FAIL 78: declare -x of a seam: denied (want=2 got=0)
+claude-delete-guard: 327 passed, 11 failed
+== go
+internal/run/attempt2_215_test.go:56:4: e.DenyRoots undefined (type *Exec has no field or method DenyRoots)
+internal/run/attempt2_215_test.go:63:25: e.DenyRoots undefined (type *Exec has no field or method DenyRoots)
+internal/run/attempt2_215_test.go:75:4: e.DenyRoots undefined (type *Exec has no field or method DenyRoots)
+--- FAIL: TestConfigDir (0.02s)
+    --- FAIL: TestConfigDir/no_CLAUDE_CONFIG_DIR:_the_personal_folder (0.00s)
+    --- FAIL: TestConfigDir/CLAUDE_CONFIG_DIR_is_the_personal_folder (0.00s)
+    --- FAIL: TestConfigDir/a_profile (0.00s)
+    --- FAIL: TestConfigDir/a_profile_with_CLAUDE_CODE_TMPDIR (0.00s)
+    --- FAIL: TestConfigDir/a_profile_with_an_empty_CLAUDE_CODE_TMPDIR (0.00s)
+    --- FAIL: TestConfigDir/CLAUDE_CODE_TMPDIR_in_a_profile's_session (0.00s)
+    --- FAIL: TestConfigDir/a_profile_with_a_WebFetch_rule (0.00s)
+    --- FAIL: TestConfigDir/a_profile_with_a_bare_WebFetch_rule (0.00s)
+    --- FAIL: TestConfigDir/a_profile_with_no_settings (0.00s)
+    --- FAIL: TestConfigDir/a_profile_that_isn't_JSON (0.00s)
+    --- FAIL: TestConfigDir/a_profile_that_is_null (0.00s)
+    --- FAIL: TestConfigDir/a_profile_with_an_allow_list_of_another_type (0.00s)
+    --- FAIL: TestConfigDir/a_relative_CLAUDE_CONFIG_DIR (0.00s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/preflight	0.074s
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run [build failed]
+FAIL

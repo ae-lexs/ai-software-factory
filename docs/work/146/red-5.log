@@ -1,0 +1,118 @@
+# Red, #146 planned PR 2, attempt 3: the four points on the code of 756889d (macOS). 142 is a hang, stopped by the test.
+FAIL the profile's settings hold four keys, none about memory (got '["hooks","permissions","sandbox"]', want '["autoMode","hooks","permissions","sandb
+FAIL auto mode: only soft_deny is set (got '', want '["soft_deny"]')
+FAIL auto mode: Claude Code's own rules stay (got 'null', want '$defaults')
+FAIL auto mode: the cluster rule (got '0', want '1')
+FAIL auto mode: the namespace rule (got '0', want '1')
+FAIL FACTORY_PROMPTS=prompts: the dry run refuses (1) (got '142', want '1')
+FAIL FACTORY_PROMPTS=prompts: named (no 'FACTORY_PROMPTS (prompts) is not an absolute path' in: )
+FAIL FACTORY_PROMPTS=prompts: refused (1) (got '142', want '1')
+FAIL FACTORY_REPORTS=notes/reports: the dry run refuses (1) (got '142', want '1')
+FAIL FACTORY_REPORTS=notes/reports: named (no 'FACTORY_REPORTS (notes/reports) is not an absolute path' in: )
+FAIL FACTORY_REPORTS=notes/reports: refused (1) (got '142', want '1')
+FAIL FACTORY_NOTES_REPO=notes: the dry run refuses (1) (got '0', want '1')
+FAIL FACTORY_NOTES_REPO=notes: named (no 'FACTORY_NOTES_REPO (notes) is not an absolute path' in: DRY RUN: nothing is changed.
+FAIL FACTORY_NOTES_REPO=notes: refused (1) (got '0', want '1')
+FAIL FACTORY_NOTES_REPO=notes: nothing changed (got './.claude-agent/settings.json 1749144267 3215
+FAIL FACTORY_PROMPTS=~/notes/prompts: the dry run refuses (1) (got '142', want '1')
+FAIL FACTORY_PROMPTS=~/notes/prompts: named (no 'FACTORY_PROMPTS (~/notes/prompts) is not an absolute path' in: )
+FAIL FACTORY_PROMPTS=~/notes/prompts: refused (1) (got '142', want '1')
+FAIL a profile whose auto mode rules drop Claude Code's own: says why (no '$defaults' in: install-agent-profile: the deletion guard: claude-hook: /pri
+FAIL a guard that never reads, SIGPIPE ignored: refused (1) (got '0', want '1')
+FAIL a guard that never reads, SIGPIPE ignored: nothing changed (got './.claude-agent/settings.json 2251330184 2909
+FAIL a guard that exits 2 with no reason: refused (1) (got '0', want '1')
+FAIL a guard that exits 2 with no reason: nothing changed (got './.claude-agent/settings.json 2251330184 2909
+FAIL a guard that denies everything: refused (1) (got '0', want '1')
+FAIL a guard that denies everything: says why (no 'harmless' in: Backing up to <tmp>
+FAIL a guard that denies everything: nothing changed (got './.claude-agent/settings.json 2251330184 2909
+FAIL a copy that differs: nothing changed (got '1', want '0')
+FAIL a session that starts during the copy: nothing changed (got '1', want '0')
+FAIL a link that fails: the alias isn't changed after it (got '1', want '0')
+FAIL new shell, a claude alias that changes folder: exit 1 (got '0', want '1')
+FAIL new shell, a claude alias that changes folder: says Installed (got '1', want '0')
+FAIL new shell, a claude alias that changes folder: says what it found (no 'claude is an alias for cd / && claude' in: Backing up to <tmp>
+FAIL new shell, a claude alias that changes folder: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, a claude alias with its own config folder: exit 1 (got '0', want '1')
+FAIL new shell, a claude alias with its own config folder: says Installed (got '1', want '0')
+FAIL new shell, a claude alias with its own config folder: says what it found (no 'CLAUDE_CONFIG_DIR=/other' in: Backing up to <tmp>
+FAIL new shell, a claude alias with its own config folder: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, a claude function with its own config folder: exit 1 (got '0', want '1')
+FAIL new shell, a claude function with its own config folder: says Installed (got '1', want '0')
+FAIL new shell, a claude function with its own config folder: says what it found (no 'CLAUDE_CONFIG_DIR=/other' in: Backing up to <tmp>
+FAIL new shell, a claude function with its own config folder: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, a claude function: named (no 'claude is a' in: Backing up to <tmp>
+FAIL new shell, claude-agent defined again beside another alias: exit 1 (got '0', want '1')
+FAIL new shell, claude-agent defined again beside another alias: says Installed (got '1', want '0')
+FAIL new shell, claude-agent defined again beside another alias: says what it found (no 'without CLAUDE_CONFIG_DIR' in: Backing up to <tmp>
+FAIL new shell, claude-agent defined again beside another alias: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, claude-agent defined again with --: exit 1 (got '0', want '1')
+FAIL new shell, claude-agent defined again with --: says Installed (got '1', want '0')
+FAIL new shell, claude-agent defined again with --: says what it found (no 'without CLAUDE_CONFIG_DIR' in: Backing up to <tmp>
+FAIL new shell, claude-agent defined again with --: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, claude-agent defined again with builtin: exit 1 (got '0', want '1')
+FAIL new shell, claude-agent defined again with builtin: says Installed (got '1', want '0')
+FAIL new shell, claude-agent defined again with builtin: says what it found (no 'without CLAUDE_CONFIG_DIR' in: Backing up to <tmp>
+FAIL new shell, claude-agent defined again with builtin: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, claude-agent removed: exit 1 (got '0', want '1')
+FAIL new shell, claude-agent removed: says Installed (got '1', want '0')
+FAIL new shell, claude-agent removed: says what it found (no 'didn't run claude' in: Backing up to <tmp>
+FAIL new shell, claude-agent removed: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, claude is another program: exit 1 (got '0', want '1')
+FAIL new shell, claude is another program: says Installed (got '1', want '0')
+FAIL new shell, claude is another program: says what it found (no 'didn't run claude' in: Backing up to <tmp>
+FAIL new shell, claude is another program: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, a flag that leaves the profile's settings out: exit 1 (got '0', want '1')
+FAIL new shell, a flag that leaves the profile's settings out: says Installed (got '1', want '0')
+FAIL new shell, a flag that leaves the profile's settings out: says what it found (no '--setting-sources' in: Backing up to <tmp>
+FAIL new shell, a flag that leaves the profile's settings out: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, a flag with other settings: exit 1 (got '0', want '1')
+FAIL new shell, a flag with other settings: says Installed (got '1', want '0')
+FAIL new shell, a flag with other settings: says what it found (no '--settings' in: Backing up to <tmp>
+FAIL new shell, a flag with other settings: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, a second claude after the first: exit 1 (got '0', want '1')
+FAIL new shell, a second claude after the first: says Installed (got '1', want '0')
+FAIL new shell, a second claude after the first: says what it found (no '2 times' in: Backing up to <tmp>
+FAIL new shell, a second claude after the first: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, CLAUDE_CODE_TMPDIR from .zprofile: exit 1 (got '0', want '1')
+FAIL new shell, CLAUDE_CODE_TMPDIR from .zprofile: says Installed (got '1', want '0')
+FAIL new shell, CLAUDE_CODE_TMPDIR from .zprofile: says what it found (no 'CLAUDE_CODE_TMPDIR' in: Backing up to <tmp>
+FAIL new shell, CLAUDE_CODE_TMPDIR from .zprofile: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, a startup file that never ends: exit 1 (got '0', want '1')
+FAIL new shell, a startup file that never ends: says Installed (got '1', want '0')
+FAIL new shell, a startup file that never ends: says what it found (no 'didn't finish' in: Backing up to <tmp>
+FAIL new shell, a startup file that never ends: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, a startup file that exits: exit 1 (got '0', want '1')
+FAIL new shell, a startup file that exits: says Installed (got '1', want '0')
+FAIL new shell, a startup file that exits: says what it found (no 'didn't run claude' in: Backing up to <tmp>
+FAIL new shell, a startup file that exits: gives the rollback (no 'Undo it with' in: Backing up to <tmp>
+FAIL new shell, a plain claude alias: says what it found (no 'check.claude_agent=ok' in: Backing up to <tmp>
+FAIL new shell, a claude function that passes everything on: says what it found (no 'check.claude_agent=ok' in: Backing up to <tmp>
+FAIL new shell, a startup file that prints: says what it found (no 'check.claude_agent=ok' in: Backing up to <tmp>
+FAIL new shell, no claude on its PATH: exit 1 (got '0', want '1')
+FAIL new shell, no claude on its PATH: says so (no 'no claude program on its PATH' in: Backing up to <tmp>
+agent-profile: 215 passed, 91 failed
+FAIL attempt 3: FACTORY_PROMPTS=prompts: status exits 0 (got '142', want '0')
+FAIL attempt 3: FACTORY_PROMPTS=prompts: status names it (got '0', want '1')
+FAIL attempt 3: FACTORY_PROMPTS=prompts: render refuses (1) (got '142', want '1')
+FAIL attempt 3: FACTORY_PROMPTS=prompts: render names it (got '0', want '1')
+FAIL attempt 3: FACTORY_REPORTS=a/b: status exits 0 (got '142', want '0')
+FAIL attempt 3: FACTORY_REPORTS=a/b: status names it (got '0', want '1')
+FAIL attempt 3: FACTORY_REPORTS=a/b: render refuses (1) (got '142', want '1')
+FAIL attempt 3: FACTORY_REPORTS=a/b: render names it (got '0', want '1')
+FAIL attempt 3: FACTORY_SCRATCH_ROOT=scratch: status exits 0 (got '142', want '0')
+FAIL attempt 3: FACTORY_SCRATCH_ROOT=scratch: status names it (got '0', want '1')
+FAIL attempt 3: FACTORY_SCRATCH_ROOT=scratch: render refuses (1) (got '142', want '1')
+FAIL attempt 3: FACTORY_SCRATCH_ROOT=scratch: render names it (got '0', want '1')
+FAIL attempt 3: FACTORY_NOTES_REPO=notes: status names it (got '0', want '1')
+FAIL attempt 3: FACTORY_NOTES_REPO=notes: render refuses (1) (got '0', want '1')
+FAIL attempt 3: FACTORY_NOTES_REPO=notes: render names it (got '0', want '1')
+FAIL attempt 3: FACTORY_PROMPTS=~/notes: status exits 0 (got '142', want '0')
+FAIL attempt 3: FACTORY_PROMPTS=~/notes: status names it (got '0', want '1')
+FAIL attempt 3: FACTORY_PROMPTS=~/notes: render refuses (1) (got '142', want '1')
+FAIL attempt 3: FACTORY_PROMPTS=~/notes: render names it (got '0', want '1')
+FAIL attempt 3: a relative XDG_CACHE_HOME: named (got '0', want '1')
+FAIL attempt 3: a step that never ends: status exits 0 (got '142', want '0')
+FAIL attempt 3: a step that never ends: WARN, with the reason (got '0', want '1')
+FAIL attempt 3: a step that never ends: one line (got '0', want '1')
+FAIL attempt 3: a step that never ends: within 15 s (got '15 s', want 'yes')
+claude-sandbox: 196 passed, 24 failed

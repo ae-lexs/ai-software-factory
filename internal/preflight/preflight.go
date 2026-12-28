@@ -13,6 +13,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -62,6 +63,14 @@ The checks, in order; the first that fails is reported:
      claim: no <work root>/*/manifest.md under the config's FACTORY_REPOS has
      it as owner (the frontmatter's owner line, read the way the shell get read it before factory#168).
      A manifest that can't be read is not ready.
+
+  7. with CLAUDE_CONFIG_DIR set to a folder other than ~/.claude (an agent
+     profile, #146): the session has no CLAUDE_CODE_TMPDIR, and the profile's
+     settings.json can be read and has no env.CLAUDE_CODE_TMPDIR (it moves the
+     sandbox's temp folder) and no WebFetch allow rule (it opens its network).
+
+When ready it prints "preflight: ready", then "preflight: config folder <path>
+(personal)" or "(CLAUDE_CONFIG_DIR)": the Claude Code config folder in use.
 
 Exit 0: ready ("preflight: ready" on stdout). Exit 3: not ready, one line on
 stderr: "preflight: not ready: <reason>". Exit 2: usage. The wrapper also turns
@@ -138,7 +147,67 @@ func Check(ctx context.Context, o Opts) error {
 	if err := CheckDenyFile(cfg); err != nil {
 		return err
 	}
-	return checkClaims(o, cfg)
+	if err := checkClaims(o, cfg); err != nil {
+		return err
+	}
+	return checkProfile(o.Env)
+}
+
+// configDir is the Claude Code config folder in use, CLAUDE_CONFIG_DIR or
+// ~/.claude, and whether it is the personal one (#146).
+func configDir(env config.Env) (dir string, personal bool) {
+	home := filepath.Join(env.Getenv("HOME"), ".claude")
+	d := env.Getenv("CLAUDE_CONFIG_DIR")
+	if d == "" || filepath.Clean(d) == home {
+		return home, true
+	}
+	a, aerr := os.Stat(d)
+	b, berr := os.Stat(home)
+	if aerr == nil && berr == nil && os.SameFile(a, b) {
+		return home, true
+	}
+	return d, false
+}
+
+// checkProfile is check 7: an agent profile doesn't loosen its own sandbox.
+func checkProfile(env config.Env) error {
+	dir, personal := configDir(env)
+	if personal {
+		return nil
+	}
+	if !filepath.IsAbs(dir) {
+		return notReady("CLAUDE_CONFIG_DIR %s is not an absolute path", dir)
+	}
+	if env.Getenv("CLAUDE_CODE_TMPDIR") != "" {
+		return notReady("CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it")
+	}
+	p := filepath.Join(dir, "settings.json")
+	b, err := os.ReadFile(p) //nolint:gosec // G304: the settings of the config folder in use
+	if err != nil {
+		return notReady("the agent profile's settings can't be read: %v", err)
+	}
+	var s *struct {
+		Env         map[string]any `json:"env"`
+		Permissions struct {
+			Allow []string `json:"allow"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		return notReady("the agent profile's %s isn't Claude Code settings: %v", p, err)
+	}
+	if s == nil {
+		return notReady("the agent profile's %s isn't Claude Code settings: it is null", p)
+	}
+	const again = "run scripts/install-agent-profile.sh again, from a plain terminal"
+	if _, ok := s.Env["CLAUDE_CODE_TMPDIR"]; ok {
+		return notReady("the agent profile's %s sets env.CLAUDE_CODE_TMPDIR, which moves the sandbox's temp folder; %s", p, again)
+	}
+	for _, rule := range s.Permissions.Allow {
+		if name, _, _ := strings.Cut(rule, "("); strings.TrimSpace(name) == "WebFetch" {
+			return notReady("the agent profile's %s allows %s, which opens the sandbox's network; %s", p, rule, again)
+		}
+	}
+	return nil
 }
 
 func checkAccount(ctx context.Context, o Opts, cfg *config.Config) error {
@@ -312,7 +381,12 @@ func Run(ctx context.Context, args []string, o Opts, stdout, stderr io.Writer) i
 		_, _ = fmt.Fprintf(stderr, "preflight: not ready: %s\n", reason)
 		return NotReady
 	}
-	_, _ = fmt.Fprintln(stdout, "preflight: ready")
+	dir, personal := configDir(o.Env)
+	from := "CLAUDE_CONFIG_DIR"
+	if personal {
+		from = "personal"
+	}
+	_, _ = fmt.Fprintf(stdout, "preflight: ready\npreflight: config folder %s (%s)\n", dir, from)
 	return Ready
 }
 

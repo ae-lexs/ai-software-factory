@@ -219,7 +219,7 @@ func TestPreflight(t *testing.T) {
 				t.Fatalf("exit %d, want %d; stdout %q stderr %q", code, c.code, stdout, stderr)
 			}
 			if c.err == "" {
-				if stdout != "preflight: ready\n" || stderr != "" {
+				if !strings.HasPrefix(stdout, "preflight: ready\n") || stderr != "" {
 					t.Fatalf("stdout %q stderr %q, want ready", stdout, stderr)
 				}
 				return
@@ -252,5 +252,62 @@ func TestCheckWrapsErrNotReady(t *testing.T) {
 	err := Check(context.Background(), Opts{Clone: s.clone, Own: s.own, Commit: s.commit, Env: s.env, Runner: s.run})
 	if !errors.Is(err, ErrNotReady) {
 		t.Fatalf("err %v, want ErrNotReady", err)
+	}
+}
+
+// Preflight names the config folder in use, and checks an agent profile for the
+// two settings that loosen its sandbox (#146).
+func TestConfigDir(t *testing.T) {
+	const ok = `{"permissions":{"allow":["Read(//c/**)"]}}`
+	for _, c := range []struct {
+		name, settings, out, err string
+		env                      map[string]string
+		personal                 bool
+	}{
+		{name: "no CLAUDE_CONFIG_DIR: the personal folder", personal: true, out: "HOME/.claude (personal)"},
+		{name: "CLAUDE_CONFIG_DIR is the personal folder", personal: true, env: map[string]string{"CLAUDE_CONFIG_DIR": "HOME/.claude/"}, settings: `{"permissions":{"allow":["WebFetch"]}}`, out: "HOME/.claude (personal)"},
+		{name: "a profile", settings: ok, out: "PROFILE (CLAUDE_CONFIG_DIR)"},
+		{name: "a profile with CLAUDE_CODE_TMPDIR", settings: `{"env":{"CLAUDE_CODE_TMPDIR":"/x"}}`, err: "env.CLAUDE_CODE_TMPDIR"},
+		{name: "a profile with an empty CLAUDE_CODE_TMPDIR", settings: `{"env":{"CLAUDE_CODE_TMPDIR":""}}`, err: "env.CLAUDE_CODE_TMPDIR"},
+		{name: "CLAUDE_CODE_TMPDIR in a profile's session", settings: ok, env: map[string]string{"CLAUDE_CODE_TMPDIR": "/x"}, err: "CLAUDE_CODE_TMPDIR"},
+		{name: "a profile with a WebFetch rule", settings: `{"permissions":{"allow":["WebFetch(domain:x.org)"]}}`, err: "WebFetch(domain:x.org)"},
+		{name: "a profile with a bare WebFetch rule", settings: `{"permissions":{"allow":["WebFetch"]}}`, err: "WebFetch"},
+		{name: "a profile with no settings", err: "can't be read"},
+		{name: "a profile that isn't JSON", settings: `{`, err: "isn't"},
+		{name: "a profile that is null", settings: `null`, err: "isn't"},
+		{name: "a profile with an allow list of another type", settings: `{"permissions":{"allow":"x"}}`, err: "isn't"},
+		{name: "a relative CLAUDE_CONFIG_DIR", settings: ok, env: map[string]string{"CLAUDE_CONFIG_DIR": "x"}, err: "absolute"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSetup(t)
+			home, prof := t.TempDir(), t.TempDir()
+			dir := prof
+			if c.personal {
+				dir = filepath.Join(home, ".claude")
+				if err := os.Mkdir(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				s.env["CLAUDE_CONFIG_DIR"] = prof
+			}
+			s.env["HOME"] = home
+			sub := strings.NewReplacer("HOME", home, "PROFILE", prof)
+			for k, v := range c.env {
+				s.env[k] = sub.Replace(v)
+			}
+			if c.settings != "" {
+				write(t, filepath.Join(dir, "settings.json"), c.settings)
+			}
+			code, stdout, stderr := s.run1(t)
+			if c.err != "" {
+				if code != NotReady || !strings.HasPrefix(stderr, "preflight: not ready: ") || !strings.Contains(stderr, c.err) {
+					t.Fatalf("exit %d stderr %q, want not ready with %q", code, stderr, c.err)
+				}
+				return
+			}
+			if want := "preflight: ready\npreflight: config folder " + sub.Replace(c.out) + "\n"; code != Ready || stdout != want {
+				t.Fatalf("exit %d stdout %q stderr %q, want %q", code, stdout, stderr, want)
+			}
+		})
 	}
 }

@@ -69,23 +69,41 @@ A Claude Code hook is a check too, and the same rule holds: never disabled, test
 
 **What it promises** (Alexis, 2026-11-29, #51). **A guarantee, within a stated scope.** A shell command that runs inside Claude Code's sandbox can't write or delete outside the allowed roots, however it is spelled (a delete word built by expansion, a parser trick, a zsh glob qualifier: #46's known limits). The operating system enforces it on the command and its children (Seatbelt on macOS, bubblewrap on Linux), in every permission mode and in subagents. **Outside the scope**, and so still only caught by the text-level guard above: commands excluded from the sandbox (`docker *`, which can't run sandboxed; a `docker run -v` mount reaches the host), the built-in file tools (Write, Edit: they run outside the sandbox and get only the deny rules below), hooks and MCP servers.
 
-**The install** (`scripts/claude-sandbox.sh`, `make install-claude-sandbox`), in the user's Claude Code settings, merged into what is there:
+**The install** (`scripts/claude-sandbox.sh`, run by `scripts/install-agent-profile.sh`, #146) goes into the agent profile's settings, `~/.claude-agent/settings.json`, and never into the personal ones: `run-attempt` launches no sandboxed reviewer while the personal settings hold a `sandbox` block. It sets:
 - `sandbox.enabled` and `failIfUnavailable`: `true`; `allowUnsandboxedCommands`: `false`, so Claude can't retry a failed command outside the sandbox. Without that, there is no guarantee.
-- `sandbox.filesystem.allowWrite`: the work roots and clones, prompts, reports, the scratch root and `FACTORY_DELETE_ROOTS`, from the local config. The session's working directory is writable too (the harness grants it).
+- `sandbox.filesystem.allowWrite`: the work roots and clones, prompts, reports, the scratch root and `FACTORY_DELETE_ROOTS`, from the local config, and the cache folder of `scripts/tracker-gh.sh`. The session's working directory is writable too (the harness grants it).
 - `sandbox.filesystem.denyWrite`: the per-user temp folder (`getconf DARWIN_USER_TEMP_DIR` on macOS), the folder of #46's incident, which the sandbox would otherwise leave writable.
 - **`TMPDIR` in the session's scratch.** A `SessionStart` hook (`hooks/claude-session-tmpdir`) writes `export TMPDIR=<scratch>/scratchpad/tmp` to `CLAUDE_ENV_FILE`, so tools that write temp files keep working. With no config it writes nothing and the deny still holds. A bad payload or a refused config is exit 1 (factory#163); the hook is Go behind a wrapper (above).
 - `sandbox.excludedCommands`: `docker *`. `sandbox.network.allowedDomains`: GitHub and the Docker registries; add a host when a measured run needs one.
+- **Two widenings, each for a command that failed without it** (measured on #146, 2026-12-27, Claude Code 2.1.358):
+  - `enableWeakerNetworkIsolation`: `true`. It opens macOS's certificate service, `com.apple.trustd.agent`; without it `gh` fails (`x509: OSStatus -26276`). Claude Code's docs call it a possible way to send data out.
+  - `network.allowUnixSockets`: the Docker socket, in both places Docker Desktop puts it. `docker *` excludes only a `docker` command Claude types; `make`, the scripts and the commit hook start Docker themselves. A command that reaches the socket can write anywhere through a mount. Docker was already outside the guarantee; this makes scripts part of that exception.
 - `permissions.deny`: two `Edit` deny rules on the system temp folders (`var/folders/**` and `private/var/folders/**`, each written from the filesystem root with Claude Code's `//` absolute-path prefix). A deny rule can't carry exceptions, so the file tools can't be confined to the roots this way.
 
 **The install applies at once to every running session** (#69 cause 2): a session started before the `TMPDIR` hook still has the per-user temp folder, which the sandbox denies, so its temp-folder calls fail. On 2026-11-30 this deleted two working folders. So install also refuses (#70; Alexis, 2026-12-05), writing nothing:
 - **while another Claude Code session runs.** Any process whose `comm` is `claude` counts, other than the session running the install (the nearest `claude` above it in the parent chain; `pgrep` can't be used, because it hides its own ancestors). If `ps` fails, its listing can't be parsed, or the walk up from the install doesn't reach a `claude` or a root process (a pid missing from the listing), install refuses. The message lists each session, with its cwd and start time when Claude Code's per-session file has them. That file only labels the message; it is never the signal. There is no override.
 - **inside a session whose `TMPDIR` is not under the scratch root.** A plain terminal is exempt. So the first install runs from a plain terminal with every Claude Code session closed.
 
-Install refuses a root the temp deny would cover (compared in one spelling, since macOS's `/var` is `/private/var`; anything under `/var/folders`, which the Edit deny covers too) and a root that holds the temp folder. `resume.sh` warns (`check.sandbox=WARN`) while the sandbox is off, filesystem isolation is disabled, a command other than `docker *` is excluded, the retry is back on, a root, the temp deny or an Edit deny is missing, or the `TMPDIR` hook is gone. Git over SSH can fail inside the macOS sandbox, so the factory's remotes use HTTPS.
+Install refuses a root the temp deny would cover (anything under `/var/folders`, which the Edit deny covers too), a root that holds the temp folder, a path in the local config that isn't absolute, and a root that is `/`, the home folder or a parent of it. Roots are compared as folders, so a link, `..`, `//` or another letter case doesn't hide one (#56). `resume.sh` warns (`check.sandbox=WARN`) while the sandbox is off, filesystem isolation is disabled, a command other than `docker *` is excluded, the retry is back on, a root, the temp deny, an Edit deny or a widening above is missing, `allowWrite` holds a root that broad, the `TMPDIR` hook is gone or its file can't be run, or another setting opens the sandbox (`additionalDirectories`, an Edit-family allow rule, the domain `*`, `allowAllUnixSockets`, `disableAllHooks`). The status check has 10 seconds; past that it warns that the sandbox can't be told, and exits 0. Git over SSH can fail inside the macOS sandbox, so the factory's remotes use HTTPS.
+
+**What "Installed" proves.** `install-agent-profile.sh` prints it only after a new login shell ran `claude-agent` and `claude` got the profile's folder, with the sandbox on there. It also runs the deletion guard on a planted delete: exit 2 with the guard's own reason, and exit 0 for a harmless command. The payload comes from a file: through a pipe, where SIGPIPE is ignored, `jq`'s own exit 2 can pass for a denial. Not seen: what a startup file does only in a real terminal, and a project's own settings.
+
+The process check has test seams (`CLAUDE_SANDBOX_PS`, `CLAUDE_SANDBOX_START_PID`, `CLAUDE_SANDBOX_SESSIONS_DIR`) that could hide a running session from it. The deletion guard denies any command that sets one (#78). `install-agent-profile.sh` uses none of them, and counts the session it runs in too.
+
+**Overwrites in an agent session** (#47):
+
+| Overwrite | Covered by |
+|---|---|
+| Redirection over a file, `mv`, `cp`, `sed -i`, in any spelling, outside the write scope | the sandbox |
+| The same, inside the write scope | nothing: that scope is the work |
+| The Write and Edit tools | permission rules only; they run outside the sandbox |
+| `docker run -v`, a script that starts Docker, and commands a person types after `!` | nothing |
+
+What the sandbox still refuses, as wanted: writes to the home folder, `~/.claude`, `~/Library/LaunchAgents` and a repo's `.git/config`. So `git worktree add -b` takes `--no-track`, and a sandboxed session can't start `factory run`, `factory train` or a sandboxed child.
 
 ### Per-child sandbox overlay (#51 revision 2)
 
-**Where it holds now.** Since #69's rollback, the user-level install above is off (`check.sandbox=WARN`). Reinstalling it is #146. The sandbox is on only in a child that `factory run-attempt --sandbox reviewer` launches (#51 D-A a, #140 D1 a). The block goes into a copy of that child's overlay, `OUT/overlay.json`, passed with `--settings`. User settings are never read or written, so no running session can pick it up (#69 cause 2).
+**Where it holds.** Besides the agent profile above, in a child that `factory run-attempt --sandbox reviewer` launches (#51 D-A a, #140 D1 a). Children load the personal settings, not the profile's: `run-attempt` doesn't pass `CLAUDE_CONFIG_DIR` on. The block goes into a copy of that child's overlay, `OUT/overlay.json`, passed with `--settings`. User settings are never read or written, so no running session can pick it up (#69 cause 2).
 
 **The reviewer's block** (`internal/sandbox`), built per launch from the local config file (never from the caller's environment):
 - `enabled`, `failIfUnavailable`: `true`. `allowUnsandboxedCommands`: `false`. `excludedCommands`: empty, so `docker` fails in the child and the coordinator runs Docker-based checks before the launch (#51 D-B a). `network.allowedDomains`: empty.
@@ -100,7 +118,7 @@ Install refuses a root the temp deny would cover (compared in one spelling, sinc
 - **The working folder.** The child's working folder is always writable, and a `denyWrite` beats an `allowWrite` under it. So the working folder is itself a write root. A reviewer runs in its `out/`, and the rest of its review folder is read-only.
 - **Sandbox unavailable after startup.** `failIfUnavailable` stops the child at startup when Claude Code's own platform or dependency check fails. A sandbox that fails later, when each command is applied (in the probe, the child was nested in another `sandbox-exec`), does not stop the child. Each Bash command fails closed instead (`sandbox_apply: Operation not permitted`, exit 71), and the child's result still reads as a success. The coordinator can't tell from the result alone.
 
-**What else widens the write scope.** Claude Code adds `permissions.additionalDirectories` and the paths of Edit-family allow rules to a sandboxed command's write scope, and `--setting-sources user` merges the user settings' lists into the child's. So the launcher refuses them, both in the stage overlay and in the user settings. A user-level `sandbox` block is refused too: once #146 reinstalls one with `docker *` excluded, it would run `docker` unsandboxed in every reviewer child.
+**What else widens the write scope.** Claude Code adds `permissions.additionalDirectories` and the paths of Edit-family allow rules to a sandboxed command's write scope, and `--setting-sources user` merges the user settings' lists into the child's. So the launcher refuses them, both in the stage overlay and in the user settings. A `sandbox` block in the personal settings is refused too: one with `docker *` excluded would run `docker` unsandboxed in every reviewer child. That is why the agent profile holds it instead (#146).
 
 **Refusals**, all before anything is written:
 - **Exit 2:**
@@ -187,6 +205,7 @@ Every execute run reads this section **before it writes code** (`stages/execute.
 
 | Date | Change |
 |---|---|
+| 2026-12-27 | v0.19. The sandbox moves to the agent profile, with two measured widenings; broad roots and a dead `TMPDIR` hook are caught; the guard denies the install's test seams; which overwrites are covered; what the install's last check proves (#146, #56, #78, #47). |
 | 2026-12-26 | v0.18. `pin-bump` on pushes to `main`, report-only; the commit check is what refuses an older binary (#263). |
 | 2026-12-22 | v0.17. The gate and the merge checks refuse a branch with a commit that isn't the agent account's; what the pre-push identity list doesn't tell apart (#222). |
 | 2026-12-20 | v0.16. In the reviewer sandbox a command's exit code is its own: the shell's temp files go to `OUT/scratch/tmp` (factory#146, planned PR 1). Plain `cat` still fails there. |

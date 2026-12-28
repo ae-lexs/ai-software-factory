@@ -50,6 +50,17 @@ case_() { # name want(0|2) [reason-pattern] -- command cwd [session] [extra-jq]
 is() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (got '$2', want '$3')"; fi; }
 
 # The failing case: the 2026-11-29 incident, a variable target in zsh glob form.
+# #78 (Alexis, 2026-12-05, #70 D2): an agent never sets the sandbox install's test seams.
+for v in CLAUDE_SANDBOX_PS CLAUDE_SANDBOX_START_PID CLAUDE_SANDBOX_SESSIONS_DIR; do
+  case_ "78: ${v}=x before a command: denied"      2 'test seam' -- "${v}=x scripts/claude-sandbox.sh install" "${C}"
+  case_ "78: env ${v}=x: denied"                   2 'test seam' -- "env A=1 ${v}=x scripts/claude-sandbox.sh install" "${C}"
+  case_ "78: export ${v}=x: denied"                2 'test seam' -- "export ${v}=x; scripts/claude-sandbox.sh install" "${C}"
+done
+case_ "78: a seam quoted for bash -c: denied"       2 'test seam' -- "bash -c 'CLAUDE_SANDBOX_PS=x make install-agent-profile'" "${C}"
+case_ "78: declare -x of a seam: denied"            2 'test seam' -- "declare -x CLAUDE_SANDBOX_PS=x" "${C}"
+case_ "78: a seam named, not set: allowed"          0 -- "grep -n CLAUDE_SANDBOX_PS scripts/claude-sandbox.sh" "${C}"
+case_ "78: the suite that sets them itself: allowed" 0 -- "scripts/tests/claude-sandbox.test.sh" "${C}"
+
 case_ "the incident: rm -f \"\$D\"/tmp.*(N) is denied"            2 'literal path' -- 'D=/var/folders/x/T; rm -f "$D"/tmp.*(N)' "${SC}"
 case_ "a literal target in the system temp folder: denied"     2 'outside' -- "rm -rf ${SYS}/tmp.abc" "${SC}"
 case_ "a file in the session's own scratch: allowed"           0 -- "rm -f ${SC}/file.log" "${SC}"

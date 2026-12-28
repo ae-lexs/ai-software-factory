@@ -1,7 +1,7 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: hook-diff manifest-diff install pin-bump pin-bump-report go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-claude-sandbox
+.PHONY: hook-diff manifest-diff install pin-bump pin-bump-report go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-agent-profile
 
 help:
 	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
@@ -20,7 +20,7 @@ help:
 	@echo "make install-skill  Link the /factory-run and /factory-new skills into ~/.claude/skills"
 	@echo "make install-notes-hook  Link the artifact hook into the notes repo (FACTORY_NOTES_REPO)"
 	@echo "make install-claude-hook  Add the deletion guard to the user's Claude Code settings"
-	@echo "make install-claude-sandbox  Turn on Claude Code's sandbox with the factory's write scope (user settings)"
+	@echo "make install-agent-profile  Give claude-agent its own Claude Code config: hooks, allow list, sandbox (run it in a plain terminal)"
 
 ## Point git at the versioned hooks in .githooks/ (once per clone)
 hooks:
@@ -138,6 +138,6 @@ install-notes-hook:
 install-claude-hook:
 	scripts/claude-hook.sh install
 
-## Turn on Claude Code's sandbox, strict, with the factory's roots as its write scope (#51)
-install-claude-sandbox:
-	scripts/claude-sandbox.sh install
+## The agent profile (#146): a person runs it, from a plain terminal, with no Claude Code session open
+install-agent-profile:
+	scripts/install-agent-profile.sh

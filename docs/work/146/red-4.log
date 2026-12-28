@@ -1,0 +1,70 @@
+# Red, #146 planned PR 2, attempt 2: review 1's findings on the code of b89232d
+FAIL node with claude as its script: refused (1)
+FAIL claude.exe: refused (1)
+FAIL every refusal: nothing changed
+FAIL alias 'cd /work && claude': refused (1)
+FAIL alias 'cd /work && claude': says why
+FAIL alias 'cd /work && claude': nothing changed
+FAIL alias 'export GH_CONFIG_DIR=/x; claude': refused (1)
+FAIL alias 'export GH_CONFIG_DIR=/x; claude': says why
+FAIL alias 'export GH_CONFIG_DIR=/x; claude': nothing changed
+FAIL alias 'CLAUDE_CONFIG_DIR=$HOME/.claude-agent CLAUDE_CONFIG_DIR=/other claude': refused (1)
+FAIL alias 'CLAUDE_CONFIG_DIR=$HOME/.claude-agent CLAUDE_CONFIG_DIR=/other claude': says why
+FAIL alias 'CLAUDE_CONFIG_DIR=$HOME/.claude-agent CLAUDE_CONFIG_DIR=/other claude': nothing changed
+FAIL alias 'CLAUDE_CONFIG_DIR=$HOME/.claude-agent cd /work && claude': says why
+FAIL alias 'X=$(date) claude': refused (1)
+FAIL alias 'X=$(date) claude': says why
+FAIL alias 'X=$(date) claude': nothing changed
+FAIL alias 'claude' other='x': says why
+FAIL alias 'claude: refused (1)
+FAIL alias 'claude: says why
+FAIL alias 'claude: nothing changed
+FAIL alias 'env X=1 claude': refused (1)
+FAIL alias 'env X=1 claude': says why
+FAIL alias 'env X=1 claude': nothing changed
+FAIL the profile is a link: refused (1)
+FAIL the profile is a link: says why
+FAIL the profile is a link: nothing changed
+FAIL the profile is a link to the personal folder: says why
+FAIL the profile's skills is a link: refused (1)
+FAIL the profile's skills is a link: says why
+FAIL the profile's skills is a link: nothing changed
+FAIL a real folder where a skill's link goes: refused (1)
+FAIL a real folder where a skill's link goes: says why
+FAIL a real folder where a skill's link goes: nothing changed
+FAIL the personal folder is a link: says why
+FAIL a relative link, run from inside it: refused (1)
+FAIL .claude.json is a link: says why
+FAIL FACTORY_PROMPTS=//: refused (1)
+FAIL FACTORY_PROMPTS=//: says why
+FAIL FACTORY_PROMPTS=//: nothing changed
+FAIL FACTORY_PROMPTS=/ref/missing/..: refused (1)
+FAIL FACTORY_PROMPTS=/ref/missing/..: says why
+FAIL FACTORY_PROMPTS=/ref/missing/..: nothing changed
+FAIL a clone path with a space: refused (1)
+FAIL a clone path with a space: says why
+FAIL a clone path with a space: nothing changed
+FAIL a guard that lets a delete through: refused (1)
+FAIL a guard that lets a delete through: nothing changed
+FAIL a copy that differs: nothing changed
+FAIL a session that starts during the copy: nothing changed
+FAIL a link that fails: the alias isn't changed after it
+agent-profile: 144 passed, 50 failed
+FAIL 146 F4: allowWrite holds //: WARN
+FAIL 146 F4: allowWrite holds /**: WARN
+FAIL 146 F4: allowWrite holds /home/**: WARN
+FAIL 146 F4: allowWrite holds ~/**: WARN
+FAIL 146 F4: allowWrite holds /home/missing/..: WARN
+FAIL 146 F4: allowWrite holds ~/missing/..: WARN
+FAIL 146 F4: allowWrite holds /home/*: WARN
+FAIL 146 F8: additionalDirectories: WARN
+FAIL 146 F8: an Edit allow rule: WARN
+FAIL 146 F8: a Write allow rule: WARN
+FAIL 146 F8: every domain: WARN
+FAIL 146 F8: every socket: WARN
+FAIL 146 F8: hooks off: WARN
+FAIL 146 F8: allowWrite is text: exit 0, one WARN line
+FAIL 146 F8: the guard's file is gone: WARN
+FAIL 146 F5: the guard from a path with a space: refused (1)
+FAIL 146 F5: nothing written
+claude-sandbox: 176 passed, 17 failed

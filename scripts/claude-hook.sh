@@ -6,20 +6,26 @@
 # Usage:
 #   scripts/claude-hook.sh install   add the entry (idempotent; keeps every other setting)
 #   scripts/claude-hook.sh status    print check.delete_guard=ok | WARN <why> (always exit 0)
-# CLAUDE_SETTINGS_FILE overrides the settings file (default: the user-level
-# settings.json in ~/.claude). install refuses (exit 1) a settings file that
+# CLAUDE_SETTINGS_FILE overrides the settings file (default: settings.json
+# in the config folder in use, CLAUDE_CONFIG_DIR or ~/.claude; #146). install refuses (exit 1) a settings file that
 # isn't valid JSON, and writes atomically.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 GUARD="$(cd "${HERE}/../hooks" && pwd -P)/claude-delete-guard"
-SF="${CLAUDE_SETTINGS_FILE:-${HOME}/.claude/settings.json}"
+SF="${CLAUDE_SETTINGS_FILE:-${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/settings.json}"
 has='[(.hooks.PreToolUse // [])[] | select(.matcher == "Bash") | (.hooks // [])[] | select((.command // "") | endswith("/hooks/claude-delete-guard"))] | length'
 
 case "${1:-}" in
   status)
-    if [[ -f "${SF}" ]] && [[ "$(jq "${has}" "${SF}" 2>/dev/null || echo 0)" -ge 1 ]]; then echo "check.delete_guard=ok"
+    if [[ -f "${SF}" ]] && [[ "$(jq "${has}" "${SF}" 2>/dev/null || echo 0)" -ge 1 ]]; then
+      bad=""
+      while IFS= read -r g; do [[ -f "${g}" && -x "${g}" && "${g}" =~ ^[A-Za-z0-9_./+@-]+$ ]] || bad="${g}"; done \
+        < <(jq -r '(.hooks.PreToolUse // [])[] | select(.matcher == "Bash") | (.hooks // [])[] | (.command // "") | select(endswith("/hooks/claude-delete-guard"))' "${SF}")
+      if [[ -z "${bad}" ]]; then echo "check.delete_guard=ok"; else echo "check.delete_guard=WARN the deletion guard ${bad} isn't there or can't be run"; fi
     else echo "check.delete_guard=WARN the deletion guard isn't in the Claude Code settings (make install-claude-hook)"; fi ;;
   install)
+    # Claude Code runs the command through a shell: a space in it would end the path (#146).
+    [[ "${GUARD}" =~ ^[A-Za-z0-9_./+@-]+$ ]] || { echo "claude-hook: the path ${GUARD} holds a space or another special character, so the hook couldn't run; not touching ${SF}" >&2; exit 1; }
     if [[ -f "${SF}" ]]; then jq -e . "${SF}" >/dev/null 2>&1 || { echo "claude-hook: ${SF} isn't valid JSON; not touching it" >&2; exit 1; }
     else mkdir -p "$(dirname "${SF}")"; echo '{}' >"${SF}"; fi
     # The shape the entry goes into: an object, whose hooks is an object (or absent), whose PreToolUse is a list (or absent).

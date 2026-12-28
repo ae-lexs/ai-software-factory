@@ -1,0 +1,16 @@
+# Green, #146 planned PR 2, attempt 1 (2026-12-27)
+macOS (bash 3.2) and Linux (golang:1.26.11), the same counts but the guard's (338 on macOS, 337 on Linux):
+agent-profile: 129 passed, 0 failed
+claude-sandbox: 175 passed, 0 failed
+claude-delete-guard: 338 passed, 0 failed
+ok  	github.com/ae-lexs/ai-software-factory/internal/run	21.253s
+
+## The final sandbox block in a real headless child (Claude Code 2.1.358, --settings; no user settings changed)
+worktree-no-track rc=0 HEAD is now at 02cfc8e fix(metrics): a finding is the same one only when its id, kind and severity match (#278
+gh rc=0 <the agent login>
+docker-from-script rc=0 29.4.0
+git-fetch rc=0 
+write-home rc=1 bash: ~/probe-146: Operation not permitted
+write-claude rc=1 bash: ~/.claude/probe-146: Operation not permitted
+write-agent-profile rc=1 mkdir: ~/.claude-agent-probe: Operation not permitted
+other-host rc=56 curl: (56) CONNECT tunnel failed, response 403

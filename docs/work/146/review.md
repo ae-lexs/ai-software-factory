@@ -2,141 +2,201 @@
 type: review
 schema_version: 1
 work_item: ae-lexs/ai-software-factory#146
-created: 2026-12-20
+created: 2026-12-27
+attempt: 3
+verdict: fail
+safety: [F1, F2, F3, F4, F5, N1, C1, P1]
 findings:
-  - {id: F1, severity: nice-to-have, kind: fail-open, status: open}
-  - {id: F2, severity: nice-to-have, kind: test-gap, status: open}
-  - {id: F3, severity: nice-to-have, kind: claim-without-proof, status: open}
+  - {id: F1, severity: important, kind: other, status: fixed}
+  - {id: F2, severity: important, kind: other, status: fixed}
+  - {id: F3, severity: important, kind: fail-open, status: fixed}
+  - {id: F4, severity: important, kind: fail-open, status: fixed}
+  - {id: F5, severity: important, kind: fail-open, status: fixed}
+  - {id: F6, severity: important, kind: claim-without-proof, status: fixed}
+  - {id: F7, severity: nice-to-have, kind: other, status: fixed}
+  - {id: F8, severity: nice-to-have, kind: fail-open, status: fixed}
+  - {id: F9, severity: nice-to-have, kind: fail-open, status: fixed}
+  - {id: F10, severity: nice-to-have, kind: other, status: fixed}
+  - {id: F11, severity: nice-to-have, kind: docs-code-mismatch, status: fixed}
+  - {id: F12, severity: nice-to-have, kind: test-gap, status: fixed}
+  - {id: N1, severity: important, kind: fail-open, status: fixed}
+  - {id: N2, severity: important, kind: other, status: fixed}
+  - {id: C1, severity: important, kind: fail-open, status: fixed}
+  - {id: N3, severity: nice-to-have, kind: other, status: open}
+  - {id: N4, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: N5, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: N6, severity: nice-to-have, kind: other, status: open}
+  - {id: P1, severity: important, kind: fail-open, status: open}
+  - {id: P2, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: P3, severity: nice-to-have, kind: other, status: open}
+  - {id: P4, severity: nice-to-have, kind: docs-code-mismatch, status: open}
 ---
 
-# Work item 146, planned PR 1 of 2: review against the ticket
+# Work item 146, planned PR 2: review against the ticket
 
-**Verdict: PASS.** No critical or important finding is open, and none is a safety finding. The three done-when items hold. Review 1's blocking finding is fixed for all seven shapes it listed.
+**Spec source:** `docs/work/146/spec-pr2.md` with its attempt 3 section, and [the approval](https://github.com/ae-lexs/ai-software-factory/issues/146#issuecomment-8135406461). **Diff:** PR #282, `main...daa8c44a415a54de6d2aba16fe21cb082b1fd5cf`.
+**Reviewer:** fresh-context Claude agent, 2026-12-27, given the spec, the approval, the PR body, the diffs, the earlier reviews, the logs and the head's tree. **Attempt:** 3
 
-This reviews planned PR 1 of 2. The issue's remainder is out of scope.
+**In short:** N1, N2 and C1 are fixed, and points 2, 3 and 4 hold. Point 1 holds for aliases and functions, but one new important finding is open. When the `claude` on the PATH is a wrapper script that sets its own config folder, the install still prints "Installed" and the session runs off the profile (P1, safety). The check puts its stand-in in front of that script, so it never sees it. Three new nice-to-have findings are open too, and N3 to N6 are still open.
 
-**Spec source:** issue #146, the comment with the finding, the split plan and PR 1's done-when. **Diff:** PR for #146, `main...98a8c41`.
-**Reviewer:** fresh-context Claude subagent, 2026-12-20, given the spec comment, PR body, full diff, diff since review 1, both red patches, head tree, check and live logs, and review 1. **Attempt:** 2
+In this file, HOME is the home folder and "the profile" is its `.claude-agent`.
 
 ## Step zero: grade the spec
 
 | Check | Result |
 |---|---|
-| Every section present | Short form: cause, reproduction, split plan, done-when, what is not covered. No separate decision, measurement or Documents section |
-| Decision section | None. The comment cites Alexis's brief for the split. What still needs Alexis (plain `cat`, PR 2) is named and left out |
-| Definition of done | Three testable items. Not tagged, no Documents row |
+| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | A short spec for one planned PR; the attempt 3 section lists the four approved points |
+| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | The approval is linked, and its text matches the four points |
+| Definition of done: each item tagged and naming an artifact; Documents row present | No tags and no Documents row, as in review 2 |
 
-**Grade:** usable with the gaps above. The documents were checked from the PR body's own table.
+**Grade:** usable. It doesn't say whether "resolves `claude-agent` to the profile" ends at the name `claude` or at the session that runs. I read it as the session, since that is what the check is for (P1).
 
 ## Diff stat
 
+This attempt, without what came from `main` by the merge (`scripts/teardown-check.sh`, its tests and its text in `docs/ADOPTING.md`):
+
 | Area | Files | Inside the predicted set? |
 |---|---|---|
-| Code | `internal/procsweep/tempfiles.go` (new), `internal/procsweep/procsweep.go`, `internal/runattempt/prelaunch.go`, `internal/runattempt/runattempt.go` | unknown: no context packet was handed over; all are inside PR 1's scope |
-| Tests | `internal/procsweep/tempfiles_test.go`, `internal/runattempt/exitcode_test.go` (both new) | same |
-| Docs, pin, record | `standards/hooks-and-checks.md`, `factory.yaml` (0.22.0), `docs/work/146/review.md` (review 1, unchanged) | same |
+| Install | `scripts/install-agent-profile.sh`, `scripts/lib/agent-profile.sh`, `profile/settings.json` | yes |
+| Status limit, absolute paths | `scripts/claude-sandbox.sh`, `scripts/lib/time-limit.sh` (new) | yes |
+| Tests | `scripts/tests/agent-profile.test.sh`, `scripts/tests/claude-sandbox.test.sh` | yes |
+| Documents, evidence | `docs/ADOPTING.md`, `standards/hooks-and-checks.md`, `docs/work/146/` | yes |
+
+Outside the four points there is one small change: the "Undo it with" line is quoted now (part of N6).
 
 ## Red-first proof
 
 | Red commit | Failing output | Precedes the first implementation commit? |
 |---|---|---|
-| `2fe3225` (attempt 1) | `red-execute-1.log`; checked in review 1 | yes, `a4fcb06` follows it |
-| `9c5ab03` (attempt 2) | `red-execute-2.log`: six wrapper shapes run instead of refused, three lines misread because `TMPDIR` is elsewhere, and a deleted temp folder refuses a command and a hook. This is what the PR body says | yes: it changes one test file, and `98a8c41` follows it. Every line it adds is in the head's test file |
-
-## What became of review 1's findings
-
-| Review 1 | Result on `98a8c41` |
-|---|---|
-| F1 (important, fail-open) | **Fixed.** Shapes c to g are now refused and the command is not run. Shapes a and b are read whatever `TMPDIR` is: the known last write is rewritten, another one is refused. Each has a test. Some rarer shapes are left: F1 below |
-| F2 (`set -e` in zsh) | Fixed. The help and the standard say it |
-| F3 (deleted temp folder) | Fixed. A command and a hook both run, with their own codes |
-| F4 (three test gaps) | Fixed. Taking out the quoting, or the check on the last write's folder, now fails a test. zsh and bash are covered |
-| F5 (PR-body sources) | Fixed in the PR body: logs are marked local, and `head` and `cat -n` are in the second live child. The Read tool claim is gone from the body but still in the standard: F3 below |
+| `199cab6` (attempt 3) | `docs/work/146/red-5.log`; the full logs show 91 and 24 failed cases | yes: it holds only the two suites and the log, and `daa8c44` is its child |
+| `8842472` (attempt 2), `3b0c291` (attempt 1) | `red-4.log`, `red-3.log` | per the earlier reviews |
 
 ## Claims checked against the diff
 
 | Ticket claim | Where it holds | Result |
 |---|---|---|
-| 1. `true` 0, `false` 1, a passing `go test` 0 | `live-6-a2-head.log`, on `98a8c41`. `live-1-before-main.log` shows 1 for all three on `main` | holds |
-| 1. The shell's temp files can't change the code | The real binary, run under `sandbox-exec` with a write-denied folder, in zsh. `true`, `false`, `exit 3`, a here-document, a temp file, `(exit 7)`, a here-string and a process substitution gave 0, 1, 3, 0, 0, 7, 0, 0. Without the prefix every success failed | holds |
-| 2. At the cause, not `CLAUDE_CODE_TMPDIR` | The variable is not in the code diff. The live child still has Claude Code's own value | holds |
-| 2. The sandbox is not wider | `sandboxOverlay` only moved the default folder into `claudeTempDir`; `sandbox-diff.txt` says the blocks are identical. A write to the denied folder still fails, here and in `live-7` | holds |
-| 3. Tests red first, live check before review | above; `live-6` and `live-7` keep the full transcripts | holds |
-| The command's own text is never changed | 60,000 random command texts (quotes, backslashes, backticks, here-documents, invalid UTF-8, text that looks like the wrapper), each with and without `< /dev/null`, in a set-up copied from the captured lines: only the wrapper changed | holds for the known wrapper. Limit: F1 |
-| No false refusal of a real command line | The captured lines, run again through the head's code: 17 Bash calls accepted, 21 hook commands unchanged. `live-7` has 14 more calls, one in the background, and none was refused | holds |
-| Hooks, session records and the deletion guard | Hook commands pass unchanged. The record is still written before the command runs, and a refusal runs nothing. The `rm` guard step in the set-up is kept | holds |
-| Unsandboxed children are unchanged | `TestNoSandboxPrefixUnchanged` | holds |
-
-**Existing tests.** None was weakened. In this PR's own tests, one refusal case was dropped (a missing `--tmp` folder), because review 1 F3 changed that behaviour; `TestTempFolderGone` covers the new one.
+| Point 1: "Installed" only when a new login shell gets the profile | `ap_fresh_shell` | holds for aliases, functions and startup files (run, all six lines of N1 included); not for a wrapper program (P1) |
+| Point 1: otherwise it fails and names what it found | `ap_fresh_shell`, `undo` | holds (run) |
+| Point 2: a relative path is refused by name | `wanted` in `claude-sandbox.sh` | holds (run): install, dry run, `render`; `status` doesn't name one in `FACTORY_REPOS` (P4) |
+| Point 2: the status check has a time limit | `time_limit`, `status` | holds (run): one line, exit 0, and the stuck step is stopped. With 20 repos in the config, a status takes under half a second |
+| Point 3: a planted delete through the actual guard | `ap_guard_test`, `as_claude` | holds (run): with the real guard replaced by one that exits 0 unread, and SIGPIPE ignored, the suite has 116 failures |
+| Point 4: the two auto mode rules, no memory notes | `profile/settings.json` | holds (run): `claude auto-mode config` on a made config folder gives 74 `soft_deny` rules, the profile's two last; no memory key |
 
 ## Definition of done (pre-merge items)
 
 | # | Item | Evidence | Met? |
 |---|---|---|---|
-| 1 | Real exit codes in the sandbox | above | yes |
-| 2 | Fixed at the cause, sandbox not wider | above | yes |
-| 3 | Tests red first; live check before review | above | yes |
-| D | Documents: `shell-prefix --help`, `run-attempt --help`, `standards/hooks-and-checks.md` | all three are in the diff and match the code for the wrapper in use. Two small gaps: F1, F3 | yes |
-
-Checks on `98a8c41`: 6 of 6 passed, gate PASS, native macOS `go test -race ./...` every package `ok`.
+| 1 | Attempt 3, point 1 | runs below | no: P1 |
+| 2 | Attempt 3, point 2 | suites and runs | yes |
+| 3 | Attempt 3, point 3 | suites, and a broken guard | yes |
+| 4 | Attempt 3, point 4 | suites and `auto-mode config` | yes |
+| 5 | The spec's items 1 to 7 | review 2, and the suites again | yes |
+| D | Documents: `docs/ADOPTING.md`, `standards/hooks-and-checks.md` | in the diff | they match the code, except P4; the "Not seen" list lacks P1's case |
 
 ## Lenses
 
 | Lens | Hit? | Where |
 |---|---|---|
-| L1 Generic equality on crypto key types | no | no key types in the diff |
-| L2 A PR claim without a link to its source | no | commits, CI and tests are linked; logs with no public copy are marked local |
+| L1 Generic equality on crypto key types | no | no keys |
+| L2 A PR claim without a link to its source | no | every link to a file, commit or comment resolves |
 | L3 Reading outside the handed set | no | see Read scope |
+| L4 Go that breaks a rule of the Go skill | no | no Go change in this attempt |
+| L5 Terraform | no | none in the diff |
 
-K1: a small rest, F1. K2, K3, K4, K5: no hit.
+Known failure classes K1 to K5: P1 and P2 are near K1 (something the check can't see reads as ok). No hit for the others.
 
 ## Findings
 
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | nice-to-have | fail-open | **A few wrapper shapes nobody has seen are still run.** The set-up part of the pattern accepts any text with balanced quotes, and the hook exception finds `eval` only as a plain word. Details below | Throwaway tests on a copy of the head, in zsh | Not blocking |
-| F2 | nice-to-have | test-gap | **Three weak spots in the tests.** (a) `TestSandboxExitCodes` fails when `TMPDIR` is under `/private/tmp`: it compares allowed folders by one spelling, and the overlay holds both. (b) No test covers a line with no `eval` while `TMPDIR` is the denied folder, which must be refused. (c) No test needs balanced quotes in the set-up | (a) "allowWrite holds another root", for the fixture's own folders in their `/tmp` spelling; the package's other `Sandbox` tests pass there, and this one passes with the `/tmp` spelling. (b), (c) Taking out each check left every `procsweep` test passing | Not blocking. (a) fails loudly and the code is right, but a session whose scratch is under `/private/tmp` would see a false red |
-| F3 | nice-to-have | claim-without-proof | **The standard says the Read tool works on files in the sandbox, and no handed log shows it.** The same words were in review 1 F5 (b) | The live logs hold Bash calls only. The issue's comment makes the same statement, also with no log | Not blocking. Show it once, or drop the words |
+| F1 to F12 | see frontmatter | see frontmatter | Review 1's findings | fixed at review 2; the suites' cases for them pass again | fixed |
+| N1 | important | fail-open | Another alias or function keeps `claude-agent` off the profile | run: all six lines fail, with the reason and the rollback command | fixed |
+| N2 | important | other | A relative root hangs the install and `status` | run: refused by name, no hang | fixed |
+| C1 | important | fail-open | The guard probe took `jq`'s exit 2 on a closed pipe for a denial | read: the payload is a file now. Run: a guard that never reads is refused with SIGPIPE ignored; the red log shows the old code installing | fixed |
+| N3 | nice-to-have | other | A `.zshrc` that can't be edited is found only after the profile is written | run: a Latin-1 byte, the same as in review 2 | open |
+| N4 | nice-to-have | fail-open | Three process forms are missed | run: the dry run says "none" for each | open |
+| N5 | nice-to-have | fail-open | `HOME/**/` as a root, and a `TMPDIR` hook under a path with a space, still pass | run: "Installed" with `HOME/**/` in `allowWrite`; `check.sandbox=ok` for the second | open |
+| N6 | nice-to-have | other | Two unclear messages | run: the undo line is quoted now; the alias message still doesn't name inner quotes or the tilde form as the reason | open, half fixed |
+| P1 | important | fail-open | **New. A `claude` wrapper script with its own config folder: "Installed", and the session is off the profile** | run, below | open |
+| P2 | nice-to-have | fail-open | **New. Two more things the new-shell check doesn't see** | run, below | open |
+| P3 | nice-to-have | other | **New. The new refusals come after the changes, and the second backup doesn't undo the first run** | run, below | open |
+| P4 | nice-to-have | docs-code-mismatch | **New. `check.sandbox` doesn't name a relative path in `FACTORY_REPOS`** | run, below | open |
 
-**F1 in detail.** `D` is the denied folder.
+### P1. A wrapper program named `claude`
 
-| # | Shape | Result |
-|---|---|---|
-| a | `true; eval '… export TMPDIR=D x' && eval true < /dev/null && pwd -P >\| D/cwd-1a2b` | run, exit 0, and the first command's text was changed |
-| b | `true && eval '… export TMPDIR=D x' < /dev/null && eval true && pwd -P >\| D/cwd-1a2b` | same |
-| c | `sh -c '… export TMPDIR=D x' && eval true && pwd -P >\| D/cwd-1a2b` | same |
-| d | `TMPDIR` elsewhere, and `true && \eval true < /dev/null && pwd > D/cwd-1a2b` | run, false exit 1 |
-| e | As d, with `'eval'` in quotes | run, false exit 1 |
-| f | `TMPDIR` elsewhere, and no `eval`: `sh -c true && pwd > D/cwd-1a2b` | run, false exit 1. This is the exception the help states |
+Reproduction, on a made home folder: `.zshrc` ends with `export PATH="$HOME/bin:$PATH"`, and `HOME/bin/claude` is
 
-- The help's "never changed" doesn't hold for a to c, and its hook exception, "one with no eval", doesn't hold for d and e.
-- The standard says any other Bash command line that names the folder is refused, and leaves out the exception (f). The PR body's "stops a sandboxed child's Bash with a message" is too broad for d to f.
+```sh
+#!/bin/sh
+CLAUDE_CONFIG_DIR=/other exec /path/to/the/real/claude "$@"
+```
 
-Why it is not important, unlike review 1 F1:
-- Claude Code 2.1.353 writes none of these. Review 1's shape a was one small step from today's line. Each of these needs an unusual change: a second command before the last `eval` whose text also holds that export (a to c), or `TMPDIR` no longer set to `D` and a different way to run the command (d to f).
-- None gives a false 0. The failures are the false 1 that `main` gives today.
-- Nothing gets past the sandbox or the deletion guard, so it is not a safety finding.
+The install exits 0, with `check.claude_agent=ok`, both other checks `ok`, and "Installed". Then a new login shell runs `claude-agent`, and the real program gets `CLAUDE_CONFIG_DIR=/other`, with a terminal and without one. So the profile's sandbox and hooks aren't there.
 
-Possible fix: refuse when the set-up itself holds an `eval` or when the moved export is inside quotes, and add the exception to the standard's sentence.
+The cause is that `ap_fresh_shell` puts its stand-in first on the PATH, in front of whatever `claude` the shell would run. It looks for a real one only to see that it exists. The same line as a function in `.zshrc` is refused, and is one of N1's six cases.
+
+- **Why important:** point 1 says "Installed" is printed only when `claude-agent` gets the profile with the sandbox on. Here it is printed and that isn't so. The standard's "Not seen" list doesn't name the case. Review 2 rated the same override, as an alias or a function, important.
+- **What limits it:** the wrapper has to overwrite the variable; one that passes its environment on is fine. `preflight` prints the config folder in use. `main` has no profile, so nothing gets worse than `main`.
+
+**Fix:** find the `claude` the shell would run without the stand-in. If it is a script that names `CLAUDE_CONFIG_DIR`, refuse and name it. Say in the standard that any other wrapper isn't looked into.
+
+### P2. Not seen by the new-shell check
+
+- **Variables that do what the refused flags do.** `--bare` and `--safe-mode` are refused, but `export CLAUDE_CODE_SIMPLE=1` in `.zshrc` gives "Installed" and reaches `claude`. `claude --help` says that `--bare` sets that variable and skips hooks, so the deletion guard would be off. It names `CLAUDE_CODE_SAFE_MODE=1` for `--safe-mode` in the same way. I ran only the first one, and started no session to see its effect. **Fix:** record both in the stand-in, as for `CLAUDE_CODE_TMPDIR`.
+- **A function that does something else with no arguments.** The check runs `claude-agent --version`; a person types `claude-agent`. A `claude` function that sets another folder only when it has no arguments gives "Installed". It is an unusual function. **Fix:** run it with no arguments, since the stand-in needs none.
+
+An alias defined only when there is a terminal also passes. The standard says so, so it isn't a finding.
+
+### P3. Refused after the changes
+
+These setups fail the new check once the profile and the alias are already written, and the dry run says nothing about them:
+
+- `alias claude="$HOME/.claude/local/claude"`, a full path. It does reach the profile. `docs/ADOPTING.md` says that it fails.
+- A lazy loader: a `claude` function that puts its own folder first on the PATH, then runs `claude`.
+- `exec tmux` in `.zshrc` with no test for a terminal.
+
+The person then corrects `.zshrc` and runs the install again, which works. But that run's "To undo" line names the second backup, which holds the half-made install. Run: rolling back the second one leaves the profile and the changed alias in place; only the first one undoes them. Nothing is lost.
+
+**Fix:** run the new-shell check against a temporary copy of `.zshrc` before the backup, or say on failure to roll back before the next try.
+
+### P4. A relative path in `FACTORY_REPOS`
+
+`docs/ADOPTING.md` says of a path that isn't absolute: "the install and `check.sandbox` name one that isn't". With `FACTORY_REPOS=( "acme/app|notes/work|app" )`, the install names the config line, but `status` prints only `WARN no readable local factory config`. **Fix:** pass on the reader's own message, or narrow the sentence.
+
+**Safety.** P1 leaves a session without the sandbox while the install says that it is on, from a person's own setup and with no intent to get around it, so it is in the class `mistakes`, as N1 was. C1 let a broken deletion guard pass the install's test, so it was in the class too, and is fixed. P2 is not counted: its forms are unusual, and I haven't seen a session run that way. N3 to N6, P3 and P4 are not safety findings.
+
+**Is `main` worse?** I found no case where this head does worse than `main`.
+
+**The approval's rule.** It says to park, with no attempt 4, if the review finds anything new. P1 to P4 are new.
 
 ## Read scope
 
-Only the handed set, plus the Go toolchain and caches the brief names. `claude` was not run and no web page was read, so what Claude Code does rests on the handed logs. The full test suite was not run again.
+| Source | Why read | Relied on (finding or verdict) |
+|---|---|---|
+| GitHub, read only: the PR body's links, the order of `199cab6` and `daa8c44`, the approval comment | to check the links, the red commit and the approval's text | yes: the red-first proof and L2 |
+| The installed Claude Code program: `--help`, the variable names in it, and `auto-mode config`, with a made home folder | the flags and variables of P2, and point 4 | yes: P2, point 4 |
+
+## What I ran, and what I read
+
+- **Run**, on macOS with bash 3.2 and the real zsh, always with a made home folder and config and a `ps` shim: the suites agent-profile (306 passed), claude-sandbox (220 passed) and claude-delete-guard (338 passed); agent-profile again on a copy with a broken guard; about 30 install and dry-run cases; two rollbacks; `time_limit` alone (exit codes, a missing command, a signal); the public-artifact check on the PR body (clean, with an empty deny list).
+- **No harm found from the check itself:** no session started, a startup file that never ends is stopped at 20 s, and nothing it started was left running after that.
+- **Read only:** the Linux runs, the gate log (PASS on this head), the headless child's results, and the Go changes, which are the same as in review 2.
+- No real Claude Code session was started.
 
 ## Raise the bar (not blocking)
 
-- Keep one captured command line, with private paths replaced, as a test fixture. The test's wrapper is still a shortened one.
-- Each successful call leaves a small `cwd-<id>` file in the temp folder. Nothing reads it, so the last write could be dropped.
+- The time limit needs `perl`. Where there is none, `status` says only "exit 125"; name `perl` there, as the install does.
+- A `--check` mode that runs the new-shell check any time, since `.zshrc` can change after the install.
 
 ## Gate
 
 - [ ] `review.md` committed on the PR head
-- [x] No open critical or important findings
-- [x] Every document in the definition of done updated and matching the code (small gaps: F1, F3)
+- [ ] No open critical or important findings
+- [ ] Every document in the definition of done updated and matching the code
 - [ ] Head still green after this commit
 
 ## Changelog
 
 | Date | Change |
 |---|---|
-| 2026-12-20 | Review attempt 2 of planned PR 1 of 2 for #146, on `98a8c41`: PASS. Review 1's F1 to F4 fixed, F5 fixed in the PR body. F1-F3 nice-to-have. |
+| 2026-12-27 | Review attempt 3 of planned PR 2 of #146. |

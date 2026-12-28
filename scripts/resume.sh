@@ -12,6 +12,8 @@
 # check.notes_hook = ok|WARN (the notes repo's artifact hook is not installed), and
 # check.delete_guard = ok|WARN (the Claude Code deletion guard is not installed, #46).
 # check.sandbox = ok|WARN (Claude Code's sandbox is off, loosened, or lacks a root, #51).
+# check.config_dir = the Claude Code config folder in use, from preflight: (personal), or
+# (CLAUDE_CONFIG_DIR) in the agent profile (#146). The checks above read that folder.
 # MCP connections can't be checked from a shell; the entry command checks
 # those itself (skills/factory-run/SKILL.md, step 2).
 # Test seam: RESUME_SKIP_CHECKS=1 skips the connection checks.
@@ -31,8 +33,9 @@ f="$1"; [[ -r "${f}" ]] || { echo "resume: cannot read ${f}" >&2; exit 2; }
 # refuses to start, with nothing else printed. Skipped with the other checks
 # under the test seam RESUME_SKIP_CHECKS=1.
 if [[ "${RESUME_SKIP_CHECKS:-0}" != 1 ]]; then
-  pf=0; pfo="$("${HERE}/preflight.sh" 2>&1 >/dev/null)" || pf=$?
+  pf=0; pfo="$("${HERE}/preflight.sh" 2>&1)" || pf=$?
   if [[ ${pf} -ne 0 ]]; then echo "check.preflight=FAILED $(head -1 <<<"${pfo}")"; exit 1; fi
+  sed -n 's/^preflight: config folder /check.config_dir=/p' <<<"${pfo}"
 fi
 stage="$("${M}" get "${f}" stage)"; repo="$("${M}" get "${f}" repo)"
 # The current stage's entry: the last `- name: <stage>` entry's `entered`.

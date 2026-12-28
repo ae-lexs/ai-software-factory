@@ -134,6 +134,12 @@ grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree[[:space:]]+
 [[ "${cmd}" == *$'\002'* ]] && strict=1
 # #72 D6 (Alexis, 2026-12-05): git with --no-verify (or a short -n) anywhere is
 # checked by no_verify_check below, before the delete rules.
+# #78 (Alexis, 2026-12-05): the sandbox install's test seams hide running sessions
+# from it, so an agent's command never sets one: alone, before a command, after env,
+# export or declare, or in a quoted script. Naming one without = is fine; naming it
+# with = in a search or a message is denied too. Not caught: printf -v, read, ${X:=y}.
+seam="$(grep -oE '(^|[^[:alnum:]_])CLAUDE_SANDBOX_(PS|START_PID|SESSIONS_DIR)[+]?=' <<<"${bare}" | grep -oE 'CLAUDE_[A-Z_]+' | head -1)"
+[[ -z "${seam}" ]] || deny "the command sets ${seam}, a test seam of scripts/claude-sandbox.sh that can hide running sessions from its check (#78); only its test suite sets it. Run it without the variable; to search for the name or write about it, leave out the = sign."
 nv=0
 grep -qE "${B}git${E}" <<<"${bare}" && grep -qE -- '(^|[[:space:]])(--no-veri|-[[:alnum:]]*n)' <<<"${bare}" && nv=1
 [[ ${strict} -eq 1 || ${nv} -eq 1 ]] || exit 0

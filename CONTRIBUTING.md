@@ -36,7 +36,7 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 
 **The notes repo (the vault) is not shared with the agent account** (Alexis, 2026-12-05, #105). An agent session commits work-item notes there locally and doesn't push; Alexis pushes them. The vault's `main` has no server-side protection (the repo is private on a free plan).
 
-1. Work in a worktree on the branch: `git worktree add -b <branch> <dir> origin/main`, never in the clone's own checkout.
+1. Work in a worktree on the branch: `git worktree add --no-track -b <branch> <dir> origin/main`, never in the clone's own checkout.
 2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`install`, `test`, `lint`, `go`, `scan`; `install` builds `bin/factory`, which the suites need, factory#134) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It first refuses a branch with a commit that isn't the agent account's (#222). It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
 3. Push the branch and open a pull request. CI on its head runs the four required checks.
 4. Review: a fresh context given the spec, the diff and the PR body writes `review.md` (`stages/review.md`). Alexis approves at the review gate, or the agent proceeds under the agent-merge policy where the run allows it (`stages/review.md`, Agent merge; #125).
