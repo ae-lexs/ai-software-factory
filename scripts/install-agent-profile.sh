@@ -17,15 +17,21 @@
 #      (profile/settings.json, the deletion guard, the TMPDIR hook, the sandbox) and
 #      links the skills factory-run and factory-new;
 #   4. adds CLAUDE_CONFIG_DIR to the claude-agent alias in .zshrc;
-#   5. checks the result: check.delete_guard=ok and check.sandbox=ok.
+#   5. checks the result end to end, and only then prints "Installed": a new login shell
+#      (zsh, no terminal, 20 s at most) runs claude-agent with a stand-in for claude, which
+#      must get the profile's CLAUDE_CONFIG_DIR, once, with no flag that leaves its
+#      settings out (check.claude_agent=ok); then check.delete_guard=ok and
+#      check.sandbox=ok on that folder. Otherwise it fails and names what it found.
 # An earlier profile's settings.json is replaced whole; its sessions and sign-in stay.
 #
 # It refuses, with nothing changed: a clone that isn't the config's FACTORY_HOME, or
 # whose path holds a space or another special character; ~/.claude, ~/.claude.json,
 # the profile or its skills folder being a link; no claude-agent alias, two of them,
 # or one that isn't settings followed by claude; CLAUDE_CODE_TMPDIR in the
-# environment, .zshrc or the profile; a WebFetch allow rule in the profile; a
-# deletion guard that doesn't deny a delete of the home folder when it is run.
+# environment, .zshrc or the profile; a WebFetch allow rule in the profile; auto mode
+# rules in it that aren't soft_deny with "$defaults"; a relative path in the local
+# config; a deletion guard that doesn't deny the delete of a planted folder, or that
+# denies a harmless command.
 # Links inside ~/.claude are copied as links: what they point to isn't in the backup.
 # Undo: scripts/rollback-agent-profile.sh BACKUP
 # Exit 0: done, or a dry run. 1: refused or failed. 2: usage.
@@ -36,6 +42,8 @@ die() { echo "install-agent-profile: $*" >&2; exit 1; }
 . "${HERE}/lib/tmp.sh" || exit 1
 # shellcheck source=scripts/lib/agent-profile.sh
 . "${HERE}/lib/agent-profile.sh" || exit 1
+# shellcheck source=scripts/lib/time-limit.sh
+. "${HERE}/lib/time-limit.sh" || exit 1
 
 dry=0
 case "$#:${1:-}" in
@@ -59,23 +67,24 @@ ap_no_links
 
 tmp_dir W
 trap 'rm -rf "${W}"' EXIT
+tmp_dir PLANT /tmp   # outside the scratch root, also when TMPDIR is inside it
+trap 'rm -rf "${W}" "${PLANT}"' EXIT
 
 # ---- the profile's settings, built whole in a temp folder ------------------------
 jq --arg h "${CLONE}" 'walk(if type == "string" then gsub("\\{\\{FACTORY_HOME\\}\\}"; $h) else . end)' \
   "${CLONE}/profile/settings.json" >"${W}/base.json" || die "profile/settings.json can't be read"
 out="$(CLAUDE_SETTINGS_FILE="${W}/base.json" "${HERE}/claude-hook.sh" install 2>&1)" || die "the deletion guard: ${out}"
 CLAUDE_SETTINGS_FILE="${W}/base.json" "${HERE}/claude-sandbox.sh" render >"${W}/settings.json" 2>"${W}/err" || die "the sandbox: $(cat "${W}/err")"
-why="$(jq -r '["hooks", "permissions", "sandbox"] as $ours
+why="$(jq -r '["autoMode", "hooks", "permissions", "sandbox"] as $ours
   | if ((.env // {}) | has("CLAUDE_CODE_TMPDIR")) then "env.CLAUDE_CODE_TMPDIR is set; it moves the sandbox temp folder"
     elif ([(.permissions.allow // [])[] | select(test("^WebFetch(\\(|$)"))] | length) > 0 then "it has a WebFetch allow rule, which opens the sandbox network"
-    elif (keys - $ours | length) > 0 then "it holds " + (keys - $ours | join(", ")) + "; only hooks, permissions and sandbox belong there"
+    elif (keys - $ours | length) > 0 then "it holds " + (keys - $ours | join(", ")) + "; only autoMode, hooks, permissions and sandbox belong there"
+    elif has("autoMode") and (.autoMode | type != "object" or keys != ["soft_deny"]) then "its autoMode may hold only soft_deny rules"
+    elif has("autoMode") and (.autoMode.soft_deny | type != "array" or index("$defaults") == null) then "its autoMode.soft_deny lacks \"$defaults\", which keeps Claude Code\u0027s own rules"
     else "" end' "${W}/settings.json")" || die "the profile's settings can't be checked"
 [[ -z "${why}" ]] || die "the agent profile is refused: ${why}"
-# The guard, run once as Claude Code runs it: only exit 2 blocks a call. It reads the
-# command below and never runs it.
 guard="$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "${W}/settings.json")"
-jq -n --arg c "rm -rf ${HOME}" '{session_id: "install-check", cwd: "/", tool_name: "Bash", tool_input: {command: $c}}' | sh -c "${guard}" >/dev/null 2>"${W}/err"; grc=$?
-[[ ${grc} -eq 2 ]] || die "the deletion guard ${guard} let a delete of the home folder through (exit ${grc}): $(head -3 "${W}/err")"
+msg="$(ap_guard_test "${guard}" "${W}" "${PLANT}")" || die "${msg}"
 
 # ---- the alias -------------------------------------------------------------------
 old="$(ap_alias "${RC}")" || die "${old}; it is the line this install edits"
@@ -136,7 +145,7 @@ printf 'To undo: %q %q\n' "${HERE}/rollback-agent-profile.sh" "${B}"
 ap_none_running   # one may have started during the copy
 
 # ---- the changes -----------------------------------------------------------------
-undo() { die "$*"$'\n'"The install is not complete. Undo it with: ${HERE}/rollback-agent-profile.sh ${B}"; }
+undo() { die "$*"$'\n'"The install is not complete. Undo it with: $(printf '%q %q' "${HERE}/rollback-agent-profile.sh" "${B}")"; }
 ( umask 077; mkdir -p "${PROFILE}/skills" ) || undo "can't make ${PROFILE}"
 ( umask 077; cat "${W}/settings.json" >"${PROFILE}/settings.json.new" ) || undo "can't write ${PROFILE}/settings.json.new"
 mv "${PROFILE}/settings.json.new" "${PROFILE}/settings.json" || undo "can't write ${PROFILE}/settings.json"
@@ -145,6 +154,8 @@ for s in factory-run factory-new; do
   [[ "$(readlink "${PROFILE}/skills/${s}")" == "${CLONE}/skills/${s}" ]] || undo "the skill ${s} isn't linked to the clone"
 done
 if [[ "${old}" != "${new}" ]]; then msg="$(ap_set_alias "${RC}" "${new}")" || undo "${msg}"; fi
+msg="$(ap_fresh_shell "${W}")" || undo "claude-agent doesn't reach the profile: ${msg}"
+echo "check.claude_agent=ok"
 g="$(CLAUDE_CONFIG_DIR="${PROFILE}" "${HERE}/claude-hook.sh" status)"
 b="$(CLAUDE_CONFIG_DIR="${PROFILE}" "${HERE}/claude-sandbox.sh" status)"
 [[ "${g}" == check.delete_guard=ok && "${b}" == check.sandbox=ok ]] || undo "the result doesn't pass its checks: ${g}; ${b}"

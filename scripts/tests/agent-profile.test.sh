@@ -147,6 +147,7 @@ is "only the owner can open the backup" "$(find "${B}" -maxdepth 0 -perm 700 | w
 is "the profile's settings hold four keys, none about memory" "$(jq -c keys "${S}")" '["autoMode","hooks","permissions","sandbox"]'
 # Attempt 3, point 4: the maintainer's two auto mode rules, after Claude Code's own.
 is "auto mode: only soft_deny is set" "$(jq -c '.autoMode | keys' "${S}")" '["soft_deny"]'
+# shellcheck disable=SC2016  # Claude Code's own name for its rules
 is "auto mode: Claude Code's own rules stay" "$(jq -r '.autoMode.soft_deny[0]' "${S}")" '$defaults'
 is "auto mode: the cluster rule" "$(jq '[.autoMode.soft_deny[]? | select(startswith("Bash(gcloud container clusters delete:*) ") and contains("messaging"))] | length' "${S}")" 1
 is "auto mode: the namespace rule" "$(jq '[.autoMode.soft_deny[]? | select(startswith("Bash(kubectl delete namespace:*) ") and contains("messaging"))] | length' "${S}")" 1
@@ -290,7 +291,10 @@ loosen() { jq "$1" "${ROOT}/profile/settings.json" >"${FC}/profile/settings.json
 loosen '.env = {"CLAUDE_CODE_TMPDIR": "/x"}'; refused "a profile with CLAUDE_CODE_TMPDIR" 'CLAUDE_CODE_TMPDIR' FACTORY_CONFIG="${T}/cfg3"
 loosen '.permissions.allow += ["WebFetch(domain:x.org)"]'; refused "a profile with a WebFetch rule" 'WebFetch' FACTORY_CONFIG="${T}/cfg3"
 loosen '.permissions.allow += ["WebFetch"]'; refused "a profile with a bare WebFetch rule" 'WebFetch' FACTORY_CONFIG="${T}/cfg3"
-loosen '.autoMode.soft_deny -= ["$defaults"]'; refused "a profile whose auto mode rules drop Claude Code's own" '$defaults' FACTORY_CONFIG="${T}/cfg3"
+# shellcheck disable=SC2016
+loosen '.autoMode.soft_deny -= ["$defaults"]'
+# shellcheck disable=SC2016
+refused "a profile whose auto mode rules drop Claude Code's own" '$defaults' FACTORY_CONFIG="${T}/cfg3"
 loosen '.autoMode.allow = ["Bash(rm *)"]'; refused "a profile with an auto mode allow rule" 'autoMode' FACTORY_CONFIG="${T}/cfg3"
 loosen '.autoMemoryDirectory = "/x"'; refused "a profile with a memory folder" 'autoMemoryDirectory' FACTORY_CONFIG="${T}/cfg3"
 loosen '.enabledPlugins = {}'; refused "a profile with another key" 'enabledPlugins' FACTORY_CONFIG="${T}/cfg3"
@@ -343,7 +347,7 @@ e2e() { # NAME WANT(0|1) TEXT LINES [FILE]
   is "new shell, $1: says Installed" "$(grep -c '^Installed' <<<"${out}")" "$((1 - $2))"; has "new shell, $1: says what it found" "${out}" "$3"
   [[ "$2" == 0 ]] || has "new shell, $1: gives the rollback" "${out}" 'Undo it with'
 }
-e2e "a claude alias that changes folder" 1 "claude is an alias for cd / && claude" "alias claude='cd / && claude'"
+e2e "a claude alias that changes folder" 1 "cd / && claude" "alias claude='cd / && claude'"
 e2e "a claude alias with its own config folder" 1 "CLAUDE_CONFIG_DIR=/other" "alias claude='CLAUDE_CONFIG_DIR=/other claude'"
 e2e "a claude function with its own config folder" 1 "CLAUDE_CONFIG_DIR=/other" 'claude() { CLAUDE_CONFIG_DIR=/other command claude "$@"; }'
 has "new shell, a claude function: named" "${out}" "claude is a"

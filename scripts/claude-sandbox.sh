@@ -26,12 +26,14 @@
 # Usage:
 #   scripts/claude-sandbox.sh install   write the settings above (idempotent)
 #   scripts/claude-sandbox.sh render    print those settings; write nothing
-#   scripts/claude-sandbox.sh status    print check.sandbox=ok | WARN <why> (always exit 0)
+#   scripts/claude-sandbox.sh status    print check.sandbox=ok | WARN <why> (always exit 0;
+#                                       WARN too when the check takes over 10 s)
 # CLAUDE_SETTINGS_FILE overrides the settings file (default: settings.json
 # in the config folder in use, CLAUDE_CONFIG_DIR or ~/.claude). CLAUDE_SANDBOX_USER_TEMP overrides the per-user
 # temp folder (default: `getconf DARWIN_USER_TEMP_DIR` on macOS; elsewhere it
 # must be set). install refuses (exit 1) a settings file that isn't valid JSON
-# or has a wrong-typed value under sandbox, hooks or permissions; a missing
+# or has a wrong-typed value under sandbox, hooks or permissions; a path in the
+# local config, or XDG_CACHE_HOME, that isn't absolute; a missing
 # config or scratch root; and a root that the temp deny would cover (in either
 # macOS spelling, or anywhere under /var/folders) or that holds the temp folder.
 # It also refuses a write root that is /, the home folder or a parent of it. Roots are
@@ -65,6 +67,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 HOOK="$(cd "${HERE}/../hooks" && pwd -P)/claude-session-tmpdir"
 SF="${CLAUDE_SETTINGS_FILE:-${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/settings.json}"
 die() { echo "claude-sandbox: $*" >&2; exit 1; }
+STATUS_LIMIT=10   # seconds; a normal status takes under one
+# shellcheck source=scripts/lib/time-limit.sh
+. "${HERE}/lib/time-limit.sh" || exit 1
 
 DOMAINS='["github.com","*.github.com","*.githubusercontent.com","ghcr.io","registry-1.docker.io","auth.docker.io","*.docker.io","production.cloudflare.docker.com"]'
 EDIT_DENY='["Edit(//var/folders/**)","Edit(//private/var/folders/**)"]'
@@ -91,7 +96,7 @@ physical() {
 within() { # A B
   local p b; p="$(physical "$1")"; b="$(canon "$(physical "$2")")"
   case "$(canon "${p}")/" in "${b%/}/"*) return 0 ;; esac
-  while [[ -n "${p}" ]]; do
+  while [[ "${p}" == /* ]]; do   # a relative path would never get shorter (review 2 N2)
     [[ -e "${p}" && "${p}" -ef "$2" ]] && return 0
     p="${p%/*}"
   done
@@ -111,7 +116,13 @@ wanted() {
   cfg="$("${HERE}/factory-config.sh" env 2>/dev/null)" || { echo "no readable local factory config (scripts/factory-config.sh)"; return 1; }
   # shellcheck disable=SC2034  # FACTORY_DELETE_ROOTS: kept local so the eval below can't leak it; read via delete-roots (factory#130)
   local FACTORY_PROMPTS="" FACTORY_REPORTS="" FACTORY_SCRATCH_ROOT="" FACTORY_DELETE_ROOTS=""
+  # shellcheck disable=SC2034  # read as ${!r} below
+  local FACTORY_HOME="" FACTORY_NOTES_REPO="" FACTORY_PROJECTS_ROOT="" PUBLIC_ARTIFACT_DENY_FILE=""
   eval "${cfg}"
+  # A relative path means another folder in each working folder (#146 review 2 N2).
+  for r in FACTORY_HOME FACTORY_NOTES_REPO FACTORY_PROMPTS FACTORY_REPORTS FACTORY_SCRATCH_ROOT FACTORY_PROJECTS_ROOT PUBLIC_ARTIFACT_DENY_FILE XDG_CACHE_HOME; do
+    [[ -z "${!r:-}" || "${!r}" == /* ]] || { echo "${r} (${!r}) is not an absolute path"; return 1; }
+  done
   [[ -n "${FACTORY_SCRATCH_ROOT}" ]] || { echo "FACTORY_SCRATCH_ROOT isn't set: TMPDIR has nowhere to go"; return 1; }
   # A refused roots or clones read refuses the install, never reads as "no
   # roots" (K1; factory#134 review attempt 1 F1).
@@ -133,6 +144,7 @@ wanted() {
   # since the deny is written in both (review attempt 1, F1). Anything under
   # /var/folders is refused: the Edit deny there is merged into the write deny.
   for r in "${roots[@]}"; do
+    [[ "${r}" == /* ]] || { echo "the root ${r} is not an absolute path"; return 1; }
     if broad "${r}"; then echo "the root ${r} is the home folder, or holds it: too broad for a write scope"; return 1; fi
     if within "${r}" /var/folders; then echo "the root ${r} is under /var/folders, which the temp and Edit denies cover"; return 1; fi
     if within "${r}" "${ut}"; then echo "the root ${r} is inside the temp folder to deny (${ut})"; return 1; fi
@@ -219,6 +231,12 @@ sessions_check() {
 
 case "${1:-}" in
   status)
+    # The check itself runs as status-now, under the time limit.
+    out="$(time_limit "${STATUS_LIMIT}" "${HERE}/claude-sandbox.sh" status-now 2>/dev/null)" && rc=0 || rc=$?
+    if [[ ${rc} -eq 0 && "${out}" == check.sandbox=* ]]; then printf '%s\n' "${out}"
+    elif [[ ${rc} -eq 124 ]]; then echo "check.sandbox=WARN the check didn't finish in ${STATUS_LIMIT} s, so the sandbox can't be told (scripts/claude-sandbox.sh status)"
+    else echo "check.sandbox=WARN the check failed (exit ${rc}), so the sandbox can't be told (scripts/claude-sandbox.sh status)"; fi ;;
+  status-now)
     [[ -f "${SF}" ]] || { echo "check.sandbox=WARN no Claude Code settings file (scripts/install-agent-profile.sh)"; exit 0; }
     jq -e . "${SF}" >/dev/null 2>&1 || { echo "check.sandbox=WARN the settings file isn't valid JSON"; exit 0; }
     w="$(wanted 2>/dev/null)" || { echo "check.sandbox=WARN $(wanted 2>&1 || true)"; exit 0; }

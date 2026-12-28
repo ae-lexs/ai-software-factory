@@ -33,3 +33,12 @@ Still refused, as wanted: writes to the home folder, the personal config folder,
 | `docker run -v`, and commands typed after `!` | not covered |
 
 All of it is tested end to end on a temporary home folder. The live check in a real session stays with Alexis, after the install.
+
+## Attempt 3 (approved by Alexis, 2026-12-27)
+
+[The approval](https://github.com/ae-lexs/ai-software-factory/issues/146#issuecomment-8135406461) limits it to four points:
+
+1. The install prints "Installed" only after an end-to-end check that a fresh login shell resolves `claude-agent` to the profile, with the sandbox on. Otherwise it fails and names what it found.
+2. A relative path in the local config is refused by name, and the sandbox status check has a time limit.
+3. The delete-guard test runs a real planted delete through the actual guard, so a broken guard fails on GitHub's runners too.
+4. The profile holds the maintainer's auto mode rules for the `messaging` namespace and its cluster. It shares no memory notes.

@@ -132,7 +132,7 @@ is "#134 F1 roots refused: nothing written" "$([[ -e "${T}/f134nr.json" ]] && ec
 # write root. A copy of the install runs against a stub reader that wraps the
 # real one and prints a path on stderr on every call.
 mkdir -p "${T}/stub/hooks" "${T}/stub/scripts"
-cp "${I}" "${T}/stub/scripts/claude-sandbox.sh"; cp "${H}" "${T}/stub/hooks/claude-session-tmpdir"
+mkdir -p "${T}/stub/scripts/lib"; cp "${HERE}/lib/time-limit.sh" "${T}/stub/scripts/lib/"; cp "${I}" "${T}/stub/scripts/claude-sandbox.sh"; cp "${H}" "${T}/stub/hooks/claude-session-tmpdir"
 cat >"${T}/stub/scripts/factory-config.sh" <<EOF
 #!/usr/bin/env bash
 "${HERE}/factory-config.sh" "\$@"; rc=\$?; echo /stray-root >&2; exit "\${rc}"
@@ -147,7 +147,7 @@ is "#130 reader stderr: the extra roots still written" "$(jq -c --arg a "${X1}" 
 # not read as an empty config. The stub passes every call but the env call after
 # the first, which exits 3.
 mkdir -p "${T}/stub3/hooks" "${T}/stub3/scripts"
-cp "${I}" "${T}/stub3/scripts/claude-sandbox.sh"; cp "${H}" "${T}/stub3/hooks/claude-session-tmpdir"
+mkdir -p "${T}/stub3/scripts/lib"; cp "${HERE}/lib/time-limit.sh" "${T}/stub3/scripts/lib/"; cp "${I}" "${T}/stub3/scripts/claude-sandbox.sh"; cp "${H}" "${T}/stub3/hooks/claude-session-tmpdir"
 cat >"${T}/stub3/scripts/factory-config.sh" <<EOF
 #!/usr/bin/env bash
 if [[ "\$1" == env ]]; then

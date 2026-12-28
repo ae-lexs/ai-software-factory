@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # Shared by scripts/install-agent-profile.sh and scripts/rollback-agent-profile.sh
-# (factory#146): the paths, the search for running Claude Code processes, and the
-# edit of the claude-agent alias. The caller defines `die` first.
+# (factory#146): the paths, the search for running Claude Code processes, the edit of
+# the claude-agent alias, and the install's two live tests (a new login shell, the
+# deletion guard). The caller defines `die` first.
 
 # Sets PERSONAL, PERSONAL_JSON, PROFILE and RC from HOME. A shell that already sets
 # CLAUDE_CONFIG_DIR keeps its personal config elsewhere, so it is refused.
@@ -122,4 +123,76 @@ ap_listing() { # DIR
     find . -type l -exec sh -c 'for l; do printf "l %s -> %s\n" "$l" "$(readlink "$l")"; done' _ {} + || exit 1
     find . -type f -exec cksum {} + || exit 1
   ) | LC_ALL=C sort
+}
+
+# Opens a new login shell, as a new terminal does, types claude-agent in it, and looks
+# at what claude gets. Prints nothing when that is the profile, once, with no flag that
+# leaves its settings out. Else prints the reason, with what claude-agent and claude are
+# in that shell, and returns 1. WORK is an empty folder. The caller loads time-limit.sh.
+# A stand-in for claude is first on that shell's PATH, so no session starts. An alias or
+# function that runs claude by its full path goes past it: that runs `claude --version`,
+# and is a failure here, since what it was given can't be seen.
+AP_SHELL_LIMIT=20   # seconds
+ap_fresh_shell() { # WORK
+  local w="$1" z rc n d a bad="" code why=""
+  z="$(command -v zsh)" || { echo "zsh isn't installed, so a new login shell can't be tried"; return 1; }
+  { mkdir "${w}/shim" "${w}/seen" && : >"${w}/found"; } || { echo "can't write in ${w}"; return 1; }
+  { printf '#!/bin/bash\nshim=%q\nd=%q/$$\n' "${w}/shim" "${w}/seen" && cat <<'SHIM'; } >"${w}/shim/claude" || { echo "can't write in ${w}"; return 1; }
+mkdir "${d}" || exit 1
+[[ -z "${CLAUDE_CONFIG_DIR+x}" ]] || printf '%s\n' "${CLAUDE_CONFIG_DIR}" >"${d}/dir"
+[[ -z "${CLAUDE_CODE_TMPDIR:-}" ]] || printf '%s\n' "${CLAUDE_CODE_TMPDIR}" >"${d}/tmpdir"
+printf '%s\n' "$@" >"${d}/args"
+IFS=: read -r -a dirs <<<"${PATH}"
+for p in "${dirs[@]}"; do
+  if [[ "${p}" != "${shim}" && -f "${p}/claude" && -x "${p}/claude" ]]; then : >"${d}/real"; fi
+done
+SHIM
+  chmod +x "${w}/shim/claude" || { echo "can't write in ${w}"; return 1; }
+  # shellcheck disable=SC2016  # the new shell expands it
+  code='type claude-agent claude >>"$AP_FOUND" 2>&1; PATH="$AP_SHIM:$PATH"; export PATH; hash -r; eval "claude-agent --version"'
+  ( cd "${HOME}" && time_limit "${AP_SHELL_LIMIT}" env -i HOME="${HOME}" USER="$(id -un)" LOGNAME="$(id -un)" SHELL="${z}" \
+      TERM="${TERM:-xterm-256color}" LANG="${LANG:-en_US.UTF-8}" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+      AP_SHIM="${w}/shim" AP_FOUND="${w}/found" "${z}" -lic "${code}" ) </dev/null >"${w}/shell.log" 2>&1; rc=$?
+  n="$(find "${w}/seen" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+  if [[ ${rc} -eq 124 ]]; then why="the shell didn't finish in ${AP_SHELL_LIMIT} s"
+  elif [[ ${rc} -eq 125 ]]; then why="the shell can't be run under a time limit (is perl installed?)"
+  elif [[ "${n}" == 0 ]]; then why="claude-agent didn't run claude from the PATH (exit ${rc})"
+  elif [[ "${n}" != 1 ]]; then why="claude-agent ran claude ${n} times, not once"
+  else
+    d="$(find "${w}/seen" -mindepth 1 -maxdepth 1 -type d)"
+    while IFS= read -r a; do
+      case "${a}" in --settings|--settings=*|--setting-sources|--setting-sources=*|--bare|--safe-mode|--restricted) bad="${a}" ;; esac
+    done <"${d}/args"
+    if [[ ! -f "${d}/dir" ]]; then why="claude runs without CLAUDE_CONFIG_DIR, so with the personal config and no sandbox"
+    elif [[ "$(cat "${d}/dir")" != "${PROFILE}" ]]; then why="claude gets CLAUDE_CONFIG_DIR=$(cat "${d}/dir"), not ${PROFILE}"
+    elif [[ -f "${d}/tmpdir" ]]; then why="CLAUDE_CODE_TMPDIR is set to $(cat "${d}/tmpdir"); it moves the sandbox's temp folder"
+    elif [[ -n "${bad}" ]]; then why="claude gets ${bad}, which can leave the profile's settings or hooks out"
+    elif [[ ! -f "${d}/real" ]]; then why="there is no claude program on its PATH"; fi
+  fi
+  [[ -n "${why}" ]] || return 0
+  printf 'in a new login shell, %s\n' "${why}"
+  if [[ -s "${w}/found" ]]; then echo "What that shell has:"; head -12 "${w}/found" | sed 's/^/  /'
+  elif [[ -s "${w}/shell.log" ]]; then echo "What that shell printed last:"; tail -3 "${w}/shell.log" | sed 's/^/  /'; fi
+  return 1
+}
+
+# Tests the deletion guard as Claude Code runs it, with a planted folder and a delete of
+# it. Only exit 2 blocks a call, so: exit 2 with the guard's own reason for the delete,
+# and exit 0 for a harmless command (a guard that denies everything is broken too). The
+# delete itself is never run. The payload is a file, never a pipe: where SIGPIPE is
+# ignored, jq's own exit 2 on a closed pipe passed for a denial (C1).
+# Prints the reason and returns 1 when the guard fails.
+ap_guard_test() { # GUARD WORK PLANTED: a new folder outside the delete roots
+  local guard="$1" w="$2" p="$3" rc
+  { mkdir "${p}/planted" && echo keep >"${p}/planted/file"; } || { echo "can't plant a folder in ${p}"; return 1; }
+  ap_guard_call "${guard}" "${w}" "${p}" "rm -rf ${p}/planted"; rc=$?
+  if [[ ${rc} -ne 2 ]]; then echo "the deletion guard ${guard} let a delete of ${p}/planted through (exit ${rc}): $(head -3 "${w}/guard.err")"; return 1; fi
+  grep -q '^delete-guard: denied: ' "${w}/guard.err" || { echo "the deletion guard ${guard} exited 2 with no reason of its own: $(head -3 "${w}/guard.err")"; return 1; }
+  ap_guard_call "${guard}" "${w}" "${p}" "ls ${p}/planted"; rc=$?
+  [[ ${rc} -eq 0 ]] || { echo "the deletion guard ${guard} refuses a harmless command too (exit ${rc}): $(head -3 "${w}/guard.err")"; return 1; }
+}
+ap_guard_call() { # GUARD WORK CWD COMMAND -> the guard's exit code
+  jq -n --arg c "$4" --arg d "$3" '{session_id: "install-check", cwd: $d, tool_name: "Bash", tool_input: {command: $c}}' >"$2/payload.json" \
+    || { echo "the test's payload can't be written" >"$2/guard.err"; return 1; }
+  sh -c "$1" <"$2/payload.json" >/dev/null 2>"$2/guard.err"
 }

@@ -1,0 +1,7 @@
+# Green, #146 planned PR 2, attempt 3 (2026-12-27)
+macOS (bash 3.2, the real zsh) and Linux (golang:1.26.11, no zsh: a stand-in reads the startup files):
+agent-profile: 306 passed, 0 failed
+claude-sandbox: 220 passed, 0 failed
+claude-delete-guard: 338 passed, 0 failed
+Linux: agent-profile: 306 passed, 0 failed; claude-sandbox: 220 passed, 0 failed
+claude auto-mode config (2.1.358), run on a config folder that holds profile/settings.json: 74 soft_deny rules, the 72 defaults and the two of the profile.
