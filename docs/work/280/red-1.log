@@ -1,0 +1,88 @@
+# Red, #280: the suite before the script is there
+FAIL nothing left: exit 0
+FAIL nothing left: 13 PASS lines
+FAIL nothing left: the last line
+FAIL named: compute networks list
+FAIL named: container clusters list
+FAIL named: managed-kafka clusters list
+FAIL named: beta managed-kafka schema-registries list
+FAIL named: redis instances list
+FAIL named: firestore databases list
+FAIL named: compute instances list
+FAIL named: compute disks list
+FAIL named: compute forwarding-rules list
+FAIL named: compute addresses list
+FAIL named: compute routers list
+FAIL named: artifacts repositories list
+FAIL named: secrets list
+FAIL 13 calls
+FAIL every call names the project
+FAIL every call refuses a partial compute list
+FAIL the region is the settings'
+FAIL every call runs in the checkout
+FAIL it says which project and region
+FAIL a relative path, no newline at the end: exit 0
+FAIL no REGION: us-central1
+FAIL compute networks list, one left: exit 1
+FAIL compute networks list, one left: named, 12 others pass
+FAIL compute networks list, one left: the last line
+FAIL container clusters list, one left: exit 1
+FAIL container clusters list, one left: named, 12 others pass
+FAIL container clusters list, one left: the last line
+FAIL managed-kafka clusters list, one left: exit 1
+FAIL managed-kafka clusters list, one left: named, 12 others pass
+FAIL managed-kafka clusters list, one left: the last line
+FAIL beta managed-kafka schema-registries list, one left: exit 1
+FAIL beta managed-kafka schema-registries list, one left: named, 12 others pass
+FAIL beta managed-kafka schema-registries list, one left: the last line
+FAIL redis instances list, one left: exit 1
+FAIL redis instances list, one left: named, 12 others pass
+FAIL redis instances list, one left: the last line
+FAIL firestore databases list, one left: exit 1
+FAIL firestore databases list, one left: named, 12 others pass
+FAIL firestore databases list, one left: the last line
+FAIL compute instances list, one left: exit 1
+FAIL compute instances list, one left: named, 12 others pass
+FAIL compute instances list, one left: the last line
+FAIL compute disks list, one left: exit 1
+FAIL compute disks list, one left: named, 12 others pass
+FAIL compute disks list, one left: the last line
+FAIL compute forwarding-rules list, one left: exit 1
+FAIL compute forwarding-rules list, one left: named, 12 others pass
+FAIL compute forwarding-rules list, one left: the last line
+FAIL compute addresses list, one left: exit 1
+FAIL compute addresses list, one left: named, 12 others pass
+FAIL compute addresses list, one left: the last line
+FAIL compute routers list, one left: exit 1
+FAIL compute routers list, one left: named, 12 others pass
+FAIL compute routers list, one left: the last line
+FAIL artifacts repositories list, one left: exit 1
+FAIL artifacts repositories list, one left: named, 12 others pass
+FAIL artifacts repositories list, one left: the last line
+FAIL secrets list, one left: exit 1
+FAIL secrets list, one left: named, 12 others pass
+FAIL secrets list, one left: the last line
+FAIL a list that fails: exit 1
+FAIL a list that fails: by name
+FAIL a list that fails: its message
+FAIL a zone that didn't answer: exit 1
+FAIL a zone that didn't answer: by name
+FAIL default is allowed for networks only
+FAIL a second network is left
+FAIL docker fails: 13 FAIL lines, exit 1
+FAIL stopped at the fifth list: exit 1
+FAIL stopped: the last line says so
+FAIL a block read by bash -s: 13 results, then the next line
+FAIL a block read by bash: 13 results, then the next line
+FAIL a block read by zsh -s: 13 results, then the next line
+FAIL no settings file: exit 2
+FAIL no PROJECT_ID: exit 2
+FAIL an empty PROJECT_ID: exit 2
+FAIL two PROJECT_IDs: exit 2
+FAIL a quoted PROJECT_ID: exit 2
+FAIL a line that isn't KEY=VALUE: exit 2
+FAIL an odd REGION: exit 2
+FAIL no checkout: exit 2
+FAIL no arguments: usage (2)
+FAIL one argument: usage (2)
+teardown-check: 17 passed, 86 failed
