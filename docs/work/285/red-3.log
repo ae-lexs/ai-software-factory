@@ -1,0 +1,16 @@
+# red 3, 2026-12-27: attempt 2, the findings of review 1
+FAIL 285: its git hooks and config stay denied (got '["/.git/config","/.git/hooks"]', want '["/.git/commondir","/.git/config","/.git/hooks"]')
+FAIL 285: telemetry and error reports are off, by environment (got 'null', want '{"DISABLE_TELEMETRY":"1","DISABLE_ERROR_REPORTING":"1"}')
+FAIL 285: status, .git/commondir not denied (it sends git to another folder's hooks): WARN (got '0', want '1')
+FAIL 285: status, telemetry not off: WARN (got '0', want '1')
+FAIL 285: status, error reports not off: WARN (got '0', want '1')
+FAIL 285: status, no env at all: WARN names both (got '0', want '1')
+FAIL 285: render keeps another variable that is there (got '{"KEEP":"x"}', want '{"KEEP":"x","DISABLE_TELEMETRY":"1","DISABLE_ERROR_REPORTING":"1"}')
+FAIL 285: render, env isn't an object: refused (got '0', want '1')
+FAIL 285: no .git folder in wt285: refused, named (got '0|0', want '1|1')
+FAIL 285: no .git folder in wt285: status WARN (got '0', want '1')
+FAIL 285: no .git folder in wt285/sub: refused, named (got '0|0', want '1|1')
+FAIL 285: no .git folder in wt285/sub: status WARN (got '0', want '1')
+FAIL 285: what isn't there isn't a root (got '["/.git","/.git/config","/.git/hooks","/prompts","/reports","/work"]', want '["/.git","/.git/commondir","/.git/config","/.git/hooks","/prompts","/reports","/work"]')
+FAIL 285: the notes hook needs no temp file of its own before the move (got '1', want '0')
+claude-sandbox: 237 passed, 14 failed

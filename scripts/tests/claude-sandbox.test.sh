@@ -22,7 +22,7 @@ trap '[[ -n "${FXP}" ]] && kill "${FXP}" 2>/dev/null; rm -rf "${T}"' EXIT
 # The fixture world: a notes repo with a work root, prompts and reports; a clone;
 # a scratch root; an extra delete root; a "per-user temp" folder to deny.
 N="${T}/notes"; C="${T}/app"; SR="${T}/scratchroot"; X1="${T}/extra1"; X2="${T}/extra2"; UT="${T}/usertmp"
-mkdir -p "${N}/work" "${N}/prompts" "${N}/reports" "${C}" "${SR}" "${X1}" "${X2}" "${UT}" "${T}/home"
+mkdir -p "${N}/work" "${N}/prompts" "${N}/reports" "${N}/.git" "${C}" "${SR}" "${X1}" "${X2}" "${UT}" "${T}/home"
 cat >"${T}/config" <<EOF
 FACTORY_REPOS=( "acme/app|${N}/work|${C}" )
 FACTORY_NOTES_REPO="${N}"
@@ -467,7 +467,9 @@ is "attempt 3: a step that never ends: it is stopped" "$(while read -r p; do kil
 # Each rule was measured in a sandboxed session (docs/work/285/). The notes repo gets its
 # .git, for commits, never its hooks or config: git runs those outside the sandbox later.
 mkdir -p "${N}/.git/hooks" "${N}/metrics"; : >"${N}/gap-review-candidates.md"; : >"${N}/STATUS.md"; : >"${N}/.git/config"
-NSF="${T}/s285.json"; cp "${T}/rel-r" "${NSF}"
+NSF="${T}/s285.json"
+# shellcheck disable=SC2016  # jq's variables
+jq --arg n "${N}" '.sandbox.filesystem.allowWrite -= [$n + "/.git"]' "${T}/rel-r" >"${NSF}"
 stn() { CLAUDE_SETTINGS_FILE="$1" "${I}" status 2>/dev/null; }
 is "285: an earlier install lacks the new roots: WARN names the .git" "$(stn "${NSF}" | grep -c "^check.sandbox=WARN allowWrite lacks .*${N}/\.git")" 1
 CLAUDE_SETTINGS_FILE="${T}/none285.json" "${I}" render >"${NSF}" 2>/dev/null; is "285: render: exit 0" "$?" 0
@@ -477,7 +479,8 @@ is "285: no telemetry, module or package host" "$(jn '[.sandbox.network.allowedD
 # shellcheck disable=SC2016  # jq's variables
 is "285: the write roots in the notes repo, each one" "$(jn '[.sandbox.filesystem.allowWrite[] | select(startswith($n)) | ltrimstr($n)] | sort')" '["/.git","/gap-review-candidates.md","/metrics","/prompts","/reports","/work"]'
 # shellcheck disable=SC2016  # jq's variables
-is "285: its git hooks and config stay denied" "$(jn '[.sandbox.filesystem.denyWrite[] | select(startswith($n)) | ltrimstr($n)] | sort')" '["/.git/config","/.git/hooks"]'
+is "285: its git hooks and config stay denied" "$(jn '[.sandbox.filesystem.denyWrite[] | select(startswith($n)) | ltrimstr($n)] | sort')" '["/.git/commondir","/.git/config","/.git/hooks"]'
+is "285: telemetry and error reports are off, by environment" "$(jq -c .env "${NSF}")" '{"DISABLE_TELEMETRY":"1","DISABLE_ERROR_REPORTING":"1"}'
 is "285: status: ok" "$(stn "${NSF}")" check.sandbox=ok
 is "285: an image build from a script: buildx's two state folders, not the rest of ~/.docker" "$(jq -c --arg h "${HOME}/.docker" '[.sandbox.filesystem.allowWrite[] | select(startswith($h)) | ltrimstr($h)] | sort' "${NSF}")" '["/buildx/activity","/buildx/refs"]'
 warnn() { jq --arg n "${N}" "$2" "${NSF}" >"${T}/w285.json"; is "$1" "$(stn "${T}/w285.json" | grep -c "^check.sandbox=WARN.*$3")" 1; }
@@ -487,13 +490,30 @@ warnn "285: status, the notes repo's hooks not denied: WARN" '.sandbox.filesyste
 # shellcheck disable=SC2016  # jq's variables
 warnn "285: status, the notes repo's config not denied: WARN" '.sandbox.filesystem.denyWrite -= [$n + "/.git/config"]' 'denyWrite lacks .*/\.git/config'
 # shellcheck disable=SC2016  # jq's variables
+warnn "285: status, .git/commondir not denied (it sends git to another folder's hooks): WARN" '.sandbox.filesystem.denyWrite -= [$n + "/.git/commondir"]' 'denyWrite lacks .*/\.git/commondir'
+warnn "285: status, telemetry not off: WARN" 'del(.env.DISABLE_TELEMETRY)' 'env lacks DISABLE_TELEMETRY=1'
+warnn "285: status, error reports not off: WARN" '.env.DISABLE_ERROR_REPORTING = "0"' 'env lacks DISABLE_ERROR_REPORTING=1'
+warnn "285: status, no env at all: WARN names both" 'del(.env)' 'env lacks DISABLE_TELEMETRY=1, DISABLE_ERROR_REPORTING=1'
+printf '{"env":{"KEEP":"x"}}' >"${T}/env285.json"
+is "285: render keeps another variable that is there" "$(CLAUDE_SETTINGS_FILE="${T}/env285.json" "${I}" render 2>/dev/null | jq -c .env)" '{"KEEP":"x","DISABLE_TELEMETRY":"1","DISABLE_ERROR_REPORTING":"1"}'
+printf '{"env":[]}' >"${T}/env285.json"
+CLAUDE_SETTINGS_FILE="${T}/env285.json" "${I}" render >/dev/null 2>&1; is "285: render, env isn't an object: refused" "$?" 1
+# shellcheck disable=SC2016  # jq's variables
 r285() { FACTORY_CONFIG="$1" CLAUDE_SETTINGS_FILE="${T}/none285.json" "${I}" render 2>/dev/null | jq -c --arg n "${N}" '[.sandbox.filesystem | (.allowWrite + .denyWrite)[] | select(startswith($n)) | ltrimstr($n)] | sort'; }
 grep -v '^FACTORY_NOTES_REPO=' "${T}/config" >"${T}/cfg-nonotes"
 is "285: no FACTORY_NOTES_REPO: only the configured folders" "$(r285 "${T}/cfg-nonotes")" '["/prompts","/reports","/work"]'
 sed "s#^FACTORY_REPORTS=.*#FACTORY_REPORTS=\"${X1}/reports\"#" "${T}/config" >"${T}/cfg-reports"; mkdir -p "${X1}/reports" "${X1}/metrics"
 is "285: reports outside the notes repo: no folder beside them" "$(FACTORY_CONFIG="${T}/cfg-reports" CLAUDE_SETTINGS_FILE="${T}/none285.json" "${I}" render 2>/dev/null | jq -c '[.sandbox.filesystem.allowWrite[] | select(endswith("/metrics") or endswith("gap-review-candidates.md"))]')" '[]'
+# A notes repo whose .git isn't a folder at its top (a linked worktree, or a folder inside
+# the repo) would get no .git rule: named, never passed over.
+mkdir -p "${T}/wt285/sub"; echo "gitdir: ${N}/.git/worktrees/x" >"${T}/wt285/.git"
+for d in "${T}/wt285" "${T}/wt285/sub"; do
+  sed "s#^FACTORY_NOTES_REPO=.*#FACTORY_NOTES_REPO=\"${d}\"#" "${T}/config" >"${T}/cfg-wt"
+  err="$(FACTORY_CONFIG="${T}/cfg-wt" CLAUDE_SETTINGS_FILE="${T}/none285.json" "${I}" render 2>&1 >/dev/null)"; is "285: no .git folder in ${d#"${T}"/}: refused, named" "$?|$(grep -cF "FACTORY_NOTES_REPO (${d}) has no .git folder" <<<"${err}")" "1|1"
+  is "285: no .git folder in ${d#"${T}"/}: status WARN" "$(FACTORY_CONFIG="${T}/cfg-wt" CLAUDE_SETTINGS_FILE="${NSF}" "${I}" status 2>/dev/null | grep -cF "check.sandbox=WARN FACTORY_NOTES_REPO (${d}) has no .git folder")" 1
+done
 rm -rf "${N}/metrics" "${N}/gap-review-candidates.md"
-is "285: what isn't there isn't a root" "$(r285 "${T}/config")" '["/.git","/.git/config","/.git/hooks","/prompts","/reports","/work"]'
+is "285: what isn't there isn't a root" "$(r285 "${T}/config")" '["/.git","/.git/commondir","/.git/config","/.git/hooks","/prompts","/reports","/work"]'
 
 # The notes repo's commit hook runs in that repo's top folder, which a sandboxed command
 # can't write to. macOS's bash 3.2 needs a writable folder for a here-document (it tries
@@ -505,6 +525,9 @@ printf '#!/bin/sh\npwd -P >"%s/seen-cwd"\nprintf "%%s\\n" "$@" >"%s/seen-args"\n
 is "285: the notes hook runs the check in TMPDIR" "$(cat "${T}/seen-cwd")" "$(cd "${T}/hooktmp" && pwd -P)"
 is "285: the notes hook names the file by its full path" "$(cat "${T}/seen-args")" "$(cd "${T}/nr" && pwd -P)/a.md"
 ( cd "${T}/nr" && TMPDIR="${T}/not-there" "${FX}/hooks/notes-pre-commit" ) >/dev/null 2>&1; is "285: no TMPDIR folder: the check still runs" "$?|$(cat "${T}/seen-cwd")" "0|$(cd "${T}/nr" && pwd -P)"
+echo b >>"${T}/nr/a.md"
+err="$(cd "${T}/nr" && TMPDIR="${T}/hooktmp" "${FX}/hooks/notes-pre-commit" 2>&1)"; is "285: a staged file with unstaged changes: refused, named" "$?|$(grep -cx '  a.md' <<<"${err}")" "1|1"
+is "285: the notes hook needs no temp file of its own before the move" "$(sed '/^cd /,$d' "${HERE}/../hooks/notes-pre-commit" | grep -v '^#' | grep -c '<<')" 0
 
 echo "claude-sandbox: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

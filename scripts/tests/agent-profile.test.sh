@@ -21,7 +21,7 @@ pass=0; fail=0
 is() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (got '$2', want '$3')"; fi; }
 has() { if grep -qF -- "$3" <<<"$2"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (no '$3' in: $2)"; fi; }
 
-mkdir -p "${T}/notes/work" "${T}/notes/prompts" "${T}/notes/reports" "${T}/app" "${T}/scratchroot" "${T}/usertmp" "${T}/bin"
+mkdir -p "${T}/notes/work" "${T}/notes/prompts" "${T}/notes/reports" "${T}/notes/.git" "${T}/app" "${T}/scratchroot" "${T}/usertmp" "${T}/bin"
 cat >"${T}/config" <<EOF
 FACTORY_HOME="${ROOT}"
 FACTORY_REPOS=( "acme/app|${T}/notes/work|${T}/app" )
