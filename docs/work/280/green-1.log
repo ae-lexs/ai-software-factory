@@ -1,0 +1,5 @@
+# Green, #280, macOS (bash 3.2, zsh) and Linux
+teardown-check: 104 passed, 0 failed
+PASS a block read by bash -s: 13 results, then the next line
+PASS a block read by bash: 13 results, then the next line
+PASS a block read by zsh -s: 13 results, then the next line

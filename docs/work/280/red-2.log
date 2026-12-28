@@ -1,0 +1,19 @@
+# Red, #280 attempt 2: review 1's findings on the script of c3d9f2d
+FAIL no temp file can be written: nothing says CLEAN
+FAIL no temp file can be written and nothing is left: still not CLEAN
+FAIL region in lower case: exit 2
+FAIL no REGION: says it is the default
+teardown-check: CLEAN, 13 of 13 passed)
+FAIL gcloud's messages and output are on
+FAIL a checkout named partial-refunds: clean
+FAIL an impersonation notice: clean
+FAIL a long message: its first line is shown
+teardown-check: NOT CLEAN, 12 of 13 passed)
+FAIL a list that fails after showing a name: the name is shown
+teardown-check: NOT CLEAN, 12 of 13 passed)
+FAIL a bad settings line: its number
+FAIL Windows line ends: visible
+FAIL no compose file: exit 2, no list
+FAIL an empty checkout: exit 2, no list
+FAIL CDPATH doesn't change the checkout
+teardown-check: 106 passed, 14 failed

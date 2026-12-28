@@ -231,6 +231,7 @@ It locates the manifest, runs the session check, resumes from the last checkpoin
 | `scripts/merge-checks.sh` | Verify's check on a merge commit: every check run (every attempt) and status green; waits with the gate's backoff, 10-minute cap; a flaky re-run passes only when accepted citing its tracking issue; `--late NAME` lets execute's wait pass with NAME still pending (#207). A commit since `main` that isn't the agent account's fails it (#222) | `scripts/tests/merge-checks.test.sh` |
 | `scripts/mutation-report.sh` | Verify's mutation report (#83): the changes to a merge's Go lines that no test fails on. A section for the verify report; no threshold. gremlins, one release pinned by SHA-256 (upgrading is its own pull request), only in a container without network, 10-minute limit. It needs Docker and a `go.mod` at the repo's root, whose tests pass on linux in the factory's Go image | `scripts/tests/mutation-report.test.sh`, `go test ./internal/mutationreport` |
 | `factory skill-eval` | Skill evals (#84). `run SKILL_DIR -- AGENT...` puts each case of `skills/<name>/evals/` to an agent command, with the skill and without it, and judges its `FINDING: <ID>` lines by exact match against `skill-labels/<name>/labels.txt`, then writes `result.txt` beside it with the skill's fingerprint. Its headline is what the skill adds: the catch rate and the false flags, with minus without (#249). It needs a model, so it runs off CI. The agent runs behind macOS's `sandbox-exec`, unable to read the labels or the repo; `run` tries that first and exits 3, with nothing run, when the agent could read them or it can't tell (#242). `check` fails a skill whose `SKILL.md`, cases or labels changed since its result was recorded, or whose result misses `evals/bar.txt` or states a difference that doesn't follow from its cases; a skill with no cases has `evals/NONE`. `factory skill-eval --help` gives the format | `go test ./internal/skilleval`, which also checks the repo's own `skills/` in the `go` check; `scripts/tests/skill-eval-wall.test.sh`, the wall live |
+| `scripts/teardown-check.sh` | After a teardown by hand on a repo without list commands: 13 `gcloud` lists, each `PASS` or `FAIL` by name; clean only at 13 of 13 (#280) | `scripts/tests/teardown-check.test.sh` |
 | `scripts/train.sh` | `factory train pending OWNER/REPO` (#266): what is merged and not deployed, by path, and the live checks owed. `open`, `status`, `join`, `record`, `close` (#267, [ADR-002](adr/ADR-002.md)): a paid window, its teardown armed before the deploy and run by `launchd` at the limit with no session alive. `open` costs money. It also needs the commands and limits in `deploys.yaml`, and the settings file `--help` names (mode 600). The deploy must put the label it gets in `DEPLOY_WINDOW` on everything it creates, and the `live` list must print `resource<TAB>ID<TAB>LABEL`, with `-` for none: the teardown destroys only what is in the window's record and carries its label. Needs the repo in `deploys.yaml`, its environment manifest and the deploy events file (`standards/artifacts.md`) | `internal/train` |
 | `scripts/appetite.sh` | Appetite against actual time (#11). `item OWNER/REPO#N`: one item, by stage. `report`: over every closed item, how many held to their appetite and how many had the right size; an item it can't score is counted, with the reason. `post MANIFEST issue\|pr`: `item`'s text on the issue or the pull request; `manifest.sh advance … done` runs both, and logs one it couldn't post. Actual is the time a session held the item, by the rows `claim.sh` writes; a day is 8 hours | `internal/appetite`, `scripts/tests/manifest-mirror.test.sh` |
 | `scripts/metrics.sh` | How each repo delivers (#12), over the last 28 days or `--days N`; it only reads. `dora`: the four [DORA](https://dora.dev/guides/dora-metrics-four-keys/) keys (deployment frequency, lead time for changes, change failure rate, time to restore), rework and gate precision, one repo at a time. A repo in `deploys.yaml` is measured by its deploys; any other by its merges to `main`. It needs `gh` and the repo's clone. A change failure is counted only when an item's manifest says `repairs: OWNER/REPO#PR`. `corrections`: why items were sent back, and the findings by kind; private text, read by [`skills/retrospective`](../skills/retrospective/SKILL.md). `--help` defines each number | `internal/metrics`, `scripts/tests/metrics.test.sh` |
@@ -276,7 +277,7 @@ An open window is written in up to three places. When one is damaged, the timer 
    - `scripts/train.sh status OWNER/REPO` exits 0 and shows the id of step 2. Alone it isn't enough: it doesn't compare the id with the timer's.
    - `deploying.json` is gone, and the events file has a row for that id with the outcome `success`, `failed` or `stopped`. A mistyped one is corrected there; left, it stops the next `open`.
 
-   **After the deadline**, or when `status` says that the teardown is NOT armed, run `scripts/train.sh close OWNER/REPO` instead: it tears down now, with the timer's own checks. If it says that no window is open, the timer was first: `status` then says "none open". **Then check the third point above too:** `close` passes with a mistyped `deploying.json`. If that file is still there, its id was wrong and the deploy has no row: move it away.
+   **After the deadline**, or when `status` says that the teardown is NOT armed, run `scripts/train.sh close OWNER/REPO` instead: it tears down now, with the timer's own checks. If it says that no window is open, the timer was first: `status` then says "none open". **Then check the third point above too:** `close` passes with a mistyped `deploying.json`. If that file is still there, its id was wrong, and the deploy may have no row: look in the events file, then move it away.
 
 **Tearing down by hand.** Only when no good block is left, or when `remaining` lists something and `live` doesn't. Otherwise `close` does the same with every check. When `close` refuses because something isn't the window's, that is no reason to do it by hand: find out whose it is first. **The repo's teardown destroys what is in the project, whoever made it**, and here no check of `factory train` stands in front of it. So look first. Run the repo's commands from `deploys.yaml` in `<state>/checkout`, with the window's settings and label and nothing else of your shell's, `<settings>` being the full path of `deploy/<owner>__<repo>.<environment>.env` beside the local config:
 
@@ -284,6 +285,8 @@ An open window is written in up to three places. When one is damaged, the timer 
 cd <state>/checkout || echo "STOP: no checkout"
 run() { grep -q '^PROJECT_ID=.' <settings> && env -i HOME="$HOME" PATH="$PATH" USER="$USER" $(grep -v '^#' <settings>) DEPLOY_WINDOW=<the id in lower case, without - and :> "$@"; }
 ```
+
+When no text of the block is left and `live` shows nothing, there is no label to be had: leave `DEPLOY_WINDOW` out of `run` here too, in the teardown as well.
 
 1. **Nothing may still be running:** `lsof <state>/running` names no process. A deploy whose session died can go on, and would make resources after your teardown. If it names one, wait for it to end, or stop it with all it started (`ps -o pgid= -p <pid>`, then `kill -- -<that number>`). Then look again. `lsof` doesn't see containers: `docker ps` has to show none that this deploy started either.
 2. Read `<settings>`: is it the project you mean? `run` does nothing when the file isn't there or names no project. Where a text of the block is left, its `settings` value is what `shasum -a 256 <settings> | cut -c1-16` prints. If not, the file changed since the window was opened: put it back as it was.
@@ -297,29 +300,18 @@ run() { grep -q '^PROJECT_ID=.' <settings> && env -i HOME="$HOME" PATH="$PATH" U
 
 **A repo whose `main` doesn't have the list commands.** The pilot is one until [its #159](https://github.com/ae-lexs/realtime-messaging-platform/issues/159) lands. `factory train open` refuses there, so a person opens its window with `make deploy`. Then there is no timer, no `<state>` and no record except what you write in the manifest. Nothing tears it down but you:
 
-1. Work in a clean checkout of the deployed commit, with `run` as above but without `DEPLOY_WINDOW`. `<settings>` has to name what `make deploy` was given: the project, and the region and state bucket if they weren't the defaults.
-2. `run docker compose run --rm -T toolbox kubectl config current-context` has to name this environment's cluster. **The pilot's teardown deletes the `messaging` namespace in whatever cluster that is**, and goes on when it can't. Another cluster: `run docker compose run --rm -T toolbox gcloud container clusters get-credentials <cluster> --region <region> --project <project>`, then look again. If this environment's cluster doesn't exist, use `kubectl config unset current-context` in its place.
-3. `run make teardown`. It has to exit 0. Its last line asks you to check that nothing billable is left; it doesn't check that itself.
-4. List what costs, each command with the project named. Without that, `gcloud` lists its own active project, which may be another one, and empty:
+1. **Nothing may still be running:** no `make deploy` in any terminal, and `docker ps` shows no container that one started. A deploy that goes on makes resources after your teardown.
+2. Work in a clean checkout of the deployed commit, with `run` as above but without `DEPLOY_WINDOW`. `<settings>` has to name what `make deploy` was given: the project, and the region and state bucket if they weren't the defaults (`us-central1`, and the project's id with `-tf-state` after it).
+3. `run docker compose run --rm -T toolbox kubectl config current-context` has to name this environment's cluster. **The pilot's teardown deletes the `messaging` namespace in whatever cluster that is**, and goes on when it can't. Another cluster: `run docker compose run --rm -T toolbox gcloud container clusters get-credentials <cluster> --region <region> --project <project>`, then look again. If this environment's cluster doesn't exist, use `kubectl config unset current-context` in its place.
+4. `run make teardown`. It has to exit 0. If it doesn't, read its last lines, put right what stopped it and run it again: it can be run twice. It doesn't check that nothing billable is left. This does, from the factory clone:
 
    ```bash
-   list() { run docker compose run --rm -T -e CLOUDSDK_CORE_PROJECT=<project> -e CLOUDSDK_COMPUTE_ALLOW_PARTIAL_ERROR=false toolbox gcloud "$@" --format='value(name)' || echo "FAILED: $*"; }
-   list compute networks list
-   list container clusters list
-   list managed-kafka clusters list --location=<region>
-   list beta managed-kafka schema-registries list --location=<region>
-   list redis instances list --region=<region>
-   list firestore databases list
-   list compute instances list
-   list compute disks list
-   list compute forwarding-rules list
-   list compute addresses list
-   list compute routers list
-   list artifacts repositories list --location=<region>
-   list secrets list
+   scripts/teardown-check.sh <settings> <the checkout>
    ```
 
-   The first one lists `default`, which is always there and costs nothing. **No other name, and no `FAILED`.** A command that fails, for a missing permission say, tells you nothing: use your own login, since the read-only account can't list most of these.
+   It runs 13 lists of what costs, in the project that `<settings>` names, and prints `PASS` or `FAIL` for each with its name. **Clean is one last line only: `teardown-check: CLEAN, 13 of 13 passed`.** A list that fails, warns that it may be incomplete, or shows a name is a `FAIL`. A run that was cut has no such last line, so it isn't clean either. Use your own login: the read-only account can't list most of these.
+
+   **A `FAIL` that shows a name:** that is still there, and may cost. Find out whose it is. If it is this environment's, look at the cluster again (3) and run the teardown again; if it stays, delete it by its name in the console. If it isn't, leave it, write its name and owner in the closing, and count that list as looked at: the check can't be clean while it is there. **A `FAIL` with no name** tells you nothing about the project: put right what its message says. Then run the check again, until it is clean or every name left has an owner in the closing.
 5. Only then write the closing in the manifest, and the deploy's row in the events file if it has none.
 
 **Never write a window from memory.** The teardown destroys what the record lists.
@@ -340,6 +332,7 @@ run() { grep -q '^PROJECT_ID=.' <settings> && env -i HOME="$HOME" PATH="$PATH" U
 
 | Date | Change |
 |---|---|
+| 2026-12-27 | §9: the check after a teardown by hand is a script, `scripts/teardown-check.sh`, with a result for each list; a deploy still running, a teardown that fails, and no label to be had (#280). |
 | 2026-12-27 | §9: the teardown by hand reads the lists as the commands print them, looks at `remaining` before it closes the records, and says what to do on a repo without the lists (#276). |
 | 2026-12-27 | §9: repairing a damaged window file by hand (factory#274). |
 | 2026-12-27 | §9: `scripts/metrics.sh`, the four DORA keys and the corrections (factory#12). |
