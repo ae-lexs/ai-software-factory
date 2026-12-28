@@ -3,27 +3,32 @@ type: review
 schema_version: 1
 work_item: ae-lexs/ai-software-factory#280
 created: 2026-12-27
-attempt: 1
-verdict: fail
+attempt: 2
+verdict: pass
 safety: []
 findings:
-  - {id: F1, severity: important, kind: fail-open, status: open}
-  - {id: F2, severity: nice-to-have, kind: fail-open, status: open}
-  - {id: F3, severity: nice-to-have, kind: fail-open, status: open}
-  - {id: F4, severity: nice-to-have, kind: other, status: open}
-  - {id: F5, severity: nice-to-have, kind: other, status: open}
+  - {id: F1, severity: important, kind: fail-open, status: fixed}
+  - {id: F2, severity: nice-to-have, kind: fail-open, status: fixed}
+  - {id: F3, severity: nice-to-have, kind: fail-open, status: fixed}
+  - {id: F4, severity: nice-to-have, kind: other, status: fixed}
+  - {id: F5, severity: nice-to-have, kind: other, status: fixed}
   - {id: F6, severity: nice-to-have, kind: docs-code-mismatch, status: open}
-  - {id: F7, severity: nice-to-have, kind: test-gap, status: open}
-  - {id: F8, severity: nice-to-have, kind: claim-without-proof, status: open}
-  - {id: F9, severity: nice-to-have, kind: other, status: open}
+  - {id: F7, severity: nice-to-have, kind: test-gap, status: fixed}
+  - {id: F8, severity: nice-to-have, kind: claim-without-proof, status: fixed}
+  - {id: F9, severity: nice-to-have, kind: other, status: fixed}
+  - {id: N1, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: N2, severity: nice-to-have, kind: test-gap, status: open}
+  - {id: N3, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: N4, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: N5, severity: nice-to-have, kind: other, status: open}
 ---
 
 # Work item 280: review against the ticket
 
-**Spec source:** `docs/work/280/spec.md`. **Diff:** the pull request for #280, as handed in `diff.patch`.
-**Reviewer:** a fresh Claude Code agent, 2026-12-27, given the spec, the PR body, the diff, the head's tree and review 2 of #276. **Attempt:** 1
+**Spec source:** `docs/work/280/spec.md`. **Diff:** the pull request for #280, head `6ce01ea`, as handed in `diff.patch`.
+**Reviewer:** a fresh Claude Code agent, 2026-12-27, given the spec, the PR body, the diff, the change since review 1, review 1 and the head's tree. **Attempt:** 2
 
-**In short:** the script closes the problem it was written for. All 13 lists run from a pasted block, and N2, N3, N4 and F6 of #276 are answered. One way to a false clean is left: when the shell can't write its temporary files (a full disk), the script drops what a list showed and prints `CLEAN, 13 of 13 passed` with exit 0 (F1). It is a cost gap, not a safety finding. The rest is nice-to-have.
+**In short:** the false clean of review 1 (F1) is gone: with no room for temporary files the run ends NOT CLEAN. Eight of the nine findings are fixed, and F6 is fixed in part. No input that the real `docker compose` or `gcloud` is known to give was found that prints the CLEAN line wrongly. Five new points, all nice-to-have. The one to fix first is N1: a list that shows a name and is also incomplete gives only the name as its reason, and §9 then lets it be counted as looked at.
 
 ## Step zero: grade the spec
 
@@ -39,86 +44,102 @@ findings:
 
 | Area | Files | Inside the predicted set? |
 |---|---|---|
-| Script and suite | `scripts/teardown-check.sh`, `scripts/tests/teardown-check.test.sh` | yes |
+| Script and suites | `scripts/teardown-check.sh`, `scripts/tests/teardown-check.test.sh`, one target in `scripts/tests/tmp.test.sh` | yes |
 | Documents | `docs/ADOPTING.md` | yes |
-| The item's record | `docs/work/280/` (spec, three logs) | yes |
+| The item's record | `docs/work/280/` (spec, review 1, five logs) | yes |
 
 ## Red-first proof
 
 | Red commit | Failing output | Precedes the first implementation commit? |
 |---|---|---|
-| `01c87d8` | `docs/work/280/red-1.log`: 17 passed, 86 failed, before the script was there | Not checked: the handed set has no git history |
+| `01c87d8` | `docs/work/280/red-1.log` | Not checked: the handed set has no git history |
+| `64cab73` | `docs/work/280/red-2.log`: 106 passed, 14 failed | Not checked, as above |
 
 ## Claims checked against the diff
 
-"Run" was seen in this review, on macOS with bash 3.2, with a stand-in `docker`. "Read" is concluded from the code or the text.
+"Run" was seen in this review, on macOS with bash 3.2 and a stand-in `docker`. "Read" is concluded from the code or the text.
 
 | Claim | Where it holds | Result |
 |---|---|---|
-| 1. 13 lists, one line each, by name | `check` | holds (run: suite, 104 passed) |
-| 2. A pass needs a list that ran, exited 0, gave no warning and showed no name | `check` | does not hold when temporary files can't be written (F1) |
-| 3. Clean is one last line; a cut run never prints it | `finish` | holds for a cut (run: Ctrl-C to the whole process group during the 13th list, with a `docker` that then exits 0: NOT CLEAN, exit 1). F1 breaks the other half |
-| 4. All 13 run from a pasted block, then the next line | `</dev/null` | holds (run: `bash`, `bash -s`, `zsh -s`) |
-| 5. Only the settings, `HOME`, `PATH`, `USER`; the settings' project | `env -i`, `-e CLOUDSDK_CORE_PROJECT` | holds (read; the test for it proves nothing on macOS, F7) |
-| 5. Settings or a checkout it can't use: exit 2 before any list | `die` | settings: holds. Checkout: in part (F6) |
-| 6. #276's F6, N3, N4 in §9; N2 in the script | `docs/ADOPTING.md` §9; `check` | holds (read; run for N2) |
-| PR body: green on macOS and Linux, each of the 13 fails by name | `green-1.log` | the suite does this; the log doesn't show it (F8) |
-| PR body: tried with the real `gcloud`, 13 `FAIL` lines | `tried.log` | log only; it isn't the script's whole output (F8) |
-
-Settings files tried (run). Refused with exit 2 before any list: CRLF on `PROJECT_ID` or `REGION`, quotes, spaces around `=`, a leading space, an `export` line, a byte order mark, a comment after the value, a space at the end. No newline at the end is read correctly. None gave a false clean; F2 and F5 are what is left.
+| 1. 13 lists, one line each, by name | `check` | holds (run: suite, 120 passed, 0 failed) |
+| 2. A pass needs a list that ran, exited 0, gave no warning and showed no name | `check` | holds for what `docker compose` and `gcloud` are known to print (run); N3 is a gap in the pattern |
+| 3. Clean is one last line, exit 0; anything else exits non-zero | `finish` | holds for TERM in the fifth and in the last list (run). One rare exit 0 without the line (N4) |
+| 4. All 13 run from a pasted block, then the next line | `</dev/null` | holds (run, in the suite: `bash`, `bash -s`, `zsh -s`) |
+| 5. Only the settings, `HOME`, `PATH`, `USER`; the settings' project | `env -i` | holds (run: the suite's test now fails on a copy without `env -i`) |
+| 5. Settings or a checkout it can't use: exit 2 before any list | `die` | settings: holds (run). Checkout: in part (F6) |
+| 6. #276's F6, N2, N3, N4 | §9; `check` | holds (read; run for N2) |
+| PR body: green on macOS and Linux, each of the 13 by name, the pasted block | `green-2.log` | the log shows it. macOS was run here too; Linux is from the log only |
+| PR body: no room for temporary files, nothing says clean | `check` | holds (run), but see N2 |
+| PR body: the real `gcloud`, 13 `FAIL` lines with their messages | `tried.log` | the log shows it, and says what was left out |
 
 ## Definition of done (pre-merge items)
 
 | # | Item | Evidence | Met? |
 |---|---|---|---|
-| 1 to 6 | The outcomes | the table above | 1, 4, 6 yes; 2 and 3 no (F1); 5 in part (F6) |
-| D | `docs/ADOPTING.md` | §9, the scripts table, the changelog | yes; one gap in the text (F9) |
+| 1 to 6 | The outcomes | the table above | 1, 2, 4, 6 yes; 3 yes but for N4; 5 in part (F6) |
+| D | `docs/ADOPTING.md` | §9, the scripts table, the changelog | yes; N1 is a gap in the text |
 
 ## Lenses
 
 | Lens | Hit? | Where |
 |---|---|---|
 | L1 Generic equality on crypto key types | no | no keys |
-| L2 A PR claim without a link to its source | no | each claim is linked, or says why not; two linked logs show less than the claim (F8) |
+| L2 A PR claim without a link to its source | no | the claims are linked, or say why not |
 | L3 Reading outside the handed set | no | see Read scope |
 | L4 Go skill | no | no Go in the diff |
 | L5 Terraform skill | no | no Terraform in the diff |
 
 ## Findings
 
+### Review 1's findings
+
+| # | Severity | Kind | Now | Evidence | Disposition |
+|---|---|---|---|---|---|
+| F1 | important | fail-open | No room for temporary files no longer ends CLEAN. | Run, with `trap '' XFSZ; ulimit -f 0` and output to a pipe: with `prod-cluster` left, and with nothing left, NOT CLEAN, 0 of 13. Also with room for part of the messages only (`ulimit -f 1`, the warning lost): NOT CLEAN | fixed |
+| F2 | nice-to-have | fail-open | A key with "region" in its name and no `REGION` is exit 2. The default is named on the first line. | Run: `region=`, `TF_VAR_region=`: exit 2, no list. `LOCATION=europe-west1`: the default, and the first line says so | fixed |
+| F3 | nice-to-have | fail-open | Both options are passed to all 13 lists. | Run: the suite's test on the recorded calls. The effect on the real `gcloud` wasn't run | fixed |
+| F4 | nice-to-have | other | A folder named `partial-refunds` and the impersonation notice no longer fail. | Run: clean, exit 0, in both. What is left for other warnings is N5 | fixed |
+| F5 | nice-to-have | other | All messages are shown, a bad line has its number, a carriage return is visible, a failed list shows its names. | Run: each of the four | fixed |
+| F6 | nice-to-have | docs-code-mismatch | **In part.** An empty checkout, a folder with no compose file and `CDPATH` are fixed. The check is on the file's name only, so it is wrong both ways. (a) A compose file without the service `toolbox` is accepted, and the 13 lists are tried; the header and outcome 5 say exit 2 before any list. With the real compose each list then fails, so it isn't a false clean. (b) A compose file that the settings name with `COMPOSE_FILE` is refused, though compose would use it. | Run: (a) `services: {}`: 13 calls made. (b) `COMPOSE_FILE=deploy/compose.yaml`, with the file there: "has no compose file", exit 2 | open. Run `docker compose config --services` once, as the lists are run, and exit 2 when `toolbox` isn't in it |
+| F7 | nice-to-have | test-gap | The leak test can fail. | Run: on a copy with `env` for `env -i`, that test fails, 119 passed, 1 failed | fixed |
+| F8 | nice-to-have | claim-without-proof | `green-2.log` marks both systems and has a line for each of the 13. `tried.log` has every message. | Read. `green-2.log` is an excerpt and doesn't say so | fixed |
+| F9 | nice-to-have | other | §9 now says "may cost", gives a name of somebody else's a way out, sends the reader back to step 3, and says that a cut run isn't clean. | Read. The new way out brings N1 | fixed |
+
+### New findings
+
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | important | fail-open | **With no room for temporary files, a list that shows a cluster passes, and the run ends CLEAN.** `check` reads the names with `done <<<"${out}"` and the warnings with `grep ... <<<"${err}"`. bash 3.2 writes a here-string to a temporary file. When that write fails, the loop and the `grep` don't run, `names` and `why` stay empty, and the check passes. The same full disk loses a warning on its way to `errf`. bash's own "cannot create temp file" lines are on the screen, but the last line and the exit code say clean, and §9 says to trust the last line. The old block on `main` printed the names straight to the screen, so in this case the change is worse than `main`. | Run: a stand-in where `container clusters list` prints `prod-cluster`. Control: NOT CLEAN, exit 1. The same with file writes failing (`trap '' XFSZ; ulimit -f 0`, output to a pipe): 13 `PASS`, `teardown-check: CLEAN, 13 of 13 passed`, exit 0. This stands in for a full disk; a really full disk wasn't tried, and one that is full from the start may already stop at `tmp_file` | open. Read the names without a file (`done < <(printf '%s\n' "${out}")`), match the warnings with `[[ ]]` or `case`, and write an end mark to `errf` after each list and require it, else `rc=1`. Run: a copy with the first and the last of these gives NOT CLEAN, 0 of 13, exit 1. Add the case to the suite |
-| F2 | nice-to-have | fail-open | **A region that isn't found becomes `us-central1` without a word.** Settings with `region=europe-west1`, or the region under another name, pass, and 4 of the 13 lists look in the wrong region. The first line shows the region, but not that it was assumed. | Run: `PROJECT_ID=p` and `region=europe-west1`: "region us-central1", then CLEAN, exit 0 | open. Print "(the default: SETTINGS has no REGION)" on the first line, and ask in §9 to read that line |
-| F3 | nice-to-have | fail-open | **The person's own `gcloud` configuration can hide what the check relies on.** Only the project and the partial-error setting are fixed. `core/verbosity` at `error` or `none` hides the warning of a zone that didn't answer, and `core/user_output_enabled=false` hides the names, with exit 0. | Read: the `-e` options in `check`. The effect on the real `gcloud` is from knowledge of its properties, not run | open. Also pass `-e CLOUDSDK_CORE_VERBOSITY=warning -e CLOUDSDK_CORE_USER_OUTPUT_ENABLED=true` |
-| F4 | nice-to-have | other | **A false `FAIL` that a person can't clear.** The pattern matches any `WARNING:` line and the words `partial` and `incomplete` anywhere in the messages, compose's own included. (a) A checkout folder named `partial-refunds` fails all 13, because compose prints the container's name. (b) A login that uses impersonation prints a `WARNING:` on every command and fails all 13. Both say "the list may be incomplete", which isn't so. | Run: a stand-in that prints compose's "Container partial-refunds-toolbox-run-1a2b Creating", and one that prints the impersonation warning: 0 of 13 passed, exit 1, in both | open. Look for `partial` and `incomplete` only in lines that aren't compose's (` Container ...`, `time=...`). For any other warning, say "gcloud warned: read it" |
-| F5 | nice-to-have | other | **Messages that don't show what to put right.** (a) Only the last 5 lines of a list's messages are printed. For a missing login, `gcloud`'s `ERROR:` line and `gcloud auth login` come first and are cut; a warning followed by 5 lines is cut too. §9 says "put right what its message says". (b) A settings line that isn't KEY=VALUE is named without its number; for a blank line in a CRLF file nothing can be seen. (c) With CRLF, the carriage return is printed raw, and the terminal shows a normal-looking id. (d) When a list fails and still shows names, the names are dropped. | Run: (a) both cases; (b) `PROJECT_ID=p`, then a line with only a carriage return; (c) `my-proj` with a carriage return, seen with `cat -v`; (d) a list that prints `left-redis` and exits 1: "it says nothing" | open. Print the `ERROR:` and `WARNING:` lines, or all of them; give the line's number, never its text; say "Windows line endings" for a carriage return; add the names |
-| F6 | nice-to-have | docs-code-mismatch | **A checkout that can't be used isn't always exit 2.** The header and outcome 5 say exit 2 before any list. A folder with no compose file is accepted and the 13 lists are tried, and an empty CHECKOUT (`""`, an unset variable) means the current folder. With the real compose each list then fails, so it isn't a false clean. A relative CHECKOUT also follows `CDPATH`, to another folder than the one named. | Run: an empty folder: 13 calls made. `""`: 13 calls made in the current folder. With `CDPATH` set, `co` ran in the other `co` | open. Refuse an empty CHECKOUT, `unset CDPATH`, and run `docker compose config --services` once, with exit 2 when `toolbox` isn't in it |
-| F7 | nice-to-have | test-gap | **On macOS, the test that nothing of the shell's leaks can't fail.** Its `grep -vxE '...\|'` ends in an empty alternative. macOS's `grep` refuses that ("empty (sub)expression") and prints nothing, and nothing is what the test wants. | Run: with `env -i` changed to `env` in a copy of the script, the suite still says 104 passed, 0 failed, that test included. On Linux, not run | open. Drop the empty alternative and remove empty lines with a second `grep -v '^$'`. Check once that the changed copy fails |
-| F8 | nice-to-have | claim-without-proof | **Two logs show less than the PR body says.** (a) `green-1.log` is cited for "on macOS and Linux" and "each of the 13 fails by its own name". It has one summary line, no run marked as Linux, and no line for the 13. (b) `tried.log` has no message under any of its 13 `FAIL` lines. The script prints them whenever there are any, and a missing login gives one, so lines were left out and the log doesn't say so. | Read: both logs, and the last line of `check` | open. Put both whole outputs in, or say what was cut |
-| F9 | nice-to-have | other | **§9, step 4, on what a list shows.** (a) "That is still there, and costs" isn't so for every list, a network for one. (b) A name that isn't this environment's has no way out: it isn't to be deleted, and the check has to be run "until it is clean", so the closing is never written. (c) It says to run the teardown again, but not to do step 3 again first. The current context may have changed since, and the teardown deletes a namespace in whatever cluster that is. (d) "So is a run that was cut": a cut run prints NOT CLEAN or no last line, not a `FAIL`. | Read: §9 | open. "May cost"; say to write the name and its owner in the closing; "do 3 and 4 again"; "a run that was cut isn't clean" |
+| N1 | nice-to-have | fail-open | **A list that shows a name and is also incomplete says only "still there", and §9 lets it be counted as looked at.** `check` gives one reason, and names come before a missing end mark and before a warning. §9 says of a name that isn't this environment's: write its owner "and count that list as looked at". So a list with one name of another team's and a zone that didn't answer can be closed, and a cluster in that zone is missed. The same goes for a list that failed after it showed a name: §9 has a rule for a `FAIL` with a name and one for a `FAIL` with none, and this one is both. It isn't rated important because the script does say NOT CLEAN with exit 1, and the warning or error stands right under the line. | Run: `container clusters list` prints `other-team` and "WARNING: The following zones did not respond: us-central1-a. List results may be incomplete.", exit 0: `FAIL container clusters list: still there: other-team`, with the warning only among the messages. With exit 1: "the list failed (exit 1), so it says nothing but it did show: other-team" | open. Give every reason that holds ("still there: X; and the list may be incomplete"). In §9: count a list as looked at only when a name is its **only** reason |
+| N2 | nice-to-have | test-gap | **The end mark isn't tested, and on a full disk the reason shown is wrong.** When the mark can't be written, macOS's bash keeps its text and prints it again, into the list of names and onto the screen. The line then says `still there: teardown-check: end of messages`, which §9 reads as a thing in the project. "Its messages couldn't be kept (is the disk full?)" is never shown. The suite passes for that reason, not because of the mark. | Run: `ulimit -f 1`, and a list whose messages are longer than that: the line above. A copy without the mark's test (`marked`): the suite still says 120 passed, 0 failed | open. Write the mark in a subshell: `( printf '\n%s\n' "${MARK}" >>"${errf}" ) 2>/dev/null`. Run on a copy: "its messages couldn't be kept", NOT CLEAN; the same copy without the mark's test says CLEAN, so the mark is then what holds. Add that case (messages over the limit, no name) and ask for the reason by its text |
+| N3 | nice-to-have | fail-open | **A message line that begins with "container", "network" or "volume" is never read for a warning.** The rule is there for compose's own lines, but matches any line with that start, in any case, and drops all of it. No real `gcloud` message like this is known. | Run: "Container clusters: these locations did not respond, the list is incomplete", exit 0: CLEAN, exit 0. The same for a warning on the same line as compose's " Container x Created" | open. Match compose's lines whole: `^ (Container\|Network\|Volume) [^ ]+ +(Creating\|Created\|Starting\|Started\|Running)$` and so on, with case counted |
+| N4 | nice-to-have | fail-open | **A run that the shell itself cuts can exit 0.** When bash 3.2 can't open a pipe, it ends after the first line with exit 0, without the end trap. The header and outcome 3 say that a cut run is exit 1. It never prints the CLEAN line, and §9 goes by that line. | Run: `ulimit -n 6` to `ulimit -n 11`: only the "project" line, exit 0. From 12 up it runs to its end. Such a low limit isn't expected on a real machine | open. Say in the header that the last line is the result and the exit code alone isn't; or run the body in a child and turn an exit 0 without the line into 1 |
+| N5 | nice-to-have | other | **Two messages that point the wrong way.** (a) Any other `WARNING:` line still says "the list may be incomplete" (the rest of F4). One that `gcloud` prints on every command, such as a log folder it can't write to, fails all 13, and they stay so until its cause is put right. (b) An empty `REGION=` gives "has REGION and no REGION; name the region as REGION". | Run: (a) "WARNING: Could not setup log file in ...": that reason. (b) `REGION=`: exit 2 with that text | open. (a) "gcloud warned: read it below". (b) "REGION is empty" |
 
-One important finding is open, F1. By the factory's definition a cost gap isn't a safety finding. "Never worse than `main`" also asks for it to be fixed before this lands.
+No critical or important finding is open, and none is a safety finding.
 
-**Tried with no harm found:** Ctrl-C and TERM in the middle and in the last list; a `docker` that fails; a settings file that changes `PATH` (13 `FAIL`); starting the script with `zsh`, or as `bash teardown-check.sh` from its own folder (both stop before any list).
+**Never worse than `main`:** nothing found that `main`'s block refuses and the script passes as clean, on output that `gcloud` is known to give. N1 is the nearest: `main`'s text allows no other name at all, and the new text allows one with an owner. That way out was asked for in review 1 (F9), and the run still ends NOT CLEAN.
+
+**Tried with no harm found:** warnings with characters outside ASCII and with invalid UTF-8, in the C and UTF-8 locales; a fork refused in the middle (no last line, exit 128); TERM in the last list (NOT CLEAN, cut after 12, exit 1); a carriage return on `REGION` and on a blank line (exit 2).
 
 ## Read scope
 
-Only the handed set. F3 also rests on knowledge of `gcloud`'s properties, as it says. Not checked: that the pilot's teardown "can be run twice", and its default state bucket, as the pilot's scripts weren't handed over.
+Only the handed set. Not run: the other suites (`tmp.test.sh` has a new target for this script), ShellCheck, the public-artifact check, Linux, the real `docker` and `gcloud`. What compose and `gcloud` print is from the logs and from general knowledge.
 
 ## Raise the bar (not blocking)
 
 - Name the project on the last line too, so that a copied result says what it is about.
+- Ask in §9 to read the first line: the project and the region it looked in.
+- The header's line 14 is much longer than the others.
 
 ## Gate
 
 - [ ] `review.md` committed on the PR head
-- [ ] No open critical or important findings: F1 is open
-- [x] Every document in the definition of done updated and matching the code (F6 and F9 are nice-to-have)
+- [x] No open critical or important findings
+- [x] Every document in the definition of done updated and matching the code (F6 and N1 are nice-to-have)
 - [ ] Head still green after this commit. At review: this suite passed on macOS; no other check was handed over
 
 ## Changelog
 
 | Date | Change |
 |---|---|
-| 2026-12-27 | Review attempt 1 of the pull request for #280. |
+| 2026-12-27 | Review attempt 2 of the pull request for #280. |
