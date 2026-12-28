@@ -67,7 +67,10 @@ The checks, in order; the first that fails is reported:
   7. with CLAUDE_CONFIG_DIR set to a folder other than ~/.claude (an agent
      profile, #146): the session has no CLAUDE_CODE_TMPDIR, and the profile's
      settings.json can be read and has no env.CLAUDE_CODE_TMPDIR (it moves the
-     sandbox's temp folder) and no WebFetch allow rule (it opens its network).
+     sandbox's temp folder) and no WebFetch allow rule (it opens its network);
+  8. in such a session, scripts/claude-sandbox.sh status prints check.sandbox=ok
+     for the config folder in use (#285). A session on the personal folder has
+     no sandbox to check: the last line below says which folder it is.
 
 When ready it prints "preflight: ready", then "preflight: config folder <path>
 (personal)" or "(CLAUDE_CONFIG_DIR)": the Claude Code config folder in use.
@@ -150,7 +153,28 @@ func Check(ctx context.Context, o Opts) error {
 	if err := checkClaims(o, cfg); err != nil {
 		return err
 	}
-	return checkProfile(o.Env)
+	if err := checkProfile(o.Env); err != nil {
+		return err
+	}
+	return checkSandbox(ctx, o)
+}
+
+// checkSandbox is check 8: an agent session's sandbox status is ok (#285). The
+// clone's own script decides. CLAUDE_SETTINGS_FILE would point it at another
+// file than the session's, so it doesn't reach it.
+func checkSandbox(ctx context.Context, o Opts) error {
+	if _, personal := configDir(o.Env); personal {
+		return nil
+	}
+	out, err := o.Runner.Output(ctx, o.Clone, "env", "-u", "CLAUDE_SETTINGS_FILE",
+		filepath.Join(o.Clone, "scripts", "claude-sandbox.sh"), "status")
+	if err != nil {
+		return notReady("the sandbox status can't be read: %v", err)
+	}
+	if got := strings.TrimSpace(out); got != "check.sandbox=ok" {
+		return notReady("the sandbox is not ok: %s", strings.TrimPrefix(got, "check.sandbox=WARN "))
+	}
+	return nil
 }
 
 // configDir is the Claude Code config folder in use, CLAUDE_CONFIG_DIR or

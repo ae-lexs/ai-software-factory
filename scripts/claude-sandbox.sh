@@ -9,12 +9,19 @@
 #   sandbox.enabled, failIfUnavailable: true; allowUnsandboxedCommands: false
 #   sandbox.filesystem.allowWrite  the work roots and clones (FACTORY_REPOS),
 #                                  FACTORY_PROMPTS, FACTORY_REPORTS,
-#                                  FACTORY_SCRATCH_ROOT, FACTORY_DELETE_ROOTS, and
-#                                  the cache of scripts/tracker-gh.sh (#146)
-#   sandbox.filesystem.denyWrite   the per-user temp folder (both spellings on macOS)
+#                                  FACTORY_SCRATCH_ROOT, FACTORY_DELETE_ROOTS,
+#                                  the cache of scripts/tracker-gh.sh (#146), Docker
+#                                  buildx's activity and refs folders (#285), and in
+#                                  FACTORY_NOTES_REPO its .git, for commits (#285), and
+#                                  beside FACTORY_REPORTS metrics/ and
+#                                  gap-review-candidates.md, each when it is there
+#   sandbox.filesystem.denyWrite   the per-user temp folder (both spellings on macOS);
+#                                  the notes repo's .git/hooks and .git/config, which
+#                                  git obeys outside the sandbox later (#285)
 #   sandbox.excludedCommands       "docker *" (Docker can't run sandboxed; #46's
 #                                  guard covers it, #52 F19)
-#   sandbox.network.allowedDomains GitHub and the Docker registries
+#   sandbox.network.allowedDomains GitHub, the Docker registries, and api.anthropic.com
+#                                  for child sessions (claude -p, #285)
 #   sandbox.network.allowUnixSockets  the Docker socket: make and the commit hook
 #                                  run Docker from scripts, which "docker *" misses
 #   sandbox.enableWeakerNetworkIsolation  true: gh checks certificates through
@@ -71,7 +78,9 @@ STATUS_LIMIT=10   # seconds; a normal status takes under one
 # shellcheck source=scripts/lib/time-limit.sh
 . "${HERE}/lib/time-limit.sh" || exit 1
 
-DOMAINS='["github.com","*.github.com","*.githubusercontent.com","ghcr.io","registry-1.docker.io","auth.docker.io","*.docker.io","production.cloudflare.docker.com"]'
+# Telemetry and error reports go to hosts the sandbox denies: off by environment (#285).
+ENV_OFF='{"DISABLE_TELEMETRY":"1","DISABLE_ERROR_REPORTING":"1"}'
+DOMAINS='["github.com","*.github.com","*.githubusercontent.com","ghcr.io","registry-1.docker.io","auth.docker.io","*.docker.io","production.cloudflare.docker.com","api.anthropic.com"]'
 EDIT_DENY='["Edit(//var/folders/**)","Edit(//private/var/folders/**)"]'
 
 # One spelling for comparison: macOS's /private/var and /private/tmp as /var and /tmp.
@@ -112,7 +121,7 @@ broad() {
 
 # The wanted fragment, as JSON, from the local config. Fails (non-zero) with a reason.
 wanted() {
-  local cfg r roots=() deny=() ut
+  local cfg r roots=() deny=() ut beside
   cfg="$("${HERE}/factory-config.sh" env 2>/dev/null)" || { echo "no readable local factory config (scripts/factory-config.sh)"; return 1; }
   # shellcheck disable=SC2034  # FACTORY_DELETE_ROOTS: kept local so the eval below can't leak it; read via delete-roots (factory#130)
   local FACTORY_PROMPTS="" FACTORY_REPORTS="" FACTORY_SCRATCH_ROOT="" FACTORY_DELETE_ROOTS=""
@@ -136,6 +145,23 @@ wanted() {
   local drs; drs="$("${HERE}/factory-config.sh" delete-roots 2>/dev/null)" || { "${HERE}/factory-config.sh" delete-roots 2>&1 >/dev/null | sed 's/^factory-config: //'; return 1; }
   while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done <<<"${drs}"
   roots+=("${XDG_CACHE_HOME:-${HOME}/.cache}/ai-software-factory/tracker")   # scripts/tracker-gh.sh's cache (#146)
+  roots+=("${HOME}/.docker/buildx/activity" "${HOME}/.docker/buildx/refs")   # an image build that make or a script starts (#285)
+  # The notes repo (#285): commits need its .git. Its hooks and config stay denied: git
+  # obeys them outside the sandbox, the next time a person runs it there. The two notes
+  # beside the reports folder are the ones sessions write from the shell.
+  # .git/commondir, normally not there, would send git to another folder's hooks and config.
+  if [[ -n "${FACTORY_NOTES_REPO}" ]]; then
+    [[ -d "${FACTORY_NOTES_REPO}/.git" ]] || { echo "FACTORY_NOTES_REPO (${FACTORY_NOTES_REPO}) has no .git folder, so a notes commit can't be allowed: set it to the top folder of the repo's main checkout"; return 1; }
+    roots+=("${FACTORY_NOTES_REPO}/.git")
+    deny+=("${FACTORY_NOTES_REPO}/.git/hooks" "${FACTORY_NOTES_REPO}/.git/config" "${FACTORY_NOTES_REPO}/.git/commondir")
+  fi
+  if [[ -n "${FACTORY_NOTES_REPO}" && -n "${FACTORY_REPORTS}" ]]; then
+    beside="$(dirname "${FACTORY_REPORTS}")"
+    if within "${beside}" "${FACTORY_NOTES_REPO}"; then
+      [[ ! -d "${beside}/metrics" ]] || roots+=("${beside}/metrics")
+      [[ ! -f "${beside}/gap-review-candidates.md" ]] || roots+=("${beside}/gap-review-candidates.md")
+    fi
+  fi
   ut="${CLAUDE_SANDBOX_USER_TEMP:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)}"
   [[ -n "${ut}" ]] || { echo "can't tell the per-user temp folder (set CLAUDE_SANDBOX_USER_TEMP)"; return 1; }
   ut="${ut%/}"
@@ -155,9 +181,9 @@ wanted() {
   [[ "${ut}" == /private/var/* ]] && deny+=("${ut#/private}")
   jq -n --argjson w "$(jq -n '$ARGS.positional' --args "${roots[@]}")" \
         --argjson d "$(jq -n '$ARGS.positional' --args "${deny[@]}")" \
-        --argjson dom "${DOMAINS}" --argjson ed "${EDIT_DENY}" --arg h "${HOOK}" \
+        --argjson dom "${DOMAINS}" --argjson env "${ENV_OFF}" --argjson ed "${EDIT_DENY}" --arg h "${HOOK}" \
         --argjson so "$(jq -n '$ARGS.positional' --args "${HOME}/.docker/run/docker.sock" /var/run/docker.sock)" \
-    '{allow: $w, deny: $d, domains: $dom, edit: $ed, hook: $h, sockets: $so}'
+    '{allow: $w, deny: $d, domains: $dom, env: $env, edit: $ed, hook: $h, sockets: $so}'
 }
 
 # Sessions the install would reach (#70; Alexis, 2026-12-05, D1-D3). Settings
@@ -243,13 +269,16 @@ case "${1:-}" in
     why="$(jq -r --argjson w "${w}" '
       def bare: sub("\\(.*"; "");
       def missing(a; b): (a // []) as $a | [b[] | select(. as $x | $a | any(.[]; . == $x) | not)];
+      . as $s |
       if .sandbox.enabled != true then "sandbox.enabled is not true"
       elif .sandbox.filesystem.disabled == true then "sandbox.filesystem.disabled is true (no filesystem isolation)"
       elif ([(.sandbox.excludedCommands // [])[] | select(. != "docker *")] | length) > 0 then "excludedCommands holds more than docker * (" + ([(.sandbox.excludedCommands // [])[] | select(. != "docker *")] | join(", ")) + "): each runs outside the sandbox"
       elif .sandbox.failIfUnavailable != true then "sandbox.failIfUnavailable is not true"
       elif .sandbox.allowUnsandboxedCommands != false then "sandbox.allowUnsandboxedCommands is not false (the unsandboxed retry is on)"
       elif (missing(.sandbox.filesystem.allowWrite; $w.allow) | length) > 0 then "allowWrite lacks " + (missing(.sandbox.filesystem.allowWrite; $w.allow) | join(", "))
-      elif (missing(.sandbox.filesystem.denyWrite; $w.deny) | length) > 0 then "denyWrite lacks the per-user temp folder"
+      elif (missing(.sandbox.filesystem.denyWrite; $w.deny) | length) > 0 then "denyWrite lacks " + (missing(.sandbox.filesystem.denyWrite; $w.deny) | join(", "))
+      elif (missing(.sandbox.network.allowedDomains; $w.domains) | length) > 0 then "allowedDomains lacks " + (missing(.sandbox.network.allowedDomains; $w.domains) | join(", "))
+      elif ([$w.env | to_entries[] | select(.value != $s.env[.key])] | length) > 0 then "env lacks " + ([$w.env | to_entries[] | select(.value != $s.env[.key]) | "\(.key)=\(.value)"] | join(", ")) + " (each session tries a telemetry host the sandbox denies)"
       elif .sandbox.enableWeakerNetworkIsolation != true then "sandbox.enableWeakerNetworkIsolation is not true (the GitHub CLI fails to check certificates)"
       elif (missing(.sandbox.network.allowUnixSockets; $w.sockets) | length) > 0 then "allowUnixSockets lacks the Docker socket (make and the commit hook fail to run Docker)"
       elif (missing(.permissions.deny; $w.edit) | length) > 0 then "the Edit deny rules for the temp folders are missing"
@@ -277,10 +306,11 @@ case "${1:-}" in
     merged="$(jq --argjson w "${w}" '
       def obj(x): (x // {}) | type == "object"; def arr(x): (x // []) | type == "array";
       def union(a; b): (a // []) as $a | $a + [b[] | select(. as $x | $a | any(.[]; . == $x) | not)];
-      if (obj(.sandbox) and obj(.sandbox.filesystem) and obj(.sandbox.network) and obj(.hooks) and obj(.permissions)
+      if (obj(.sandbox) and obj(.sandbox.filesystem) and obj(.sandbox.network) and obj(.hooks) and obj(.permissions) and obj(.env)
         and arr(.sandbox.excludedCommands) and arr(.sandbox.filesystem.allowWrite) and arr(.sandbox.filesystem.denyWrite)
         and arr(.sandbox.network.allowedDomains) and arr(.sandbox.network.allowUnixSockets)
         and arr(.permissions.deny) and arr(.hooks.SessionStart)) then . else error("shape") end
+      | .env = ((.env // {}) + $w.env)
       | .sandbox.enabled = true
       | .sandbox.failIfUnavailable = true
       | .sandbox.allowUnsandboxedCommands = false
@@ -294,7 +324,7 @@ case "${1:-}" in
       | if ([(.hooks.SessionStart // [])[] | (.hooks // [])[] | select((.command // "") | endswith("/hooks/claude-session-tmpdir"))] | length) > 0 then .
         else .hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: $w.hook}]}]) end
     ' <<<"${cur}" 2>/dev/null)" && [[ -n "${merged}" ]] \
-      || die "${SF} isn't shaped like Claude Code settings (an object or list where one is expected, under sandbox, hooks or permissions); not touching it"
+      || die "${SF} isn't shaped like Claude Code settings (an object or list where one is expected, under sandbox, hooks, permissions or env); not touching it"
     while IFS= read -r r; do
       if broad "${r}"; then die "allowWrite in ${SF} holds ${r}: the home folder, or one that holds it, is too broad for a write scope; not touching it"; fi
     done < <(jq -r '.sandbox.filesystem.allowWrite[] | strings' <<<"${merged}")

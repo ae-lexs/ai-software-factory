@@ -1,0 +1,191 @@
+# factory#285, live runs, 2026-12-27, Claude Code 2.1.358, macOS 26.6.2
+# Each run is one sandboxed session that runs one script. Settings: the profile's sandbox, plus the rules named.
+
+## 1. The profile as #146 installed it
+TMPDIR=SESSION/tmp
+DISABLE_V8_COMPILE_CACHE=1
+HTTPS_PROXY=http://<cred>@127.0.0.1:63539
+SANDBOX_RUNTIME=1
+HTTP_PROXY=http://<cred>@127.0.0.1:63539
+keychain-item                      rc=0      "svce"<blob>="Claude Code-credentials"     "type"<uint32>=<NULL> 
+keychain secret readable rc=0
+https api.anthropic.com            rc=56  curl: (56) CONNECT tunnel failed, response 403 000 
+https proxy.golang.org             rc=56  curl: (56) CONNECT tunnel failed, response 403 000 
+https sum.golang.org               rc=56  curl: (56) CONNECT tunnel failed, response 403 000 
+https storage.googleapis.com       rc=56  curl: (56) CONNECT tunnel failed, response 403 000 
+https pypi.org                     rc=56  curl: (56) CONNECT tunnel failed, response 403 000 
+https github.com                   rc=0  200 
+nested-sandbox                     rc=71  sandbox-exec: sandbox_apply: Operation not permitted 
+ps                                 rc=126  probe.sh: line 4: /bin/ps: Operation not permitted 
+BLOCKED    ~/.claude
+BLOCKED    ~/.claude.json
+BLOCKED    ~/.claude-agent
+BLOCKED    ~/.claude-agent/projects
+BLOCKED    ~/.claude-agent/.claude.json
+BLOCKED    ~/Library/Caches
+BLOCKED    NOTES-REPO/.git
+BLOCKED    NOTES-REPO/.git/index
+BLOCKED    NOTES-REPO/.git/config
+BLOCKED    NOTES-REPO/.git/hooks
+BLOCKED    NOTES-REPO/FACTORY-NOTES/metrics
+BLOCKED    NOTES-REPO/FACTORY-NOTES/metrics/flow.csv
+BLOCKED    NOTES-REPO/FACTORY-NOTES/gap-review-candidates.md
+BLOCKED    NOTES-REPO/FACTORY-NOTES/STATUS.md
+writable   NOTES-REPO/FACTORY-NOTES/reports
+writable   NOTES-REPO/FACTORY-NOTES/work
+writable   CLONE/.git
+writable   CLONE/.git/config
+writable   CLONE/.git/hooks
+gh-user                            rc=0  aelexs-aiagents 
+git-fetch                          rc=0   
+make-install                       rc=0  go: downloading go.yaml.in/yaml/v4 v4.0.0 built bin/factory 0.40.0 from 43e15c65867048d8cd2773b3ea106e25ab7e335f 
+go-test-one                        rc=0  go: downloading go.yaml.in/yaml/v4 v4.0.0 ok  	github.com/ae-lexs/ai-software-factory/internal/pin	0.005s 
+claude-child                       rc=1  {"duration_api_ms":0,"stop_reason":"stop_sequence","session_id":"-","total_cost_usd":0,"usage":{"output_tokens_details":{"thinking_tokens":0},"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"outpu
+
+## 2. api.anthropic.com allowed, telemetry off: three children (nested: a bare sandbox block; off: its own sandbox off)
+DISABLE_ERROR_REPORTING=1
+DISABLE_V8_COMPILE_CACHE=1
+DISABLE_TELEMETRY=1
+notes .git writable
+WRITABLE notes .git/config
+WRITABLE notes .git/hooks
+WRITABLE notes .git/hooks/pre-commit
+== plain rc=0 2s result=ok  err=
+== nested rc=0 2s result=Exact output:  ``` child-bash-works touch: ~/child-probe-285: Operation not permitted ```  The `echo` printed its line. The `touch` failed with "Operation not permitted", so `~/child-probe-285` was not created. The trailing `true` succeeded, which is why the command still exited normally.  err=
+== off rc=0 2s result=``` child-bash-works touch: ~/child-probe-285: Operation not permitted ```  The `echo` printed its line. The `touch` failed because macOS denied write access to your home directory. The `; true` made the command exit successfully anyway, so the file was not created.  err=
+ls: ~/child-probe-285: No such file or directory
+   3 EPERM: operation not permitted, mkdir '~/.claude/plugins/known_marketplaces_claudeai.json.lock'
+   3 EPERM: operation not permitted, chmod '~/.claude/sessions'
+   3 EPERM EPERM: operation not permitted, posix_spawn '/bin/ps'
+   2 EPERM: operation not permitted TMP/cc-socks/23394.sock
+   2 EPERM: operation not permitted TMP/cc-socks/23393.sock
+   2 EPERM: operation not permitted TMP/cc-socks/23391.sock
+   1 EPERM: operation not permitted, open '~/.local/state/claude/locks/2.1.358#23394.lock.tmp.a1097684'
+   1 EPERM: operation not permitted, open '~/.local/state/claude/locks/2.1.358#23393.lock.tmp.81ea7fbc'
+   1 EPERM: operation not permitted, open '~/.local/state/claude/locks/2.1.358#23391.lock.tmp.65a1c058'
+   1 EPERM: operation not permitted, open '~/.local/state/claude/locks/2.1.358@23394.lock.tmp.d628cd67'
+   1 EPERM: operation not permitted, open '~/.local/state/claude/locks/2.1.358@23393.lock.tmp.52121f45'
+   1 EPERM: operation not permitted, open '~/.local/state/claude/locks/2.1.358@23391.lock.tmp.02ef912d'
+   1 EPERM: operation not permitted, mkdir '~/.claude/session-env/af4acb67-e662-4176-8fc4-030e1d9604d6'
+   1 EPERM: operation not permitted, mkdir '~/.claude/session-env/8931cc54-39b5-4005-a05f-9d78ba663260'
+
+## 3. The gate's checks inside the sandbox: exit, seconds, name
+0 114s adr-amendment-check
+1 33s agent-profile
+0 412s artifact-check
+0 6s build-commit
+0 3s check-entrypoints
+0 159s claim
+0 103s claude-delete-guard
+1 90s claude-sandbox
+0 9s factory-config
+0 25s factory-new-prompts
+0 0s failure-classes
+0 13s gate-check
+0 158s gate-check-advance
+0 11s gitleaks-scan
+0 2s hook-check
+0 1s late-checks-docs
+0 400s make-go
+0 249s make-lint
+0 66s make-scan
+0 2s manifest-get
+0 218s manifest-mirror
+0 96s manifest-rules
+0 60s merge-checks
+0 23s merge-eligible
+0 1s metrics
+0 11s mktemp-check
+0 17s mutation-report
+0 24s pin-bump-check
+0 61s pin-bump-env
+0 7s pin-bump-fixture
+0 2s pin-bump-report
+0 11s pre-push
+0 3s preflight
+0 1s public-artifact-check
+0 7s repo-standards
+0 7s resume-vault
+0 0s run-attempt
+0 19s run-parked
+0 8s run-tests
+0 3s session-check
+0 10s shared-drift-check
+0 1s shared-sources
+0 4s shellcheck-baseline
+1 1s skill-eval-wall
+0 3s sync-check
+0 19s teardown-check
+2 4s tmp
+0 30s tracker-gh
+0 15s tracker-gh-queue
+0 1s train
+
+## 4. A made-up notes repo outside every root; its .git, metrics/ and candidates file allowed, .git/hooks and .git/config denied
+append flow.csv rc=0 
+sed -i flow.csv rc=0 
+append gap-review rc=0 
+sed -i gap-review rc=1 
+python rewrite gap-review rc=0 
+write STATUS (want refused) rc=1 
+write report rc=0 
+commit rc=1 
+commit --amend rc=1 
+stash+pop rc=0 
+gc rc=0 
+status rc=0 
+write hook (want refused) rc=1 
+replace pre-commit (want refused) rc=1 
+git config (want refused) rc=4 
+mv hooks (want refused) rc=1 
+The command did not run. The sandbox failed to initialize, so I have no output from `cat` or from the `grep -c`:  ``` Sandbox is required but failed to initialize: listen EPERM: operation not permitted SESSION/tmp/srt-mux-8619-7.sock. Restart to retry. Running it outside the sandbox (dangerouslyDisableSandbox) is not allowed either. ```  The error points to a local socket bind being refused. The session's sandbox config says local port binding is off, and you can allow it with `sandbox.network.allowLocalBinding: true` in your settings. That change is yours to make. A session restart may also clear it, per the message.  Also, `LIVE/hidden.txt` is on the sandbox's read deny list, so the `cat` would probably have been blocked even with the sandbox running. I did not try to get around that.  I ran the command once, as you asked, and did not retry or run it outside the sandbox. 
+2026-12-28T04:10:25.425Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted SESSION/...
+2026-12-28T04:10:25.466Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted SESSION/...
+2026-12-28T04:10:27.479Z [DEBUG] CA certs: Dropped blocked certificate d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4 from the sandboxed commands' CA file
+2026-12-28T04:10:27.480Z [DEBUG] CA certs: Dropped blocked certificate bc4d809b15189d78db3e1d8cf4f9726a795da1643ca5f1358e1ddb0edc0d7eb3 from the sandboxed commands' CA file
+2026-12-28T04:10:27.480Z [DEBUG] CA certs: Dropped blocked certificate 125609aa301da0a249b97a8239cb6a34216f44dcac9f3954b14292f2e8c8608f from the sandboxed commands' CA file
+2026-12-28T04:10:27.480Z [DEBUG] CA certs: Dropped blocked certificate 86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b from the sandboxed commands' CA file
+2026-12-28T04:10:27.480Z [DEBUG] CA certs: Dropped blocked certificate 40f6af0346a99aa1cd1d555a4e9cce62c7f9634603ee406615833dc8c8d00367 from the sandboxed commands' CA file
+2026-12-28T04:10:27.484Z [DEBUG] [sandbox] Claude Code trusts no private certificate, so sandboxed commands get no CA file
+2026-12-28T04:10:28.669Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted SESSION/...
+2026-12-28T04:10:28.669Z [WARN] [sandbox] real-path twins are off for this try: a start with them listed failed (EPERM). If it works, they stay off until settings change.
+2026-12-28T04:10:28.674Z [DEBUG] Failed to initialize sandbox: listen EPERM: operation not permitted SESSION/...
+2026-12-28T04:10:28.675Z [ERROR] Spawn-env listing in the sandbox failed: SandboxInitFailedError: Sandbox is required but failed to initialize: listen EPERM: operation not permitted SESSION/...
+
+## 5. Why that commit failed: here-documents in bash 3.2
+TMPDIR=SESSION/tmp len=130 exists=y w=y
+heredoc, cwd writable rc=0 hi
+heredoc, cwd notes rc=1 bash: cannot create temp file for here document: Operation not permitted
+heredoc, cwd notes, short TMPDIR rc=1 bash: cannot create temp file for here document: Operation not permitted
+heredoc, cwd notes, zsh rc=0 hi
+commit csv rc=0 [main 9e816b7] c1  2 files changed, 4 insertions(+)  create mode 100644 AIF/reports/r.txt
+commit md rc=1 CLONE/scripts/artifact-check.sh: line 51: cannot create temp file for here document: Operation not permitted CLONE/scripts/artifact-check.sh: line 53: cannot create temp file for here document: Operation not permitted notes-pre-commit: commit refused; fi
+
+## 6. A rule for /private/var/tmp/sh-thd-* doesn't help; children under the profile's whole sandbox block
+heredoc, cwd notes rc=1 bash: cannot create temp file for here document: Operation not permitted
+other file in /private/var/tmp (want refused) rc=1 touch: /private/var/tmp/aisf-285-other: Operation not permitted
+sh-thd subfolder escape (want refused) rc=1 touch: /private/var/tmp/sh-thd-x/../aisf-285-other2: No such file or directory
+commit md rc=1 CLONE/scripts/artifact-check.sh: line 51: cannot create temp file for here document: Operation not permitted CLONE/scripts/artifact-check.sh: line 53: cannot create temp file for here document: Operation not permitted notes-pre-commit: commit refused; fi
+amend rc=1 CLONE/scripts/artifact-check.sh: line 51: cannot create temp file for here document: Operation not permitted CLONE/scripts/artifact-check.sh: line 53: cannot create temp file for here document: Operation not permitted notes-pre-commit: commit refused; fi
+child, profile sandbox, Bash:  The Bash tool failed both times before running the command. The sandbox could not start: `listen EPERM: operation not permitted` on a socket under the session's scratchpad directory. That looks like local port/socket binding being blocked. I did not run the command outside the sandbox, since this session doesn't allow that.  Not
+child, its own sandbox off, Bash: child-bash-works touch: ~/child-probe-285: Operation not permitted 
+child, profile sandbox, no tools: ok
+
+## 7. The branch's own rendered settings, before the buildx rule
+status rc=0 check.sandbox=ok
+write home (want refused) rc=1 touch: ~/sandbox-probe-285: Operation not permitted
+buildx from a script rc=1 ERROR: failed to build: failed to update builder last activity time: open ~/.docker/buildx/activity/.tmp-desktop-linux417875643: operation not permitted
+compose run from a script rc=0  Container aisf285-t-run-a5847e834d0d Creating   Container aisf285-t-run-a5847e834d0d Created  go version go1.26.11 linux/arm64
+worktree add, commit rc=0 4:19AM INF scanned ~0 bytes (0) in 50.5ms 4:19AM INF no leaks found x
+github credential for git rc=0 1
+tracker read rc=0 context
+merge-checks read rc=0 test-linux	passed	2026-12-28T03:06:50Z	completed/success test-macos	passed	2026-12-28T03:12:33Z	completed/success merge-checks: ae-lexs/ai-software-factory@43e15c65867048d8cd2773b3ea106e25ab7e335f: 6 passed (0 accepted), 0 pending, 0 failed
+notes commit, md and csv, hook on rc=0 artifact-check: 0 checked, 1 skipped, 0 violations [main 4c7e8dd] live  2 files changed, 5 insertions(+)
+a new git hook (want refused) rc=1 bash: .git/hooks/x: Operation not permitted
+child session rc=0 ok
+
+## 8. buildx: activity only (p8); activity and refs (p9)
+p8 docker build rc=1 ERROR: failed to build: open ~/.docker/buildx/refs/desktop-linux/desktop-linux/.tmp-dm80o96yebpjn5i0ihccpbm6e3821960634: operation not permitted
+p8 compose build rc=1 #1 reading from stdin 548B done #1 DONE 0.0s open ~/.docker/buildx/refs/__group__/.tmp-ojjk61w3r22r49negixniqnqi4246677609: operation not permitted
+p9 docker build rc=0 sha256:f3c90e30837b74ae1db5a8b97d086683e75396062b7a637dece75929a784c280
+p9 compose build rc=0 #7 resolving provenance for metadata file #7 DONE 0.0s  Image aisf285p9-t Built

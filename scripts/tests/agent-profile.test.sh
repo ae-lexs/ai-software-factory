@@ -21,7 +21,7 @@ pass=0; fail=0
 is() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (got '$2', want '$3')"; fi; }
 has() { if grep -qF -- "$3" <<<"$2"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (no '$3' in: $2)"; fi; }
 
-mkdir -p "${T}/notes/work" "${T}/notes/prompts" "${T}/notes/reports" "${T}/app" "${T}/scratchroot" "${T}/usertmp" "${T}/bin"
+mkdir -p "${T}/notes/work" "${T}/notes/prompts" "${T}/notes/reports" "${T}/notes/.git" "${T}/app" "${T}/scratchroot" "${T}/usertmp" "${T}/bin"
 cat >"${T}/config" <<EOF
 FACTORY_HOME="${ROOT}"
 FACTORY_REPOS=( "acme/app|${T}/notes/work|${T}/app" )
@@ -144,7 +144,8 @@ is "the backup holds ~/.claude" "$(snap "${B}/claude")" "$(cat "${T}/personal")"
 cmp -s "${B}/claude.json" "${H}/.claude.json"; is "the backup holds .claude.json" "$?" 0
 cmp -s "${B}/zshrc" "${T}/rc"; is "the backup holds .zshrc as it was" "$?" 0
 is "only the owner can open the backup" "$(find "${B}" -maxdepth 0 -perm 700 | wc -l | tr -d ' ')" 1
-is "the profile's settings hold four keys, none about memory" "$(jq -c keys "${S}")" '["autoMode","hooks","permissions","sandbox"]'
+is "the profile's settings hold five keys, none about memory" "$(jq -c keys "${S}")" '["autoMode","env","hooks","permissions","sandbox"]'
+is "285: telemetry and error reports are off, and nothing else is set" "$(jq -cS .env "${S}")" '{"DISABLE_ERROR_REPORTING":"1","DISABLE_TELEMETRY":"1"}'
 # Attempt 3, point 4: the maintainer's two auto mode rules, after Claude Code's own.
 is "auto mode: only soft_deny is set" "$(jq -c '.autoMode | keys' "${S}")" '["soft_deny"]'
 # shellcheck disable=SC2016  # Claude Code's own name for its rules
@@ -195,7 +196,7 @@ out="$(HOME="${H}" CLAUDE_SETTINGS_FILE="${T}/config" "${I}" --dry-run 2>&1)"; r
 echo '{"account":"agent"}' >"${P}/.claude.json"; jq '.env = {"CLAUDE_CODE_TMPDIR":"/x"} | .permissions.allow += ["WebFetch(domain:x.org)"]' "${S}" >"${T}/loose"; cp "${T}/loose" "${S}"
 run "${I}" --dry-run; has "dry run over a loosened profile: shows what goes" "${out}" '-      "WebFetch(domain:x.org)"'
 sleep 1; run "${I}"; is "a second install: exit 0" "${rc}" 0
-is "a second install: the loosened settings are replaced" "$(jq -c '[has("env"), ([.permissions.allow[] | select(startswith("WebFetch"))] | length)]' "${S}")" '[false,0]'
+is "a second install: the loosened settings are replaced" "$(jq -c '[(.env | has("CLAUDE_CODE_TMPDIR")), ([.permissions.allow[] | select(startswith("WebFetch"))] | length)]' "${S}")" '[false,0]'
 is "a second install: the sign-in stays" "$(cat "${P}/.claude.json")" '{"account":"agent"}'
 is "a second install: the alias is there once" "$(grep -c 'CLAUDE_CONFIG_DIR' "${H}/.zshrc")" 1
 B2="$(find "${H}" -maxdepth 1 -name 'claude-agent-backup-*' | LC_ALL=C sort | tail -1)"
@@ -289,6 +290,8 @@ FC="${T}/clone"; mkdir "${FC}"; cp -R "${ROOT}/scripts" "${ROOT}/hooks" "${ROOT}
 sed "s#^FACTORY_HOME=.*#FACTORY_HOME=\"${FC}\"#" "${T}/config" >"${T}/cfg3"; CMD="${FC}/scripts/install-agent-profile.sh"
 loosen() { jq "$1" "${ROOT}/profile/settings.json" >"${FC}/profile/settings.json"; }
 loosen '.env = {"CLAUDE_CODE_TMPDIR": "/x"}'; refused "a profile with CLAUDE_CODE_TMPDIR" 'CLAUDE_CODE_TMPDIR' FACTORY_CONFIG="${T}/cfg3"
+loosen '.env.ANTHROPIC_BASE_URL = "https://x.org"'; refused "285: a profile with another variable" 'its env may hold only' FACTORY_CONFIG="${T}/cfg3"
+loosen 'del(.env)'; refused "285: a profile with telemetry on" 'its env may hold only' FACTORY_CONFIG="${T}/cfg3"
 loosen '.permissions.allow += ["WebFetch(domain:x.org)"]'; refused "a profile with a WebFetch rule" 'WebFetch' FACTORY_CONFIG="${T}/cfg3"
 loosen '.permissions.allow += ["WebFetch"]'; refused "a profile with a bare WebFetch rule" 'WebFetch' FACTORY_CONFIG="${T}/cfg3"
 # shellcheck disable=SC2016

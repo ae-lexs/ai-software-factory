@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -263,6 +264,7 @@ func TestConfigDir(t *testing.T) {
 		name, settings, out, err string
 		env                      map[string]string
 		personal                 bool
+		sandbox                  string // what the status prints; "" is ok, "fail" is a status that can't run
 	}{
 		{name: "no CLAUDE_CONFIG_DIR: the personal folder", personal: true, out: "HOME/.claude (personal)"},
 		{name: "CLAUDE_CONFIG_DIR is the personal folder", personal: true, env: map[string]string{"CLAUDE_CONFIG_DIR": "HOME/.claude/"}, settings: `{"permissions":{"allow":["WebFetch"]}}`, out: "HOME/.claude (personal)"},
@@ -276,6 +278,11 @@ func TestConfigDir(t *testing.T) {
 		{name: "a profile that isn't JSON", settings: `{`, err: "isn't"},
 		{name: "a profile that is null", settings: `null`, err: "isn't"},
 		{name: "a profile with an allow list of another type", settings: `{"permissions":{"allow":"x"}}`, err: "isn't"},
+		{name: "a profile whose sandbox is off (#285)", settings: ok, sandbox: "check.sandbox=WARN sandbox.enabled is not true (x)", err: "the sandbox is not ok: sandbox.enabled is not true"},
+		{name: "a profile whose sandbox status fails (#285)", settings: ok, sandbox: "fail", err: "the sandbox status can't be read"},
+		{name: "a profile whose sandbox status prints nothing (#285)", settings: ok, sandbox: "\n", err: "the sandbox is not ok"},
+		{name: "a profile whose sandbox status says more than ok (#285)", settings: ok, sandbox: "check.sandbox=ok\ncheck.sandbox=WARN x", err: "the sandbox is not ok"},
+		{name: "the personal folder needs no sandbox (#285)", personal: true, sandbox: "check.sandbox=WARN off", out: "HOME/.claude (personal)"},
 		{name: "a relative CLAUDE_CONFIG_DIR", settings: ok, env: map[string]string{"CLAUDE_CONFIG_DIR": "x"}, err: "absolute"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -298,7 +305,17 @@ func TestConfigDir(t *testing.T) {
 			if c.settings != "" {
 				write(t, filepath.Join(dir, "settings.json"), c.settings)
 			}
+			line := sandboxStatus(s.clone)
+			s.run.out[line] = "check.sandbox=ok\n"
+			if c.sandbox == "fail" {
+				s.run.fail[line] = true
+			} else if c.sandbox != "" {
+				s.run.out[line] = c.sandbox + "\n"
+			}
 			code, stdout, stderr := s.run1(t)
+			if c.personal && slices.Contains(s.run.calls, line) {
+				t.Fatalf("the personal folder's sandbox was asked for")
+			}
 			if c.err != "" {
 				if code != NotReady || !strings.HasPrefix(stderr, "preflight: not ready: ") || !strings.Contains(stderr, c.err) {
 					t.Fatalf("exit %d stderr %q, want not ready with %q", code, stderr, c.err)
@@ -310,4 +327,48 @@ func TestConfigDir(t *testing.T) {
 			}
 		})
 	}
+}
+
+// sandboxStatus is the command line of the sandbox status check (#285).
+func sandboxStatus(clone string) string {
+	return "env -u CLAUDE_SETTINGS_FILE " + filepath.Join(clone, "scripts", "claude-sandbox.sh") + " status"
+}
+
+// The status is the clone's own script, run for real, on the config folder in use:
+// CLAUDE_SETTINGS_FILE, which points it at another file, doesn't reach it (#285).
+func TestSandboxStatusRuns(t *testing.T) {
+	s := newSetup(t)
+	if err := os.Mkdir(filepath.Join(s.clone, "scripts"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(s.clone, "scripts", "claude-sandbox.sh")
+	write(t, p, "#!/bin/sh\n[ \"$1\" = status ] && [ -z \"${CLAUDE_SETTINGS_FILE+x}\" ] && echo check.sandbox=ok || echo 'check.sandbox=WARN seam'\n")
+	if err := os.Chmod(p, 0o700); err != nil { //nolint:gosec // G302: a script the test runs
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_SETTINGS_FILE", "/elsewhere.json")
+	s.env["HOME"], s.env["CLAUDE_CONFIG_DIR"] = t.TempDir(), t.TempDir()
+	write(t, filepath.Join(s.env["CLAUDE_CONFIG_DIR"], "settings.json"), `{}`)
+	s.writeConfig(t)
+	r := &envRunner{fake: s.run}
+	if err := Check(context.Background(), Opts{Clone: s.clone, Own: s.own, Commit: s.commit, Env: s.env, Runner: r}); err != nil {
+		t.Fatalf("got %v, want ready", err)
+	}
+	if r.ran != 1 {
+		t.Fatalf("the sandbox status ran %d times, want 1", r.ran)
+	}
+}
+
+// envRunner runs env commands for real and gives the rest to the fake.
+type envRunner struct {
+	fake *fakeRunner
+	ran  int
+}
+
+func (e *envRunner) Output(ctx context.Context, dir, name string, args ...string) (string, error) {
+	if name == "env" {
+		e.ran++
+		return Exec{}.Output(ctx, dir, name, args...)
+	}
+	return e.fake.Output(ctx, dir, name, args...)
 }
