@@ -12,7 +12,7 @@ pass=0; fail=0
 is() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (got '$2', want '$3')"; fi; }
 has() { if grep -qF -- "$3" <<<"$2"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1 (no '$3' in: $2)"; fi; }
 
-mkdir -p "${T}/bin" "${T}/co" "${T}/home" "${T}/a b"
+mkdir -p "${T}/bin" "${T}/co" "${T}/home" "${T}/a b"; : >"${T}/co/docker-compose.yaml"
 # The stand-in reads its answers from files, since the script clears the environment:
 # on-<words of the list> holds `rc`, `out` and `err` for that list.
 cat >"${T}/bin/docker" <<EOF
@@ -23,7 +23,7 @@ EOF
 cat >>"${T}/bin/docker" <<'EOF'
 echo "$PWD|$*" >>"$T/calls"; env | sed 's/=.*//' | sort | tr '\n' ' ' >"$T/env"
 a="$*"; k="${a#*gcloud }"; k="${k%% list*}"; k="${k// /-}"
-echo " Container toolbox-run Creating" >&2
+echo " Container $(basename "$PWD")-toolbox-run Creating" >&2
 echo 'time="2026-12-27T10:00:00Z" level=warning msg="The \"X\" variable is not set. Defaulting to a blank string."' >&2
 [[ "$k" == compute-networks ]] && echo default
 [[ -f "$T/on-$k/err" ]] && cat "$T/on-$k/err" >&2
@@ -64,7 +64,7 @@ is "every call names the project" "$(grep -c 'CLOUDSDK_CORE_PROJECT=my-proj ' "$
 is "every call refuses a partial compute list" "$(grep -c 'CLOUDSDK_COMPUTE_ALLOW_PARTIAL_ERROR=false ' "${T}/calls")" 13
 is "the region is the settings'" "$(grep -c 'europe-west1' "${T}/calls")" 4
 is "every call runs in the checkout" "$(grep -c "^$(cd "${T}/co" && pwd)|" "${T}/calls")" 13
-is "only the settings, HOME, PATH and USER reach it" "$(tr ' ' '\n' <"${T}/env" | grep -vxE 'BILLING_ACCOUNT_ID|HOME|PATH|USER|PROJECT_ID|REGION|PWD|SHLVL|_|OLDPWD|__CF_USER_TEXT_ENCODING|' | tr '\n' ' ')" ""
+is "only the settings, HOME, PATH and USER reach it" "$(tr ' ' '\n' <"${T}/env" | awk '!/^(BILLING_ACCOUNT_ID|HOME|PATH|USER|PROJECT_ID|REGION|PWD|SHLVL|_|OLDPWD|__CF_USER_TEXT_ENCODING)?$/' | tr '\n' ' ')" ""
 has "it says which project and region" "${out}" "project my-proj, region europe-west1"
 # No REGION: the pilot's default. A relative path and one with a space.
 printf 'PROJECT_ID=my-proj' >"${T}/a b/r.env"; ( cd "${T}" && HOME="${T}/home" "${C}" "a b/r.env" co >"${T}/o" 2>&1 ); is "a relative path, no newline at the end: exit 0" "$?" 0
@@ -93,6 +93,34 @@ on compute-networks out "vpc-dev"; run "${T}/s.env" "${T}/co"; has "a second net
 mv "${T}/bin/docker" "${T}/docker.off"; printf '#!/bin/bash\nexit 127\n' >"${T}/bin/docker"; chmod +x "${T}/bin/docker"
 run "${T}/s.env" "${T}/co"; is "docker fails: 13 FAIL lines, exit 1" "$(grep -c '^FAIL ' <<<"${out}") ${rc}" "13 1"
 mv "${T}/docker.off" "${T}/bin/docker"
+
+# Review 1 F1: a disk that is full, so the shell can't write a here-string's file. A
+# file-size limit of 0 does the same; the output goes to a pipe.
+on container-clusters out prod-cluster
+o="$(HOME="${T}/home" bash -c 'trap "" XFSZ; ulimit -f 0; exec "$@"' _ "${C}" "${T}/s.env" "${T}/co" 2>&1 | cat)"
+is "no temp file can be written: nothing says CLEAN" "$(grep -c ': CLEAN' <<<"${o}")" 0
+off container-clusters
+o="$(HOME="${T}/home" bash -c 'trap "" XFSZ; ulimit -f 0; exec "$@"' _ "${C}" "${T}/s.env" "${T}/co" 2>&1 | cat)"
+is "no temp file can be written and nothing is left: still not CLEAN" "$(grep -c ': CLEAN' <<<"${o}")" 0
+# F2: a region under another name isn't quietly the default.
+printf 'PROJECT_ID=a\nregion=europe-west1\n' >"${T}/f2"; run "${T}/f2" "${T}/co"; is "region in lower case: exit 2" "${rc}" 2; has "region in lower case: says so" "${out}" "region"
+printf 'PROJECT_ID=a\n' >"${T}/f2b"; run "${T}/f2b" "${T}/co"; has "no REGION: says it is the default" "${out}" "us-central1 (the default"
+# F3: the person's own gcloud settings can't hide a warning or a name.
+is "gcloud's messages and output are on" "$(grep -c 'CLOUDSDK_CORE_VERBOSITY=warning .*CLOUDSDK_CORE_USER_OUTPUT_ENABLED=true ' "${T}/calls")" 13
+# F4: no false FAIL from a folder's name or from impersonation.
+mkdir "${T}/partial-refunds"; : >"${T}/partial-refunds/compose.yml"; run "${T}/s.env" "${T}/partial-refunds"; is "a checkout named partial-refunds: clean" "${rc}" 0
+on secrets err "WARNING: This command is using service account impersonation. All API calls will be executed as [x@y.iam.gserviceaccount.com]."; run "${T}/s.env" "${T}/co"; is "an impersonation notice: clean" "${rc}" 0; off secrets
+# F5: the messages say what to put right.
+on secrets rc 1; on secrets out half-listed; on secrets err "ERROR: (gcloud.secrets.list) the first line$(printf '\nx%.0s' 1 2 3 4 5 6 7 8)"; run "${T}/s.env" "${T}/co"
+has "a long message: its first line is shown" "${out}" "the first line"
+has "a list that fails after showing a name: the name is shown" "${out}" "half-listed"
+off secrets
+printf 'PROJECT_ID=a\n\nexport X=1\n' >"${T}/f5"; run "${T}/f5" "${T}/co"; has "a bad settings line: its number" "${out}" "line 3"
+printf 'PROJECT_ID=a\r\n' >"${T}/f5b"; run "${T}/f5b" "${T}/co"; is "Windows line ends: exit 2" "${rc}" 2; has "Windows line ends: visible" "${out}" '\r'
+# F6: a checkout it can't use.
+mkdir "${T}/nocompose"; run "${T}/s.env" "${T}/nocompose"; is "no compose file: exit 2, no list" "${rc} $(wc -l <"${T}/calls" | tr -d ' ')" "2 0"
+run "${T}/s.env" ""; is "an empty checkout: exit 2, no list" "${rc} $(wc -l <"${T}/calls" | tr -d ' ')" "2 0"
+mkdir -p "${T}/else/co"; : >"${T}/else/co/compose.yml"; ( cd "${T}" && CDPATH="${T}/else" HOME="${T}/home" "${C}" s.env co >/dev/null 2>&1 ); is "CDPATH doesn't change the checkout" "$(tail -1 "${T}/calls" | grep -c "^$(cd "${T}/co" && pwd)|")" 1
 
 # ---- cut short, it never reads as clean --------------------------------------------
 on redis-instances wait 1; : >"${T}/calls"
