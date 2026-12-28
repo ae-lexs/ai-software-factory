@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -260,6 +261,11 @@ func TestCheckWrapsErrNotReady(t *testing.T) {
 // two settings that loosen its sandbox (#146).
 func TestConfigDir(t *testing.T) {
 	const ok = `{"permissions":{"allow":["Read(//c/**)"]}}`
+	const moved, plain = "not the sandbox's own", "isn't sandboxed"
+	own := "/tmp/claude-" + strconv.Itoa(os.Getuid())
+	sandboxed := func(tmp string) map[string]string {
+		return map[string]string{"CLAUDE_CODE_TMPDIR": tmp, "SANDBOX_RUNTIME": "1"}
+	}
 	for _, c := range []struct {
 		name, settings, out, err string
 		env                      map[string]string
@@ -272,6 +278,20 @@ func TestConfigDir(t *testing.T) {
 		{name: "a profile with CLAUDE_CODE_TMPDIR", settings: `{"env":{"CLAUDE_CODE_TMPDIR":"/x"}}`, err: "env.CLAUDE_CODE_TMPDIR"},
 		{name: "a profile with an empty CLAUDE_CODE_TMPDIR", settings: `{"env":{"CLAUDE_CODE_TMPDIR":""}}`, err: "env.CLAUDE_CODE_TMPDIR"},
 		{name: "CLAUDE_CODE_TMPDIR in a profile's session", settings: ok, env: map[string]string{"CLAUDE_CODE_TMPDIR": "/x"}, err: "CLAUDE_CODE_TMPDIR"},
+		// Claude Code sets the variable itself for a sandboxed command (#287).
+		{name: "sandboxed, the sandbox's own temp folder (#287)", settings: ok, env: sandboxed(own), out: "PROFILE (CLAUDE_CONFIG_DIR)"},
+		{name: "sandboxed, its /private form (#287)", settings: ok, env: sandboxed("/private" + own), out: "PROFILE (CLAUDE_CONFIG_DIR)"},
+		{name: "sandboxed, a moved temp folder (#287)", settings: ok, env: sandboxed("/x" + own), err: moved},
+		{name: "sandboxed, another user's temp folder (#287)", settings: ok, env: sandboxed(own + "0"), err: moved},
+		{name: "sandboxed, a folder inside its own (#287)", settings: ok, env: sandboxed(own + "/x"), err: moved},
+		{name: "sandboxed, its own folder with a trailing slash (#287)", settings: ok, env: sandboxed(own + "/"), err: moved},
+		{name: "sandboxed, the folder above its own (#287)", settings: ok, env: sandboxed("/tmp"), err: moved},
+		{name: "not sandboxed, the sandbox's own temp folder (#287)", settings: ok, env: map[string]string{"CLAUDE_CODE_TMPDIR": own}, err: plain},
+		{name: "not sandboxed, its /private form (#287)", settings: ok, env: map[string]string{"CLAUDE_CODE_TMPDIR": "/private" + own}, err: plain},
+		{name: "not sandboxed, another folder (#287)", settings: ok, env: map[string]string{"CLAUDE_CODE_TMPDIR": "/x"}, err: plain},
+		{name: "SANDBOX_RUNTIME isn't 1 (#287)", settings: ok, env: map[string]string{"CLAUDE_CODE_TMPDIR": own, "SANDBOX_RUNTIME": "0"}, err: plain},
+		{name: "sandboxed, its own temp folder, and the profile sets it too (#287)", settings: `{"env":{"CLAUDE_CODE_TMPDIR":"/tmp"}}`, env: sandboxed(own), err: "env.CLAUDE_CODE_TMPDIR"},
+		{name: "sandboxed, its own temp folder, and the sandbox's status isn't ok (#287)", settings: ok, env: sandboxed(own), sandbox: "check.sandbox=WARN x", err: "the sandbox is not ok"},
 		{name: "a profile with a WebFetch rule", settings: `{"permissions":{"allow":["WebFetch(domain:x.org)"]}}`, err: "WebFetch(domain:x.org)"},
 		{name: "a profile with a bare WebFetch rule", settings: `{"permissions":{"allow":["WebFetch"]}}`, err: "WebFetch"},
 		{name: "a profile with no settings", err: "can't be read"},

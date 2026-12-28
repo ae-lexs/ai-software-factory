@@ -1,0 +1,32 @@
+go: downloading go.yaml.in/yaml/v4 v4.0.0
+go: downloading mvdan.cc/sh/v3 v3.15.0
+--- FAIL: TestConfigDir (0.10s)
+    --- FAIL: TestConfigDir/sandboxed,_the_sandbox's_own_temp_folder_(#287) (0.00s)
+        preflight_test.go:346: exit 3 stdout "" stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want "preflight: ready\npreflight: config folder /tmp/TestConfigDirsandboxed,_the_sandboxs_own_temp_folder_(#287)2812134085/003 (CLAUDE_CONFIG_DIR)\n"
+    --- FAIL: TestConfigDir/sandboxed,_its_/private_form_(#287) (0.00s)
+        preflight_test.go:346: exit 3 stdout "" stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want "preflight: ready\npreflight: config folder /tmp/TestConfigDirsandboxed,_its_private_form_(#287)2159523629/003 (CLAUDE_CONFIG_DIR)\n"
+    --- FAIL: TestConfigDir/sandboxed,_a_moved_temp_folder_(#287) (0.00s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "not the sandbox's own"
+    --- FAIL: TestConfigDir/sandboxed,_another_user's_temp_folder_(#287) (0.00s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "not the sandbox's own"
+    --- FAIL: TestConfigDir/sandboxed,_a_folder_inside_its_own_(#287) (0.00s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "not the sandbox's own"
+    --- FAIL: TestConfigDir/sandboxed,_its_own_folder_with_a_trailing_slash_(#287) (0.00s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "not the sandbox's own"
+    --- FAIL: TestConfigDir/sandboxed,_the_folder_above_its_own_(#287) (0.00s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "not the sandbox's own"
+    --- FAIL: TestConfigDir/not_sandboxed,_the_sandbox's_own_temp_folder_(#287) (0.00s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "isn't sandboxed"
+    --- FAIL: TestConfigDir/not_sandboxed,_its_/private_form_(#287) (0.01s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "isn't sandboxed"
+    --- FAIL: TestConfigDir/not_sandboxed,_another_folder_(#287) (0.00s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "isn't sandboxed"
+    --- FAIL: TestConfigDir/SANDBOX_RUNTIME_isn't_1_(#287) (0.00s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "isn't sandboxed"
+    --- FAIL: TestConfigDir/sandboxed,_its_own_temp_folder,_and_the_profile_sets_it_too_(#287) (0.00s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "env.CLAUDE_CODE_TMPDIR"
+    --- FAIL: TestConfigDir/sandboxed,_its_own_temp_folder,_and_the_sandbox's_status_isn't_ok_(#287) (0.00s)
+        preflight_test.go:341: exit 3 stderr "preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it\n", want not ready with "the sandbox is not ok"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/preflight	0.108s
+FAIL
