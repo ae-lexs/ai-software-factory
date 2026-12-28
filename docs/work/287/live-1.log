@@ -1,0 +1,40 @@
+# factory#287, live run on 7306b52, 2026-12-28, Claude Code 2.1.358, macOS. LIVE is a scratch folder.
+# Three child sessions, one command each, with the sandbox settings 7306b52 renders. Signed in with the personal
+# Keychain entry. The clone under test is a copy with this branch as its main; the profile is a rendered one.
+
+== sandboxed, the launcher set nothing
+CLAUDE_CODE_TMPDIR=[/tmp/claude-501] SANDBOX_RUNTIME=[1]
+--- main, 0.41.0
+preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it
+exit 3
+--- this change, 0.41.1
+preflight: ready
+preflight: config folder LIVE/prof (CLAUDE_CONFIG_DIR)
+exit 0
+--- this change, SANDBOX_RUNTIME taken away
+preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session, which isn't sandboxed: it moves the sandbox's temp folder, so start the session without it
+exit 3
+
+== sandboxed, the launcher set CLAUDE_CODE_TMPDIR=LIVE/moved
+CLAUDE_CODE_TMPDIR=[LIVE/moved/claude-501] SANDBOX_RUNTIME=[1]
+--- main, 0.41.0
+preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it
+exit 3
+--- this change, 0.41.1
+preflight: not ready: CLAUDE_CODE_TMPDIR is "LIVE/moved/claude-501" in this session, not the sandbox's own /tmp/claude-501: something moved the sandbox's temp folder, so start the session without it
+exit 3
+--- this change, SANDBOX_RUNTIME taken away
+preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session, which isn't sandboxed: it moves the sandbox's temp folder, so start the session without it
+exit 3
+
+== not sandboxed, the launcher set CLAUDE_CODE_TMPDIR=/tmp/claude-<uid>
+CLAUDE_CODE_TMPDIR=[/tmp/claude-501] SANDBOX_RUNTIME=[]
+--- main, 0.41.0
+preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session: it moves the sandbox's temp folder, so an agent session never has it
+exit 3
+--- this change, 0.41.1
+preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session, which isn't sandboxed: it moves the sandbox's temp folder, so start the session without it
+exit 3
+--- this change, SANDBOX_RUNTIME taken away
+preflight: not ready: CLAUDE_CODE_TMPDIR is set in this session, which isn't sandboxed: it moves the sandbox's temp folder, so start the session without it
+exit 3
