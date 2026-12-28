@@ -475,12 +475,17 @@ jn() { jq -c --arg n "${N}" "$1" "${NSF}"; }
 is "285: a child session reaches the model" "$(jn '[.sandbox.network.allowedDomains[] | select(test("anthropic"))]')" '["api.anthropic.com"]'
 is "285: no telemetry, module or package host" "$(jn '[.sandbox.network.allowedDomains[] | select(test("datadog|golang|pypi|npm|claude\\.ai"))]')" '[]'
 is "285: the write roots in the notes repo, each one" "$(jn '[.sandbox.filesystem.allowWrite[] | select(startswith($n)) | ltrimstr($n)] | sort')" '["/.git","/gap-review-candidates.md","/metrics","/prompts","/reports","/work"]'
+# shellcheck disable=SC2016  # jq's variables
 is "285: its git hooks and config stay denied" "$(jn '[.sandbox.filesystem.denyWrite[] | select(startswith($n)) | ltrimstr($n)] | sort')" '["/.git/config","/.git/hooks"]'
 is "285: status: ok" "$(stn "${NSF}")" check.sandbox=ok
+is "285: an image build from a script: buildx's two state folders, not the rest of ~/.docker" "$(jq -c --arg h "${HOME}/.docker" '[.sandbox.filesystem.allowWrite[] | select(startswith($h)) | ltrimstr($h)] | sort' "${NSF}")" '["/buildx/activity","/buildx/refs"]'
 warnn() { jq --arg n "${N}" "$2" "${NSF}" >"${T}/w285.json"; is "$1" "$(stn "${T}/w285.json" | grep -c "^check.sandbox=WARN.*$3")" 1; }
 warnn "285: status, no api.anthropic.com: WARN" '.sandbox.network.allowedDomains -= ["api.anthropic.com"]' 'allowedDomains lacks api.anthropic.com'
+# shellcheck disable=SC2016  # jq's variables
 warnn "285: status, the notes repo's hooks not denied: WARN" '.sandbox.filesystem.denyWrite -= [$n + "/.git/hooks"]' 'denyWrite lacks .*/\.git/hooks'
+# shellcheck disable=SC2016  # jq's variables
 warnn "285: status, the notes repo's config not denied: WARN" '.sandbox.filesystem.denyWrite -= [$n + "/.git/config"]' 'denyWrite lacks .*/\.git/config'
+# shellcheck disable=SC2016  # jq's variables
 r285() { FACTORY_CONFIG="$1" CLAUDE_SETTINGS_FILE="${T}/none285.json" "${I}" render 2>/dev/null | jq -c --arg n "${N}" '[.sandbox.filesystem | (.allowWrite + .denyWrite)[] | select(startswith($n)) | ltrimstr($n)] | sort'; }
 grep -v '^FACTORY_NOTES_REPO=' "${T}/config" >"${T}/cfg-nonotes"
 is "285: no FACTORY_NOTES_REPO: only the configured folders" "$(r285 "${T}/cfg-nonotes")" '["/prompts","/reports","/work"]'
