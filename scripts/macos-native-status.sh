@@ -32,7 +32,7 @@
 set -euo pipefail
 here="${BASH_SOURCE%/*}"
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${here}/lib/tmp.sh" || exit 2
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 # shellcheck source=scripts/lib/net.sh  # net: gh with a limit (#218)
 . "${here}/lib/net.sh" || exit 2
 # shellcheck source=scripts/lib/gate-log.sh  # gate_log_check, gate_list
@@ -47,6 +47,8 @@ slug="${BASH_REMATCH[1]}"; item="${BASH_REMATCH[2]}"; pr="$2"
 [[ "${pr}" =~ ^[1-9][0-9]*$ ]] || usage
 dir="$(git -C "${dir}" rev-parse --show-toplevel)" || die "'${dir}' is not a git work tree"
 work="docs/work/${item}"
+tmp_dir T
+trap 'rm -rf "${T}"' EXIT
 
 ident="$("${here}/factory-config.sh" agent-identity)" || die "the agent account can't be read from the local config"
 account="$(sed -n 's/^name=//p' <<<"${ident}")"
@@ -60,9 +62,6 @@ head="$(jq -r '.head.sha // empty' <<<"${ans}")" || die "the answer for ${slug}#
 [[ "${head}" =~ ^[0-9a-f]{40}$ ]] || die "GitHub gives no head for ${slug}#${pr}"
 [[ "${state}" == open ]] || die "${slug}#${pr} is ${state:-in no state}, not open"
 git -C "${dir}" cat-file -e "${head}^{commit}" 2>/dev/null || die "the head ${head} isn't in this clone; fetch it first"
-
-tmp_dir T
-trap 'rm -rf "${T}"' EXIT
 
 own="^${work}/(review(-[0-9]+)?\.md|[A-Za-z0-9._-]+\.log)$"
 # covers SHA: every change from SHA to the head is the item's own review or log.
