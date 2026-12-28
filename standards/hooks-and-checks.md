@@ -128,7 +128,7 @@ Nothing was added for Go: its modules, toolchain and build cache are in containe
 
 What the sandbox still refuses, as wanted: writes to the home folder, `~/.claude`, `~/Library/LaunchAgents` and a repo's `.git/config`. So `git worktree add -b` takes `--no-track`, and a sandboxed session can't start `factory run`, `factory train` or a sandboxed child.
 
-**Working copies are clones** (#290). The sandbox also keeps a clone's `.git/worktrees` read-only, so `factory run`, its `--render` and `run-attempt` make each working copy with `git clone --local` in the scratch folder (`internal/scratchclone`), in every session. That is what lets the dry render run in the sandbox. A full run still can't start there: its review folder is in `~/.cache/ai-software-factory/review`, which the sandbox doesn't open. The clone's `origin` is GitHub, and it runs the hooks in its own `.githooks` folder. `scripts/gate-check.sh` still adds a worktree in the repo it is given.
+**Working copies are clones** (#290). The sandbox also keeps a clone's `.git/worktrees` read-only, so `factory run`, its `--render` and `run-attempt` make each working copy with `git clone --local` in the scratch folder (`internal/scratchclone`), in every session. That is what lets the dry render run in the sandbox. A full run still can't start there: its review folder is in `~/.cache/ai-software-factory/review`, which the sandbox doesn't open. The clone's `origin` is GitHub, and it runs the hooks in its own `.githooks` folder. An attempt's snapshot keeps no git data and no `skill-labels/`, and the skill-eval wall hides a clone's source and `factory run`'s folders. `scripts/gate-check.sh` still adds a worktree in the repo it is given.
 
 ### Per-child sandbox overlay (#51 revision 2)
 

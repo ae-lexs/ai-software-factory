@@ -262,7 +262,7 @@ file only (never the caller's environment) and check it is a readable regular
 file; check the clone is on main, clean, level
 with origin/main after a fetch (limit 120 s, or FACTORY_NET_TIMEOUT; #218),
 and has bin/factory; make a clone (git clone
---local, never a worktree; #290) of main at OUT/snapshot with the clone's bin/factory and the attempt's two
+--local, never a worktree; #290) of main at OUT/snapshot, less .git and skill-labels, with the clone's bin/factory and the attempt's two
 wrappers, read-only; pick a session id U; run the pre-launch check and the
 prompt check; write U into the prompt; run the session check; run, in DIR, with the prompt on stdin:
   claude -p --session-id U (--resume U to continue) --output-format json --settings OVERLAY
@@ -1156,6 +1156,14 @@ func notLevel(ctx context.Context, clone string) error {
 func snapshot(ctx context.Context, clone, sha, dir string, wraps map[string]string) error {
 	if err := scratchclone.New(ctx, clone, dir, sha); err != nil {
 		return fail(NotReady, "can't make the snapshot clone at %s: %v", dir, err)
+	}
+	// Only main's files are kept. The git data would give a sandboxed reviewer
+	// every branch of the clone it is denied, and the labels are what the
+	// skill-eval wall keeps from an agent (#290 review 1 F1, F2).
+	for _, p := range []string{".git", "skill-labels"} {
+		if err := os.RemoveAll(filepath.Join(dir, p)); err != nil {
+			return fail(NotReady, "can't take %s out of the snapshot: %v", p, err)
+		}
 	}
 	b, err := os.ReadFile(filepath.Join(clone, "bin", "factory")) //nolint:gosec // G304: the clone's own binary
 	if err != nil {

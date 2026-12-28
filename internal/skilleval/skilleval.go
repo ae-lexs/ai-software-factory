@@ -80,7 +80,9 @@ difference. It prints one line a file and arm and writes result.txt. With
 
 run keeps the labels from AGENT (#242). It runs AGENT behind macOS's
 sandbox-exec, which denies it and every process it starts the skill's folder,
-its labels, and the git repo they are in: the git data and every worktree. So
+its labels, and the git repo they are in: the git data and every worktree,
+those of the repo a scratch clone was made from, and factory run's folders in
+FACTORY_SCRATCH_ROOT, whose clones may hold the labels too (#290). So
 AGENT itself can't live in that repo. Before the first file, run tries it: a
 child launched the same way must read a control file and must fail to read
 labels.txt, result.txt and the git data. If it reads one of them, or run can't
@@ -124,6 +126,7 @@ type Opts struct {
 	Limit   time.Duration
 	Jobs    int
 	Now     func() time.Time
+	Hide    []string // more folders the wall hides: where copies of the labels may be
 }
 
 // CaseResult is one input file's verdict.

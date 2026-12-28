@@ -27,6 +27,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -342,7 +343,7 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 				return config.Refused
 			}
 		}
-		return skillEval(ctx, args[1:], stdout, stderr)
+		return skillEval(ctx, args[1:], env, stdout, stderr)
 	case "run":
 		// The pin first: exit 3 is also run's refusal (ADR-001 D5).
 		if config.IsHelp(args[1:]) {
@@ -444,7 +445,7 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 
 // skillEval is factory skill-eval check|run (factory#84): exit 0 pass, 1 fail,
 // 2 usage or evals that can't be read, 3 a run that didn't start (#242).
-func skillEval(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func skillEval(ctx context.Context, args []string, env config.Env, stdout, stderr io.Writer) int {
 	usage := func() int {
 		fmt.Fprint(stderr, "skill-eval: usage: factory skill-eval check [--root DIR] | run SKILL_DIR [--without-skill] [--limit SECONDS] [--jobs N] -- AGENT...\n")
 		return config.Usage
@@ -488,7 +489,12 @@ func skillEval(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		if err := fs.Parse(args[2:]); err != nil || *limit < 1 || *jobs < 1 || fs.NArg() == 0 || len(args) < 3 || args[len(args)-fs.NArg()-1] != "--" {
 			return usage()
 		}
-		o := skilleval.Opts{Agent: fs.Args(), Without: *without, Limit: time.Duration(*limit) * time.Second, Jobs: *jobs, Now: time.Now}
+		hide, err := runFolders(env)
+		if err != nil {
+			fmt.Fprintf(stderr, "skill-eval: factory run's folders can't be found to hide them: %v\n", err)
+			return config.Refused
+		}
+		o := skilleval.Opts{Agent: fs.Args(), Hide: hide, Without: *without, Limit: time.Duration(*limit) * time.Second, Jobs: *jobs, Now: time.Now}
 		r, err := skilleval.Run(ctx, dir, o, stdout)
 		if err != nil {
 			fmt.Fprintf(stderr, "skill-eval: %v\n", err)
@@ -503,6 +509,37 @@ func skillEval(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return config.OK
 	}
 	return usage()
+}
+
+// runFolders are factory run's folders in FACTORY_SCRATCH_ROOT: a clone of the
+// factory in one holds the skill labels (#290). None without a local config.
+func runFolders(env config.Env) ([]string, error) {
+	c, err := config.Load(config.Path(env), env)
+	if err != nil {
+		var ce *config.Error
+		if errors.As(err, &ce) && ce.Code == config.Usage {
+			return nil, nil
+		}
+		return nil, err
+	}
+	root := c.Values["FACTORY_SCRATCH_ROOT"]
+	if root == "" {
+		return nil, nil
+	}
+	es, err := os.ReadDir(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range es {
+		if e.IsDir() && (strings.HasPrefix(e.Name(), "run-") || strings.HasPrefix(e.Name(), "render-")) {
+			out = append(out, filepath.Join(root, e.Name()))
+		}
+	}
+	return out, nil
 }
 
 // hook runs one Claude Code hook. Its exit codes are the hook's (0 and 2 for

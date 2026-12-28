@@ -21,9 +21,9 @@ import (
 // their tree (`make hooks` points core.hooksPath at it).
 const hooksDir = ".githooks"
 
-// marker is a file in the clone's git folder that holds the clone's own path.
-// Remove takes a clone only with it, so a clone made by hand, moved or copied
-// is never removed.
+// marker is a file in the clone's git folder that holds the clone's own path
+// and, on a second line, its source's. Remove takes a clone only with it, so a
+// clone made by hand, moved or copied is never removed.
 const marker = "factory-clone"
 
 // New clones the repo at src to dir, which must not be there yet, and checks
@@ -52,7 +52,7 @@ func New(ctx context.Context, src, dir, rev string) (err error) {
 			_ = os.RemoveAll(dir)
 		}
 	}()
-	if _, err = git(ctx, src, "clone", "--quiet", "--local", "--no-hardlinks", "--no-checkout", src, dir); err != nil {
+	if _, err = git(ctx, src, "clone", "--quiet", "--local", "--no-hardlinks", "--no-tags", "--no-checkout", src, dir); err != nil {
 		return err
 	}
 	// The clone took src for its origin, and src's local branches for origin/*.
@@ -68,7 +68,7 @@ func New(ctx context.Context, src, dir, rev string) (err error) {
 			return err
 		}
 	}
-	bs, err := git(ctx, dir, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+	bs, err := git(ctx, dir, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,28 @@ func New(ctx context.Context, src, dir, rev string) (err error) {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, ".git", marker), []byte(real+"\n"), 0o600)
+	if src, err = filepath.Abs(src); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, ".git", marker), []byte(real+"\n"+src+"\n"), 0o600)
+}
+
+// Source is the repo that the clone with the git folder gitDir was made from,
+// or "" when New didn't make it.
+func Source(gitDir string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(gitDir, marker)) //nolint:gosec // G304: the clone's own marker
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	_, rest, _ := strings.Cut(string(b), "\n")
+	src := strings.TrimSuffix(rest, "\n")
+	if !filepath.IsAbs(src) {
+		return "", fmt.Errorf("%s in %s names no source", marker, gitDir)
+	}
+	return src, nil
 }
 
 // Make is New, and Clear is Remove, for a caller that has no context: factory
@@ -125,10 +146,10 @@ func Remove(ctx context.Context, scratch, dir string) error {
 		return fmt.Errorf("%s is not in the scratch folder %s", dir, scratch)
 	}
 	b, err := os.ReadFile(filepath.Join(real, ".git", marker)) //nolint:gosec // G304: the clone's own marker
-	if err != nil || strings.TrimSuffix(string(b), "\n") != real {
+	if own, _, _ := strings.Cut(string(b), "\n"); err != nil || own != real {
 		return fmt.Errorf("the factory didn't make the clone %s", dir)
 	}
-	st, err := git(ctx, real, "status", "--porcelain")
+	st, err := git(ctx, real, "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
 		return err
 	}

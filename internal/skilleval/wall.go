@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/ae-lexs/ai-software-factory/internal/scratchclone"
 )
 
 // Wall gives the command prefix that runs a child unable to read any of the
@@ -64,7 +66,16 @@ func wallOff(ctx context.Context, dir string, o Opts) ([]string, error) {
 	case !errors.Is(err, fs.ErrNotExist):
 		return nil, refuse("the recorded result: %v", err)
 	}
-	for _, d := range []string{skill, labels} {
+	for _, h := range o.Hide {
+		p, hideErr := realPath(h)
+		if hideErr != nil {
+			return nil, refuse("a folder to hide: %v", hideErr)
+		}
+		hide = append(hide, p)
+	}
+	ds := []string{skill, labels}
+	for i := 0; i < len(ds); i++ {
+		d := ds[i]
 		repo, head, repoErr := repoFolders(ctx, d)
 		if repoErr != nil {
 			return nil, refuse("the git data of %s: %v", d, repoErr)
@@ -72,6 +83,14 @@ func wallOff(ctx context.Context, dir string, o Opts) ([]string, error) {
 		hide = append(hide, repo...)
 		if head != "" {
 			probes = append(probes, head)
+			// A scratch clone: the repo it was made from has the labels too.
+			src, srcErr := scratchclone.Source(repo[0])
+			if srcErr != nil {
+				return nil, refuse("where the clone %s came from: %v", d, srcErr)
+			}
+			if src != "" && !slices.Contains(ds, src) {
+				ds = append(ds, src)
+			}
 		}
 	}
 	slices.Sort(hide)
