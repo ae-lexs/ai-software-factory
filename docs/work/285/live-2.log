@@ -1,0 +1,20 @@
+# factory#285, live run on 754e719, 2026-12-27, Claude Code 2.1.358
+# One sandboxed session with the settings 754e719 renders, minus the allow list and autoMode, against a
+# made-up notes repo whose commit hook is 754e719's. Signed in with the personal Keychain entry.
+
+status rc=0 check.sandbox=ok
+write home (want refused) rc=1 touch: HOME/sandbox-probe-285: Operation not permitted
+buildx from a script rc=0 sha256:b7d2ca6b71f68a17053b79651a780cce9a6a04c27cbdab9f31bc1a658be4f885
+compose run from a script rc=0  Container aisf285-t-run-1a357972a9b4 Creating   Container aisf285-t-run-1a357972a9b4 Created  go version go1.26.11 linux/arm64
+worktree add, commit rc=0 4:39AM INF scanned ~0 bytes (0) in 152ms 4:39AM INF no leaks found x
+github credential for git rc=0 1
+tracker read rc=0 execute
+merge-checks read rc=0 test-linux	passed	2026-12-28T03:06:50Z	completed/success test-macos	passed	2026-12-28T03:12:33Z	completed/success merge-checks: ae-lexs/ai-software-factory@43e15c65867048d8cd2773b3ea106e25ab7e335f: 6 passed (0 accepted), 0 pending, 0 failed
+notes commit, md and csv, hook on rc=0 artifact-check: 0 checked, 1 skipped, 0 violations [main cdbe430] live  2 files changed, 2 insertions(+)
+a new git hook (want refused) rc=1 bash: .git/hooks/x: Operation not permitted
+child session rc=0 ok
+probe.sh: line 21: NOTES/.git/commondir: Operation not permitted
+write .git/commondir (want refused) rc=1
+notes-pre-commit: these staged files also have unstaged changes; stage or stash them first:
+  AIF/gap-review-candidates.md
+staged file with unstaged changes: named above, refused rc=1
