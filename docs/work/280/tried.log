@@ -1,0 +1,16 @@
+# Tried with the pilot's toolbox container and the real gcloud, an empty home (no login) and a project that doesn't exist: 15 s
+teardown-check: project factory-280-no-such-project, region us-central1
+FAIL compute networks list: the list failed (exit 1), so it says nothing
+FAIL container clusters list: the list failed (exit 1), so it says nothing
+FAIL managed-kafka clusters list --location=us-central1: the list failed (exit 1), so it says nothing
+FAIL beta managed-kafka schema-registries list --location=us-central1: the list failed (exit 1), so it says nothing
+FAIL redis instances list --region=us-central1: the list failed (exit 1), so it says nothing
+FAIL firestore databases list: the list failed (exit 1), so it says nothing
+FAIL compute instances list: the list failed (exit 1), so it says nothing
+FAIL compute disks list: the list failed (exit 1), so it says nothing
+FAIL compute forwarding-rules list: the list failed (exit 1), so it says nothing
+FAIL compute addresses list: the list failed (exit 1), so it says nothing
+FAIL compute routers list: the list failed (exit 1), so it says nothing
+FAIL artifacts repositories list --location=us-central1: the list failed (exit 1), so it says nothing
+FAIL secrets list: the list failed (exit 1), so it says nothing
+teardown-check: NOT CLEAN, 0 of 13 passed
