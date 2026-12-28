@@ -8,16 +8,16 @@
 # log speaks for the head H only when every change from C to H is one of the
 # item's own docs/work/ITEM/review.md, review-<k>.md and *.log.
 #
-# From H back along its first parents, for each such C with a log in H's tree:
-#   - a log that gate_log_check accepts (scripts/lib/gate-log.sh: the check
-#     manifest.sh advance and the pre-push hook use), whose targets hold `test`
-#     and `macos-native`: a pass;
-#   - a log of the same shape that ends in FAIL at `test` or `macos-native`: a
-#     failure;
-#   - any other log (cut short, other targets, a failure at another target)
-#     counts for nothing, and is named.
-# One failure posts `failure`, whatever else passed: the code is the same. A pass
-# and no failure posts `success`. Neither: nothing is posted.
+# Pass: a log in H's tree for such a C, a commit of the branch, that
+# gate_log_check accepts (scripts/lib/gate-log.sh: the check manifest.sh advance
+# and the pre-push hook use), whose targets hold `test` and `macos-native`.
+# Failure: a log for the same code that ends in FAIL at `test` or
+# `macos-native`, in any commit H holds: replaced by a later run on the same
+# commit, deleted, or for a commit an amend left behind.
+# One failure posts `failure`, whatever else passed: the code is the same. A
+# flaky failure is no exception. As with a CI check that failed and then passed,
+# the code changes or a person decides. A pass and no failure posts `success`.
+# Neither: nothing is posted, and a log that counts for nothing is named.
 #
 # The agent account posts it, and nothing else on GitHub vouches for it. It is a
 # report by an honest but fallible agent, tied to a SHA and backed by the
@@ -25,7 +25,8 @@
 #
 # Exit 0: success was posted. Exit 1: failure was posted. Exit 2: no status, or
 # one GitHub didn't confirm: usage, no log that counts, a pull request that isn't
-# open, a head this clone doesn't have, another account, or a call that failed.
+# open, a head this clone doesn't have, a failure on a commit it doesn't have,
+# another account, or a call that failed.
 #
 # Usage: scripts/macos-native-status.sh [--repo DIR] OWNER/REPO#ITEM PR
 set -euo pipefail
@@ -63,45 +64,53 @@ git -C "${dir}" cat-file -e "${head}^{commit}" 2>/dev/null || die "the head ${he
 tmp_dir T
 trap 'rm -rf "${T}"' EXIT
 
-# judge SHA: pass, fail, none (no log for SHA in the head's tree), or why the
-# log there counts for nothing.
-judge() {
-  local sha="$1" log="${T}/gate-$1.log" targets why last
-  git -C "${dir}" cat-file -e "${head}:${work}/gate-${sha}.log" 2>/dev/null || { echo none; return 0; }
-  git -C "${dir}" show "${head}:${work}/gate-${sha}.log" >"${log}" || { echo "it can't be read"; return 0; }
-  targets=" $(git -C "${dir}" show "${sha}:factory.yaml" 2>/dev/null | gate_list "${slug}") "
-  [[ "${targets}" == *" test "* && "${targets}" == *" macos-native "* ]] \
-    || { echo "the gate at ${sha:0:7} doesn't list both test and macos-native"; return 0; }
-  last="$(tail -n 1 "${log}")"
-  if [[ "${last}" == "gate-check: FAIL ${sha} test" || "${last}" == "gate-check: FAIL ${sha} macos-native" ]]; then
-    # The same check of its name, first line and targets, on a copy that ends in PASS.
-    { sed '$d' "${log}"; echo "gate-check: PASS ${sha}"; } >"${log}.pass" && mv "${log}.pass" "${log}" || { echo "it can't be read"; return 0; }
-    if why="$(gate_log_check "${log}" "${sha}" "${dir}" "${slug}")"; then echo fail; else echo "${why}"; fi
-  elif why="$(gate_log_check "${log}" "${sha}" "${dir}" "${slug}")"; then echo pass
-  else echo "${why}"; fi
-}
-
 own="^${work}/(review(-[0-9]+)?\.md|[A-Za-z0-9._-]+\.log)$"
-passed=""; failed=""; notes=""
-commits="$(git -C "${dir}" rev-list --first-parent "${head}")" || die "the commits of ${head} can't be listed"
-while IFS= read -r c; do
-  changed="$(git -C "${dir}" diff --name-only --no-renames "${c}" "${head}")" || die "the changes since ${c} can't be listed"
-  if [[ -n "${changed}" ]] && grep -qvE "${own}" <<<"${changed}"; then break; fi
-  v="$(judge "${c}")"
-  case "${v}" in
-    pass) passed="${passed:-${c}}" ;;
-    fail) failed="${failed:-${c}}" ;;
-    none) ;;
-    *) notes="${notes}; gate-${c:0:7}: ${v}" ;;
-  esac
-done <<<"${commits}"
+# covers SHA: every change from SHA to the head is the item's own review or log.
+covers() {
+  local changed
+  changed="$(git -C "${dir}" diff --name-only --no-renames "$1" "${head}")" || die "the changes since $1 can't be listed"
+  [[ -z "${changed}" ]] || ! grep -qvE "${own}" <<<"${changed}"
+}
+notes=""
+note() { notes="${notes}; $1"; }
 
-if [[ -n "${failed}" ]]; then to=failure; word=FAIL; sha="${failed}"
-elif [[ -n "${passed}" ]]; then to=success; word=PASS; sha="${passed}"
+# Failures: every version of every gate log of the item in the head's history.
+failed=""; failed_at=""
+versions="$(git -C "${dir}" -c core.quotePath=false log --full-history -m --diff-filter=AM --no-renames --format='commit %H' --name-only "${head}" -- "${work}/")" \
+  || die "the history of ${work}/ can't be read"
+at=""
+while IFS= read -r l; do
+  if [[ "${l}" == "commit "* ]]; then at="${l#commit }"; continue; fi
+  [[ "${l}" =~ ^${work}/gate-([0-9a-f]{40})\.log$ ]] || continue
+  c="${BASH_REMATCH[1]}"
+  git -C "${dir}" show "${at}:${l}" >"${T}/version" || die "${l} at ${at} can't be read"
+  last="$(tail -n 1 "${T}/version")"
+  [[ "${last}" == "gate-check: FAIL ${c} test" || "${last}" == "gate-check: FAIL ${c} macos-native" ]] || continue
+  git -C "${dir}" cat-file -e "${c}^{commit}" 2>/dev/null \
+    || die "${l} records a failure on ${c}, which this clone doesn't have, so whether it was this code can't be told; fetch that commit"
+  if covers "${c}"; then failed="${c}"; failed_at="${at}"; break; fi
+done <<<"${versions}"
+
+# Passes: the logs in the head's own tree.
+passed=""
+names="$(git -C "${dir}" ls-tree --name-only "${head}" "${work}/")" || die "the files of ${work}/ can't be listed"
+while IFS= read -r l; do
+  [[ "${l}" =~ ^${work}/gate-([0-9a-f]{40})\.log$ ]] || continue
+  c="${BASH_REMATCH[1]}"; log="${T}/gate-${c}.log"
+  if ! git -C "${dir}" merge-base --is-ancestor "${c}" "${head}" 2>/dev/null; then note "gate-${c:0:7}: its commit isn't in the branch"; continue; fi
+  if ! covers "${c}"; then note "gate-${c:0:7}: it ran on other code"; continue; fi
+  targets=" $(git -C "${dir}" show "${c}:factory.yaml" 2>/dev/null | gate_list "${slug}") "
+  if [[ "${targets}" != *" test "* || "${targets}" != *" macos-native "* ]]; then note "gate-${c:0:7}: the gate there doesn't list both test and macos-native"; continue; fi
+  git -C "${dir}" show "${head}:${l}" >"${log}" || die "${l} can't be read"
+  if why="$(gate_log_check "${log}" "${c}" "${dir}" "${slug}")"; then passed="${c}"; else note "gate-${c:0:7}: ${why}"; fi
+done <<<"${names}"
+
+if [[ -n "${failed}" ]]; then to=failure; word=FAIL; sha="${failed}"; at="${failed_at}"
+elif [[ -n "${passed}" ]]; then to=success; word=PASS; sha="${passed}"; at="${head}"
 else die "no gate log in ${work}/ on ${head:0:7} speaks for its code, so nothing is posted${notes}. Run scripts/gate-check.sh on the head, commit its log there, push, and run this again"; fi
 log="${work}/gate-${sha}.log"
 ans="$(net gh api -X POST "repos/${slug}/statuses/${head}" -f "state=${to}" -f "context=macos-native" \
-  -f "description=gate ${word} on ${sha:0:7}: ${log}" -f "target_url=https://github.com/${slug}/blob/${head}/${log}" 2>&1)" \
+  -f "description=gate ${word} on ${sha:0:7}: ${log}" -f "target_url=https://github.com/${slug}/blob/${at}/${log}" 2>&1)" \
   || die "GitHub refused the status: ${ans}"
 got="$(jq -r '"\(.context) \(.state)"' <<<"${ans}" 2>/dev/null)" || got="an answer that can't be read"
 [[ "${got}" == "macos-native ${to}" ]] || die "GitHub answered '${got}', not 'macos-native ${to}'"

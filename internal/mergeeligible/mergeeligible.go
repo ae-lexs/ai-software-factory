@@ -41,7 +41,8 @@ ok|REFUSED|UNREADABLE<TAB>why"):
   required-checks  every check that main requires (branch protection, and any
                    ruleset's required status checks) ran on SHA and is green,
                    and no other check there failed; one main doesn't require
-                   may still be pending (factory#289): scripts/merge-checks.sh
+                   may still be pending, unless an earlier attempt of it failed
+                   (factory#289): scripts/merge-checks.sh
                    OWNER/REPO SHA --required-only, with a --require for each.
                    With --wait it polls for the required ones, at most 10
                    minutes, before it answers. A main

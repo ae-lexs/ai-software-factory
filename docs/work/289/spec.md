@@ -29,15 +29,15 @@ From the issue, and from the orchestrator's decisions of 2026-12-28, which settl
 
 **The commit the log is for.** A log can't be in the commit it is about. The gate runs on commit C, the log is committed on top, and the review commit on top of that is the pull request's head H. The status goes on H only when everything between C and H is the item's own review files and logs. Any other change needs a new gate run.
 
-**The status.** `scripts/macos-native-status.sh OWNER/REPO#ITEM PR`, run after the push, reads the logs from H's own tree.
+**The status.** `scripts/macos-native-status.sh OWNER/REPO#ITEM PR`, run after the push, reads the logs committed in H: a pass from H's own tree, a failure from any commit H holds.
 
 | The log for C | Status |
 |---|---|
 | `PASS`, by the check `advance` and the pre-push hook use, with `test` and `macos-native` among its targets | `success` |
-| `FAIL` at `test` or `macos-native` | `failure`. It also wins over a pass on another commit with the same code |
+| `FAIL` at `test` or `macos-native`, in any version of a log the branch's history holds | `failure`. It wins over any pass on the same code, a second run on the same commit included (review 1, F2) |
 | Missing, cut short, for other code, or failed at another target | none posted, and a refusal |
 
-**The merge.** `merge-checks.sh --required-only` lets a check that isn't named with `--require` stay pending. One that failed still refuses: the decision is about waiting. `merge-eligible` passes it. `factory run --agent-merge` stops waiting for every check first, and asks `merge-eligible --wait` instead.
+**The merge.** `merge-checks.sh --required-only` lets a check that isn't named with `--require` stay pending. One that failed still refuses, also while its re-run waits (review 1, F1): the decision is about waiting. `merge-eligible` passes it. `factory run --agent-merge` stops waiting for every check first, and asks `merge-eligible --wait` instead.
 
 ## Done when
 

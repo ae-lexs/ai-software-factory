@@ -10,7 +10,8 @@
 # copy that doesn't match is downloaded again from https://go.dev/dl/, and a
 # download that doesn't match is refused. The download needs bin/factory (make
 # install), for its limit. The archive is unpacked into a temp folder, so
-# no Go is needed on the PATH, and the caller's Go settings don't reach the run.
+# no Go is needed on the PATH. No variable of the caller's that starts with GO,
+# nor its go env file, reaches the run.
 #
 # Exit 0: the tests passed; the last line is `macos-native: ok`. Exit 1: they
 # failed. Exit 2: nothing was run: usage, not macOS, no archive with the
@@ -53,7 +54,8 @@ if ! { [[ -f "${cache}/${name}" ]] && cp "${cache}/${name}" "${T}/${name}" && [[
 fi
 tar -xzf "${T}/${name}" -C "${T}" || die "${name} can't be unpacked"
 
-unset GOROOT GOFLAGS GOOS GOARCH GOEXPERIMENT CGO_ENABLED MAKEFLAGS MFLAGS GNUMAKEFLAGS MAKELEVEL
+while IFS= read -r v; do unset "${v}"; done < <(compgen -e GO)
+unset CGO_ENABLED MAKEFLAGS MFLAGS GNUMAKEFLAGS MAKELEVEL
 export PATH="${T}/go/bin:${PATH}" GOTOOLCHAIN=local GOENV=off
 got="$(go version)" || die "the unpacked go doesn't run"
 [[ "${got}" == "go version ${version} darwin/${arch}" ]] || die "the archive holds '${got}', not ${version} darwin/${arch}"
