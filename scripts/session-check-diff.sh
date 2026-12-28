@@ -35,10 +35,10 @@ for r in "${roots[@]}"; do
   # N11: a find error stops the run, so no input is dropped silently.
   list="$(find "${r}" -mindepth 2 -maxdepth 2 -type f -name 'prompt-execute-*.md' -print0 | tr '\0' '\n'; exit "${PIPESTATUS[0]}")" \
     || { echo "session-check-diff: can't list the prompts under a work root" >&2; exit 2; }
-  while IFS= read -r p; do [[ -n "${p}" ]] && prompts+=("${p}"); done <<<"${list}"
+  while IFS= read -r p; do [[ -n "${p}" ]] && prompts+=("${p}"); done < <(printf '%s\n' "${list}")
   mlist="$(find "${r}" -mindepth 2 -maxdepth 2 -type f -name 'manifest.md' -print0 | tr '\0' '\n'; exit "${PIPESTATUS[0]}")" \
     || { echo "session-check-diff: can't list the manifests under a work root" >&2; exit 2; }
-  while IFS= read -r m; do [[ -n "${m}" ]] && manifests+=("${m}"); done <<<"${mlist}"
+  while IFS= read -r m; do [[ -n "${m}" ]] && manifests+=("${m}"); done < <(printf '%s\n' "${mlist}")
 done
 [[ ${#prompts[@]} -gt 0 ]] || { echo "session-check-diff: no prompt-execute-*.md under the work roots" >&2; exit 2; }
 probe="session-check-diff-probe-0000"

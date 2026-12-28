@@ -39,6 +39,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
 	"github.com/ae-lexs/ai-software-factory/internal/procsweep"
 	"github.com/ae-lexs/ai-software-factory/internal/sandbox"
+	"github.com/ae-lexs/ai-software-factory/internal/scratchclone"
 	"github.com/ae-lexs/ai-software-factory/internal/sessioncheck"
 	"github.com/ae-lexs/ai-software-factory/internal/shconfig"
 )
@@ -67,7 +68,7 @@ Usage: run-attempt.sh --prompt FILE --overlay FILE --workdir DIR --out DIR
                    permissions, hooks, sandbox, model; permissions.allow a
                    non-empty list of rules; no permissions.ask; defaultMode
                    absent or dontAsk
-  --workdir DIR    the child's own worktree (not the clone, nor inside it)
+  --workdir DIR    the child's own working copy (not the clone, nor inside it)
   --out DIR        the attempt's folder: gets snapshot/, sessions/,
                    prelaunch.log and, if accepted, result.json; refused if it
                    already holds any
@@ -260,8 +261,8 @@ Steps: check the inputs; read PUBLIC_ARTIFACT_DENY_FILE from the local config
 file only (never the caller's environment) and check it is a readable regular
 file; check the clone is on main, clean, level
 with origin/main after a fetch (limit 120 s, or FACTORY_NET_TIMEOUT; #218),
-and has bin/factory; add a detached worktree
-of main at OUT/snapshot with the clone's bin/factory and the attempt's two
+and has bin/factory; make a clone (git clone
+--local, never a worktree; #290) of main at OUT/snapshot with the clone's bin/factory and the attempt's two
 wrappers, read-only; pick a session id U; run the pre-launch check and the
 prompt check; write U into the prompt; run the session check; run, in DIR, with the prompt on stdin:
   claude -p --session-id U (--resume U to continue) --output-format json --settings OVERLAY
@@ -757,7 +758,7 @@ func checkDirs(f flags, clone string) error {
 		if err != nil {
 			return fail(Usage, "--workdir %s: can't tell whether it is inside the factory clone: %v", f.workdir, err)
 		}
-		return fail(Usage, "--workdir %s is inside the factory clone %s; a child works in its own worktree (review 1 F1)", f.workdir, clone)
+		return fail(Usage, "--workdir %s is inside the factory clone %s; a child works in its own copy (review 1 F1)", f.workdir, clone)
 	}
 	names := []string{"result.json", "snapshot", "sessions", preLog}
 	if f.clockOn() || f.sandbox != "" {
@@ -1147,13 +1148,14 @@ func notLevel(ctx context.Context, clone string) error {
 	}
 }
 
-// snapshot adds a detached worktree of sha at dir, copies the clone's
+// snapshot makes a clone of the factory clone at dir, detached at sha
+// (scratchclone; a worktree can't be made in a sandboxed session, #290), copies the clone's
 // bin/factory into it (the wrappers run <clone>/bin/factory, and bin/ is not
 // tracked), writes the attempt's own wrappers next to it (#210), and takes the
 // write bit off every file and folder in it.
 func snapshot(ctx context.Context, clone, sha, dir string, wraps map[string]string) error {
-	if _, err := git(ctx, clone, "worktree", "add", "--detach", "--quiet", dir, sha); err != nil {
-		return fail(NotReady, "can't add the snapshot worktree at %s: %v", dir, err)
+	if err := scratchclone.New(ctx, clone, dir, sha); err != nil {
+		return fail(NotReady, "can't make the snapshot clone at %s: %v", dir, err)
 	}
 	b, err := os.ReadFile(filepath.Join(clone, "bin", "factory")) //nolint:gosec // G304: the clone's own binary
 	if err != nil {

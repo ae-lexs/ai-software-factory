@@ -61,7 +61,7 @@ Every check is one make target, and each caller in the table below calls its tar
 | `make scan` | `scripts/gitleaks-scan.sh history`: secrets in the full history, which fails if fewer commits were scanned than exist | `scripts/gate-check.sh`; CI job `gitleaks` (`.github/workflows/gitleaks.yaml`) |
 | `make test` | `scripts/run-tests.sh`: every suite in `scripts/tests/` | `scripts/gate-check.sh`; `make ci-local` (pre-push, refs other than `main`); CI jobs `test-linux`, `test-macos` |
 | `make macos-native` | `scripts/macos-native.sh`: `go test -race -count=1 ./...` on macOS, with the official Go archive of `GO_VERSION`, whose SHA-256 the `Makefile` pins (#289) | `scripts/gate-check.sh`; no CI job, since the operator's Mac runs it |
-| `make lint` | ShellCheck v0.11.0 against `.shellcheck-baseline`, then `scripts/mktemp-check.sh` | `scripts/gate-check.sh`; `make ci-local`; CI job `lint` |
+| `make lint` | ShellCheck v0.11.0 against `.shellcheck-baseline`, then `scripts/mktemp-check.sh` and `scripts/heredoc-check.sh` | `scripts/gate-check.sh`; `make ci-local`; CI job `lint` |
 | `make go` | `go build`, `go test -race` and golangci-lint v2.16.0 (`.golangci.yml`) on the Go module, each in a container pinned by digest | `make ci-local`; CI job `go` |
 | `make pin-bump` | `scripts/pin-bump-check.sh`: a change to `cmd/`, `internal/`, `go.mod` or `go.sum` between the merge base and the head needs a pin in `factory.yaml` that differs from the base branch's; both pins read by `bin/factory pin` (#167) | CI job `pin-bump`, on pull requests |
 | `make pin-bump-report` | `scripts/pin-bump-report.sh`: the same check on a push to `main`, old tip against new; reports a collision, never fails (#263) | CI job `pin-bump`, on pushes to `main` |
@@ -97,6 +97,7 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | v1.11. §5: `make lint` runs `scripts/heredoc-check.sh` (#290). |
 | 2026-12-28 | v1.10. §3, §5: `make macos-native` in the gate, its log committed on the branch, and the status `macos-native` (#289). |
 | 2026-12-26 | v1.9. §5: `make pin-bump-report`; the commit in `bin/factory`, and committing before `make install` (#263). |
 | 2026-12-22 | v1.8. §3: the gate refuses a commit that isn't the agent account's; what that means for a person's push to `main` (#222). |

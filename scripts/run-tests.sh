@@ -46,7 +46,7 @@ done
 
 got="$(printf '%s\n' ${skipped[@]+"${skipped[@]}"} | sed '/^$/d' | sort | tr '\n' ' ')"
 if [[ -n "${FACTORY_EXPECT_SKIPS+x}" ]]; then
-  read -r -a exp <<<"${FACTORY_EXPECT_SKIPS}"
+  read -r -a exp < <(printf '%s\n' "${FACTORY_EXPECT_SKIPS}")
   want="$(printf '%s\n' ${exp[@]+"${exp[@]}"} | sed '/^$/d' | sort | tr '\n' ' ')"
   if [[ "${got}" != "${want}" ]]; then
     echo "run-tests: skipped [${got% }], expected exactly [${want% }] (FACTORY_EXPECT_SKIPS)" >&2; rc=1

@@ -31,8 +31,8 @@ prompt_list() { # dir stage
     lines+="$((10#${b})) ${p}"$'\n'
   done
   [[ -n "${lines}" ]] || return 0
-  lines="$(sort -n -k1,1 <<<"${lines%$'\n'}")"
-  dup="$(cut -d' ' -f1 <<<"${lines}" | uniq -d | head -n 1)"
+  lines="$(sort -n -k1,1 < <(printf '%s\n' "${lines%$'\n'}"))"
+  dup="$(cut -d' ' -f1 < <(printf '%s\n' "${lines}") | uniq -d | head -n 1)"
   if [[ -n "${dup}" ]]; then
     echo "prompts: More than one prompt-${stage} file for number ${dup} in ${dir}; can't tell which is the newest" >&2; return 1
   fi

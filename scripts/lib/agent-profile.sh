@@ -34,12 +34,12 @@ ap_procs() {
   local comms cmds found pid stat tty start cwd f note
   comms="$(ps -axo pid=,comm= 2>/dev/null)" || comms=""
   cmds="$(ps -axo pid=,command= 2>/dev/null)" || cmds=""
-  if ! grep -qE "^ *$$ " <<<"${comms}" || ! grep -qE "^ *$$ " <<<"${cmds}"; then
+  if ! grep -qE "^ *$$ " < <(printf '%s\n' "${comms}") || ! grep -qE "^ *$$ " < <(printf '%s\n' "${cmds}"); then
     echo "the process list can't be read (ps), so a running Claude Code session can't be ruled out"; return 1
   fi
   found="$(awk '{ pid = $1; sub(/^ *[0-9]+ +/, ""); sub(/ +$/, ""); n = split($0, a, "/")
-                  if (a[n] == "claude" || a[n] == "claude.exe" || $0 ~ /\/claude\/versions\//) print pid }' <<<"${comms}")" \
-    && found+=$'\n'"$(awk '/@anthropic-ai\/claude-code\// || ($2 ~ /(^|\/)(node|bun)$/ && $3 ~ /(^|\/)claude$/) { print $1 }' <<<"${cmds}")" \
+                  if (a[n] == "claude" || a[n] == "claude.exe" || $0 ~ /\/claude\/versions\//) print pid }' < <(printf '%s\n' "${comms}"))" \
+    && found+=$'\n'"$(awk '/@anthropic-ai\/claude-code\// || ($2 ~ /(^|\/)(node|bun)$/ && $3 ~ /(^|\/)claude$/) { print $1 }' < <(printf '%s\n' "${cmds}"))" \
     || { echo "the process list can't be parsed, so a running Claude Code session can't be ruled out"; return 1; }
   while read -r pid; do
     [[ -n "${pid}" ]] || continue
@@ -52,7 +52,7 @@ ap_procs() {
     done
     [[ "${stat}" == T* ]] && note="  (suspended with Ctrl-Z: in that terminal run fg, then /exit)"
     printf '  pid %s  terminal %s  started %s%s%s\n' "${pid}" "${tty// /}" "${start%"${start##*[! ]}"}" "${cwd:+  in ${cwd}}" "${note}"
-  done <<<"$(sort -un <<<"${found}")"
+  done < <(printf '%s\n' "$(sort -un < <(printf '%s\n' "${found}"))")
   return 0
 }
 
@@ -137,16 +137,14 @@ ap_fresh_shell() { # WORK
   local w="$1" z rc n d a bad="" code why=""
   z="$(command -v zsh)" || { echo "zsh isn't installed, so a new login shell can't be tried"; return 1; }
   { mkdir "${w}/shim" "${w}/seen" && : >"${w}/found"; } || { echo "can't write in ${w}"; return 1; }
-  { printf '#!/bin/bash\nshim=%q\nd=%q/$$\n' "${w}/shim" "${w}/seen" && cat <<'SHIM'; } >"${w}/shim/claude" || { echo "can't write in ${w}"; return 1; }
-mkdir "${d}" || exit 1
-[[ -z "${CLAUDE_CONFIG_DIR+x}" ]] || printf '%s\n' "${CLAUDE_CONFIG_DIR}" >"${d}/dir"
-[[ -z "${CLAUDE_CODE_TMPDIR:-}" ]] || printf '%s\n' "${CLAUDE_CODE_TMPDIR}" >"${d}/tmpdir"
-printf '%s\n' "$@" >"${d}/args"
-IFS=: read -r -a dirs <<<"${PATH}"
+  { printf '#!/bin/bash\nshim=%q\nd=%q/$$\n' "${w}/shim" "${w}/seen" && printf '%s\n' 'mkdir "${d}" || exit 1
+[[ -z "${CLAUDE_CONFIG_DIR+x}" ]] || printf '\''%s\n'\'' "${CLAUDE_CONFIG_DIR}" >"${d}/dir"
+[[ -z "${CLAUDE_CODE_TMPDIR:-}" ]] || printf '\''%s\n'\'' "${CLAUDE_CODE_TMPDIR}" >"${d}/tmpdir"
+printf '\''%s\n'\'' "$@" >"${d}/args"
+IFS=: read -r -a dirs < <(printf '\''%s\n'\'' "${PATH}")
 for p in "${dirs[@]}"; do
   if [[ "${p}" != "${shim}" && -f "${p}/claude" && -x "${p}/claude" ]]; then : >"${d}/real"; fi
-done
-SHIM
+done'; } >"${w}/shim/claude" || { echo "can't write in ${w}"; return 1; }
   chmod +x "${w}/shim/claude" || { echo "can't write in ${w}"; return 1; }
   # shellcheck disable=SC2016  # the new shell expands it
   code='type claude-agent claude >>"$AP_FOUND" 2>&1; PATH="$AP_SHIM:$PATH"; export PATH; hash -r; eval "claude-agent --version"'

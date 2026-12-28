@@ -77,7 +77,7 @@ func (e *Exec) standard(key string) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
-// inTree keeps the paths that are files in the worktree w.
+// inTree keeps the paths that are files in the working copy w.
 func inTree(w string, paths []string) []string {
 	var out []string
 	for _, p := range paths {
@@ -85,7 +85,7 @@ func inTree(w string, paths []string) []string {
 		if p == "" || filepath.IsAbs(p) || strings.Contains(p, "..") {
 			continue
 		}
-		if fi, err := os.Stat(filepath.Join(w, p)); err == nil && fi.Mode().IsRegular() { //nolint:gosec // G703: a relative path with no .., looked up in the child's own worktree
+		if fi, err := os.Stat(filepath.Join(w, p)); err == nil && fi.Mode().IsRegular() { //nolint:gosec // G703: a relative path with no .., looked up in the child's own clone
 			out = append(out, p)
 		}
 	}
@@ -256,7 +256,7 @@ func (e *Exec) executeInputs(it Item) (prompt.Execute, error) {
 		if path != "" {
 			file = filepath.Join(w, path)
 		}
-		b, rerr := os.ReadFile(file) //nolint:gosec // G304: the child's own worktree, or the factory's skill
+		b, rerr := os.ReadFile(file) //nolint:gosec // G304: the child's own clone, or the factory's skill
 		return path, string(b), rerr
 	})
 	if err != nil {
@@ -474,8 +474,8 @@ func (e *Exec) record(it Item, br, head string) error {
 }
 
 // RenderDry renders item n's execute prompt from the manifest at path into
-// out, in a worktree of its own, and runs the prompt check on it against
-// that worktree and the execute overlay, as run-attempt would; it launches
+// out, in a clone of its own, and runs the prompt check on it against
+// that clone and the execute overlay, as run-attempt would; it launches
 // nothing and writes no stored prompt (#215 done-when 9). It returns the
 // check's problems.
 func (e *Exec) RenderDry(n int, manifest, out string) ([]prompt.Problem, error) {

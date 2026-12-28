@@ -20,6 +20,8 @@ one() { # NAME WANT LINE [FILE] [FIRST LINE]
   if [[ "$2" == 1 ]]; then grep -q "^${f}:2: " "${T}/out"; is "$1: names the line" "$?" 0; fi
   rm -f "${R}/${f}"
 }
+# shellcheck disable=SC2016  # the fixtures are shell text, not expanded here
+{
 one "a here-string"                       1 'grep -q x <<<"${a}"'
 one "a here-document"                     1 'cat <<EOF'
 one "a quoted delimiter"                  1 "cat <<'EOF'"
@@ -33,6 +35,7 @@ one "a process substitution"              0 'grep -q x < <(printf "%s\n" "${a}")
 one "the token in quotes"                 0 '[[ "${t}" == "<<" ]]'
 one "a test suite"                        0 'cat <<EOF' scripts/tests/a.test.sh
 one "a file that isn't shell"             0 'cat <<EOF' notes.md 'text'
+}
 "${ROOT}/scripts/heredoc-check.sh" --root "${T}" >/dev/null 2>&1; is "not a git work tree" "$?" 2
 "${ROOT}/scripts/heredoc-check.sh" --root "${ROOT}" >"${T}/out" 2>&1; is "this repo is clean" "$?" 0
 

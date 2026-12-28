@@ -25,7 +25,7 @@ clone="$(cd "$(dirname "${s}")/.." && pwd -P)" || { echo "preflight: not ready: 
 # line; whatever else the binary (or env) printed is dropped, so a caller that
 # keeps the first line, as resume.sh does, gets the reason.
 { err="$(env FACTORY_CLONE="${clone}" "${clone}/bin/factory" preflight "$@" 2>&1 1>&3 3>&-)"; rc=$?; } 3>&1
-line="$(grep -m1 '^preflight: ' <<<"${err}")"
+line="$(grep -m1 '^preflight: ' < <(printf '%s\n' "${err}"))"
 case "${rc}" in
   0) exit 0 ;;
   3) if [[ "${line}" == "preflight: not ready: "* ]]; then printf '%s\n' "${line}" >&2; exit 3; fi ;;

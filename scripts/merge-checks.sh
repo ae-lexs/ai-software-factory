@@ -123,19 +123,19 @@ branch_commits() {
     | if ($c | length) == $n then $c[] else error("\($c | length) commits listed, \($n) counted") end
     | if (.sha | type) == "string" and (.commit.author | type) == "object" and (.commit.committer | type) == "object" then . else error("a commit with no sha, author or committer") end
     | [ .sha, (.commit.author.email // "" | clean), (.commit.committer.email // "" | clean), (.commit.message // "" | split("\n")[0] // "" | clean) ]
-    | join("\u001f")' <<<"${j}"
+    | join("\u001f")' < <(printf '%s\n' "${j}")
 }
 agent="$(agent_email "${BASH_SOURCE%/*}/factory-config.sh")" || { echo "merge-checks: ${agent}" >&2; exit 2; }
 commits="$(branch_commits)" || { echo "merge-checks: the commits of ${repo}@${sha} since main can't be read; who made them can't be checked" >&2; exit 2; }
-n_commits="$(grep -c . <<<"${commits}" || true)"
-bad_commits="$(agent_commits_bad "${agent}" <<<"${commits}" | paste -sd ';' - | sed 's/;/; /g')"
+n_commits="$(grep -c . < <(printf '%s\n' "${commits}") || true)"
+bad_commits="$(agent_commits_bad "${agent}" < <(printf '%s\n' "${commits}") | paste -sd ';' - | sed 's/;/; /g')"
 
 # Each cited reference must be an existing issue, checked once, before polling.
 for i in ${acc_refs[@]+"${!acc_refs[@]}"}; do
   r="${acc_refs[$i]}"; issue_repo="${r%#*}"; n="${r##*#}"
   if ! j="$(net gh api "repos/${issue_repo}/issues/${n}" 2>&1)"; then
     echo "merge-checks: ${r} cannot be read (${j}); a flake must cite an existing issue" >&2; exit 2; fi
-  if [[ "$(jq -r 'has("pull_request")' <<<"${j}")" == true ]]; then
+  if [[ "$(jq -r 'has("pull_request")' < <(printf '%s\n' "${j}"))" == true ]]; then
     echo "merge-checks: ${r} is a pull request; a flake must cite the issue that tracks it" >&2; exit 2; fi
   acc_urls+=("https://github.com/${issue_repo}/issues/${n}")
 done
@@ -205,9 +205,9 @@ capacity() {
         if ! j="$(net gh api "repos/${repo}/actions/jobs/${id}" 2>&1)"; then
           echo "merge-checks: reading job ${id} of ${name} failed (${j})" >&2; return 2; fi
         jq -e --argjson id "${id}" 'type == "object" and .id == $id and .conclusion == "cancelled" and has("runner_name")
-            and (.runner_name == null or (.runner_name | type) == "string") and (.steps | type) == "array"' <<<"${j}" >/dev/null 2>&1 \
+            and (.runner_name == null or (.runner_name | type) == "string") and (.steps | type) == "array"' < <(printf '%s\n' "${j}") >/dev/null 2>&1 \
           || { echo "merge-checks: job ${id} of ${name} is not a cancelled job with runner_name and steps; can't tell capacity" >&2; return 2; }
-        [[ "$(jq -r '(.runner_name // "") == "" and (.steps | length) == 0' <<<"${j}")" == true ]] || cap="-"
+        [[ "$(jq -r '(.runner_name // "") == "" and (.steps | length) == 0' < <(printf '%s\n' "${j}"))" == true ]] || cap="-"
       done
       if [[ "${verdict}" == pending ]]; then
         if [[ "${cap}" == capacity ]]; then cap="-"; else cap=failed; fi
@@ -222,22 +222,22 @@ capacity() {
 evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
   local lines rc=0 base name verdict latest done cap caps="" i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 n_runs=0 out="" lates="" others="" l
   lines="$(read_checks)" || { echo "merge-checks: reading ${repo}@${sha} failed" >&2; return 2; }
-  lines="$(capacity <<<"${lines}")" || return 2
+  lines="$(capacity < <(printf '%s\n' "${lines}"))" || return 2
   # A cited name that has no check yet is pending on every read under --wait
   # (it may be created later) and an error on a single read. Whether a cited
   # check is acceptable is judged on the final read only: it must have a
   # failure followed by a pass in at least one suite, or still be pending.
   missing=""
   for i in ${acc_names[@]+"${!acc_names[@]}"}; do
-    verdicts="$(awk -F'\t' -v n="${acc_names[$i]}" '$1==n {print $3}' <<<"${lines}")"
+    verdicts="$(awk -F'\t' -v n="${acc_names[$i]}" '$1==n {print $3}' < <(printf '%s\n' "${lines}"))"
     if [[ -z "${verdicts}" ]]; then
       [[ ${wait} -eq 1 ]] || { echo "merge-checks: --accept-flaky ${acc_names[$i]}: no such check on ${sha}" >&2; return 2; }
       missing="${missing}${acc_names[$i]}"$'\n'; continue
     fi
     [[ ${final} -eq 1 ]] || continue
-    grep -qx FAILED-THEN-PASSED <<<"${verdicts}" && continue
-    grep -qx pending <<<"${verdicts}" && continue
-    echo "merge-checks: --accept-flaky ${acc_names[$i]}: it is $(sort -u <<<"${verdicts}" | paste -sd, -), not a failure followed by a pass; nothing to accept" >&2; return 2
+    grep -qx FAILED-THEN-PASSED < <(printf '%s\n' "${verdicts}") && continue
+    grep -qx pending < <(printf '%s\n' "${verdicts}") && continue
+    echo "merge-checks: --accept-flaky ${acc_names[$i]}: it is $(sort -u < <(printf '%s\n' "${verdicts}") | paste -sd, -), not a failure followed by a pass; nothing to accept" >&2; return 2
   done
   while IFS=$'\t' read -r base name verdict latest done cap; do
     [[ -n "${name}" ]] || continue
@@ -266,15 +266,15 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
       *) n_fail=$((n_fail+1)) ;;
     esac
     printf '%s\t%s\t%s\t%s\n' "${name}" "${verdict}" "${done}" "${latest}"
-  done <<<"${lines}"
+  done < <(printf '%s\n' "${lines}")
   while IFS= read -r name; do
     [[ -n "${name}" ]] || continue
     n_pend=$((n_pend+1)); out="${out:+${out}, }${name}"
     printf '%s\t%s\t%s\t%s\n' "${name}" pending - "cited by --accept-flaky; no check yet"
-  done <<<"${missing}"
+  done < <(printf '%s\n' "${missing}")
   for name in ${req_names[@]+"${req_names[@]}"}; do
     # Not a pipe: grep -q would end it early, and pipefail read that as missing.
-    grep -Fxq -- "${name}" <<<"$(cut -f1 <<<"${lines}")" && continue
+    grep -Fxq -- "${name}" < <(printf '%s\n' "$(cut -f1 < <(printf '%s\n' "${lines}"))") && continue
     n_pend=$((n_pend+1)); out="${out:+${out}, }${name}"
     printf '%s\t%s\t%s\t%s\n' "${name}" pending - "required; it never ran here"
   done
@@ -294,7 +294,7 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
   return ${rc}
 }
 
-read -r first step max cap <<<"${MERGE_CHECKS_POLL:-30 30 120 600}"
+read -r first step max cap < <(printf '%s\n' "${MERGE_CHECKS_POLL:-30 30 120 600}")
 final=1; [[ ${wait} -eq 1 ]] && final=0
 elapsed=0; delay="${first}"
 while :; do

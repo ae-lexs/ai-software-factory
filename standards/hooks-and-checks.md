@@ -128,6 +128,8 @@ Nothing was added for Go: its modules, toolchain and build cache are in containe
 
 What the sandbox still refuses, as wanted: writes to the home folder, `~/.claude`, `~/Library/LaunchAgents` and a repo's `.git/config`. So `git worktree add -b` takes `--no-track`, and a sandboxed session can't start `factory run`, `factory train` or a sandboxed child.
 
+**Working copies are clones** (#290). The sandbox also keeps a clone's `.git/worktrees` read-only, so `factory run`, its `--render` and `run-attempt` make each working copy with `git clone --local` in the scratch folder (`internal/scratchclone`), in every session. That is what lets the dry render run in the sandbox. A full run still can't start there: its review folder is in `~/.cache/ai-software-factory/review`, which the sandbox doesn't open. The clone's `origin` is GitHub, and it runs the hooks in its own `.githooks` folder. `scripts/gate-check.sh` still adds a worktree in the repo it is given.
+
 ### Per-child sandbox overlay (#51 revision 2)
 
 **Where it holds.** Besides the agent profile above, in a child that `factory run-attempt --sandbox reviewer` launches (#51 D-A a, #140 D1 a). Children load the personal settings, not the profile's: `run-attempt` doesn't pass `CLAUDE_CONFIG_DIR` on. The block goes into a copy of that child's overlay, `OUT/overlay.json`, passed with `--settings`. User settings are never read or written, so no running session can pick it up (#69 cause 2).
@@ -204,6 +206,7 @@ A cleanup trap removes only a path that `scripts/lib/tmp.sh` created and checked
   - any line naming the helper that isn't one plain call alone on that line.
 
   It doesn't parse shell, so a construct it misses is caught by the test, not by it. Known limits (#68 I2, Alexis, 2026-11-29): it doesn't follow a multi-line `$( … )` or `( … )`, or a call after a line ending in `|`, `&&` or `||`. A call alone on its line in either place passes the check. `tmp.test.sh` is the guarantee.
+- **No here-document or here-string in a script** (#290). Each one is a temp file that the shell makes itself. bash 3.2, the macOS version, ignores `TMPDIR` for it: it uses the system temp folder, or the current folder when that is refused, so in a sandboxed session a script failed from any folder it couldn't write. Use a quoted string, or `< <(printf '%s\n' "$x")`, which is a pipe. `scripts/heredoc-check.sh` fails `make lint` on one, outside `scripts/tests/`. For zsh, which a session's own commands run in, the SessionStart hook sets `TMPPREFIX` next to `TMPDIR`.
 
 ## Known failure classes
 
@@ -232,6 +235,7 @@ Every execute run reads this section **before it writes code** (`stages/execute.
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | v0.24. Working copies are scratch clones; no here-document in a script; the session hook sets `TMPPREFIX` (#290). |
 | 2026-12-28 | v0.23. `macos-native`: the gate's native Mac run, the commit status that reports it, and what that doesn't prove (#289). |
 | 2026-12-28 | v0.22. `CLAUDE_CODE_TMPDIR` in an agent session: which value `preflight` accepts, and why (#287). |
 | 2026-12-27 | v0.21. What a real work item needs inside the sandbox, rule by rule; preflight needs the sandbox's status to be ok (#285). |

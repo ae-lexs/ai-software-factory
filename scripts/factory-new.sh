@@ -66,7 +66,7 @@ done
 [[ "${type}" != manifest || -n "${title}" ]] || { echo "factory-new: a manifest needs title=..." >&2; exit 2; }
 
 loc="$("${HERE}/factory-config.sh" locate "${ref}")" || exit 2
-work_dir="$(sed -n 's/^work_dir=//p' <<<"${loc}")"; eval "work_dir=${work_dir}"   # %q-quoted by factory-config.sh
+work_dir="$(sed -n 's/^work_dir=//p' < <(printf '%s\n' "${loc}"))"; eval "work_dir=${work_dir}"   # %q-quoted by factory-config.sh
 
 prompt_id=""; sentered="<stage entered>"
 if [[ "${type}" == compiled-prompt ]]; then
@@ -78,7 +78,7 @@ if [[ "${type}" == compiled-prompt ]]; then
   hi=0; prevp=""
   if [[ -d "${work_dir}" ]]; then
     plist="$(prompt_list "${work_dir}" "${pstage}")" || { echo "factory-new: refused: the prompts in ${work_dir} can't be read as prompt-${pstage}-<n>.md (above); nothing written" >&2; exit 1; }
-    if [[ -n "${plist}" ]]; then last="$(tail -n 1 <<<"${plist}")"; hi="${last%% *}"; prevp="${last#* }"; fi
+    if [[ -n "${plist}" ]]; then last="$(tail -n 1 < <(printf '%s\n' "${plist}"))"; hi="${last%% *}"; prevp="${last#* }"; fi
   fi
   i=$((hi+1))
   # Stage entered (review attempt 2 N2): the `entered` of the manifest's
@@ -88,7 +88,7 @@ if [[ "${type}" == compiled-prompt ]]; then
   # pass session-check.sh --attempt. #102 Q3: `entered` is reset at each entry,
   # so an earlier entry's is never carried over. This stays shell, an exception
   # to ADR-001 D7 recorded on factory#102 (spec D1 b, 2026-12-10).
-  man="$(sed -n 's/^manifest=//p' <<<"${loc}")"; eval "man=${man}"
+  man="$(sed -n 's/^manifest=//p' < <(printf '%s\n' "${loc}"))"; eval "man=${man}"
   if [[ ! -e "${man}" && ! -L "${man}" ]]; then
     echo "factory-new: REFUSED. cannot read the manifest ${man}: there is none (create it with factory-new manifest); nothing written" >&2; exit 2
   fi
@@ -169,7 +169,7 @@ if [[ ${rc} -ne 0 ]]; then
   rtmp="$(cd "$(dirname "${tmp}")" && pwd -P)/$(basename "${tmp}")"
   A="${rtmp}" B="${tmp}" TGT="${target}" awk '
     function rep(s, a, b,   i, r) { r=""; while ((i=index(s, a)) > 0) { r=r substr(s, 1, i-1) b; s=substr(s, i+length(a)) } return r s }
-    { print rep(rep($0, ENVIRON["A"], ENVIRON["TGT"]), ENVIRON["B"], ENVIRON["TGT"]) }' <<<"${check}" >&2
+    { print rep(rep($0, ENVIRON["A"], ENVIRON["TGT"]), ENVIRON["B"], ENVIRON["TGT"]) }' < <(printf '%s\n' "${check}") >&2
   if [[ ${rc} -eq 1 ]]; then
     echo "factory-new: the rendered ${type} is invalid; nothing written" >&2
     exit 1
