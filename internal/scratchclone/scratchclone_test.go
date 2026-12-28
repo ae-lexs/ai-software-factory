@@ -241,6 +241,23 @@ func TestRemove(t *testing.T) {
 			put(t, filepath.Join(dir, "new.txt"), "x", 0o600)
 			return dir
 		}, "uncommitted"},
+		{"an untracked file, with git set to hide them", func(t *testing.T, r repos) string {
+			t.Helper()
+			dir := newClone(t, r)
+			g(t, dir, "config", "status.showUntrackedFiles", "no")
+			put(t, filepath.Join(dir, "new.txt"), "x", 0o600)
+			return dir
+		}, "uncommitted"},
+		{"a source tag that no origin branch has", func(t *testing.T, r repos) string {
+			t.Helper()
+			g(t, r.src, "tag", "local-tag")
+			return newClone(t, r)
+		}, ""},
+		{"a source tag named like its branch", func(t *testing.T, r repos) string {
+			t.Helper()
+			g(t, r.src, "tag", "main")
+			return newClone(t, r)
+		}, ""},
 		{"a clone the factory didn't make", func(t *testing.T, r repos) string {
 			t.Helper()
 			dir := filepath.Join(r.scratch, "by-hand")

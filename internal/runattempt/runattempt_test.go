@@ -99,6 +99,7 @@ func newFx(t *testing.T) *fx {
 	write(t, filepath.Join(f.clone, "factory.yaml"), "tooling:\n  factory:\n    version: 9.9.9\n", 0o600)
 	write(t, filepath.Join(f.clone, ".gitignore"), "bin/\n", 0o600)
 	write(t, filepath.Join(f.clone, "scripts", "x.sh"), "#!/bin/sh\n", 0o700)
+	write(t, filepath.Join(f.clone, "skill-labels", "s", "labels.txt"), "x\n", 0o600)
 	tgit(t, f.clone, "add", "-A")
 	tgit(t, f.clone, "commit", "-q", "-m", "init")
 	tgit(t, f.clone, "remote", "add", "origin", f.origin)
@@ -308,8 +309,8 @@ func TestFactoryHomeIsTheSnapshotSHA(t *testing.T) {
 		t.Fatalf("exit %d; %s", code, errs)
 	}
 	home := childEnvOf(t, f)["FACTORY_HOME"]
-	if got := tgit(t, home, "rev-parse", "HEAD"); got != f.sha {
-		t.Errorf("FACTORY_HOME is at %s, want main's %s", got, f.sha)
+	if got := readFile(t, filepath.Join(home, "scripts", "x.sh")); got != tgit(t, f.clone, "show", f.sha+":scripts/x.sh")+"\n" {
+		t.Errorf("FACTORY_HOME's file is not main's: %q", got)
 	}
 	if item := tgit(t, f.workdir, "rev-parse", "HEAD"); item == f.sha {
 		t.Fatal("fixture: the item branch should differ from main")
@@ -320,10 +321,12 @@ func TestFactoryHomeIsTheSnapshotSHA(t *testing.T) {
 	if b := readFile(t, filepath.Join(home, "bin", "factory")); !strings.Contains(b, "9.9.9") {
 		t.Errorf("snapshot bin/factory is not the clone's: %q", b)
 	}
-	// The snapshot is a clone of its own (#290): the factory clone lists no
-	// worktree for it.
-	if fi, serr := os.Stat(filepath.Join(f.out, "snapshot", ".git")); serr != nil || !fi.IsDir() {
-		t.Errorf("the snapshot is not a clone of its own: %v", serr)
+	// The snapshot is no worktree (#290). It has no git data, which would give a
+	// reviewer every branch, and no skill labels, which the skill-eval wall hides.
+	for _, p := range []string{".git", "skill-labels"} {
+		if _, serr := os.Lstat(filepath.Join(home, p)); !os.IsNotExist(serr) {
+			t.Errorf("the snapshot holds %s: %v", p, serr)
+		}
 	}
 	if l := tgit(t, f.clone, "worktree", "list"); strings.Contains(l, "snapshot") {
 		t.Errorf("the factory clone has a worktree for the snapshot:\n%s", l)
