@@ -3,33 +3,36 @@ type: review
 schema_version: 1
 work_item: ae-lexs/ai-software-factory#289
 created: 2026-12-28
-attempt: 1
-verdict: fail
+attempt: 2
+verdict: pass
 safety: []
 findings:
-  - {id: F1, severity: important, kind: fail-open, status: open}
-  - {id: F2, severity: important, kind: fail-open, status: open}
-  - {id: F3, severity: nice-to-have, kind: claim-without-proof, status: open}
-  - {id: F4, severity: nice-to-have, kind: docs-code-mismatch, status: open}
-  - {id: F5, severity: nice-to-have, kind: other, status: open}
+  - {id: F1, severity: important, kind: fail-open, status: fixed}
+  - {id: F2, severity: important, kind: fail-open, status: fixed}
+  - {id: F3, severity: nice-to-have, kind: claim-without-proof, status: fixed}
+  - {id: F4, severity: nice-to-have, kind: docs-code-mismatch, status: fixed}
+  - {id: F5, severity: nice-to-have, kind: other, status: fixed}
+  - {id: N1, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: N2, severity: nice-to-have, kind: other, status: open}
+  - {id: N3, severity: nice-to-have, kind: docs-code-mismatch, status: open}
 ---
 
 # Work item 289: review against the ticket
 
-**Spec source:** issue #289 and `docs/work/289/spec.md`. **Diff:** `main...c5b9e21c3a99f2214bf18152aeb3eb813f0f3ca4`; the pull request isn't open yet.
-**Reviewer:** Claude, fresh context, 2026-12-28, given the spec, the issue, the PR body, the diff, the commit list and the head's tree. **Attempt:** 1
+**Spec source:** issue #289 and `docs/work/289/spec.md`. **Diff:** `main...329094982f78998cfd8feb6e3da34851a769c571`; the pull request isn't open yet.
+**Reviewer:** Claude, fresh context, 2026-12-28, given the spec, the issue, the PR body, review 1, the diff, the changes since review 1, the commit list and the head's tree. The review was done on `a4f88df` and then extended to `3290949`, one commit later, in the same context (see **The last commit**). **Attempt:** 2
 
-**Verdict: fail**, on F1 and F2. F1 is also worse than `main`. Neither is a safety finding by the definition in `stages/review.md`: branch protection, the deletion guard, the sandbox and the attempt cap are untouched.
+**Verdict: pass.** F1 to F5 are fixed. The three new findings are nice-to-have. The last commit adds none.
 
 ## Step zero: grade the spec
 
 | Check | Result |
 |---|---|
-| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Problem, decisions, design, done-when, threat class and out of scope are there. No separate test or measurement plan; done-when 6 and 7 cover them |
-| Decision section: every concern cited or answered; no needs-human-approval left | Yes: the issue's five questions are answered (orchestrator, 2026-12-28) |
+| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | Problem, decisions, design, done-when, threat class and out of scope. No separate test or measurement plan; done-when 6 and 7 cover them |
+| Decision section: every concern cited or answered; no needs-human-approval left | Yes: the issue's five questions are answered |
 | Definition of done: each item tagged and naming an artifact; Documents row present | Eight checkable items, untagged; item 8 is the documents |
 
-**Grade:** usable as is. One gap: it covers a failure and a pass on two commits with the same code, not a second gate run on the same commit (F2).
+**Grade:** usable as is. It now covers a second gate run on the same commit, the gap review 1 named.
 
 ## Diff stat
 
@@ -37,89 +40,105 @@ findings:
 |---|---|---|
 | Scripts | `scripts/macos-native.sh`, `scripts/macos-native-status.sh`, `scripts/merge-checks.sh`, `Makefile`, `factory.yaml` | yes |
 | Go | `internal/mergeeligible`, `internal/run`, `cmd/factory/main.go` | yes |
-| Tests | four shell suites, three Go test files | yes |
+| Tests | five shell suites, three Go test files | yes; `scripts/tests/tmp.test.sh` came with the last commit |
 | Documents | `CONTRIBUTING.md`, `docs/ADOPTING.md`, `stages/`, `standards/hooks-and-checks.md`, `docs/work/289/` | yes |
 
 ## Red-first proof
 
-| Red commit | Failing output | Precedes the first implementation commit? |
+| Red commit | Failing output | Precedes the implementation commit? |
 |---|---|---|
-| `3528c6c` | `docs/work/289/red-1.log`: the tests of all three parts fail | yes (`c5b9e21` follows it) |
+| `3528c6c` | `docs/work/289/red-1.log`: the tests of all three parts fail | yes (`c5b9e21`) |
+| `221b510` | `docs/work/289/red-2.log`: ten tests for F1, F2 and F4 fail on `c5b9e21` | yes (`a4f88df`) |
+
+## Review 1's findings
+
+| # | Result | How it was checked |
+|---|---|---|
+| F1 | fixed | `test-macos` failed, its re-run queued: `main` exits 3, `c5b9e21` with `--required-only` exits 0, this head exits 3 and says an earlier attempt failed. Same for a commit status, and for a job cancelled while it ran. A job cancelled in the runner queue may still wait (#200) |
+| F2 | fixed | The log overwritten on the same commit, deleted, and left behind by an amend: `c5b9e21` posts `success` for each, this head posts `failure`. Also `failure`: the log renamed, a failure only a merge commit holds, a change and its revert, 150 later versions |
+| F3 | fixed | The PR body says one test of #207, as the diff does |
+| F4 | fixed | Every exported `GO*` variable is unset. Tried with bash 3.2: seven variables, one holding a newline, and none at all. Both texts match |
+| F5 | fixed | `stages/execute.md` says that the log becomes public and is read before the commit |
+
+## The last commit (`a4f88df` to `3290949`)
+
+A gate run failed in `scripts/tests/tmp.test.sh`, which wants one target, run with a temp command that fails, for each script that sources `scripts/lib/tmp.sh`. This review had not run that suite on `a4f88df`. The commit adds the two targets, writes the `source` line in the form the suite looks for, and moves `tmp_dir` and its cleanup trap in `scripts/macos-native-status.sh` ahead of the GitHub reads.
+
+| Question | Result |
+|---|---|
+| Does the move change a guarantee? | No. Nothing between the old place and the new one uses the folder, and the trap is still on the line after `tmp_dir`. A failing temp command now stops the script before any call to GitHub; before, it called `gh` first. The status suite and the extra fixtures give the same results as on `a4f88df` |
+| Do the two targets exercise the scripts? | Yes. With a failing temp command, and stand-ins that record `gh`, `curl` and `tar`, each script reaches its own `tmp_dir`, says `tmp: FAILED CLOSED`, exits 2, calls none of the three and leaves the folder as it was. The status script of `a4f88df`, run the same way, calls `gh` and never reaches the helper, so its target tests the move too |
 
 ## Claims checked against the diff
 
 | Ticket claim | Where it holds | Result |
 |---|---|---|
-| The native run refuses another system, checksum or Go version, and fails on a failing test | `scripts/macos-native.sh` | holds. Run for real with the pinned archive on small modules: a passing test gives exit 0; a data race and a module with no packages give exit 1 |
-| The pinned checksums are go.dev's | `Makefile` | holds: both equal go.dev's published list |
-| The status is posted on the head, by the agent account, with the log's path and link | `scripts/macos-native-status.sh` | holds on fixtures with a stand-in `gh` |
-| Nothing is posted for a log that is missing, cut short, or for other code | `judge`, and the stop at the first other change | holds. Also tried: `main` merged after the gate, a rebase, a change and its revert, a non-ASCII file name, a newline in a file name, a nested log, a `dirty-after` log |
-| A failure wins over a pass on the same code | `scripts/macos-native-status.sh` | does not hold in three cases (F2) |
-| A pending check that isn't required doesn't hold the merge; a pending required one does | `scripts/merge-checks.sh` `evaluate` | holds, also for a required name in two suites, one that never ran, and a head with no check runs |
-| Any failed check holds the merge | the same | does not hold once the failed check is re-run (F1) |
-| Execute's wait and verify are as before | `WaitChecks`, `merge-checks.sh` without the new option | holds; only the text of the summary's late note changed |
-| `factory run --agent-merge` waits through `merge-eligible --wait` | `Exec.Merge` | holds. The branch is compared with `main` again after the wait (`current`), and the merge names the head |
+| A run that failed, didn't finish or wasn't for this code never posts `success` | `scripts/macos-native-status.sh` | holds in a full clone with git's default settings; two exceptions in N1. Also tried: a mode change after the gate, coloured git output, other git settings, a run from a subfolder and from a second worktree |
+| A pending check that isn't required doesn't hold the merge; a required or failed one does | `scripts/merge-checks.sh` | holds: 220 random sets of checks gave the exit code that a separate model of the rule gives |
+| Without `--required-only` the script is as on `main` | the same | holds: on the same 220 sets with four option lists each, the output, exit code and job reads are identical, except the reworded late note |
+| `merge-eligible` passes `--required-only`, and `--wait` when asked | `internal/mergeeligible` | holds |
+| `factory run --agent-merge` leaves the checks to `merge-eligible --wait` | `internal/run`, `Exec.Merge` | holds by reading; the merge still names the head |
+
+**Worse than `main`?** No. The one case `main` refuses that this lets through is a check that isn't required and is pending with no earlier failure, which is the decision of 2026-12-28.
 
 ## Definition of done (pre-merge items)
 
 | # | Item | Evidence | Met? |
 |---|---|---|---|
-| 1 | `make macos-native` refuses and fails as listed | suite, and the real runs above | yes |
-| 2 | The gate runs it on the clean worktree | `factory.yaml`, `scripts/gate-check.sh` | yes by reading; the gate's own log was not part of this review |
+| 1 | `make macos-native` refuses and fails as listed | `scripts/tests/macos-native.test.sh` | yes |
+| 2 | The gate runs it on the clean worktree | `factory.yaml`, `scripts/gate-check.sh` | yes by reading; the gate was still running |
 | 3 | The status on the head, with path and link | suite | yes on fixtures; live still to do |
 | 4 | A run that didn't start or finish never posts `success` | suite and extra fixtures | yes |
-| 5 | Pending and failed checks at the merge | F1 | **no** |
-| 6 | Each has a test that failed first | `docs/work/289/red-1.log` | yes, except the cases in F1 and F2 |
+| 5 | Pending and failed checks at the merge | suite and extra fixtures | yes |
+| 6 | Each has a test that failed first | `red-1.log`, `red-2.log` | yes |
 | 7 | Live: `failure` on a fixture pull request, `success` on this one | needs open pull requests | to do before the merge |
-| 8 | Documents | all named ones are in the diff | they match the code except for F1, F2 and F4 |
+| 8 | Documents | `CONTRIBUTING.md`, `docs/ADOPTING.md`, `stages/`, `standards/hooks-and-checks.md`, help texts | yes; they match the code, except the exit code in N3 |
 
 ## Lenses
 
 | Lens | Hit? | Where |
 |---|---|---|
 | L1 Generic equality on crypto key types | no | no key types in the diff |
-| L2 A PR claim without a link to its source | no | one claim is wrong, not unlinked (F3) |
-| L3 Reading outside the handed set | yes, listed under Read scope | F5 rests partly on one such source; the verdict doesn't |
-| L4 Go that breaks a rule of the Go skill | no | `internal/mergeeligible`, `internal/run`, `cmd/factory`: no broken rule seen, no new goroutine or context, `go vet` clean |
+| L2 A PR claim without a link to its source | no | links or file names throughout |
+| L3 Reading outside the handed set | no | only the handed set |
+| L4 Go that breaks a rule of the Go skill | no | no broken rule seen in the changed Go, by reading; `go vet` and lint not run here |
 | L5 Terraform that breaks a rule of the Terraform skill | no | no Terraform |
 
 ## Findings
 
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | important | fail-open | **A check that failed no longer refuses the merge once it is re-run.** With `--required-only`, a check that isn't required, whose first attempt failed and whose re-run is queued, reads `pending (not required)`, exit 0, and `merge-eligible` says yes. `main` refuses it, first as pending and then, when the re-run passes, as FAILED-THEN-PASSED. So a failed `test-macos` can be merged over by re-running it. A commit status that failed and then went pending passes the same way. Done-when 5 ("so does any failed one") and these say otherwise: the PR body, `scripts/merge-checks.sh`'s header ("one that failed still fails"), `merge-eligible --help`, `stages/review.md`, `docs/ADOPTING.md` | `scripts/merge-checks.sh`: `read_checks` drops the earlier failures when the latest attempt is pending, and `evaluate` lets it by. Fixture: `test-macos` id 10 completed/failure, id 11 queued, same suite. With `--require gitleaks --required-only`: exit 0; with no option: exit 3. `merge-eligible` on the same shape: `merge-eligible: yes` | open. Let a check stay pending only when no earlier attempt failed, keeping the exception for a job cancelled in the runner queue (#200). Add the tests |
-| F2 | important | fail-open | **`success` is posted although the branch holds a committed log of a native failure of the same code.** Three ways: (a) the gate is run again on the same commit, and its PASS log overwrites `gate-<C>.log`, the same file name; (b) the FAIL log is deleted, and a later commit with the same code passes; (c) the commit is amended with the same tree: the FAIL log is still in the head's tree, but its commit isn't on the first-parent line, so the log is never read. (a) is what an honest agent does with a flaky run. `standards/hooks-and-checks.md` says "a later pass on the same code doesn't hide it", and the script's header says "One failure posts `failure`, whatever else passed" | `scripts/macos-native-status.sh`: the loop over `rev-list --first-parent`, and `judge`, which reads only the head's tree. Three fixtures in the style of `scripts/tests/macos-native-status.test.sh`: each posts `success`, exit 0 | open. Judge every version of each `gate-<sha>.log` in the branch's history, and take the logs from the folder, not from the first-parent commits: each whose commit differs from the head only in the item's own files. Add the three tests. If a second run on one commit is meant to count, say so in the spec and both texts |
-| F3 | nice-to-have | claim-without-proof | The PR body says "two tests of #207 held the old rule" and are replaced by one. The diff replaces one, `TestMergeRefusesUntilMacOSIsGreen`; the other two in that file stay | `internal/run/late207_test.go`, compared with `main` | open; fixed in the PR body, no commit needed |
-| F4 | nice-to-have | docs-code-mismatch | "The caller's Go settings don't reach the run" is wider than the code, in two places: the header of `scripts/macos-native.sh` and `standards/hooks-and-checks.md`. `GOWORK`, `GORACE`, `GODEBUG` and others are not cleared. The two tried didn't turn a failure into a pass: a foreign `GOWORK` fails the run, and a race still fails with `GORACE=exitcode=0` | the `unset` line of `scripts/macos-native.sh` | open. Clear them too, or name the ones that are cleared |
-| F5 | nice-to-have | other | Gate logs are now committed to a public repo. A gate log holds the machine's temp-folder paths on its suite lines, and `scripts/public-artifact-check.sh` fails on the one tried. That log had no person's email address and no home-folder path. Six logs already committed hold local paths too, so this isn't new in kind | `scripts/gate-check.sh` copies the targets' output as it is; `scripts/run-tests.sh` prints each suite's full path | open. Say in `stages/execute.md` that the log becomes public and is read before the commit, or print the suites' relative paths |
+| F1-F5 | as in review 1 | as in review 1 | See the table above | See the table above | fixed |
+| N1 | nice-to-have | fail-open | **Two set-ups hide a committed failure, and `success` is posted.** (a) A shallow clone whose cut history held the failed log. (b) The git setting `log.diffMerges=off`, for a failed log that only a merge commit's own content holds. Both are unlikely: `scripts/gate-check.sh` refuses a shallow clone, so the clone that ran the gate isn't one, and (b) needs an unusual setting and an unusual merge | `scripts/macos-native-status.sh`, the `git log ... -m` call. (a): commit a FAIL log, delete it, commit a PASS log for the deleting commit, clone with `--depth 2`: exit 0, `success`; the full clone gives `failure` | open. Refuse a shallow clone as `gate-check.sh` does, and write `--diff-merges=separate` for `-m` |
+| N2 | nice-to-have | other | **A failed log whose commit is lost blocks the item's later pull requests.** The squash merge brings the log to `main` but not its commit. In a clone without that commit, a second pull request of the same item gets no status (exit 2). The message says to fetch it, which can't work for a commit that was never pushed, such as one amended away. It fails closed | `scripts/macos-native-status.sh`, the `cat-file -e` check. Fixture: `main` holds a FAIL log for an unknown commit; a new branch with its own PASS log: exit 2 | open. Skip log versions that `origin/main` already holds, or say in `stages/execute.md` that a person decides |
+| N3 | nice-to-have | docs-code-mismatch | **A gate commit with no `factory.yaml` ends the script with exit 128 and no message.** The header promises exit 2 with a reason. Nothing is posted, and `gate-check.sh` writes no log for such a commit unless its targets are given by hand | `scripts/macos-native-status.sh`, the `targets=` line: `git show` fails and `pipefail` ends the script | open. Add a `die` or a `note` on that line |
+
+No critical or important findings.
 
 ## Read scope
 
-| Source | Why read | Relied on (finding or verdict) |
-|---|---|---|
-| go.dev's published download list | To check the two pinned checksums | For the claim row; not for a finding or the verdict |
-| One earlier gate log in the clone's git folder | To see what a committed gate log would show | F5 only |
+Only the handed set.
 
 ## What was run, and what was not
 
-**Run:** the suites `macos-native` (23 passed), `macos-native-status` (28), `merge-checks` (144), `merge-eligible` (56) and `late-checks-docs` (20); `go test` of `internal/mergeeligible`, and of `internal/run` for `Merge|Wait|EveryScript`; `go vet` of the three changed packages; `scripts/macos-native.sh` with the real archive on small modules; the public-artifact check on the PR body and `docs/work/289/`, clean, with a stand-in list of private names; and extra fixtures for F1, F2 and the cases in the claims table.
+**Run:** the suites `macos-native` (23 passed), `macos-native-status` (34), `merge-checks` (151) and `merge-eligible` (56), on `a4f88df`; on `3290949`, `tmp` (105 passed, 59 targets) and `macos-native-status` (34) again, with the extra status fixtures and the two new targets by hand; `go test ./internal/mergeeligible`; extra fixtures for F1, F2 and the new findings, F1 and F2 also on `c5b9e21`; the `GO*` loop under bash 3.2; `scripts/merge-checks.sh` against `main`'s and against a model, on random fixtures.
 
-**Not run:** the gate, `make test`, the whole Go suite, lint, the nine mutants again, any write to GitHub, and the live checks of done-when 7. The public-artifact check with the real list of private names is still to run.
+**Not run:** the other suites again on `3290949`, whose code they test is unchanged; the gate, `make test`, the whole Go suite, the tests of `internal/run`, `go vet`, lint, the mutants, the real Go archive, the checksums against go.dev (review 1 did both), the public-artifact check, any write to GitHub, and the live checks of done-when 7.
 
 ## Raise the bar (not blocking)
 
-- Say what an agent does after a flaky native failure. By the written rule, a committed FAIL can only be cleared by changing code.
-- `merge-eligible --wait` polls for up to 10 minutes even when the pull request was already refused, for example as a draft.
+- `scripts/macos-native.sh` exits 2 when nothing was run, for example when the download fails. The gate logs that as `FAIL ... macos-native`, so once committed it counts as a failure of the code. A separate last line would tell the two apart.
+- `merge-eligible --wait` still polls for up to 10 minutes when the pull request was already refused (review 1).
 
 ## Gate
 
 - [ ] `review.md` committed on the PR head
-- [ ] No open critical or important findings: F1 and F2 are open
-- [ ] Every document in the definition of done updated and matching the code: after F1, F2 and F4
+- [x] No open critical or important findings
+- [x] Every document in the definition of done updated and matching the code (N3 is nice-to-have)
 - [ ] Head still green after this commit
 
 ## Changelog
 
 | Date | Change |
 |---|---|
-| 2026-12-28 | Review attempt 1 against #289. |
+| 2026-12-28 | Review attempt 2 against #289. |
