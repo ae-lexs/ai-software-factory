@@ -88,6 +88,13 @@ func New(ctx context.Context, src, dir, rev string) (err error) {
 	return os.WriteFile(filepath.Join(dir, ".git", marker), []byte(real+"\n"), 0o600)
 }
 
+// Make is New, and Clear is Remove, for a caller that has no context: factory
+// run, as with netcall.Bounded. They run local git commands only.
+func Make(src, dir, rev string) error { return New(context.Background(), src, dir, rev) }
+
+// Clear is Remove without a context (Make).
+func Clear(scratch, dir string) error { return Remove(context.Background(), scratch, dir) }
+
 // hooksPath is the clone's core.hooksPath.
 func hooksPath(ctx context.Context, src, rev string) (string, error) {
 	tree, err := git(ctx, src, "ls-tree", "--name-only", rev, hooksDir+"/")

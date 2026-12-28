@@ -2,7 +2,6 @@ package run
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -261,7 +260,7 @@ func (e *Exec) worktree(it Item) (string, error) {
 		return "", err
 	}
 	w := filepath.Join(e.Scratch, strconv.Itoa(it.ID), "wt")
-	if err := scratchclone.New(context.Background(), e.RepoDir, w, strings.TrimSpace(sha)); err != nil {
+	if err := scratchclone.Make(e.RepoDir, w, strings.TrimSpace(sha)); err != nil {
 		return "", err
 	}
 	if e.worktrees == nil {
@@ -272,11 +271,11 @@ func (e *Exec) worktree(it Item) (string, error) {
 }
 
 // Cleanup removes the run's clones that have nothing to lose, and says which
-// it kept and why (scratchclone.Remove).
+// it kept and why (scratchclone.Clear).
 func (e *Exec) Cleanup() []string {
 	var kept []string
 	for id, w := range e.worktrees {
-		if err := scratchclone.Remove(context.Background(), e.Scratch, w); err != nil {
+		if err := scratchclone.Clear(e.Scratch, w); err != nil {
 			kept = append(kept, fmt.Sprintf("#%d's clone %s: %v", id, w, err))
 			continue
 		}
