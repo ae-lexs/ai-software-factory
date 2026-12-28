@@ -90,7 +90,7 @@ type Env interface {
 	// WaitChecks is execute's wait for head's checks (merge-checks.sh --wait,
 	// at most 10 minutes, with stages.execute.late_checks as --late: those may
 	// finish later, #207); an error is a check still pending or a read that
-	// failed. The merge waits for every check itself.
+	// failed. The merge waits for the checks main requires itself (#289).
 	WaitChecks(it Item, head string) error
 	// Merge squash-merges the item's PR at head as the agent (D8), only when
 	// head is the review commit on reviewed (#201).

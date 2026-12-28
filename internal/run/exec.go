@@ -757,16 +757,9 @@ func (e *Exec) Merge(it Item, reviewed, head string) error {
 	if rerr := e.reviewCommitOnly(it, reviewed, head); rerr != nil {
 		return rerr
 	}
-	// The agent-merge rules (stages/review.md, review 1 F6): every check
-	// green on the head, the branch up to date with main, and the PR body's
-	// link check clean. Branch protection still applies on GitHub's side.
-	// The merge waits for every check: no late ones (#207).
-	if werr := e.waitChecks(head, nil); werr != nil {
-		return werr
-	}
-	if _, cerr := must(e.Clone, e.script("merge-checks.sh"), e.Repo, head); cerr != nil {
-		return fmt.Errorf("the head's checks are not all green: %w", cerr)
-	}
+	// The agent-merge rules (stages/review.md, review 1 F6): the branch up to
+	// date with main, and the PR body's link check clean. Branch protection
+	// still applies on GitHub's side. The checks are merge-eligible's, below.
 	if _, ferr := must(e.RepoDir, "git", "fetch", "-q", "origin", "main"); ferr != nil {
 		return ferr
 	}
@@ -789,8 +782,9 @@ func (e *Exec) Merge(it Item, reviewed, head string) error {
 		return fmt.Errorf("the PR body's link check failed (exit %d): %s", code, strings.TrimSpace(errs))
 	}
 	// The one required check (#104), last, right before the merge: anything but
-	// exit 0, a script that isn't there included, is no merge.
-	if _, merr := must(e.Clone, e.script("merge-eligible.sh"), "--manifest", it.Path, e.Repo+"#"+strconv.Itoa(it.ID), pr[strings.LastIndex(pr, "/")+1:], head); merr != nil {
+	// exit 0, a script that isn't there included, is no merge. --wait: it waits
+	// for the checks main requires, and for no other (#289).
+	if _, merr := must(e.Clone, e.script("merge-eligible.sh"), "--wait", "--manifest", it.Path, e.Repo+"#"+strconv.Itoa(it.ID), pr[strings.LastIndex(pr, "/")+1:], head); merr != nil {
 		return merr
 	}
 	_, err = must(e.RepoDir, "gh", "pr", "merge", pr, "--squash", "--match-head-commit", head)
@@ -1030,22 +1024,17 @@ func inProgress(dir, br string) error {
 // WaitChecks is execute's wait: merge-checks.sh --wait on head with --late
 // NAME for each name in factory.yaml's stages.execute.late_checks (#207), so
 // a late check (test-macos) may still be pending. A factory.yaml it can't
-// read is an error, never a wait without the late checks (K1).
+// read is an error, never a wait without the late checks (K1). It is nil once
+// every other check has finished, green or not (a failure is factory
+// iteration's ci-green to judge); an error when one is still pending at the cap
+// or the read failed.
 func (e *Exec) WaitChecks(_ Item, head string) error {
 	c, err := iteration.ReadConfig(filepath.Join(e.Clone, "factory.yaml"))
 	if err != nil {
 		return fmt.Errorf("the late checks can't be read: %w", err)
 	}
-	return e.waitChecks(head, c.Late)
-}
-
-// waitChecks is merge-checks.sh --wait on head, with --late for each of late:
-// nil once every other check has finished, green or not (a failure is factory
-// iteration's ci-green to judge, or the merge's read); an error when one is
-// still pending at the cap or the read failed.
-func (e *Exec) waitChecks(head string, late []string) error {
 	args := []string{e.script("merge-checks.sh"), e.Repo, head, "--wait"}
-	for _, n := range late {
+	for _, n := range c.Late {
 		args = append(args, "--late", n)
 	}
 	_, errs, code, err := sh(e.Clone, args[0], args[1:]...)

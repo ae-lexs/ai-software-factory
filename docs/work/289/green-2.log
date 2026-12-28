@@ -1,0 +1,15 @@
+# green-2: attempt 2's targeted runs before the gate
+## macos-native
+macos-native: 23 passed, 0 failed
+exit 0
+## macos-native-status
+macos-native-status: 34 passed, 0 failed
+exit 0
+## merge-checks
+merge-checks: 151 passed, 0 failed
+exit 0
+## merge-eligible
+merge-eligible: 56 passed, 0 failed
+exit 0
+## six mutants, all caught
+status script: a merged side's log not read; a pass outside the branch counts; a failure on other code counts; a pass on other code counts. merge-checks: a failed check with its re-run queued reads as not required; the same after a cancel while it ran

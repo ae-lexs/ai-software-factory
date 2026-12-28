@@ -27,7 +27,7 @@ import (
 )
 
 // Help is the contract, printed by --help.
-const Help = `usage: scripts/merge-eligible.sh --manifest PATH OWNER/REPO#ITEM PR SHA
+const Help = `usage: scripts/merge-eligible.sh [--wait] --manifest PATH OWNER/REPO#ITEM PR SHA
 
 May the agent merge pull request PR of OWNER/REPO, whose head is SHA (40 hex
 digits), for work item ITEM, whose manifest is PATH? factory run --agent-merge
@@ -40,8 +40,12 @@ ok|REFUSED|UNREADABLE<TAB>why"):
                    and its head is SHA
   required-checks  every check that main requires (branch protection, and any
                    ruleset's required status checks) ran on SHA and is green,
-                   and so is every other check there: scripts/merge-checks.sh
-                   OWNER/REPO SHA with a --require for each, no --late. A main
+                   and no other check there failed; one main doesn't require
+                   may still be pending, unless an earlier attempt of it failed
+                   (factory#289): scripts/merge-checks.sh
+                   OWNER/REPO SHA --required-only, with a --require for each.
+                   With --wait it polls for the required ones, at most 10
+                   minutes, before it answers. A main
                    with no required check is a refusal, and so is a ruleset
                    that requires workflows, code scanning, code quality or
                    deployments, which this can't check. Names are compared,
@@ -107,8 +111,8 @@ type Opts struct {
 	// Get is GitHub's answer to a GET of a REST path; review.md comes raw.
 	Get func(path string) ([]byte, error)
 	// Checks is merge-checks.sh's stdout, stderr and exit code for a commit,
-	// with a --require for each name.
-	Checks func(repo, sha string, require []string) (string, string, int, error)
+	// with a --require for each name and --required-only; wait adds --wait.
+	Checks func(repo, sha string, require []string, wait bool) (string, string, int, error)
 	// ReadFile reads the manifest.
 	ReadFile func(path string) ([]byte, error)
 	// Budget is factory.yaml's stages.execute.retry_budget.
@@ -131,8 +135,11 @@ func New(ctx context.Context, clone string) Opts {
 			}
 			return out.Bytes(), nil
 		},
-		Checks: func(repo, sha string, require []string) (string, string, int, error) {
-			args := []string{repo, sha}
+		Checks: func(repo, sha string, require []string, wait bool) (string, string, int, error) {
+			args := []string{repo, sha, "--required-only"}
+			if wait {
+				args = append(args, "--wait")
+			}
 			for _, n := range require {
 				args = append(args, "--require", n)
 			}
@@ -173,10 +180,15 @@ func refuse(format string, a ...any) error { return refusal(fmt.Sprintf(format, 
 type query struct {
 	o                             Opts
 	repo, item, pr, sha, manifest string
+	wait                          bool
 }
 
 // Run is factory merge-eligible.
 func Run(args []string, o Opts, stdout, stderr io.Writer) int {
+	wait := len(args) > 0 && args[0] == "--wait"
+	if wait {
+		args = args[1:]
+	}
 	var m []string
 	if len(args) == 5 && args[0] == "--manifest" && args[1] != "" {
 		m = itemRE.FindStringSubmatch(args[2])
@@ -185,7 +197,7 @@ func Run(args []string, o Opts, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, Help)
 		return 2
 	}
-	q := query{o, m[1], m[2], args[3], args[4], args[1]}
+	q := query{o, m[1], m[2], args[3], args[4], args[1], wait}
 	code := 0
 	var why []string
 	for _, c := range []struct {
@@ -339,7 +351,7 @@ func (q query) requiredChecks() error {
 	if err != nil {
 		return err
 	}
-	out, errs, code, err := q.o.Checks(q.repo, q.sha, names)
+	out, errs, code, err := q.o.Checks(q.repo, q.sha, names, q.wait)
 	if err != nil {
 		return fmt.Errorf("merge-checks.sh can't run: %w", err)
 	}

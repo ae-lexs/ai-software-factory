@@ -166,6 +166,13 @@ target "${S}/shared-drift-check.sh"    -- "${S}/shared-drift-check.sh"
 mkdir -p "${T}/tcc"; : >"${T}/tcc/compose.yaml"; echo PROJECT_ID=x >"${T}/tc.env"
 target "${S}/teardown-check.sh"        -- "${S}/teardown-check.sh" "${T}/tc.env" "${T}/tcc"
 target "${S}/gate-check.sh"            -- "${S}/gate-check.sh" --repo "${HERE}/.." --out "${T}" --targets test HEAD
+target "${S}/macos-native-status.sh" -- "${S}/macos-native-status.sh" --repo "${HERE}/.." o/r#1 1
+# macos-native.sh refuses a system that isn't macOS first, so uname is a stand-in.
+mkdir -p "${T}/mac"
+# shellcheck disable=SC2016  # the stand-in expands $1 itself
+printf '#!/bin/sh\n[ "$1" = -s ] && echo Darwin || echo arm64\n' >"${T}/mac/uname"; chmod +x "${T}/mac/uname"
+# shellcheck disable=SC2016  # the inner shell expands them
+target "${S}/macos-native.sh"          -- env FACTORY_TOOLS_CACHE="${T}/mac/cache" bash -c 'PATH="$2:${PATH}" exec "$1" go1.26.11 "$3" "$3"' _ "${S}/macos-native.sh" "${T}/mac" "$(printf '%064d' 0)"
 for t in "${S}"/tests/*.test.sh; do
   case "${t##*/}" in tmp.test.sh|mktemp-check.test.sh) continue ;; esac
   grep -q -e "${MK}" -e 'lib/tmp.sh' "${t}" || continue

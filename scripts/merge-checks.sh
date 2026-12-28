@@ -3,7 +3,7 @@
 # every check on the commit has finished green, except a check named with --late
 # (execute's wait, #207), which may still be pending.
 #
-# Usage: scripts/merge-checks.sh OWNER/REPO SHA [--wait] [--accept-flaky NAME=OWNER/REPO#N]... [--late NAME]... [--require NAME]...
+# Usage: scripts/merge-checks.sh OWNER/REPO SHA [--wait] [--accept-flaky NAME=OWNER/REPO#N]... [--late NAME]... [--require NAME]... [--required-only]
 #   Reads every check run on SHA, every attempt (check-runs?filter=all, all
 #   pages), and every commit status (statuses, all pages), through `gh api`.
 #   Whatever app or workflow made a check counts, not the branch protection list.
@@ -42,12 +42,18 @@
 #   one that failed then passed is FAILED-THEN-PASSED, and nothing passed or no
 #   check runs is still pending. Execute's CI wait passes the names in
 #   factory.yaml stages.execute.late_checks (test-macos: the macOS runner queue
-#   stalls); the merge and verify pass none, so they wait for every check. NAME
-#   is non-empty and not an option.
+#   stalls); verify passes none, so it waits for every check. NAME is non-empty
+#   and not an option.
 #   --require NAME (#104, scripts/merge-eligible.sh): a check run or a status
 #   named NAME, the whole name in any suite, must be there; without one NAME is
 #   pending ("required; it never ran here"). NAME is one line, non-empty and not
 #   an option.
+#   --required-only (#289, the agent merge's read): a check no --require names,
+#   whose latest attempt hasn't finished, reads "pending (not required)" and
+#   doesn't hold the exit code; the summary names it. Only pending changes: one
+#   that failed still fails, and one whose earlier attempt failed stays plain
+#   pending while its re-run waits, unless every such attempt was cancelled in
+#   the runner queue (#200, read the same way). Needs at least one --require.
 #   The two lists must be whole (#104): each answer in its shape, and as many
 #   check runs as GitHub counts. Anything else is exit 2.
 #   Who committed (#222): every commit of SHA that main doesn't have (compare/
@@ -66,7 +72,7 @@
 # Prints one line per check (name, verdict, completed_at, latest
 # status/conclusion), then a summary line. --accept-flaky NAME applies to every
 # suite's NAME that is FAILED-THEN-PASSED; a same-named FAILED check in another
-# suite stays FAILED. Exit 0: every check finished green (a check named with --late may be pending). Exit 1: a check failed,
+# suite stays FAILED. Exit 0: every check finished green (a check named with --late, or with --required-only one that isn't required, may be pending). Exit 1: a check failed,
 # a failure followed by a pass is not accepted, or a commit isn't the agent account's. Exit 3: still pending. Exit 2:
 # usage, a bad --accept-flaky, or a GitHub read failed.
 #
@@ -83,10 +89,11 @@ usage() { sed -n '/^# Usage:/,/^# Prints one line/p' "$0" | sed '$d; s/^# \{0,1\
 repo="$1"; sha="$2"; shift 2
 [[ "${repo}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "merge-checks: not OWNER/REPO: ${repo}" >&2; exit 2; }
 [[ "${sha}" =~ ^[0-9a-fA-F]{7,40}$ ]] || { echo "merge-checks: not a commit sha: ${sha}" >&2; exit 2; }
-wait=0; acc_names=(); acc_refs=(); acc_urls=(); late_names=(); req_names=()
+wait=0; acc_names=(); acc_refs=(); acc_urls=(); late_names=(); req_names=(); req_only=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --wait) wait=1; shift ;;
+    --required-only) req_only=1; shift ;;
     --accept-flaky)
       [[ $# -ge 2 && "$2" == *=* ]] || { echo "merge-checks: --accept-flaky needs NAME=OWNER/REPO#N" >&2; exit 2; }
       ref="${2##*=}"
@@ -101,6 +108,7 @@ while [[ $# -gt 0 ]]; do
     *) echo "merge-checks: unknown option: $1" >&2; usage ;;
   esac
 done
+[[ ${req_only} -eq 0 || ${#req_names[@]} -gt 0 ]] || { echo "merge-checks: --required-only needs a --require" >&2; exit 2; }
 
 # The commits main doesn't have (#222), as agent_commits_bad's lines. The list
 # must be whole: as many commits as GitHub counts, each with its sha, author
@@ -167,8 +175,11 @@ read_checks() {
     | [ $l.name,
         (if $suites[$l.name] > 1 then $l.name + " (suite " + $l.suite + ")" else $l.name end),
         $v, $l.latest, $l.done,
-        # The jobs to read for capacity (#200): every earlier failure an Actions cancel.
-        (if $v == "FAILED-THEN-PASSED" and all($f[]; .queue_cancel) then ($f | map(.id | tostring) | join(",")) else "-" end) ]
+        # The jobs to read for capacity (#200): every earlier failure an Actions
+        # cancel. A pending check that failed before in any other way: "failed".
+        (if ($v == "FAILED-THEN-PASSED" or $v == "pending") and ($f | length) > 0
+         then (if all($f[]; .queue_cancel) then ($f | map(.id | tostring) | join(",")) elif $v == "pending" then "failed" else "-" end)
+         else "-" end) ]
     # An empty field is "-": read with IFS=tab collapses empty fields and
     # would shift the columns (#200 review 1 F1).
     | map(if . == null or . == "" then "-" else tostring end) | @tsv'
@@ -178,14 +189,17 @@ read_checks() {
 # check whose every listed job has no runner and 0 steps becomes passed, with a
 # note; any job with a runner or a step leaves it as it was. A job that can't be
 # read, or isn't a cancelled job with a runner_name (string or null) and a steps
-# list, is exit 2 (K1): never capacity. Lines in: read_checks's; out: base,
-# name, verdict, latest, done, "capacity" or "-".
+# list, is exit 2 (K1): never capacity. Under --required-only a pending check's
+# earlier attempts are read the same way (#289); without it they change nothing,
+# so no job is read. Lines in: read_checks's; out: base, name, verdict, latest,
+# done, "capacity", "failed" (pending, after a failure that wasn't capacity) or "-".
 capacity() {
   local base name verdict latest fin ids id j cap
   while IFS=$'\t' read -r base name verdict latest fin ids; do
     [[ -n "${name}" ]] || continue
     cap="-"
-    if [[ "${verdict}" == FAILED-THEN-PASSED && -n "${ids}" && "${ids}" != "-" ]]; then
+    if [[ "${verdict}" == pending && ${req_only} -eq 1 && "${ids}" == failed ]]; then cap=failed
+    elif [[ ( "${verdict}" == FAILED-THEN-PASSED || ( "${verdict}" == pending && ${req_only} -eq 1 ) ) && -n "${ids}" && "${ids}" != "-" ]]; then
       cap=capacity
       for id in ${ids//,/ }; do
         if ! j="$(net gh api "repos/${repo}/actions/jobs/${id}" 2>&1)"; then
@@ -195,7 +209,9 @@ capacity() {
           || { echo "merge-checks: job ${id} of ${name} is not a cancelled job with runner_name and steps; can't tell capacity" >&2; return 2; }
         [[ "$(jq -r '(.runner_name // "") == "" and (.steps | length) == 0' <<<"${j}")" == true ]] || cap="-"
       done
-      if [[ "${cap}" == capacity ]]; then
+      if [[ "${verdict}" == pending ]]; then
+        if [[ "${cap}" == capacity ]]; then cap="-"; else cap=failed; fi
+      elif [[ "${cap}" == capacity ]]; then
         verdict=passed; latest="${latest}; capacity: job ${ids//,/, } cancelled in the runner queue (no runner, 0 steps)"
       fi
     fi
@@ -204,7 +220,7 @@ capacity() {
 }
 
 evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
-  local lines rc=0 base name verdict latest done cap caps="" i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 n_runs=0 out="" lates="" l
+  local lines rc=0 base name verdict latest done cap caps="" i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 n_runs=0 out="" lates="" others="" l
   lines="$(read_checks)" || { echo "merge-checks: reading ${repo}@${sha} failed" >&2; return 2; }
   lines="$(capacity <<<"${lines}")" || return 2
   # A cited name that has no check yet is pending on every read under --wait
@@ -236,11 +252,17 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
         [[ "${l}" == "${base}" ]] && { verdict="pending (late)"; break; }
       done
     fi
+    if [[ "${verdict}" == pending && "${cap}" == failed ]]; then latest="${latest}; an earlier attempt failed"
+    elif [[ "${verdict}" == pending && ${req_only} -eq 1 ]]; then
+      verdict="pending (not required)"
+      for l in "${req_names[@]}"; do [[ "${l}" == "${base}" ]] && verdict=pending; done
+    fi
     [[ "${latest}" == status/* ]] || n_runs=$((n_runs+1))   # a check run, not a commit status
     case "${verdict}" in
       passed|ACCEPTED) n_pass=$((n_pass+1)); [[ "${verdict}" == ACCEPTED ]] && n_acc=$((n_acc+1)) ;;
       pending) n_pend=$((n_pend+1)); out="${out:+${out}, }${name}" ;;
       "pending (late)") lates="${lates:+${lates}, }${name}" ;;
+      "pending (not required)") others="${others:+${others}, }${name}" ;;
       *) n_fail=$((n_fail+1)) ;;
     esac
     printf '%s\t%s\t%s\t%s\n' "${name}" "${verdict}" "${done}" "${latest}"
@@ -263,7 +285,8 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
   if [[ ${n_fail} -gt 0 ]]; then rc=1; elif [[ ${n_pend} -gt 0 || ${n_pass} -eq 0 || ${n_runs} -eq 0 ]]; then rc=3; fi
   printf 'merge-checks: %s@%s: %s passed (%s accepted), %s pending, %s failed' "${repo}" "${sha}" "${n_pass}" "${n_acc}" "${n_pend}" "${n_fail}"
   [[ -z "${out}" ]] || printf '; pending: %s' "${out}"
-  [[ -z "${lates}" ]] || printf '; late: %s (not finished; the merge waits for it)' "${lates}"
+  [[ -z "${lates}" ]] || printf '; late: %s (not finished; the merge waits for it if main requires it)' "${lates}"
+  [[ -z "${others}" ]] || printf '; not required: %s (not finished; it holds nothing)' "${others}"
   [[ -z "${caps}" ]] || printf '; capacity: %s (cancelled in the runner queue, re-run passed)' "${caps}"
   [[ ${n_commits} -eq 0 || -n "${bad_commits}" ]] || printf '; commits: %s, all by the agent account' "${n_commits}"
   [[ ${n_runs} -gt 0 ]] || printf '; no check runs yet'

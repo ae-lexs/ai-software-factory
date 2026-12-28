@@ -1,7 +1,7 @@
 # Every target runs in Docker. The host needs Docker, git and make, nothing else.
 # The gitleaks image is pinned in scripts/gitleaks-scan.sh (hook and scan share it).
 
-.PHONY: hook-diff manifest-diff install pin-bump pin-bump-report go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-agent-profile
+.PHONY: macos-native hook-diff manifest-diff install pin-bump pin-bump-report go go-test go-lint help hooks hook-check scan scan-staged test lint lint-baseline ci-local install-skill install-notes-hook install-claude-hook install-agent-profile
 
 help:
 	@echo "make hooks   Enable the hooks in this clone: gitleaks on commit; on push, a gate-check.sh log for main, make ci-local for other refs"
@@ -16,6 +16,7 @@ help:
 	@echo "make pin-bump-report  The same check on a push to main, report-only (CI job pin-bump)"
 	@echo "make install  Build bin/factory, stamped with factory.yaml's tooling.factory.version and the git commit (Docker; FACTORY_BUILD=host: the host Go, version-checked)"
 	@echo "make go      The go job: go build, go test -race, golangci-lint (pinned containers)"
+	@echo "make macos-native  go test -race on this Mac, with the pinned Go archive, checksum verified (the gate runs it; macOS only)"
 	@echo "make manifest-diff  D3 for factory manifest get: the shell get at a fixed commit against Go, on every real manifest (local config; counts only)"
 	@echo "make install-skill  Link the /factory-run and /factory-new skills into ~/.claude/skills"
 	@echo "make install-notes-hook  Link the artifact hook into the notes repo (FACTORY_NOTES_REPO)"
@@ -107,6 +108,16 @@ go-test:
 
 go-lint:
 	docker run --rm -v "$$PWD":/src -w /src $(GOLANGCI_IMAGE) golangci-lint run ./...
+
+## The Go tests on this Mac, natively (#289): the gate runs it, and the commit
+## status macos-native reports it with the suites of `make test`
+## (scripts/macos-native-status.sh). The official archives of GO_VERSION; their
+## SHA-256 are go.dev's (https://go.dev/dl/?mode=json&include=all). A new
+## GO_VERSION needs both.
+GO_DARWIN_ARM64_SHA256 := e3a42e67a7a8acf450ebada2b074c7ca863000ca514907b7185b45e8f5cdff57
+GO_DARWIN_AMD64_SHA256 := 394baae971332f2bc783d6e2004ae57101479bd3b06ed8209a3fe3570d4ce498
+macos-native:
+	scripts/macos-native.sh $(GO_VERSION) $(GO_DARWIN_ARM64_SHA256) $(GO_DARWIN_AMD64_SHA256)
 
 ## The hook differential (factory#163, ADR-001 D3): main's shell hooks (git show
 ## at the commit in internal/hookreplay) against the Go hooks on the fuzz seeds;

@@ -37,8 +37,8 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 **The notes repo (the vault) is not shared with the agent account** (Alexis, 2026-12-05, #105). An agent session commits work-item notes there locally and doesn't push; Alexis pushes them. The vault's `main` has no server-side protection (the repo is private on a free plan).
 
 1. Work in a worktree on the branch: `git worktree add --no-track -b <branch> <dir> origin/main`, never in the clone's own checkout.
-2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`install`, `test`, `lint`, `go`, `scan`; `install` builds `bin/factory`, which the suites need, factory#134) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It first refuses a branch with a commit that isn't the agent account's (#222). It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
-3. Push the branch and open a pull request. CI on its head runs the four required checks.
+2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`install`, `test`, `macos-native`, `lint`, `go`, `scan`; `install` builds `bin/factory`, which the suites need, factory#134) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It first refuses a branch with a commit that isn't the agent account's (#222). It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
+3. Commit the log as `docs/work/<issue>/gate-<sha>.log`, push the branch and open a pull request. CI runs its checks on the head. Then run `scripts/macos-native-status.sh ae-lexs/ai-software-factory#<issue> <pr>`, which posts the commit status `macos-native` on the head from that log (#289). Run it again after every push. It accepts a head that adds only the item's review files and logs to the commit the gate ran on; after any other change, run the gate again.
 4. Review: a fresh context given the spec, the diff and the PR body writes `review.md` (`stages/review.md`). Alexis approves at the review gate, or the agent proceeds under the agent-merge policy where the run allows it (`stages/review.md`, Agent merge; #125).
 5. If `main` moved, rebase onto `origin/main`, then run `scripts/gate-check.sh` again on the rebased commit. Re-running `make test` alone is not enough.
 6. Alexis merges, or the agent under the agent-merge policy, as a **squash merge** (Alexis, 2026-12-06). The PR body links the red commit and its failing output, and the red commit stays reachable through the PR after the branch is deleted on merge (§4).
@@ -60,6 +60,7 @@ Every check is one make target, and each caller in the table below calls its tar
 | `make scan-staged` | `scripts/gitleaks-scan.sh staged`: secrets in the staged changes | `.githooks/pre-commit` |
 | `make scan` | `scripts/gitleaks-scan.sh history`: secrets in the full history, which fails if fewer commits were scanned than exist | `scripts/gate-check.sh`; CI job `gitleaks` (`.github/workflows/gitleaks.yaml`) |
 | `make test` | `scripts/run-tests.sh`: every suite in `scripts/tests/` | `scripts/gate-check.sh`; `make ci-local` (pre-push, refs other than `main`); CI jobs `test-linux`, `test-macos` |
+| `make macos-native` | `scripts/macos-native.sh`: `go test -race -count=1 ./...` on macOS, with the official Go archive of `GO_VERSION`, whose SHA-256 the `Makefile` pins (#289) | `scripts/gate-check.sh`; no CI job, since the operator's Mac runs it |
 | `make lint` | ShellCheck v0.11.0 against `.shellcheck-baseline`, then `scripts/mktemp-check.sh` | `scripts/gate-check.sh`; `make ci-local`; CI job `lint` |
 | `make go` | `go build`, `go test -race` and golangci-lint v2.16.0 (`.golangci.yml`) on the Go module, each in a container pinned by digest | `make ci-local`; CI job `go` |
 | `make pin-bump` | `scripts/pin-bump-check.sh`: a change to `cmd/`, `internal/`, `go.mod` or `go.sum` between the merge base and the head needs a pin in `factory.yaml` that differs from the base branch's; both pins read by `bin/factory pin` (#167) | CI job `pin-bump`, on pull requests |
@@ -96,6 +97,7 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | v1.10. §3, §5: `make macos-native` in the gate, its log committed on the branch, and the status `macos-native` (#289). |
 | 2026-12-26 | v1.9. §5: `make pin-bump-report`; the commit in `bin/factory`, and committing before `make install` (#263). |
 | 2026-12-22 | v1.8. §3: the gate refuses a commit that isn't the agent account's; what that means for a person's push to `main` (#222). |
 | 2026-12-22 | v1.7. §5: the factory's Go rules are the Go skill's; how to record a departure (#149). |

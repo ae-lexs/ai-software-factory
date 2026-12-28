@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -70,7 +71,7 @@ func eval(answers map[string]string, c checks, args ...string) (int, string, str
 			}
 			return nil, errors.New("HTTP 404 " + path)
 		},
-		Checks: func(repo, s string, require []string) (string, string, int, error) {
+		Checks: func(repo, s string, require []string, _ bool) (string, string, int, error) {
 			if repo != "o/r" || s != sha {
 				return "", "wrong arguments", 2, nil
 			}
@@ -97,6 +98,38 @@ func TestEligible(t *testing.T) {
 	code, out, errs := eval(eligible(), checks{out: green})
 	if code != 0 || errs != "" || !strings.Contains(out, "merge-eligible: yes") {
 		t.Fatalf("exit %d, %q, %q", code, out, errs)
+	}
+}
+
+// #289: --wait, first and only there, is passed on to the read of the checks.
+func TestWait(t *testing.T) {
+	ask := []string{"--manifest", manifestAt, "o/r#7", "9", sha}
+	for name, c := range map[string]struct {
+		args []string
+		code int
+		wait bool
+	}{
+		"without":     {ask, 1, false},
+		"with":        {append([]string{"--wait"}, ask...), 1, true},
+		"at the end":  {append(slices.Clone(ask), "--wait"), 2, false},
+		"given twice": {append([]string{"--wait", "--wait"}, ask...), 2, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out, errs bytes.Buffer
+			waited := false
+			code := Run(c.args, Opts{
+				Get: func(path string) ([]byte, error) { return []byte(eligible()[path]), nil },
+				Checks: func(_, _ string, _ []string, wait bool) (string, string, int, error) {
+					waited = wait
+					return "slow\tpending\t-\tqueued/-\n", "", 3, nil
+				},
+				ReadFile: func(string) ([]byte, error) { return []byte(eligible()[manifestAt]), nil },
+				Budget:   func() (int, error) { return 2, nil },
+			}, &out, &errs)
+			if code != c.code || waited != c.wait {
+				t.Fatalf("exit %d, waited %v; want %d, %v: %s", code, waited, c.code, c.wait, errs.String())
+			}
+		})
 	}
 }
 

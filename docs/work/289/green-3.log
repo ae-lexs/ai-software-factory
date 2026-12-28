@@ -1,0 +1,4 @@
+# green-3: the fixture's gate run found that the temp-helper suite had no targets for the two new scripts
+# before: FAIL ran 57 targets; the migrated files are 58
+tmp: 105 passed, 0 failed (59 targets)
+exit 0
