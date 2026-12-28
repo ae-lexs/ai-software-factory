@@ -1,0 +1,5 @@
+Four mutants of checkTmpdir, one at a time, each run with: go test -run TestConfigDir ./internal/preflight
+no-sandbox-check (SANDBOX_RUNTIME not read): caught, 4 cases fail
+any-value-sandboxed (any value passes beside SANDBOX_RUNTIME=1): caught, 5 cases fail
+no-private-form (only /tmp/claude-<uid> passes): caught, 1 case fails
+suffix-only (any path ending in the folder passes): caught, 1 case fails

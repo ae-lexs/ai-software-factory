@@ -1,0 +1,5 @@
+# green, attempt 2: the suites on 754e719, run on macOS outside the sandbox
+claude-sandbox: 251 passed, 0 failed
+agent-profile: 313 passed, 0 failed
+preflight: 28 passed, 0 failed
+artifact-check: 180 passed, 0 failed

@@ -1,0 +1,40 @@
+# red, 2026-12-27: tests only, on 43e15c6
+## go test ./internal/preflight
+go: downloading go.yaml.in/yaml/v4 v4.0.0
+go: downloading mvdan.cc/sh/v3 v3.15.0
+--- FAIL: TestConfigDir (0.11s)
+    --- FAIL: TestConfigDir/a_profile_whose_sandbox_is_off_(#285) (0.00s)
+        preflight_test.go:321: exit 0 stderr "", want not ready with "the sandbox is not ok: sandbox.enabled is not true"
+    --- FAIL: TestConfigDir/a_profile_whose_sandbox_status_fails_(#285) (0.00s)
+        preflight_test.go:321: exit 0 stderr "", want not ready with "the sandbox status can't be read"
+    --- FAIL: TestConfigDir/a_profile_whose_sandbox_status_prints_nothing_(#285) (0.01s)
+        preflight_test.go:321: exit 0 stderr "", want not ready with "the sandbox is not ok"
+    --- FAIL: TestConfigDir/a_profile_whose_sandbox_status_says_more_than_ok_(#285) (0.03s)
+        preflight_test.go:321: exit 0 stderr "", want not ready with "the sandbox is not ok"
+--- FAIL: TestSandboxStatusRuns (0.01s)
+    preflight_test.go:358: the sandbox status ran 0 times, want 1
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/preflight	0.283s
+FAIL
+## claude-sandbox.test.sh
+FAIL 285: an earlier install lacks the new roots: WARN names the .git (got '0', want '1')
+FAIL 285: a child session reaches the model (got '[]', want '["api.anthropic.com"]')
+FAIL 285: the write roots in the notes repo, each one (got '["/prompts","/reports","/work"]', want '["/.git","/gap-review-candidates.md","/metrics","/prompts","/reports","/work"]')
+FAIL 285: its git hooks and config stay denied (got '[]', want '["/.git/config","/.git/hooks"]')
+FAIL 285: status, no api.anthropic.com: WARN (got '0', want '1')
+FAIL 285: status, the notes repo's hooks not denied: WARN (got '0', want '1')
+FAIL 285: status, the notes repo's config not denied: WARN (got '0', want '1')
+FAIL 285: what isn't there isn't a root (got '["/prompts","/reports","/work"]', want '["/.git","/.git/config","/.git/hooks","/prompts","/reports","/work"]')
+FAIL 285: the notes hook runs the check in TMPDIR (got 'T/nr', want 'T/hooktmp')
+claude-sandbox: 228 passed, 9 failed
+## agent-profile.test.sh
+FAIL the profile's settings hold five keys, none about memory (got '["autoMode","hooks","permissions","sandbox"]', want '["autoMode","env","hooks","permissions","sandbox"]')
+FAIL 285: telemetry and error reports are off, and nothing else is set (got 'null', want '{"DISABLE_ERROR_REPORTING":"1","DISABLE_TELEMETRY":"1"}')
+FAIL 285: a profile with another variable: says why (no 'its env may hold only' in: install-agent-profile: the agent profile is refused: it holds env; only autoMode, hooks, permissions and sandbox belong there)
+FAIL 285: a profile with telemetry on: refused (1) (got '0', want '1')
+FAIL 285: a profile with telemetry on: says why (no 'its env may hold only' in: Backing up to T/ref/claude-agent-backup-2026-12-27-221358
+FAIL 285: a profile with telemetry on: nothing changed (got './.claude-agent/settings.json 4024864732 3339
+FAIL a copy that differs: nothing changed (got '1', want '0')
+FAIL a session that starts during the copy: nothing changed (got '1', want '0')
+FAIL a link that fails: the alias isn't changed after it (got '1', want '0')
+agent-profile: 304 passed, 9 failed
