@@ -38,6 +38,7 @@ B="$(cd "${B}" 2>/dev/null && pwd -P)" || die "the backup folder can't be read. 
 jq -e --arg home "${HOME}" --arg rc "${RC}" '.type == "factory-agent-profile-backup" and .version == 1 and .home == $home and .rc == $rc and (.had_profile | type) == "boolean"' \
   "${B}/backup.json" >/dev/null 2>&1 || die "${B} isn't a complete backup of this home (backup.json). Nothing was changed."
 had="$(jq -r .had_profile "${B}/backup.json")"
+[[ ! -L "${B}/claude" && ! -L "${B}/claude-agent" ]] || die "${B} holds a link where a copy should be. Nothing was changed."
 [[ -d "${B}/claude" && -f "${B}/zshrc" ]] || die "${B} lacks claude or zshrc. Nothing was changed."
 [[ "${had}" == false || -d "${B}/claude-agent" ]] || die "${B} lacks claude-agent. Nothing was changed."
 old="$(ap_alias "${B}/zshrc")" || die "${old}. Nothing was changed."

@@ -12,11 +12,23 @@ ap_paths() {
   PERSONAL="${HOME}/.claude" PERSONAL_JSON="${HOME}/.claude.json" PROFILE="${HOME}/.claude-agent" RC="${ZDOTDIR:-${HOME}}/.zshrc"
 }
 
+# Refuses a link where the backup would copy only the link, or the install would
+# write through it into another folder (the personal one, say).
+ap_no_links() {
+  local p
+  for p in "${PERSONAL}" "${PERSONAL_JSON}" "${PROFILE}" "${PROFILE}/skills"; do
+    [[ ! -L "${p}" ]] || die "${p} is a link; the backup would hold only the link, not what it points to. Put the real one there first. Nothing was changed."
+  done
+  for p in "${PROFILE}/skills/factory-run" "${PROFILE}/skills/factory-new"; do
+    [[ -L "${p}" || ! -e "${p}" ]] || die "${p} isn't a link; the profile's skills are links to the clone. Move it away first. Nothing was changed."
+  done
+}
+
 # Prints one line for each running Claude Code process. Returns 1, with the reason
 # on stdout, when the process list can't be read (K1: never "none running").
-# A process is one when its executable is named `claude`, when it runs from a
-# claude/versions/ folder, or when its command line names the npm package. There is
-# no exemption: run from inside a session, that session is listed too.
+# A process is one when its executable is named `claude` or `claude.exe`, when it
+# runs from a claude/versions/ folder, or when its command line names the npm package
+# or is node or bun running a script named `claude`. There is no exemption: run from inside a session, that session is listed too.
 ap_procs() {
   local comms cmds found pid stat tty start cwd f note
   comms="$(ps -axo pid=,comm= 2>/dev/null)" || comms=""
@@ -25,8 +37,8 @@ ap_procs() {
     echo "the process list can't be read (ps), so a running Claude Code session can't be ruled out"; return 1
   fi
   found="$(awk '{ pid = $1; sub(/^ *[0-9]+ +/, ""); sub(/ +$/, ""); n = split($0, a, "/")
-                  if (a[n] == "claude" || $0 ~ /\/claude\/versions\//) print pid }' <<<"${comms}")" \
-    && found+=$'\n'"$(awk '/@anthropic-ai\/claude-code\// { print $1 }' <<<"${cmds}")" \
+                  if (a[n] == "claude" || a[n] == "claude.exe" || $0 ~ /\/claude\/versions\//) print pid }' <<<"${comms}")" \
+    && found+=$'\n'"$(awk '/@anthropic-ai\/claude-code\// || ($2 ~ /(^|\/)(node|bun)$/ && $3 ~ /(^|\/)claude$/) { print $1 }' <<<"${cmds}")" \
     || { echo "the process list can't be parsed, so a running Claude Code session can't be ruled out"; return 1; }
   while read -r pid; do
     [[ -n "${pid}" ]] || continue
@@ -60,6 +72,27 @@ ap_alias() { # FILE
   grep -E '^[[:space:]]*alias[[:space:]]+claude-agent=' "$1"
 }
 
+# The alias line with the profile's CLAUDE_CONFIG_DIR in it. The variable has to
+# reach claude, so the alias must be one command: plain NAME=value settings, then
+# claude and its arguments. Anything else fails, with the reason on stdout.
+ap_new_alias() { # LINE
+  local v="[A-Za-z0-9_./:@%+,\$\{\}~-]" re q head body dir
+  # shellcheck disable=SC2016  # $HOME stays as text: the alias expands it
+  dir='CLAUDE_CONFIG_DIR=$HOME/.claude-agent'
+  for q in "'" '"'; do
+    re="^([[:space:]]*alias[[:space:]]+claude-agent=${q})(([A-Za-z_][A-Za-z0-9_]*=${v}* +)*claude( +[A-Za-z0-9_./:@%+,=\$\{\}~-]+)*)${q}[[:space:]]*(#.*)?$"
+    [[ "$1" =~ ${re} ]] || continue
+    head="${BASH_REMATCH[1]}"; body="${BASH_REMATCH[2]}"
+    case "${body}" in
+      "${dir} "*) [[ "${body#"${dir}"}" != *CLAUDE_CONFIG_DIR=* ]] && { printf '%s\n' "$1"; return 0; } ;;
+      *CLAUDE_CONFIG_DIR=*) ;;
+      *) printf '%s\n' "${head}${dir} ${1#"${head}"}"; return 0 ;;
+    esac
+  done
+  echo "the alias claude-agent must be one command in quotes: NAME=value settings with no spaces in a value, then claude and its arguments, and no other CLAUDE_CONFIG_DIR. It is: $1"
+  return 1
+}
+
 # Replaces that line in FILE with LINE. Every other line, the mode and a symlink to
 # the file are kept. The new text is complete and checked before the file is touched.
 ap_set_alias() { # FILE LINE
@@ -83,11 +116,10 @@ ap_set_alias() { # FILE LINE
 # session that has ended can leave one, and it can't be copied.
 ap_listing() { # DIR
   (
-    set -e
-    cd "$1"
-    find . -type d -exec printf 'd %s\n' {} +
+    cd "$1" || exit 1   # not set -e: it has no effect under the caller's ||
+    find . -type d -exec printf 'd %s\n' {} + || exit 1
     # shellcheck disable=SC2016  # expanded by the inner sh
-    find . -type l -exec sh -c 'for l; do printf "l %s -> %s\n" "$l" "$(readlink "$l")"; done' _ {} +
-    find . -type f -exec cksum {} +
+    find . -type l -exec sh -c 'for l; do printf "l %s -> %s\n" "$l" "$(readlink "$l")"; done' _ {} + || exit 1
+    find . -type f -exec cksum {} + || exit 1
   ) | LC_ALL=C sort
 }

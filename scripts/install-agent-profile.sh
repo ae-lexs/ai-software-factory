@@ -20,9 +20,13 @@
 #   5. checks the result: check.delete_guard=ok and check.sandbox=ok.
 # An earlier profile's settings.json is replaced whole; its sessions and sign-in stay.
 #
-# It refuses, with nothing changed: a clone that isn't the config's FACTORY_HOME; no
-# claude-agent alias, two of them, or one it can't edit; CLAUDE_CODE_TMPDIR in the
-# environment, .zshrc or the profile; a WebFetch allow rule in the profile.
+# It refuses, with nothing changed: a clone that isn't the config's FACTORY_HOME, or
+# whose path holds a space or another special character; ~/.claude, ~/.claude.json,
+# the profile or its skills folder being a link; no claude-agent alias, two of them,
+# or one that isn't settings followed by claude; CLAUDE_CODE_TMPDIR in the
+# environment, .zshrc or the profile; a WebFetch allow rule in the profile; a
+# deletion guard that doesn't deny a delete of the home folder when it is run.
+# Links inside ~/.claude are copied as links: what they point to isn't in the backup.
 # Undo: scripts/rollback-agent-profile.sh BACKUP
 # Exit 0: done, or a dry run. 1: refused or failed. 2: usage.
 set -uo pipefail
@@ -40,13 +44,17 @@ case "$#:${1:-}" in
   *) sed -n '/^# Usage:/,/^# Exit/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac
 command -v jq >/dev/null || die "jq isn't installed"
+unset CLAUDE_SETTINGS_FILE   # a seam of the two status checks; here they read the profile
+getconf DARWIN_USER_TEMP_DIR >/dev/null 2>&1 && unset CLAUDE_SANDBOX_USER_TEMP   # needed only where the system can't tell
 ap_paths
 CLONE="$(cd "${HERE}/.." && pwd -P)"
 cfg="$("${HERE}/factory-config.sh" env 2>&1)" || die "the local factory config can't be read: ${cfg}"
 FACTORY_HOME=""; eval "${cfg}"
 [[ -n "${FACTORY_HOME}" && "$(cd "${FACTORY_HOME}" 2>/dev/null && pwd -P)" == "${CLONE}" ]] \
   || die "this is ${CLONE}, and the local config's FACTORY_HOME is ${FACTORY_HOME:-unset}; run it from that clone"
+[[ "${CLONE}" =~ ^[A-Za-z0-9_./+@-]+$ ]] || die "the clone's path ${CLONE} holds a space or another special character: Claude Code couldn't run the hooks from it"
 [[ -z "${CLAUDE_CODE_TMPDIR:-}" ]] || die "CLAUDE_CODE_TMPDIR is set in this shell; it moves the sandbox's temp folder, so an agent session never has it"
+ap_no_links
 [[ -d "${PERSONAL}" ]] || die "${PERSONAL} isn't a folder"
 
 tmp_dir W
@@ -63,20 +71,17 @@ why="$(jq -r '["hooks", "permissions", "sandbox"] as $ours
     elif (keys - $ours | length) > 0 then "it holds " + (keys - $ours | join(", ")) + "; only hooks, permissions and sandbox belong there"
     else "" end' "${W}/settings.json")" || die "the profile's settings can't be checked"
 [[ -z "${why}" ]] || die "the agent profile is refused: ${why}"
+# The guard, run once as Claude Code runs it: only exit 2 blocks a call. It reads the
+# command below and never runs it.
+guard="$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "${W}/settings.json")"
+jq -n --arg c "rm -rf ${HOME}" '{session_id: "install-check", cwd: "/", tool_name: "Bash", tool_input: {command: $c}}' | sh -c "${guard}" >/dev/null 2>"${W}/err"; grc=$?
+[[ ${grc} -eq 2 ]] || die "the deletion guard ${guard} let a delete of the home folder through (exit ${grc}): $(head -3 "${W}/err")"
 
 # ---- the alias -------------------------------------------------------------------
 old="$(ap_alias "${RC}")" || die "${old}; it is the line this install edits"
 code="$(grep -vE '^[[:space:]]*#' "${RC}")"
 [[ "${code}" != *CLAUDE_CODE_TMPDIR* ]] || die "${RC} sets CLAUDE_CODE_TMPDIR; it moves the sandbox's temp folder, so remove it first"
-if [[ "${old}" == *CLAUDE_CONFIG_DIR=* ]]; then
-  [[ "${old}" =~ ^[[:space:]]*alias[[:space:]]+claude-agent=[\'\"]CLAUDE_CONFIG_DIR=\$HOME/\.claude-agent[[:space:]] ]] \
-    || die "the alias claude-agent in ${RC} already sets another CLAUDE_CONFIG_DIR: ${old}"
-  new="${old}"
-else
-  [[ "${old}" =~ ^([[:space:]]*alias[[:space:]]+claude-agent=[\'\"])(.*)$ ]] || die "the alias claude-agent in ${RC} isn't in quotes: ${old}"
-  # shellcheck disable=SC2016  # $HOME stays as text: the alias expands it
-  new="${BASH_REMATCH[1]}"'CLAUDE_CONFIG_DIR=$HOME/.claude-agent '"${BASH_REMATCH[2]}"
-fi
+new="$(ap_new_alias "${old}")" || die "${RC}: ${new}"
 
 # ---- the plan --------------------------------------------------------------------
 stamp="$(date +%Y-%m-%d-%H%M%S)"; B="${HOME}/claude-agent-backup-${stamp}"
@@ -137,6 +142,7 @@ undo() { die "$*"$'\n'"The install is not complete. Undo it with: ${HERE}/rollba
 mv "${PROFILE}/settings.json.new" "${PROFILE}/settings.json" || undo "can't write ${PROFILE}/settings.json"
 for s in factory-run factory-new; do
   ln -sfn "${CLONE}/skills/${s}" "${PROFILE}/skills/${s}" || undo "can't link the skill ${s}"
+  [[ "$(readlink "${PROFILE}/skills/${s}")" == "${CLONE}/skills/${s}" ]] || undo "the skill ${s} isn't linked to the clone"
 done
 if [[ "${old}" != "${new}" ]]; then msg="$(ap_set_alias "${RC}" "${new}")" || undo "${msg}"; fi
 g="$(CLAUDE_CONFIG_DIR="${PROFILE}" "${HERE}/claude-hook.sh" status)"

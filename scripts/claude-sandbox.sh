@@ -73,27 +73,34 @@ EDIT_DENY='["Edit(//var/folders/**)","Edit(//private/var/folders/**)"]'
 canon() { case "$1" in /private/var/*|/private/var|/private/tmp/*|/private/tmp) printf '%s\n' "${1#/private}" ;; *) printf '%s\n' "$1" ;; esac; }
 
 # PATH as the file system has it: its nearest folder that exists, links followed,
-# plus the rest. What isn't there yet can't be a link.
+# plus the rest, where . and .. and extra slashes are worked out as text (what isn't
+# there yet can't be a link).
 physical() {
-  local p="$1" rest="" d
-  while [[ ! -d "${p}" && "${p}" == */* && "${p}" != / ]]; do rest="/${p##*/}${rest}"; p="${p%/*}"; [[ -n "${p}" ]] || p=/; done
+  local p="$1" rest="" d c
+  while [[ ! -d "${p}" && "${p}" == */* && "${p}" != / ]]; do rest="${p##*/}/${rest}"; p="${p%/*}"; [[ -n "${p}" ]] || p=/; done
   d="$(cd "${p}" 2>/dev/null && pwd -P)" || d="${p}"
-  printf '%s\n' "${d%/}${rest}"
+  while [[ "${d}" == //* ]]; do d="${d#/}"; done; d="${d%/}"   # bash's pwd -P keeps a leading //
+  while [[ -n "${rest}" ]]; do
+    c="${rest%%/*}"; rest="${rest#*/}"
+    case "${c}" in ''|.) ;; ..) d="${d%/*}" ;; *) d="${d}/${c}" ;; esac
+  done
+  printf '%s\n' "${d:-/}"
 }
 # A is B or inside it: as text after the links, or as folders (-ef: another letter
 # case is the same folder).
 within() { # A B
-  local p; p="$(physical "$1")"
-  case "$(canon "${p}")/" in "$(canon "$(physical "$2")")/"*) return 0 ;; esac
+  local p b; p="$(physical "$1")"; b="$(canon "$(physical "$2")")"
+  case "$(canon "${p}")/" in "${b%/}/"*) return 0 ;; esac
   while [[ -n "${p}" ]]; do
     [[ -e "${p}" && "${p}" -ef "$2" ]] && return 0
     p="${p%/*}"
   done
   return 1
 }
-# A write root that is /, the home folder or a parent of it.
+# A write root that is /, the home folder or a parent of it, also as /** or /*.
 broad() {
   local p="$1"
+  while [[ "${p}" == */\* || "${p}" == */\*\* ]]; do p="${p%/*}"; [[ -n "${p}" ]] || p=/; done
   if [[ "${p%%/*}" == '~' ]]; then p="${HOME}${p:1}"; fi
   [[ "${p}" == /* ]] && within "${HOME}" "${p}"
 }
@@ -216,6 +223,7 @@ case "${1:-}" in
     jq -e . "${SF}" >/dev/null 2>&1 || { echo "check.sandbox=WARN the settings file isn't valid JSON"; exit 0; }
     w="$(wanted 2>/dev/null)" || { echo "check.sandbox=WARN $(wanted 2>&1 || true)"; exit 0; }
     why="$(jq -r --argjson w "${w}" '
+      def bare: sub("\\(.*"; "");
       def missing(a; b): (a // []) as $a | [b[] | select(. as $x | $a | any(.[]; . == $x) | not)];
       if .sandbox.enabled != true then "sandbox.enabled is not true"
       elif .sandbox.filesystem.disabled == true then "sandbox.filesystem.disabled is true (no filesystem isolation)"
@@ -228,7 +236,13 @@ case "${1:-}" in
       elif (missing(.sandbox.network.allowUnixSockets; $w.sockets) | length) > 0 then "allowUnixSockets lacks the Docker socket (make and the commit hook fail to run Docker)"
       elif (missing(.permissions.deny; $w.edit) | length) > 0 then "the Edit deny rules for the temp folders are missing"
       elif ([(.hooks.SessionStart // [])[] | (.hooks // [])[] | select((.command // "") | endswith("/hooks/claude-session-tmpdir"))] | length) == 0 then "the SessionStart TMPDIR hook is missing"
-      else "" end' "${SF}")"
+      elif .disableAllHooks == true then "disableAllHooks is true (no guard, no TMPDIR hook)"
+      elif .sandbox.network.allowAllUnixSockets == true then "sandbox.network.allowAllUnixSockets is true"
+      elif (.sandbox.network.allowedDomains // [] | any(.[]; . == "*")) then "allowedDomains holds * (every host)"
+      elif (.permissions.additionalDirectories // [] | length) > 0 then "permissions.additionalDirectories widens the write scope"
+      elif (.permissions.allow // [] | any(.[]; bare | IN("Edit", "Write", "MultiEdit", "NotebookEdit"))) then "an allow rule widens the write scope: " + ([.permissions.allow[] | select(bare | IN("Edit", "Write", "MultiEdit", "NotebookEdit"))] | join(", "))
+      elif (.sandbox.filesystem.allowWrite | type) != "array" then "allowWrite is not a list"
+      else "" end' "${SF}" 2>/dev/null)" || why="the settings aren't shaped like Claude Code settings, so they can't be checked"
     if [[ -z "${why}" ]]; then
       while IFS= read -r r; do
         if broad "${r}"; then why="allowWrite holds ${r}: the home folder, or one that holds it"; fi

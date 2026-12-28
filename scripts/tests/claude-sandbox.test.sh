@@ -308,6 +308,7 @@ warn "56 N6: allowWrite holds /: WARN" '.sandbox.filesystem.allowWrite += ["/"]'
 warn "56 N6: allowWrite holds ~: WARN" '.sandbox.filesystem.allowWrite += ["~"]' 'allowWrite holds ~'
 warn "56 N6: allowWrite holds the home folder with a slash: WARN" ".sandbox.filesystem.allowWrite += [\"${HOME}/\"]" 'allowWrite holds'
 warn "56 N6: allowWrite holds a parent of home: WARN" ".sandbox.filesystem.allowWrite += [\"${T}\"]" 'allowWrite holds'
+# shellcheck disable=SC2088  # the tilde is what the settings hold
 for x in "//" "/**" "${HOME}/**" "~/**" "${HOME}/missing/.." "~/missing/.." "/." "${HOME}/*"; do
   jq --arg x "${x}" '.sandbox.filesystem.allowWrite += [$x]' "${SF}" >"${T}/w.json"
   st "${T}/w.json" | grep -q '^check.sandbox=WARN.*allowWrite holds'; is "146 F4: allowWrite holds ${x#"${T}"}: WARN" "$?" 0
@@ -342,7 +343,7 @@ PSF="${T}/ps-t1" CLAUDE_SETTINGS_FILE="${T}/r.json" "${I}" render >"${T}/r.out" 
 same "${T}/r.json"; is "146: render writes nothing" "$?" 0
 is "146: render prints the sandbox and keeps the rest" "$(jq -c '[.sandbox.enabled, .model]' "${T}/r.out")" '[true,"x"]'
 # The settings file is the config folder's in use.
-mkdir -p "${T}/cc"; cp "${SF}" "${T}/cc/settings.json"
+mkdir -p "${T}/cc"; jq --arg g "$(cd "${HERE}/../hooks" && pwd -P)/claude-delete-guard" '.hooks.PreToolUse = [{matcher: "Bash", hooks: [{type: "command", command: $g}]}]' "${SF}" >"${T}/cc/settings.json"
 is "146: status reads CLAUDE_CONFIG_DIR's settings" "$(CLAUDE_CONFIG_DIR="${T}/cc" "${I}" status 2>/dev/null)" check.sandbox=ok
 is "146: the guard's status reads them too" "$(CLAUDE_CONFIG_DIR="${T}/cc" "${HERE}/claude-hook.sh" status)" check.delete_guard=ok
 # The personal settings never get the sandbox: run-attempt refuses reviewers over it.

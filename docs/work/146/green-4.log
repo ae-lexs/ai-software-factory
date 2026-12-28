@@ -1,0 +1,6 @@
+# Green, #146 planned PR 2, attempt 2 (2026-12-27)
+macOS (bash 3.2) and Linux (golang:1.26.11):
+agent-profile: 194 passed, 0 failed
+claude-sandbox: 193 passed, 0 failed
+claude-delete-guard: 338 passed on macOS, 337 on Linux, 0 failed
+The Go code is the same as in attempt 1.
