@@ -3,9 +3,9 @@ type: review
 schema_version: 1
 work_item: ae-lexs/ai-software-factory#146
 created: 2026-12-27
-attempt: 2
+attempt: 3
 verdict: fail
-safety: [F1, F2, F3, F4, F5, N1]
+safety: [F1, F2, F3, F4, F5, N1, C1, P1]
 findings:
   - {id: F1, severity: important, kind: other, status: fixed}
   - {id: F2, severity: important, kind: other, status: fixed}
@@ -19,193 +19,174 @@ findings:
   - {id: F10, severity: nice-to-have, kind: other, status: fixed}
   - {id: F11, severity: nice-to-have, kind: docs-code-mismatch, status: fixed}
   - {id: F12, severity: nice-to-have, kind: test-gap, status: fixed}
-  - {id: N1, severity: important, kind: fail-open, status: open}
-  - {id: N2, severity: important, kind: other, status: open}
+  - {id: N1, severity: important, kind: fail-open, status: fixed}
+  - {id: N2, severity: important, kind: other, status: fixed}
+  - {id: C1, severity: important, kind: fail-open, status: fixed}
   - {id: N3, severity: nice-to-have, kind: other, status: open}
   - {id: N4, severity: nice-to-have, kind: fail-open, status: open}
   - {id: N5, severity: nice-to-have, kind: fail-open, status: open}
   - {id: N6, severity: nice-to-have, kind: other, status: open}
+  - {id: P1, severity: important, kind: fail-open, status: open}
+  - {id: P2, severity: nice-to-have, kind: fail-open, status: open}
+  - {id: P3, severity: nice-to-have, kind: other, status: open}
+  - {id: P4, severity: nice-to-have, kind: docs-code-mismatch, status: open}
 ---
 
 # Work item 146, planned PR 2: review against the ticket
 
-**Spec source:** `docs/work/146/spec-pr2.md`, as `spec.md` in the handed set. **Diff:** the pull request for planned PR 2 of #146, head `756889dfee815db13c1bd3a8f1f6ba0864deb356`.
-**Reviewer:** fresh-context Claude agent, 2026-12-27, given the spec, the PR body, the diff, the diff since review 1, review 1 and the head's tree. **Attempt:** 2
+**Spec source:** `docs/work/146/spec-pr2.md` with its attempt 3 section, and [the approval](https://github.com/ae-lexs/ai-software-factory/issues/146#issuecomment-8135406461). **Diff:** PR #282, `main...daa8c44a415a54de6d2aba16fe21cb082b1fd5cf`.
+**Reviewer:** fresh-context Claude agent, 2026-12-27, given the spec, the approval, the PR body, the diffs, the earlier reviews, the logs and the head's tree. **Attempt:** 3
 
-**In short:** all twelve findings of review 1 are fixed, and I found no way to lose data in the install or the rollback. Two new important findings are open. The install can still say "Installed" while `claude-agent` runs without the profile, because of another line in `.zshrc` (N1, safety). And the new folder comparison never ends on a relative root, so the install, `status` and `resume.sh` hang where `main` prints a warning (N2). Both fixes are small.
+**In short:** N1, N2 and C1 are fixed, and points 2, 3 and 4 hold. Point 1 holds for aliases and functions, but one new important finding is open. When the `claude` on the PATH is a wrapper script that sets its own config folder, the install still prints "Installed" and the session runs off the profile (P1, safety). The check puts its stand-in in front of that script, so it never sees it. Three new nice-to-have findings are open too, and N3 to N6 are still open.
 
-In this file, HOME is the home folder, "the personal folder" is its `.claude`, and "the profile" is its `.claude-agent`.
+In this file, HOME is the home folder and "the profile" is its `.claude-agent`.
 
 ## Step zero: grade the spec
 
 | Check | Result |
 |---|---|
-| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | A short spec for one planned PR: solution, measurements and "Done when" are there; no separate test plan |
-| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | The one open choice (an OS sandbox for the execute child) is named as still a decision |
-| Definition of done: each item tagged and naming an artifact; Documents row present | Seven items; no tags and no Documents row |
+| Every section present (problem, context, solution, decision, test plan, measurement plan, definition of done) | A short spec for one planned PR; the attempt 3 section lists the four approved points |
+| Decision section: every concern cited or answered by Alexis; no needs-human-approval left | The approval is linked, and its text matches the four points |
+| Definition of done: each item tagged and naming an artifact; Documents row present | No tags and no Documents row, as in review 2 |
 
-**Grade:** usable. It doesn't say what "points `claude-agent` at it" means when `.zshrc` changes `claude` itself (N1).
+**Grade:** usable. It doesn't say whether "resolves `claude-agent` to the profile" ends at the name `claude` or at the session that runs. I read it as the session, since that is what the check is for (P1).
 
 ## Diff stat
 
+This attempt, without what came from `main` by the merge (`scripts/teardown-check.sh`, its tests and its text in `docs/ADOPTING.md`):
+
 | Area | Files | Inside the predicted set? |
 |---|---|---|
-| Install, rollback | `scripts/install-agent-profile.sh`, `scripts/rollback-agent-profile.sh`, `scripts/lib/agent-profile.sh`, `profile/settings.json`, `Makefile` | yes |
-| Sandbox, hooks | `scripts/claude-sandbox.sh`, `scripts/claude-hook.sh`, `scripts/resume.sh`, `hooks/lib/delete-guard-analysis.sh` | yes |
-| Go | `internal/preflight`, `internal/run`, `internal/runattempt` (test only), pin 0.40.0 | yes |
-| Documents | `docs/ADOPTING.md`, `standards/hooks-and-checks.md`, `CONTRIBUTING.md`, `skills/factory-run/SKILL.md` | yes |
-| Tests, evidence | the suites in `scripts/tests/`, `docs/work/146/` | yes |
+| Install | `scripts/install-agent-profile.sh`, `scripts/lib/agent-profile.sh`, `profile/settings.json` | yes |
+| Status limit, absolute paths | `scripts/claude-sandbox.sh`, `scripts/lib/time-limit.sh` (new) | yes |
+| Tests | `scripts/tests/agent-profile.test.sh`, `scripts/tests/claude-sandbox.test.sh` | yes |
+| Documents, evidence | `docs/ADOPTING.md`, `standards/hooks-and-checks.md`, `docs/work/146/` | yes |
+
+Outside the four points there is one small change: the "Undo it with" line is quoted now (part of N6).
 
 ## Red-first proof
 
 | Red commit | Failing output | Precedes the first implementation commit? |
 |---|---|---|
-| `3b0c291` (attempt 1) | `docs/work/146/red-3.log` | yes, per review 1 |
-| `8842472` (attempt 2) | `docs/work/146/red-4.log`: 50 and 17 cases for review 1's findings fail on the code of `b89232d` | by the log; the handed set has no git history, so I couldn't check the order |
+| `199cab6` (attempt 3) | `docs/work/146/red-5.log`; the full logs show 91 and 24 failed cases | yes: it holds only the two suites and the log, and `daa8c44` is its child |
+| `8842472` (attempt 2), `3b0c291` (attempt 1) | `red-4.log`, `red-3.log` | per the earlier reviews |
 
 ## Claims checked against the diff
 
 | Ticket claim | Where it holds | Result |
 |---|---|---|
-| 1. Refuses while any Claude Code process runs, and names each | `ap_procs`, `ap_none_running` | holds (run); small gaps in N4 |
-| 1. Backs up, checks the copy, prints its path, before any change | `copy_dir`, `ap_listing`, `ap_no_links` | holds (run) |
-| 1. Writes the profile and points `claude-agent` at it | the changes section, `ap_new_alias` | writes it: holds (run). Points at it: not when `.zshrc` changes `claude`, or defines the alias again in another form (N1) |
-| 1. `--dry-run` prints every change and makes none | the plan section | holds (run), the scratch root included; it hangs in N2's case |
-| 2. The rollback undoes it and deletes nothing | `put_back`, `ap_set_alias` | holds (run) |
-| 3. Loosened profile refused by the install and by preflight, by name | `why` in the install, `checkProfile` | install run by the suite; Go read only |
-| 4. `status` sees a dead `TMPDIR` hook and a broad write root; roots compared as folders | `broad`, `within`, `physical` | holds (run), except N2 and one spelling in N5 |
-| 4. The guard refuses a command that sets a test seam | `seam` | holds (run); its limits are written down |
-| 5. The execute overlay denies work root, prompts and reports | `executeOverlay`, `DenyRoots` | holds (read) |
-| 6. `TestSandboxExitCodes` with `TMPDIR` in the resolved temp folder | `plain` in the test | holds (read) |
-| 7. #47's table | `standards/hooks-and-checks.md` | holds |
-| Nothing in the personal config folder changes | the install | holds (run), also when the profile's `settings.json` is a link into it |
+| Point 1: "Installed" only when a new login shell gets the profile | `ap_fresh_shell` | holds for aliases, functions and startup files (run, all six lines of N1 included); not for a wrapper program (P1) |
+| Point 1: otherwise it fails and names what it found | `ap_fresh_shell`, `undo` | holds (run) |
+| Point 2: a relative path is refused by name | `wanted` in `claude-sandbox.sh` | holds (run): install, dry run, `render`; `status` doesn't name one in `FACTORY_REPOS` (P4) |
+| Point 2: the status check has a time limit | `time_limit`, `status` | holds (run): one line, exit 0, and the stuck step is stopped. With 20 repos in the config, a status takes under half a second |
+| Point 3: a planted delete through the actual guard | `ap_guard_test`, `as_claude` | holds (run): with the real guard replaced by one that exits 0 unread, and SIGPIPE ignored, the suite has 116 failures |
+| Point 4: the two auto mode rules, no memory notes | `profile/settings.json` | holds (run): `claude auto-mode config` on a made config folder gives 74 `soft_deny` rules, the profile's two last; no memory key |
 
 ## Definition of done (pre-merge items)
 
 | # | Item | Evidence | Met? |
 |---|---|---|---|
-| 1 | Install | runs below | no: N1, N2 |
-| 2 | Rollback | runs below | yes |
-| 3 | Loosened profile refused | suite, code | yes |
-| 4 | #56 and #78 | runs below | no: N2 |
-| 5 | Execute overlay | code | yes |
-| 6 | `TestSandboxExitCodes` | code | yes |
-| 7 | #47 | the standard | yes |
-| D | Documents: `docs/ADOPTING.md`, `standards/hooks-and-checks.md`, `CONTRIBUTING.md`, the skill | in the diff | yes, apart from the promises N1 breaks |
+| 1 | Attempt 3, point 1 | runs below | no: P1 |
+| 2 | Attempt 3, point 2 | suites and runs | yes |
+| 3 | Attempt 3, point 3 | suites, and a broken guard | yes |
+| 4 | Attempt 3, point 4 | suites and `auto-mode config` | yes |
+| 5 | The spec's items 1 to 7 | review 2, and the suites again | yes |
+| D | Documents: `docs/ADOPTING.md`, `standards/hooks-and-checks.md` | in the diff | they match the code, except P4; the "Not seen" list lacks P1's case |
 
 ## Lenses
 
 | Lens | Hit? | Where |
 |---|---|---|
 | L1 Generic equality on crypto key types | no | no keys |
-| L2 A PR claim without a link to its source | no | F6's five claims are linked now; I didn't open the links (no network) |
+| L2 A PR claim without a link to its source | no | every link to a file, commit or comment resolves |
 | L3 Reading outside the handed set | no | see Read scope |
-| L4 Go that breaks a rule of the Go skill | no | the Go code hasn't changed since review 1 |
+| L4 Go that breaks a rule of the Go skill | no | no Go change in this attempt |
 | L5 Terraform | no | none in the diff |
+
+Known failure classes K1 to K5: P1 and P2 are near K1 (something the check can't see reads as ok). No hit for the others.
 
 ## Findings
 
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | important | other | The backup of a linked folder is a link | run: each linked folder is refused by name, nothing changed, also from inside a relative link | fixed |
-| F2 | important | other | The install writes through links into the personal folder | run: a linked profile and a linked `skills` are refused, nothing changed | fixed |
-| F3 | important | fail-open | An alias with more than one command | run: the three aliases of review 1 and seven more shapes are refused; each accepted form, run in zsh with a `claude` shim, gets the profile. N1 is a different cause | fixed |
-| F4 | important | fail-open | Broad write roots pass | run: `//`, `///`, `HOME/missing/..`, `HOME/./`, another letter case, a parent and `/` are refused; `status` warns on every form review 1 listed | fixed |
-| F5 | important | fail-open | A space in the clone's path | run: refused, nothing changed; the guard's own install refuses it too, and the guard is run once before any change | fixed |
-| F6 | important | claim-without-proof | PR body claims with no link | read: each has its link | fixed |
-| F7 | nice-to-have | other | The guard's seam rule | run: the message says to leave out the `=`; the misses are listed in the code | fixed |
-| F8 | nice-to-have | fail-open | `status` and other loosened settings | run: each one listed warns, and a wrong shape gives a WARN line | fixed |
-| F9 | nice-to-have | fail-open | Two ways a process is listed | run: `node BIN/claude` and a program named `claude.exe` are found | fixed |
-| F10 | nice-to-have | other | An earlier real skill folder stays in use | run: refused by name | fixed |
-| F11 | nice-to-have | docs-code-mismatch | Seams from the environment | run: both set to a wrong path, the install is right; the sentence is corrected | fixed |
-| F12 | nice-to-have | test-gap | No test for F1 to F5 | suite: a case for each | fixed |
-| N1 | important | fail-open | **Another line in `.zshrc` can keep `claude-agent` off the profile, and the install still says "Installed".** The session then has no sandbox. | run, six lines below | open |
-| N2 | important | other | **On a relative root, the folder comparison never ends.** The install, its dry run, `status` and `resume.sh` hang with no message; `main` prints a warning. | run on both versions, below | open |
-| N3 | nice-to-have | other | A `.zshrc` that can't be edited is found only after the profile is written, and the dry run doesn't say so. | run, below | open |
-| N4 | nice-to-have | fail-open | The process check misses `node` with an option before the script, and a script named `claude.exe`. | run on a made process list, below | open |
-| N5 | nice-to-have | fail-open | Two cases where a check still says `ok`: a root spelled `HOME/**/`, and a `TMPDIR` hook under a path with a space. | run, below | open |
-| N6 | nice-to-have | other | Two unclear messages. | run, below | open |
+| F1 to F12 | see frontmatter | see frontmatter | Review 1's findings | fixed at review 2; the suites' cases for them pass again | fixed |
+| N1 | important | fail-open | Another alias or function keeps `claude-agent` off the profile | run: all six lines fail, with the reason and the rollback command | fixed |
+| N2 | important | other | A relative root hangs the install and `status` | run: refused by name, no hang | fixed |
+| C1 | important | fail-open | The guard probe took `jq`'s exit 2 on a closed pipe for a denial | read: the payload is a file now. Run: a guard that never reads is refused with SIGPIPE ignored; the red log shows the old code installing | fixed |
+| N3 | nice-to-have | other | A `.zshrc` that can't be edited is found only after the profile is written | run: a Latin-1 byte, the same as in review 2 | open |
+| N4 | nice-to-have | fail-open | Three process forms are missed | run: the dry run says "none" for each | open |
+| N5 | nice-to-have | fail-open | `HOME/**/` as a root, and a `TMPDIR` hook under a path with a space, still pass | run: "Installed" with `HOME/**/` in `allowWrite`; `check.sandbox=ok` for the second | open |
+| N6 | nice-to-have | other | Two unclear messages | run: the undo line is quoted now; the alias message still doesn't name inner quotes or the tilde form as the reason | open, half fixed |
+| P1 | important | fail-open | **New. A `claude` wrapper script with its own config folder: "Installed", and the session is off the profile** | run, below | open |
+| P2 | nice-to-have | fail-open | **New. Two more things the new-shell check doesn't see** | run, below | open |
+| P3 | nice-to-have | other | **New. The new refusals come after the changes, and the second backup doesn't undo the first run** | run, below | open |
+| P4 | nice-to-have | docs-code-mismatch | **New. `check.sandbox` doesn't name a relative path in `FACTORY_REPOS`** | run, below | open |
 
-### N1. `claude-agent` doesn't reach the profile
+### P1. A wrapper program named `claude`
 
-Reproduction: a home made by the suite's `home` function, one line added to the end of its `.zshrc`, then the install. Each time: exit 0, both checks `ok`, "Installed". Then zsh reads that `.zshrc` and runs `claude-agent` with a `claude` shim that prints the folder it got:
+Reproduction, on a made home folder: `.zshrc` ends with `export PATH="$HOME/bin:$PATH"`, and `HOME/bin/claude` is
 
-| Line added | `CLAUDE_CONFIG_DIR` that `claude` gets |
-|---|---|
-| `alias claude='cd / && claude'` | unset |
-| `alias claude='CLAUDE_CONFIG_DIR=/other claude'` | `/other` |
-| `claude() { CLAUDE_CONFIG_DIR=/other command claude "$@"; }` | `/other` |
-| `alias ll='ls' claude-agent='claude'` | unset |
-| `alias -- claude-agent='claude'` | unset |
-| `builtin alias claude-agent='claude'` | unset |
+```sh
+#!/bin/sh
+CLAUDE_CONFIG_DIR=/other exec /path/to/the/real/claude "$@"
+```
 
-There are two causes. The shell expands `claude` again after the settings in front of it, so an alias or function named `claude` applies to `claude-agent` too. And `ap_alias` counts only lines that start with `alias claude-agent=`, so a second definition in another form isn't seen, though the header says that two are refused.
+The install exits 0, with `check.claude_agent=ok`, both other checks `ok`, and "Installed". Then a new login shell runs `claude-agent`, and the real program gets `CLAUDE_CONFIG_DIR=/other`, with a terminal and without one. So the profile's sandbox and hooks aren't there.
 
-It is the same outcome as F3, by another line: review 1 rated a `cd` in the `claude-agent` alias as important, and a `cd` in a `claude` alias is as ordinary. What limits it: `preflight` prints "(personal)", and `resume.sh` checks the folder in use, so a factory run would show it. A plain session wouldn't. It isn't worse than `main`, which has no profile.
+The cause is that `ap_fresh_shell` puts its stand-in first on the PATH, in front of whatever `claude` the shell would run. It looks for a real one only to see that it exists. The same line as a function in `.zshrc` is refused, and is one of N1's six cases.
 
-**Fix:** refuse, by name, any other uncommented line of `.zshrc` that holds `claude-agent=`, and an alias or function named `claude` that isn't one command with no `CLAUDE_CONFIG_DIR`. A plain `alias claude='claude --some-flag'` keeps the variable and should pass. Files that `.zshrc` reads stay out of reach, so say so in the header.
+- **Why important:** point 1 says "Installed" is printed only when `claude-agent` gets the profile with the sandbox on. Here it is printed and that isn't so. The standard's "Not seen" list doesn't name the case. Review 2 rated the same override, as an alias or a function, important.
+- **What limits it:** the wrapper has to overwrite the variable; one that passes its environment on is fine. `preflight` prints the config folder in use. `main` has no profile, so nothing gets worse than `main`.
 
-### N2. The folder comparison never ends on a relative root
+**Fix:** find the `claude` the shell would run without the stand-in. If it is a script that names `CLAUDE_CONFIG_DIR`, refuse and name it. Say in the standard that any other wrapper isn't looked into.
 
-In `within`, the loop does `p="${p%/*}"` until `p` is empty. A relative path whose first part has no slash stays as it is, forever, unless the folder exists from where the script runs (then it is made absolute first).
+### P2. Not seen by the new-shell check
 
-Reproduction, with a good profile installed and then one line of the local config changed:
+- **Variables that do what the refused flags do.** `--bare` and `--safe-mode` are refused, but `export CLAUDE_CODE_SIMPLE=1` in `.zshrc` gives "Installed" and reaches `claude`. `claude --help` says that `--bare` sets that variable and skips hooks, so the deletion guard would be off. It names `CLAUDE_CODE_SAFE_MODE=1` for `--safe-mode` in the same way. I ran only the first one, and started no session to see its effect. **Fix:** record both in the stand-in, as for `CLAUDE_CODE_TMPDIR`.
+- **A function that does something else with no arguments.** The check runs `claude-agent --version`; a person types `claude-agent`. A `claude` function that sets another folder only when it has no arguments gives "Installed". It is an unusual function. **Fix:** run it with no arguments, since the stand-in needs none.
 
-| `FACTORY_PROMPTS` | `main`'s `status` | this head |
-|---|---|---|
-| `notes/prompts` in the home folder, written with a tilde and in quotes, so the tilde stays as text (the config reader accepts it) | `WARN allowWrite lacks ...` | no output, one core busy; stopped after 8 s |
-| `"prompts"` | not run | the same |
+An alias defined only when there is a terminal also passes. The standard says so, so it isn't a finding.
 
-With the tilde value, `install-agent-profile.sh --dry-run` also hung (stopped after 15 s), and so did `resume.sh` at its last status line (stopped after 25 s; the control config finished). `XDG_CACHE_HOME=rel` in the shell does it too. "`main`" here is this head with the changes to `claude-sandbox.sh` and `claude-hook.sh` taken out.
+### P3. Refused after the changes
 
-Nothing is written, so it is not a safety finding. It is a step back from `main`: `status` promises one line and "always exit 0", and a person gets no hint of what is wrong.
+These setups fail the new check once the profile and the alias are already written, and the dry run says nothing about them:
 
-**Fix:** in `wanted`, refuse a root that isn't an absolute path, by name, before it is compared. Also make the loop stop when `p` has no slash.
+- `alias claude="$HOME/.claude/local/claude"`, a full path. It does reach the profile. `docs/ADOPTING.md` says that it fails.
+- A lazy loader: a `claude` function that puts its own folder first on the PATH, then runs `claude`.
+- `exec tmux` in `.zshrc` with no test for a terminal.
 
-### N3. A `.zshrc` that can't be edited
+The person then corrects `.zshrc` and runs the install again, which works. But that run's "To undo" line names the second backup, which holds the half-made install. Run: rolling back the second one leaves the profile and the changed alias in place; only the first one undoes them. Nothing is lost.
 
-- **A byte that isn't UTF-8** (`# caf\xe9`, a comment in Latin-1). macOS's `awk` stops on it. The dry run exits 0. The real run writes the profile, then fails at the alias and says how to undo it; the rollback works.
-- **The same byte added after a good install.** The rollback stops at the alias, before it puts the profile back.
-- **`.zshrc` is a link into a folder that can't be written** (some dotfiles managers). The same as the first.
+**Fix:** run the new-shell check against a temporary copy of `.zshrc` before the backup, or say on failure to roll back before the next try.
 
-Nothing is lost in any of them. **Fix:** run that `awk` and `grep` with `LC_ALL=C`, and build the new file in the plan step, so the dry run and the real run refuse before the backup.
+### P4. A relative path in `FACTORY_REPOS`
 
-### N4. Processes still missed
+`docs/ADOPTING.md` says of a path that isn't absolute: "the install and `check.sandbox` name one that isn't". With `FACTORY_REPOS=( "acme/app|notes/work|app" )`, the install names the config line, but `status` prints only `WARN no readable local factory config`. **Fix:** pass on the reader's own message, or narrow the sentence.
 
-With only one of these in the list, the dry run prints "none": `node --max-old-space-size=8192 BIN/claude`; `node BIN/claude.exe`; `npm exec @anthropic-ai/claude-code`. As in F9, Claude Code normally renames its process to `claude`, which is found, so this may matter only while it starts.
+**Safety.** P1 leaves a session without the sandbox while the install says that it is on, from a person's own setup and with no intent to get around it, so it is in the class `mistakes`, as N1 was. C1 let a broken deletion guard pass the install's test, so it was in the class too, and is fixed. P2 is not counted: its forms are unusual, and I haven't seen a session run that way. N3 to N6, P3 and P4 are not safety findings.
 
-**Fix:** skip words that start with `-` after `node` or `bun`, and accept `claude.exe` there.
+**Is `main` worse?** I found no case where this head does worse than `main`.
 
-### N5. Checks that still say `ok`
-
-- `HOME/**/`, also with a tilde: `status` says `ok`, and as `FACTORY_PROMPTS` the dry run accepts it. `HOME/**` is caught. `broad` drops a glob only when nothing follows it. I didn't check how Claude Code reads this form. **Fix:** drop trailing slashes in that loop too.
-- `claude-sandbox.sh render` from a clone at `my clone`, written to a config folder: `status` says `ok`, though the shell can't run that `TMPDIR` hook. Only a run by hand gets there, since both installs refuse such a clone, and the temp folder stays denied. **Fix:** the same path test `claude-hook.sh` has.
-
-### N6. Messages
-
-- With a space in HOME, the line "Undo it with: ..." isn't quoted, so the command as printed ends in the usage text. The earlier "To undo:" line is right. **Fix:** `%q` there too.
-- `'GH_CONFIG_DIR="$HOME/x" claude'` and an alias that already sets `CLAUDE_CONFIG_DIR` to the profile, written with a tilde, are refused, with nothing changed. The message doesn't say that quotes inside the value are the reason, or that the profile's own folder must be written `$HOME/.claude-agent` and come first. **Fix:** say both.
-
-**Safety.** N1 leaves an agent session without the sandbox while the install says that it is in place, from an ordinary line in `.zshrc`, so it is in the class `mistakes`, as F3 was. F1 to F5 were in it too, and are fixed. N2 to N6 are not safety findings.
-
-**Is `main` worse?** N2 is the one case where this head does worse than `main` on something `main` has: a warning becomes a hang. It lets nothing through.
+**The approval's rule.** It says to park, with no attempt 4, if the review finds anything new. P1 to P4 are new.
 
 ## Read scope
 
 | Source | Why read | Relied on (finding or verdict) |
 |---|---|---|
-| This machine's process list | to see how a running session is named, and to stop my own test processes | no |
+| GitHub, read only: the PR body's links, the order of `199cab6` and `daa8c44`, the approval comment | to check the links, the red commit and the approval's text | yes: the red-first proof and L2 |
+| The installed Claude Code program: `--help`, the variable names in it, and `auto-mode config`, with a made home folder | the flags and variables of P2, and point 4 | yes: P2, point 4 |
 
 ## What I ran, and what I read
 
-- **Run**, always with a made home folder and a `ps` shim, on macOS with bash 3.2: the suites agent-profile (194 passed) and claude-sandbox (193 passed), one at a time; every case above; also homes with a space, an apostrophe and an accent in the path, a read-only folder in the personal folder, a `.zshrc` with no last newline and one with a NUL byte (refused), `ZDOTDIR`, and rollbacks with and without `--personal-too`; the public-artifact check on the PR body (clean, with a stand-in deny list).
-- **`resume.sh` was run in a copy** with a stand-in `preflight.sh` and stand-ins for `gh` and `docker`. It made one read-only `git ls-remote` for the fixture's repo name.
-- **Read only:** the Go changes and their tests (no Go on this machine, and I started no container); the logs; the headless child's results. The suite claude-delete-guard wasn't run whole. The schema check of this file wasn't run, since it needs a container. No real Claude Code session was started.
+- **Run**, on macOS with bash 3.2 and the real zsh, always with a made home folder and config and a `ps` shim: the suites agent-profile (306 passed), claude-sandbox (220 passed) and claude-delete-guard (338 passed); agent-profile again on a copy with a broken guard; about 30 install and dry-run cases; two rollbacks; `time_limit` alone (exit codes, a missing command, a signal); the public-artifact check on the PR body (clean, with an empty deny list).
+- **No harm found from the check itself:** no session started, a startup file that never ends is stopped at 20 s, and nothing it started was left running after that.
+- **Read only:** the Linux runs, the gate log (PASS on this head), the headless child's results, and the Go changes, which are the same as in review 2.
+- No real Claude Code session was started.
 
 ## Raise the bar (not blocking)
 
-- A `--check` mode for the install that a person can run any time.
-- The rollback could compare what it restored with the backup, as the install does.
+- The time limit needs `perl`. Where there is none, `status` says only "exit 125"; name `perl` there, as the install does.
+- A `--check` mode that runs the new-shell check any time, since `.zshrc` can change after the install.
 
 ## Gate
 
@@ -218,4 +199,4 @@ With only one of these in the list, the dry run prints "none": `node --max-old-s
 
 | Date | Change |
 |---|---|
-| 2026-12-27 | Review attempt 2 of planned PR 2 of #146. |
+| 2026-12-27 | Review attempt 3 of planned PR 2 of #146. |
