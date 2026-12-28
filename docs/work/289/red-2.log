@@ -1,0 +1,24 @@
+# red-2: review 1's F1, F2 and F4 as tests, on c5b9e21. Failing lines only.
+## macos-native
+FAIL it runs the race tests in the current folder, without the caller's Go settings (test -race -count=1 ./...|GODEBUG=x=1 GOENV=off GORACE=exitcode=0 GOTOOLCHAIN=local GOWORK=/x |fac
+macos-native: 22 passed, 1 failed
+exit 1
+## macos-native-status
+FAIL a second run on the same commit doesn't hide a failure: rc=0 (want 1), posted success (want failure), no 'failure' in: macos-native-status: success on o/r@10e7a86569b9fd1c1d93531f27203cd4d195715a, from docs/work/7/gate-f6470259e5d77e84
+FAIL a deleted log of a failure still counts: rc=0 (want 1), posted success (want failure), no 'failure' in: macos-native-status: success on o/r@9062d89a8f5addc5f80dca05995313d1e974ec73, from docs/work/7/gate-0eeb8561e64fc8ec3bb45026b68388e
+FAIL a failure on the commit before an amend, with the same code: rc=0 (want 1), posted success (want failure), no 'failure' in: macos-native-status: success on o/r@c1706a70618a6ac05b59d4e298d37c3e6e35c17a, from docs/work/7/gate-bbc46ae6920
+FAIL a failure on a commit this clone doesn't have: rc=0 (want 2), posted success (want none), no '0123456' in: macos-native-status: success on o/r@ee88cd559ee6fab594303b4711a937ab948163bd, from docs/work/7/gate-dc5ca78529cabcb05dacd0153eab
+FAIL a failure that only a merged side holds: rc=0 (want 1), posted success (want failure), no 'failure' in: macos-native-status: success on o/r@7ccb86577871edaea53fc9d2589d260bcc440345, from docs/work/7/gate-32eb886b44d7a6d0b4a33459fe670b8
+macos-native-status: 29 passed, 5 failed
+exit 1
+## merge-checks
+FAIL 289 F1: failed, its re-run queued: pending, 3 (want=3 got=0)
+       merge-checks: acme/app@170f249: 5 passed (0 accepted), 0 pending, 0 failed; not required: test-macos (not finished; it holds nothing)
+FAIL 289 F1: a status that failed, then pending: 3 (want=3 got=0)
+       merge-checks: acme/app@170f249: 5 passed (0 accepted), 0 pending, 0 failed; not required: x (not finished; it holds nothing)
+FAIL 289 F1: cancelled while it ran, its re-run queued: 3 (want=3 got=0)
+       merge-checks: acme/app@170f249: 5 passed (0 accepted), 0 pending, 0 failed; not required: test-macos (not finished; it holds nothing)
+FAIL 289 F1: the cancelled job can't be read: 2 (want=2 got=0)
+       merge-checks: acme/app@170f249: 5 passed (0 accepted), 0 pending, 0 failed; not required: test-macos (not finished; it holds nothing)
+merge-checks: 147 passed, 4 failed
+exit 1

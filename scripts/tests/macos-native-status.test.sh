@@ -76,6 +76,19 @@ for t in test macos-native; do
 done
 new; gatelog "${C}" "gate-check: FAIL ${C} macos-native"; L="$(cat "${T}/head")"; gatelog "${L}" "gate-check: PASS ${L}"
 check "a pass on a later commit with the same code doesn't hide a failure" 1 "failure" failure
+# Review 1 F2: a committed failure counts wherever the branch keeps it.
+new; gatelog "${C}" "gate-check: FAIL ${C} macos-native"; gatelog "${C}" "gate-check: PASS ${C}"
+check "a second run on the same commit doesn't hide a failure" 1 "failure" failure
+new; gatelog "${C}" "gate-check: FAIL ${C} macos-native"; git -C "${R}" rm -q "${D}/gate-${C}.log"; git -C "${R}" commit -q -m gone; L="$(git -C "${R}" rev-parse HEAD)"; gatelog "${L}" "gate-check: PASS ${L}"
+check "a deleted log of a failure still counts" 1 "failure" failure
+new; O="${C}"; git -C "${R}" commit -q --amend -m again; C="$(git -C "${R}" rev-parse HEAD)"; gatelog "${O}" "gate-check: FAIL ${O} test"; gatelog "${C}" "gate-check: PASS ${C}"
+check "a failure on the commit before an amend, with the same code" 1 "failure" failure
+new; X=0123456789abcdef0123456789abcdef01234567; gatelog "${X}" "gate-check: FAIL ${X} test"; gatelog "${C}" "gate-check: PASS ${C}"
+check "a failure on a commit this clone doesn't have" 2 "0123456" none
+new; O="$(git -C "${R}" commit-tree -m side "HEAD^{tree}")"; gatelog "${O}" "gate-check: PASS ${O}"
+check "a pass on a commit that isn't in the branch" 2 "no gate log" none
+new; gatelog "${C}" "gate-check: FAIL ${C} test"; git -C "${R}" checkout -q -b m "${C}"; put "${D}/review.md" r; git -C "${R}" merge -q --no-edit -s ours b; L="$(git -C "${R}" rev-parse HEAD)"; gatelog "${L}" "gate-check: PASS ${L}"
+check "a failure that only a merged side holds" 1 "failure" failure
 new; gatelog "${C}" "gate-check: FAIL ${C} test"; put a.txt fixed; F="$(cat "${T}/head")"; gatelog "${F}" "gate-check: PASS ${F}"
 check "a failure on older code doesn't count" 0 "success" success
 

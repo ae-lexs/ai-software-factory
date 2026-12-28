@@ -414,6 +414,22 @@ echo '[{"id":1,"context":"macos-native","state":"failure","updated_at":"2026-12-
 check "289: a required status that failed: 1"                     1 'macos-native[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}" "${RO[@]}" --require macos-native
 fixture ro-fail; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|failure|9|${GA}"
 check "289: a check that isn't required and failed: 1"            1 'test-macos[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}" "${RO[@]}"
+# Review 1 F1: a failure doesn't stop counting because its re-run is queued.
+fixture ro-again; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|failure|9|${GA}" "11|test-macos|queued||9|${GA}"
+check "289 F1: failed, its re-run queued: pending, 3"             3 'pending: test-macos' -- "${MC}" "${R}" "${SHA}" "${RO[@]}"
+runs "${FIX}/runs-2.json" "${OTHERS[@]}" "10|test-macos|completed|failure|9|${GA}" "11|test-macos|completed|success|9|${GA}"
+check "289 F1: the re-run passes under --wait: FAILED-THEN-PASSED, 1" 1 'FAILED-THEN-PASSED' -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" "${RO[@]}" --wait
+fixture ro-status; runs "${FIX}/runs.json" "${OTHERS[@]}"
+echo '[{"id":1,"context":"x","state":"failure","updated_at":"2026-12-28T00:00:00Z"},{"id":2,"context":"x","state":"pending","updated_at":"2026-12-28T00:01:00Z"}]' >"${FIX}/statuses.json"
+check "289 F1: a status that failed, then pending: 3"             3 'pending: x' -- "${MC}" "${R}" "${SHA}" "${RO[@]}"
+fixture ro-cap; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}" "11|test-macos|queued||9|${GA}"
+job "${FIX}" 10 cancelled "" 0
+check "289 F1: cancelled in the runner queue, its re-run queued: 0" 0 'not required: test-macos' -- "${MC}" "${R}" "${SHA}" "${RO[@]}"
+job "${FIX}" 10 cancelled "mac-1" 3
+check "289 F1: cancelled while it ran, its re-run queued: 3"      3 'pending: test-macos' -- "${MC}" "${R}" "${SHA}" "${RO[@]}"
+fixture ro-nojob; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|test-macos|completed|cancelled|9|${GA}" "11|test-macos|queued||9|${GA}"
+check "289 F1: the cancelled job can't be read: 2"                2 'reading job 10' -- "${MC}" "${R}" "${SHA}" "${RO[@]}"
+check "289 F1: the same without --required-only, no job read: 3"  3 'pending: test-macos' -- "${MC}" "${R}" "${SHA}"
 check "289: --required-only with no --require: usage, 2"          2 'needs a --require' -- "${MC}" "${R}" "${SHA}" --required-only
 fixture part; runs "${FIX}/runs.json" "1|a|completed|success"; : >"${FIX}/statuses.json"
 check "104: an empty statuses answer: 2"                          2 'statuses' -- "${MC}" "${R}" "${SHA}"

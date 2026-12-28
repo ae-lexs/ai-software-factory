@@ -39,7 +39,7 @@ archive() { # NAME REPORTED_VERSION: srv/NAME, a Go archive whose go says that v
   cat >"${T}/tree/go/bin/go" <<EOF
 #!/bin/bash
 [[ "\$1" == version ]] && { echo "go version $2 darwin/arm64"; exit 0; }
-echo "\$*|\${GOTOOLCHAIN:-}|\${GOFLAGS:-}|\${GOENV:-}|\$(pwd -P)" >>"\${STUB}/gos"
+echo "\$*|\$(env | grep '^GO' | sort | tr '\n' ' ')|\$(pwd -P)" >>"\${STUB}/gos"
 echo "ok  	example.invalid/m	0.1s"
 exit "\$(cat "\${STUB}/gorc")"
 EOF
@@ -52,12 +52,12 @@ SUM="$(shasum -a 256 "${T}/srv/${A}" | cut -d' ' -f1)"
 reset() { echo Darwin >"${T}/os"; echo arm64 >"${T}/arch"; echo 0 >"${T}/gorc"; : >"${T}/curls"; : >"${T}/gos"; }
 run() { # VERSION ARM64_SUM AMD64_SUM, with a new cache unless CACHE is set
   rc=0
-  out="$(cd "${T}/mod" && PATH="${T}/bin:${PATH}" FACTORY_TOOLS_CACHE="${CACHE:-${T}/cache-$((pass+fail))}" GOFLAGS=-run=None GOTOOLCHAIN=auto "${N}" "$@" 2>&1)" || rc=$?
+  out="$(cd "${T}/mod" && PATH="${T}/bin:${PATH}" FACTORY_TOOLS_CACHE="${CACHE:-${T}/cache-$((pass+fail))}" GOFLAGS=-run=None GOTOOLCHAIN=auto GORACE=exitcode=0 GOWORK=/x GODEBUG=x=1 "${N}" "$@" 2>&1)" || rc=$?
 }
 
 reset; run go1.26.11 "${SUM}" x; check "a pass: exit 0, the last line" 0 "macos-native: ok"
 ok "$([[ "${out}" == *"macOS 26.6.2, go version go1.26.11 darwin/arm64"* ]] && echo 1 || echo 0)" "the log names the system and the Go version"
-ok "$([[ "$(cat "${T}/gos")" == "test -race -count=1 ./...|local||off|$(cd "${T}/mod" && pwd -P)" ]] && echo 1 || echo 0)" "it runs the race tests in the current folder, without the caller's Go settings ($(cat "${T}/gos"))"
+ok "$([[ "$(cat "${T}/gos")" == "test -race -count=1 ./...|GOENV=off GOTOOLCHAIN=local |$(cd "${T}/mod" && pwd -P)" ]] && echo 1 || echo 0)" "it runs the race tests in the current folder, without the caller's Go settings ($(cat "${T}/gos"))"
 ok "$(grep -q "https://go.dev/dl/${A}" "${T}/curls" && echo 1 || echo 0)" "the archive comes from go.dev"
 
 reset; echo 1 >"${T}/gorc"; run go1.26.11 "${SUM}" x; check "a failing test: exit 1" 1 "macos-native: FAILED"
