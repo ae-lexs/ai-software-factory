@@ -27,7 +27,7 @@ MB="$(git merge-base "${BASE}" "${HEAD}")"
 work=""
 tmp_dir work   # resolved, so Docker can mount it (macOS /var -> /private/var)
 trap 'rm -rf "${work}"' EXIT
-# -z: git quotes a name with an accent or a quote, and such an ADR was skipped (#295).
+# -z: git quotes a name with an accent or a quote, and such an ADR was skipped (factory#295).
 git diff -z --name-only --no-renames --no-relative "${MB}" "${HEAD}" -- "${ADR_DIR}" >"${work}/names" \
   || { echo "adr-amendment-check: the changes between ${BASE} and ${HEAD} can't be listed" >&2; exit 2; }
 files=()
