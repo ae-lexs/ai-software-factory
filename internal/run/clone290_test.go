@@ -75,3 +75,47 @@ func TestCleanup(t *testing.T) {
 		t.Errorf("the target clone: %v", err)
 	}
 }
+
+// The child is told to write pr-body.md in its clone and never commit it. Once
+// the pull request has that text it is no loss, so the clone goes at the run's
+// end; the first live run (factory-fixture#18) kept it for that file alone.
+func TestCleanupTakesTheBodyThePullRequestHas(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string // the clone's pr-body.md; the pull request's is "body"
+		kept int
+	}{
+		"the same text":  {"body\n", 0},
+		"another text":   {"a draft that was never posted\n", 1},
+		"no text at all": {"", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, it, head, _ := fixture201(t)
+			w, err := e.worktree(it)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = os.WriteFile(filepath.Join(w, "pr-body.md"), []byte(c.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// It stops where the item's manifest, which this fixture lacks, is read.
+			_, _, _ = e.Review(it, head, "u")
+			if kept := e.Cleanup(); len(kept) != c.kept {
+				t.Errorf("kept %q, want %d", kept, c.kept)
+			}
+		})
+	}
+}
+
+// A pr-body.md the repo tracks is the repo's file, whatever it says.
+func TestCleanupKeepsATrackedBody(t *testing.T) {
+	e, it, _, _ := fixture201(t)
+	w, err := e.worktree(it)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := commitFile(t, w, "pr-body.md", "body\n")
+	_, _, _ = e.Review(it, head, "u")
+	if _, err = os.Stat(filepath.Join(w, "pr-body.md")); err != nil {
+		t.Errorf("a tracked file is gone: %v", err)
+	}
+}
