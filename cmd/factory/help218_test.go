@@ -74,6 +74,7 @@ func TestHelpNamesTheFlags(t *testing.T) {
 	}{
 		"run": {runloop.Flags(), []string{
 			"--late", "--wait", // merge-checks.sh
+			"--local",                  // git clone
 			"--no-session-persistence", // claude
 			"--repo",                   // gate-check.sh
 			"--resume",                 // run-attempt
@@ -82,6 +83,7 @@ func TestHelpNamesTheFlags(t *testing.T) {
 			"--attempt",  // session-check
 			"--bare",     // claude, never passed
 			"--deadline", // hook clock
+			"--local",    // git clone
 			"--no-session-persistence", "--output-format", "--permission-mode", "--permission-prompts",
 			"--setting-sources", "--settings", "--strict-mcp-config", "--tools", // claude
 			"--record", // shell-prefix

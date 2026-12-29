@@ -51,14 +51,14 @@ tmp_dir T
 trap 'rm -rf "${T}"' EXIT
 
 ident="$("${here}/factory-config.sh" agent-identity)" || die "the agent account can't be read from the local config"
-account="$(sed -n 's/^name=//p' <<<"${ident}")"
+account="$(sed -n 's/^name=//p' < <(printf '%s\n' "${ident}"))"
 login="$(net gh api user | jq -r '.login // empty')" || die "gh can't say which account it uses"
-[[ -n "${account}" && "$(tr '[:upper:]' '[:lower:]' <<<"${login}")" == "$(tr '[:upper:]' '[:lower:]' <<<"${account}")" ]] \
+[[ -n "${account}" && "$(tr '[:upper:]' '[:lower:]' < <(printf '%s\n' "${login}"))" == "$(tr '[:upper:]' '[:lower:]' < <(printf '%s\n' "${account}"))" ]] \
   || die "gh uses the account '${login}', not the agent's '${account}'"
 
 ans="$(net gh api "repos/${slug}/pulls/${pr}")" || die "${slug}#${pr} can't be read"
-state="$(jq -r '.state // empty' <<<"${ans}")" || die "the answer for ${slug}#${pr} can't be read"
-head="$(jq -r '.head.sha // empty' <<<"${ans}")" || die "the answer for ${slug}#${pr} can't be read"
+state="$(jq -r '.state // empty' < <(printf '%s\n' "${ans}"))" || die "the answer for ${slug}#${pr} can't be read"
+head="$(jq -r '.head.sha // empty' < <(printf '%s\n' "${ans}"))" || die "the answer for ${slug}#${pr} can't be read"
 [[ "${head}" =~ ^[0-9a-f]{40}$ ]] || die "GitHub gives no head for ${slug}#${pr}"
 [[ "${state}" == open ]] || die "${slug}#${pr} is ${state:-in no state}, not open"
 git -C "${dir}" cat-file -e "${head}^{commit}" 2>/dev/null || die "the head ${head} isn't in this clone; fetch it first"
@@ -68,7 +68,7 @@ own="^${work}/(review(-[0-9]+)?\.md|[A-Za-z0-9._-]+\.log)$"
 covers() {
   local changed
   changed="$(git -C "${dir}" diff --name-only --no-renames "$1" "${head}")" || die "the changes since $1 can't be listed"
-  [[ -z "${changed}" ]] || ! grep -qvE "${own}" <<<"${changed}"
+  [[ -z "${changed}" ]] || ! grep -qvE "${own}" < <(printf '%s\n' "${changed}")
 }
 notes=""
 note() { notes="${notes}; $1"; }
@@ -88,7 +88,7 @@ while IFS= read -r l; do
   git -C "${dir}" cat-file -e "${c}^{commit}" 2>/dev/null \
     || die "${l} records a failure on ${c}, which this clone doesn't have, so whether it was this code can't be told; fetch that commit"
   if covers "${c}"; then failed="${c}"; failed_at="${at}"; break; fi
-done <<<"${versions}"
+done < <(printf '%s\n' "${versions}")
 
 # Passes: the logs in the head's own tree.
 passed=""
@@ -102,7 +102,7 @@ while IFS= read -r l; do
   if [[ "${targets}" != *" test "* || "${targets}" != *" macos-native "* ]]; then note "gate-${c:0:7}: the gate there doesn't list both test and macos-native"; continue; fi
   git -C "${dir}" show "${head}:${l}" >"${log}" || die "${l} can't be read"
   if why="$(gate_log_check "${log}" "${c}" "${dir}" "${slug}")"; then passed="${c}"; else note "gate-${c:0:7}: ${why}"; fi
-done <<<"${names}"
+done < <(printf '%s\n' "${names}")
 
 if [[ -n "${failed}" ]]; then to=failure; word=FAIL; sha="${failed}"; at="${failed_at}"
 elif [[ -n "${passed}" ]]; then to=success; word=PASS; sha="${passed}"; at="${head}"
@@ -111,7 +111,7 @@ log="${work}/gate-${sha}.log"
 ans="$(net gh api -X POST "repos/${slug}/statuses/${head}" -f "state=${to}" -f "context=macos-native" \
   -f "description=gate ${word} on ${sha:0:7}: ${log}" -f "target_url=https://github.com/${slug}/blob/${at}/${log}" 2>&1)" \
   || die "GitHub refused the status: ${ans}"
-got="$(jq -r '"\(.context) \(.state)"' <<<"${ans}" 2>/dev/null)" || got="an answer that can't be read"
+got="$(jq -r '"\(.context) \(.state)"' < <(printf '%s\n' "${ans}") 2>/dev/null)" || got="an answer that can't be read"
 [[ "${got}" == "macos-native ${to}" ]] || die "GitHub answered '${got}', not 'macos-native ${to}'"
 echo "macos-native-status: ${to} on ${slug}@${head}, from ${log}"
 [[ "${to}" == success ]] || exit 1

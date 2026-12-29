@@ -72,7 +72,7 @@ case "${op}" in
             echo "claim: REFUSED. This session already holds ${other}. One work item per session: release it or use a fresh session." >&2; exit 1
           fi
         done < <(find "${root}" -mindepth 2 -maxdepth 2 -name manifest.md 2>/dev/null)
-      done <<<"${roots}"
+      done < <(printf '%s\n' "${roots}")
     fi
     ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     "${M}" set "${f}" owner "${sid}"; "${M}" set "${f}" claimed_at "${ts}"

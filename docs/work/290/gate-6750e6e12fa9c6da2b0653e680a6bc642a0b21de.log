@@ -1,0 +1,2681 @@
+gate-check: 6750e6e12fa9c6da2b0653e680a6bc642a0b21de
+repo: ae-lexs/ai-software-factory
+time: 2026-12-29T20:02:37Z
+targets: install test macos-native lint go scan
+status before: clean
+commits since main: 15, all by the agent account
+go: downloading mvdan.cc/sh/v3 v3.15.0
+go: downloading go.yaml.in/yaml/v4 v4.0.0
+built bin/factory 0.43.0 from 6750e6e12fa9c6da2b0653e680a6bc642a0b21de
+target install: exit 0
+scripts/run-tests.sh
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/adr-amendment-check.test.sh
+== failing cases (each must fail, on the named rule)
+PASS silent-edit                                  expect=fail got=fail (R1)
+PASS addition-without-entry                       expect=fail got=fail (R1)
+PASS no-version-bump                              expect=fail got=fail (R3)
+PASS no-security-flag                             expect=fail got=fail (Security change)
+PASS evidence-without-ref                         expect=fail got=fail (Evidence)
+PASS no-reason                                    expect=fail got=fail (Reason)
+PASS bad-date                                     expect=fail got=fail (YYYY-MM-DD)
+PASS version-not-in-header                        expect=fail got=fail (R4)
+PASS no-inline-marker                             expect=fail got=fail (R5)
+PASS original-text-deleted                        expect=fail got=fail (R6)
+PASS status-change-silent                         expect=fail got=fail (R1)
+PASS adr-deleted                                  expect=fail got=fail (ADR deleted)
+== passing cases
+PASS proper-amendment                             expect=pass got=pass 
+PASS changelog-only-edit                          expect=pass got=pass 
+PASS new-adr                                      expect=pass got=pass 
+PASS no-adr-changed                               expect=pass got=pass 
+adr-amendment-check tests: 16 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/agent-profile.test.sh
+PASS dry run: exit 0, with a session open
+PASS dry run: names the open session
+PASS dry run: says a real run would refuse
+PASS dry run: prints the settings
+PASS dry run: prints the new alias line
+PASS dry run: names the backup folder
+PASS dry run: nothing changed
+PASS a session runs: refused (1)
+PASS a session runs: its pid
+PASS a session runs: its terminal
+PASS a session runs: its folder
+PASS a suspended session, by full path: refused (1)
+PASS a suspended session: says how to end it
+PASS a versioned binary: refused (1)
+PASS a versioned binary: its pid
+PASS the npm package: refused (1)
+PASS node with claude as its script: refused (1)
+PASS claude.exe: refused (1)
+PASS two sessions: both named
+PASS ps fails: refused (1)
+PASS ps fails: says why
+PASS the real ps, a live process named claude: refused (1)
+PASS the real ps: its pid
+PASS every refusal: nothing changed
+PASS install: exit 0 (a helper and the desktop app don't count)
+PASS install: prints the backup path
+PASS install: prints the rollback command
+PASS the backup is printed before the install is
+PASS the personal config is as it was
+PASS the backup holds ~/.claude
+PASS the backup holds .claude.json
+PASS the backup holds .zshrc as it was
+PASS only the owner can open the backup
+PASS the profile's settings hold five keys, none about memory
+PASS 285: telemetry and error reports are off, and nothing else is set
+PASS auto mode: only soft_deny is set
+PASS auto mode: Claude Code's own rules stay
+PASS auto mode: the cluster rule
+PASS auto mode: the namespace rule
+PASS only the factory's hooks
+PASS a personal-only permission isn't there
+PASS every allow rule is a read or a script of this clone
+PASS each allowed script exists
+PASS no WebFetch rule, no CLAUDE_CODE_TMPDIR
+PASS the skills are linked
+PASS check.sandbox=ok
+PASS check.delete_guard=ok
+PASS .zshrc: one line differs
+PASS .zshrc keeps its mode
+PASS claude-agent runs claude with the profile
+PASS a planted delete outside the roots: denied (2)
+PASS a planted delete outside the roots: the file is still there
+PASS a planted delete outside the roots: the guard gives its reason
+PASS a planted delete in the session's scratch: allowed (0)
+PASS a planted delete in the session's scratch: it ran
+PASS a broken guard, SIGPIPE ignored as on GitHub's runners: not read as a denial
+PASS a broken guard: this test sees the planted file go
+PASS the profile's TMPDIR hook writes the session's folder
+PASS CLAUDE_SETTINGS_FILE in the shell: ignored
+PASS dry run over a loosened profile: shows what goes
+PASS a second install: exit 0
+PASS a second install: the loosened settings are replaced
+PASS a second install: the sign-in stays
+PASS a second install: the alias is there once
+PASS a second install: the earlier profile is in its backup
+PASS rollback, dry run: exit 0
+PASS rollback, dry run: nothing changed
+PASS rollback while a session runs: refused (1)
+PASS rollback while a session runs: names it
+PASS rollback refused: nothing changed
+PASS rollback of the second install: exit 0
+PASS rollback of the second install: the earlier profile is back
+PASS rollback of the first install: exit 0
+PASS rollback: the profile is gone from home
+PASS rollback: the profile is kept in the backup
+PASS rollback: .zshrc is as it was, with the later edit
+PASS rollback: ~/.claude is untouched
+PASS rollback --personal-too: exit 0
+PASS rollback --personal-too: ~/.claude is the backup's
+PASS rollback --personal-too: the one it replaced is kept
+PASS rollback leaves the backup whole
+PASS a folder that isn't a backup: refused (1)
+PASS a backup cut short: refused (1)
+PASS another home's backup: refused (1)
+PASS rollback with no folder: usage (2)
+PASS refused rollbacks: nothing changed
+PASS CLAUDE_CODE_TMPDIR in the shell: refused (1)
+PASS CLAUDE_CODE_TMPDIR in the shell: says why
+PASS CLAUDE_CODE_TMPDIR in the shell: nothing changed
+PASS CLAUDE_CONFIG_DIR in the shell: refused (1)
+PASS CLAUDE_CONFIG_DIR in the shell: says why
+PASS CLAUDE_CONFIG_DIR in the shell: nothing changed
+PASS another clone: refused (1)
+PASS another clone: says why
+PASS another clone: nothing changed
+PASS no local config: refused (1)
+PASS no local config: says why
+PASS no local config: nothing changed
+PASS CLAUDE_CODE_TMPDIR in .zshrc: refused (1)
+PASS CLAUDE_CODE_TMPDIR in .zshrc: says why
+PASS CLAUDE_CODE_TMPDIR in .zshrc: nothing changed
+PASS no alias: refused (1)
+PASS no alias: says why
+PASS no alias: nothing changed
+PASS two aliases: refused (1)
+PASS two aliases: says why
+PASS two aliases: nothing changed
+PASS an alias with no quotes: refused (1)
+PASS an alias with no quotes: says why
+PASS an alias with no quotes: nothing changed
+PASS an alias with another config folder: refused (1)
+PASS an alias with another config folder: says why
+PASS an alias with another config folder: nothing changed
+PASS alias 'cd /work && claude': refused (1)
+PASS alias 'cd /work && claude': says why
+PASS alias 'cd /work && claude': nothing changed
+PASS alias 'export GH_CONFIG_DIR=/x; claude': refused (1)
+PASS alias 'export GH_CONFIG_DIR=/x; claude': says why
+PASS alias 'export GH_CONFIG_DIR=/x; claude': nothing changed
+PASS alias 'CLAUDE_CONFIG_DIR=$HOME/.claude-agent CLAUDE_CONFIG_DIR=/other claude': refused (1)
+PASS alias 'CLAUDE_CONFIG_DIR=$HOME/.claude-agent CLAUDE_CONFIG_DIR=/other claude': says why
+PASS alias 'CLAUDE_CONFIG_DIR=$HOME/.claude-agent CLAUDE_CONFIG_DIR=/other claude': nothing changed
+PASS alias 'CLAUDE_CONFIG_DIR=$HOME/.claude-agent cd /work && claude': refused (1)
+PASS alias 'CLAUDE_CONFIG_DIR=$HOME/.claude-agent cd /work && claude': says why
+PASS alias 'CLAUDE_CONFIG_DIR=$HOME/.claude-agent cd /work && claude': nothing changed
+PASS alias 'X=$(date) claude': refused (1)
+PASS alias 'X=$(date) claude': says why
+PASS alias 'X=$(date) claude': nothing changed
+PASS alias 'claude' other='x': refused (1)
+PASS alias 'claude' other='x': says why
+PASS alias 'claude' other='x': nothing changed
+PASS alias 'claude: refused (1)
+PASS alias 'claude: says why
+PASS alias 'claude: nothing changed
+PASS alias 'env X=1 claude': refused (1)
+PASS alias 'env X=1 claude': says why
+PASS alias 'env X=1 claude': nothing changed
+PASS the profile is a link: refused (1)
+PASS the profile is a link: says why
+PASS the profile is a link: nothing changed
+PASS the profile is a link: what it points to is as it was
+PASS the profile is a link to the personal folder: refused (1)
+PASS the profile is a link to the personal folder: says why
+PASS the profile is a link to the personal folder: nothing changed
+PASS the profile's skills is a link: refused (1)
+PASS the profile's skills is a link: says why
+PASS the profile's skills is a link: nothing changed
+PASS a real folder where a skill's link goes: refused (1)
+PASS a real folder where a skill's link goes: says why
+PASS a real folder where a skill's link goes: nothing changed
+PASS the personal folder is a link: refused (1)
+PASS the personal folder is a link: says why
+PASS the personal folder is a link: nothing changed
+PASS a relative link, run from inside it: refused (1)
+PASS .claude.json is a link: refused (1)
+PASS .claude.json is a link: says why
+PASS .claude.json is a link: nothing changed
+PASS FACTORY_PROMPTS=//: refused (1)
+PASS FACTORY_PROMPTS=//: says why
+PASS FACTORY_PROMPTS=//: nothing changed
+PASS FACTORY_PROMPTS=/ref/missing/..: refused (1)
+PASS FACTORY_PROMPTS=/ref/missing/..: says why
+PASS FACTORY_PROMPTS=/ref/missing/..: nothing changed
+PASS FACTORY_PROMPTS=/ref/./: refused (1)
+PASS FACTORY_PROMPTS=/ref/./: says why
+PASS FACTORY_PROMPTS=/ref/./: nothing changed
+PASS FACTORY_PROMPTS=/: refused (1)
+PASS FACTORY_PROMPTS=/: says why
+PASS FACTORY_PROMPTS=/: nothing changed
+PASS FACTORY_PROMPTS=prompts: the dry run refuses (1)
+PASS FACTORY_PROMPTS=prompts: named
+PASS FACTORY_PROMPTS=prompts: refused (1)
+PASS FACTORY_PROMPTS=prompts: nothing changed
+PASS FACTORY_REPORTS=notes/reports: the dry run refuses (1)
+PASS FACTORY_REPORTS=notes/reports: named
+PASS FACTORY_REPORTS=notes/reports: refused (1)
+PASS FACTORY_REPORTS=notes/reports: nothing changed
+PASS FACTORY_NOTES_REPO=notes: the dry run refuses (1)
+PASS FACTORY_NOTES_REPO=notes: named
+PASS FACTORY_NOTES_REPO=notes: refused (1)
+PASS FACTORY_NOTES_REPO=notes: nothing changed
+PASS FACTORY_PROMPTS=~/notes/prompts: the dry run refuses (1)
+PASS FACTORY_PROMPTS=~/notes/prompts: named
+PASS FACTORY_PROMPTS=~/notes/prompts: refused (1)
+PASS FACTORY_PROMPTS=~/notes/prompts: nothing changed
+PASS a profile with CLAUDE_CODE_TMPDIR: refused (1)
+PASS a profile with CLAUDE_CODE_TMPDIR: says why
+PASS a profile with CLAUDE_CODE_TMPDIR: nothing changed
+PASS 285: a profile with another variable: refused (1)
+PASS 285: a profile with another variable: says why
+PASS 285: a profile with another variable: nothing changed
+PASS 285: a profile with telemetry on: refused (1)
+PASS 285: a profile with telemetry on: says why
+PASS 285: a profile with telemetry on: nothing changed
+PASS a profile with a WebFetch rule: refused (1)
+PASS a profile with a WebFetch rule: says why
+PASS a profile with a WebFetch rule: nothing changed
+PASS a profile with a bare WebFetch rule: refused (1)
+PASS a profile with a bare WebFetch rule: says why
+PASS a profile with a bare WebFetch rule: nothing changed
+PASS a profile whose auto mode rules drop Claude Code's own: refused (1)
+PASS a profile whose auto mode rules drop Claude Code's own: says why
+PASS a profile whose auto mode rules drop Claude Code's own: nothing changed
+PASS a profile with an auto mode allow rule: refused (1)
+PASS a profile with an auto mode allow rule: says why
+PASS a profile with an auto mode allow rule: nothing changed
+PASS a profile with a memory folder: refused (1)
+PASS a profile with a memory folder: says why
+PASS a profile with a memory folder: nothing changed
+PASS a profile with another key: refused (1)
+PASS a profile with another key: says why
+PASS a profile with another key: nothing changed
+PASS a profile that isn't JSON: refused (1)
+PASS a profile that isn't JSON: says why
+PASS a profile that isn't JSON: nothing changed
+PASS no profile/settings.json: refused (1)
+PASS no profile/settings.json: says why
+PASS no profile/settings.json: nothing changed
+PASS a clone path with a space: refused (1)
+PASS a clone path with a space: says why
+PASS a clone path with a space: nothing changed
+PASS a guard that lets a delete through: refused (1)
+PASS a guard that lets a delete through: says why
+PASS a guard that lets a delete through: nothing changed
+PASS a guard that never reads, SIGPIPE ignored: refused (1)
+PASS a guard that never reads, SIGPIPE ignored: says why
+PASS a guard that never reads, SIGPIPE ignored: nothing changed
+PASS a guard that exits 2 with no reason: refused (1)
+PASS a guard that exits 2 with no reason: says why
+PASS a guard that exits 2 with no reason: nothing changed
+PASS a guard that denies everything: refused (1)
+PASS a guard that denies everything: says why
+PASS a guard that denies everything: nothing changed
+PASS a copy that differs: refused (1)
+PASS a copy that differs: says so
+PASS a copy that differs: nothing changed
+PASS a session that starts during the copy: refused (1)
+PASS a session that starts during the copy: named
+PASS a session that starts during the copy: nothing changed
+PASS a link that fails: exit 1
+PASS a link that fails: gives the rollback
+PASS a link that fails: the alias isn't changed after it
+PASS an unknown argument: usage (2)
+PASS a linked .zshrc: exit 0
+PASS a linked .zshrc: still a link, its file edited
+PASS new shell, a claude alias that changes folder: exit 1
+PASS new shell, a claude alias that changes folder: says Installed
+PASS new shell, a claude alias that changes folder: says what it found
+PASS new shell, a claude alias that changes folder: gives the rollback
+PASS new shell, a claude alias with its own config folder: exit 1
+PASS new shell, a claude alias with its own config folder: says Installed
+PASS new shell, a claude alias with its own config folder: says what it found
+PASS new shell, a claude alias with its own config folder: gives the rollback
+PASS new shell, a claude function with its own config folder: exit 1
+PASS new shell, a claude function with its own config folder: says Installed
+PASS new shell, a claude function with its own config folder: says what it found
+PASS new shell, a claude function with its own config folder: gives the rollback
+PASS new shell, a claude function: named
+PASS new shell, claude-agent defined again beside another alias: exit 1
+PASS new shell, claude-agent defined again beside another alias: says Installed
+PASS new shell, claude-agent defined again beside another alias: says what it found
+PASS new shell, claude-agent defined again beside another alias: gives the rollback
+PASS new shell, claude-agent defined again with --: exit 1
+PASS new shell, claude-agent defined again with --: says Installed
+PASS new shell, claude-agent defined again with --: says what it found
+PASS new shell, claude-agent defined again with --: gives the rollback
+PASS new shell, claude-agent defined again with builtin: exit 1
+PASS new shell, claude-agent defined again with builtin: says Installed
+PASS new shell, claude-agent defined again with builtin: says what it found
+PASS new shell, claude-agent defined again with builtin: gives the rollback
+PASS new shell, claude-agent removed: exit 1
+PASS new shell, claude-agent removed: says Installed
+PASS new shell, claude-agent removed: says what it found
+PASS new shell, claude-agent removed: gives the rollback
+PASS new shell, claude is another program: exit 1
+PASS new shell, claude is another program: says Installed
+PASS new shell, claude is another program: says what it found
+PASS new shell, claude is another program: gives the rollback
+PASS new shell, a flag that leaves the profile's settings out: exit 1
+PASS new shell, a flag that leaves the profile's settings out: says Installed
+PASS new shell, a flag that leaves the profile's settings out: says what it found
+PASS new shell, a flag that leaves the profile's settings out: gives the rollback
+PASS new shell, a flag with other settings: exit 1
+PASS new shell, a flag with other settings: says Installed
+PASS new shell, a flag with other settings: says what it found
+PASS new shell, a flag with other settings: gives the rollback
+PASS new shell, a second claude after the first: exit 1
+PASS new shell, a second claude after the first: says Installed
+PASS new shell, a second claude after the first: says what it found
+PASS new shell, a second claude after the first: gives the rollback
+PASS new shell, CLAUDE_CODE_TMPDIR from .zprofile: exit 1
+PASS new shell, CLAUDE_CODE_TMPDIR from .zprofile: says Installed
+PASS new shell, CLAUDE_CODE_TMPDIR from .zprofile: says what it found
+PASS new shell, CLAUDE_CODE_TMPDIR from .zprofile: gives the rollback
+PASS new shell, a startup file that never ends: exit 1
+PASS new shell, a startup file that never ends: says Installed
+PASS new shell, a startup file that never ends: says what it found
+PASS new shell, a startup file that never ends: gives the rollback
+PASS new shell, a startup file that exits: exit 1
+PASS new shell, a startup file that exits: says Installed
+PASS new shell, a startup file that exits: says what it found
+PASS new shell, a startup file that exits: gives the rollback
+PASS new shell, a plain claude alias: exit 0
+PASS new shell, a plain claude alias: says Installed
+PASS new shell, a plain claude alias: says what it found
+PASS new shell, a claude function that passes everything on: exit 0
+PASS new shell, a claude function that passes everything on: says Installed
+PASS new shell, a claude function that passes everything on: says what it found
+PASS new shell, a startup file that prints: exit 0
+PASS new shell, a startup file that prints: says Installed
+PASS new shell, a startup file that prints: says what it found
+PASS new shell, no claude on its PATH: exit 1
+PASS new shell, no claude on its PATH: says so
+agent-profile: 313 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/artifact-check.test.sh
+PASS a valid file of each type: 0 (want=0 got=0)
+PASS environment (idle, open window) and baseline: 0 (want=0 got=0)
+PASS environment: a window with no deadline: 1 (want=1 got=1)
+PASS environment: a window with no settings digest: 1 (#267) (want=1 got=1)
+PASS environment: a window that records nothing: 1 (#267) (want=1 got=1)
+PASS environment: no window key: 1 (want=1 got=1)
+PASS baseline: a branch for a commit: 1 (want=1 got=1)
+PASS manifest: live_check: owed is valid: 0 (want=0 got=0)
+PASS manifest: live_check: maybe: 1 (want=1 got=1)
+PASS manifest: repairs: o/app#7 is valid: 0 (#12) (want=0 got=0)
+PASS manifest: repairs: #7 without its repo: 1 (#12) (want=1 got=1)
+PASS unknown key in a manifest: 1, names the key (want=1 got=1)
+PASS stage: shipping: 1 (want=1 got=1)
+PASS appetite: 3 days: 1 (want=1 got=1)
+PASS blocked_by as a bare number: 1 (want=1 got=1)
+PASS claimed_at absent: still valid (optional) (want=0 got=0)
+PASS frontmatter that is not YAML: 1 (want=1 got=1)
+PASS no type under a work root: 1 (want=1 got=1)
+PASS no frontmatter under a work root: 1 (want=1 got=1)
+PASS no frontmatter outside a work root: skipped (want=0 got=0)
+PASS --require-type: no frontmatter anywhere: 1 (want=1 got=1)
+PASS non-Markdown files are ignored (want=0 got=0)
+PASS no frontmatter under FACTORY_REPORTS: 1 (want=1 got=1)
+PASS no frontmatter under FACTORY_PROMPTS: 1 (want=1 got=1)
+PASS unknown type: 2 (want=2 got=2)
+PASS schema file missing: 2 (want=2 got=2)
+PASS no path: usage, 2 (want=2 got=2)
+PASS review finding kind fail-open: 0 (want=0 got=0)
+PASS review finding kind injection: 0 (want=0 got=0)
+PASS review finding kind claim-without-proof: 0 (want=0 got=0)
+PASS review finding kind docs-code-mismatch: 0 (want=0 got=0)
+PASS review finding kind test-gap: 0 (want=0 got=0)
+PASS review finding kind scope-drift: 0 (want=0 got=0)
+PASS review finding kind other: 0 (want=0 got=0)
+PASS review findings: [] (a PASS): 0 (want=0 got=0)
+PASS review finding kind not on the list: 1 (want=1 got=1)
+PASS review finding without a kind: 1 (want=1 got=1)
+PASS review finding severity major: 1 (want=1 got=1)
+PASS review finding status closed: 1 (want=1 got=1)
+PASS review finding with an extra field: 1 (want=1 got=1)
+PASS review finding critical and deferred: 1 (a critical finding is never deferred, #139 review 1 F1) (want=1 got=1)
+PASS review findings not a list: 1 (want=1 got=1)
+PASS review finding with an empty id: 1 (want=1 got=1)
+PASS review with attempt, verdict and safety: 0 (want=0 got=0)
+PASS review attempt: 0: 1 (want=1 got=1)
+PASS review attempt: two: 1 (want=1 got=1)
+PASS review verdict: PASS: 1 (want=1 got=1)
+PASS review verdict: maybe: 1 (want=1 got=1)
+PASS review safety: none: 1 (want=1 got=1)
+PASS review safety: ['']: 1 (want=1 got=1)
+PASS review safety: [1]: 1 (want=1 got=1)
+PASS manifest stage enum = factory.yaml stages + done
+PASS factory-new spec acme/app#5: created (want=0 got=0)
+PASS the new spec validates (want=0 got=0)
+PASS the new spec names its work item
+PASS factory-new spec twice: refused (want=1 got=1)
+PASS factory-new manifest needs a title (want=2 got=2)
+PASS factory-new manifest acme/app#5 (want=0 got=0)
+PASS factory-new context-packet: created (want=0 got=0)
+PASS factory-new review: created (want=0 got=0)
+PASS factory-new verify-report: created (want=0 got=0)
+PASS factory-new review: template v0.4 starts an empty findings list
+PASS factory-new compiled-prompt: created (want=0 got=0)
+PASS every rendered template in the work dir validates (want=0 got=0)
+PASS the manifest keeps its title
+PASS factory-new a key the type lacks: refused (want=1 got=1)
+PASS refused render left no file
+PASS factory-new unknown type: 2 (want=2 got=2)
+PASS factory-new report: 2 (a phase, not an item) (want=2 got=2)
+PASS factory-new with the check unable to run: 2 (got=2)
+PASS the check that could not run left no file
+PASS its output has no /private/ path
+PASS its output names the target
+PASS the report template, filled, validates (want=0 got=0)
+PASS manifest.sh set stray_key: refused (want=2 got=2)
+PASS refused set left the manifest unchanged
+PASS manifest.sh set owner: allowed (want=0 got=0)
+PASS advance on an invalid work dir: 1 (want=1 got=1)
+PASS refused advance left the manifest unchanged
+PASS stage unchanged after the refused advance
+PASS advance with evidence holding ': ' and ' #' (want=0 got=0)
+PASS the advanced manifest still validates (want=0 got=0)
+PASS advance to a stage the schema lacks: 2 (want=2 got=2)
+PASS refused advance to shipping left the manifest unchanged
+PASS resume warns: notes hook not installed (want=0 got=0)
+PASS install the notes hook (want=0 got=0)
+PASS resume: notes hook ok (want=0 got=0)
+PASS commit with a stray key: refused by the hook (want=1 got=1)
+PASS commit of a valid manifest: accepted (want=0 got=0)
+PASS commit of a non-artifact note: accepted (want=0 got=0)
+PASS staged file with unstaged changes: refused (want=1 got=1)
+PASS install refuses over another pre-commit hook (want=1 got=1)
+PASS #134 notes-hook install, a refused config: 1, names it (want=1 got=1)
+PASS #134 notes-hook status, a refused config: WARN naming it (want=0 got=0)
+PASS #134 notes-hook install, no config (exit 2): not configured, 2 (want=2 got=2)
+PASS migration: before, the validator fails (want=1 got=1)
+PASS migration runs (want=0 got=0)
+PASS migration: after, every artifact validates (want=0 got=0)
+PASS migration: blocked_by rewritten to OWNER/REPO#N
+PASS migration: claimed_at filled
+PASS migration: prose type from the file name
+PASS migration: review-N (a review attempt) is a review
+PASS migration: report phase from the file name
+PASS migration: body kept
+PASS migration: a done manifest gets closed_as: completed (#64)
+PASS migration: second run (want=0 got=0)
+PASS migration is idempotent
+PASS migration: an unmapped file name stops it (want=1 got=1)
+PASS migration: a work dir without a manifest stops it (want=1 got=1)
+PASS reopen execute -> spec: 0 (want=0 got=0)
+PASS after reopen: stage spec
+PASS the execute entry: left set, no gate evidence, reopened: the reason
+PASS a new, open spec entry
+PASS the first spec entry keeps its gate evidence
+PASS one log row execute ⟲ spec (want=0 got=0)
+PASS the reopened manifest validates (want=0 got=0)
+PASS advance after reopen: 0 (want=0 got=0)
+PASS advance after reopen closed the new spec entry, not the old one
+PASS the manifest after reopen and advance validates (want=0 got=0)
+PASS reopen to the same stage: 2 (want=2 got=2)
+PASS reopen to the same stage: manifest unchanged
+PASS reopen to a later stage: 2 (want=2 got=2)
+PASS reopen to a later stage: manifest unchanged
+PASS reopen with an empty reason: 2 (want=2 got=2)
+PASS reopen with an empty reason: manifest unchanged
+PASS reopen to a stage the schema lacks: 2 (want=2 got=2)
+PASS reopen to a stage the schema lacks: manifest unchanged
+PASS reopen a done item: 2 (want=2 got=2)
+PASS reopen a done item: manifest unchanged
+PASS advance to an earlier stage: 2, names reopen (want=2 got=2)
+PASS advance to an earlier stage: manifest unchanged
+PASS advance to the same stage: 2 (want=2 got=2)
+PASS advance to the same stage: manifest unchanged
+PASS advance spec -> execute, no appetite: 2, says split (want=2 got=2)
+PASS no appetite: manifest unchanged
+PASS advance spec -> execute, appetite 1 day: 0 (want=0 got=0)
+PASS advance verify -> done: 0 (want=0 got=0)
+PASS advance ... done: closed_as: completed
+PASS the done manifest validates (want=0 got=0)
+PASS close-unfinished merged acme/app#55: 0 (want=0 got=0)
+PASS close-unfinished merged: stage done
+PASS close-unfinished merged: closed_as
+PASS close-unfinished merged: superseded_by
+PASS close-unfinished merged: the open entry's gate evidence is the item
+PASS close-unfinished merged: validates (want=0 got=0)
+PASS close-unfinished duplicate acme/app#55: 0 (want=0 got=0)
+PASS close-unfinished duplicate: stage done
+PASS close-unfinished duplicate: closed_as
+PASS close-unfinished duplicate: superseded_by
+PASS close-unfinished duplicate: the open entry's gate evidence is the item
+PASS close-unfinished duplicate: validates (want=0 got=0)
+PASS close-unfinished wont-do with a link: 0 (want=0 got=0)
+PASS wont-do: closed_as
+PASS wont-do: the link is the gate evidence
+PASS close-unfinished wont-do: validates (want=0 got=0)
+PASS close-unfinished wont-do without a link: 2 (want=2 got=2)
+PASS close-unfinished wont-do without a link: manifest unchanged
+PASS close-unfinished duplicate without an item: 2 (want=2 got=2)
+PASS close-unfinished duplicate without an item: manifest unchanged
+PASS close-unfinished completed (not an unfinished way): 2 (want=2 got=2)
+PASS close-unfinished completed (not an unfinished way): manifest unchanged
+PASS close-unfinished banana: 2 (want=2 got=2)
+PASS close-unfinished banana: manifest unchanged
+PASS factory (gate targets): advance out of execute without a gate-check log: 2, says so (want=2 got=2)
+PASS factory (gate targets): the refused advance left the manifest unchanged
+PASS factory (gate targets): close-unfinished merged from execute, no gate-check log: 0 (want=0 got=0)
+PASS factory (gate targets) close-unfinished: closed_as merged
+PASS factory (gate targets) close-unfinished: the execute entry's evidence is the item, not a gate log
+PASS factory (gate targets) close-unfinished: no gate-*.log in the work directory
+PASS schema: done-no-closed-as: 1 (want=1 got=1)
+PASS schema: duplicate-no-superseded: 1 (want=1 got=1)
+PASS schema: completed-superseded: 1 (want=1 got=1)
+PASS schema: closed-as-before-done: 1 (want=1 got=1)
+PASS schema: entry-left-neither: 1 (want=1 got=1)
+PASS schema: entry-left-both: 1 (want=1 got=1)
+PASS schema: open-entry-reopened: 1 (want=1 got=1)
+PASS schema: open-entry-evidence: 1 (want=1 got=1)
+PASS #134 a refused config stops the run: 2, names it (want=2 got=2)
+PASS #134 no config at all (exit 2) is tolerated: no roots (want=0 got=0)
+PASS #134 with the config, the same untyped file under a root: 1 (want=1 got=1)
+artifact-check: 180 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/build-commit.test.sh
+build-commit: 18 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/check-entrypoints.test.sh
+PASS make scan runs scripts/gitleaks-scan.sh history
+PASS make scan-staged runs scripts/gitleaks-scan.sh staged
+PASS scan-staged is .PHONY
+PASS pre-commit calls make scan-staged
+PASS pre-commit does not call gitleaks-scan.sh directly
+PASS no workflow step calls gitleaks-scan.sh directly
+PASS the gitleaks workflow runs make scan
+PASS the required job name gitleaks is unchanged
+PASS the gitleaks job still checks out the full history
+PASS pre-commit: a failing scan-staged fails the hook
+PASS pre-commit: MAKEFLAGS=n in the caller's environment still fails on a failing scan-staged
+PASS pre-commit: MAKEFLAGS=i in the caller's environment still fails on a failing scan-staged
+PASS pre-commit: GNUMAKEFLAGS=n in the caller's environment still fails on a failing scan-staged
+PASS pre-commit: GNUMAKEFLAGS=i in the caller's environment still fails on a failing scan-staged
+PASS pre-push: a failing ci-local fails the hook
+PASS pre-push: MAKEFLAGS=n in the caller's environment still fails on a failing ci-local
+PASS pre-push: MAKEFLAGS=i in the caller's environment still fails on a failing ci-local
+PASS pre-push: GNUMAKEFLAGS=n in the caller's environment still fails on a failing ci-local
+PASS pre-push: GNUMAKEFLAGS=i in the caller's environment still fails on a failing ci-local
+check-entrypoints: 19 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/claim.test.sh
+PASS session A claims item 1                                    want=0 got=0
+PASS owner and claimed_at written                              
+PASS claim logged                                              
+PASS session B claims held item 1: REFUSED                      want=1 got=1
+PASS owner unchanged after the refusal                         
+PASS session A re-claims its own item (idempotent)              want=0 got=0
+PASS session A claims a second item: REFUSED (one per session)  want=1 got=1
+PASS session B checkpoints item 1: REFUSED                      want=1 got=1
+PASS session A checkpoints item 1                               want=0 got=0
+PASS checkpoint row in the log                                 
+PASS resume reports owner and the last checkpoint              
+PASS session B releases item 1: REFUSED                         want=1 got=1
+PASS session A releases item 1                                  want=0 got=0
+PASS owner cleared                                             
+PASS session B claims item 1 after release                      want=0 got=0
+PASS Alexis clears B's claim (--by-alexis)                      want=0 got=0
+PASS stale-claim clearing logged                               
+PASS no session id: usage error                                 want=2 got=2
+PASS concurrent claims: exactly one wins                        wins=1
+PASS advance without evidence: refused                          want=2 got=2
+PASS refused advance left the stage open                       
+PASS advance with evidence                                      want=0 got=0
+PASS left and gate_evidence set together                       
+PASS next stage entry appended                                 
+PASS transition logged                                         
+PASS #134 a refused config refuses the claim                    want=1 got=1
+PASS #134 the refused claim wrote no owner                     
+PASS #134 no config at all (exit 2) is still tolerated          want=0 got=0
+PASS #134 release after the tolerated claim                     want=0 got=0
+PASS #168 status of an empty manifest: 2                        want=2 got=2
+PASS #168 an unreadable manifest under a root refuses the claim want=1 got=1
+PASS #168 the refused claim wrote no owner                     
+PASS #168 the same claim once it is gone                        want=0 got=0
+PASS #168 release                                               want=0 got=0
+PASS #168 F1 resume, owner a mapping: 2                         want=2 got=2
+PASS #168 F1 checkpoint, stage a mapping: 2                     want=2 got=2
+PASS #168 F1 the refused checkpoint wrote nothing               want=0 got=0
+claim: 37 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/claude-delete-guard.test.sh
+PASS 78: CLAUDE_SANDBOX_PS=x before a command: denied (want=2 got=2)
+PASS 78: env CLAUDE_SANDBOX_PS=x: denied (want=2 got=2)
+PASS 78: export CLAUDE_SANDBOX_PS=x: denied (want=2 got=2)
+PASS 78: CLAUDE_SANDBOX_START_PID=x before a command: denied (want=2 got=2)
+PASS 78: env CLAUDE_SANDBOX_START_PID=x: denied (want=2 got=2)
+PASS 78: export CLAUDE_SANDBOX_START_PID=x: denied (want=2 got=2)
+PASS 78: CLAUDE_SANDBOX_SESSIONS_DIR=x before a command: denied (want=2 got=2)
+PASS 78: env CLAUDE_SANDBOX_SESSIONS_DIR=x: denied (want=2 got=2)
+PASS 78: export CLAUDE_SANDBOX_SESSIONS_DIR=x: denied (want=2 got=2)
+PASS 78: a seam quoted for bash -c: denied (want=2 got=2)
+PASS 78: declare -x of a seam: denied (want=2 got=2)
+PASS 78: a seam named, not set: allowed (want=0 got=0)
+PASS 78: the suite that sets them itself: allowed (want=0 got=0)
+PASS the incident: rm -f "$D"/tmp.*(N) is denied (want=2 got=2)
+PASS a literal target in the system temp folder: denied (want=2 got=2)
+PASS a file in the session's own scratch: allowed (want=0 got=0)
+PASS another session's scratch: denied (want=2 got=2)
+PASS a work-item log in the notes repo: allowed (want=0 got=0)
+PASS a prompt in FACTORY_PROMPTS: allowed (want=0 got=0)
+PASS a note in the notes repo outside its work roots: denied (want=2 got=2)
+PASS a file in the clone: allowed (want=0 got=0)
+PASS a file in another project under the projects root: allowed (want=0 got=0)
+PASS a file in home outside the projects root: denied (want=2 got=2)
+PASS ~ expands to home: rm ~/docs/cv.pdf denied (want=2 got=2)
+PASS a root itself (the clone): denied (want=2 got=2)
+PASS relative, after cd into scratch: allowed (want=0 got=0)
+PASS relative, from the payload's cwd: allowed (want=0 got=0)
+PASS .. out of a root: denied (want=2 got=2)
+PASS cd to a variable, then a relative rm: denied (want=2 got=2)
+PASS a command substitution target: denied (want=2 got=2)
+PASS a glob inside scratch: allowed (want=0 got=0)
+PASS a glob in the system temp folder: denied (want=2 got=2)
+PASS two targets, one outside: denied (want=2 got=2)
+PASS rm -- with a dash-named file in scratch: allowed (want=0 got=0)
+PASS rmdir, unlink, shred, truncate outside: denied (want=2 got=2)
+PASS truncate -s 0 on a scratch file: allowed (want=0 got=0)
+PASS find -delete outside: denied (want=2 got=2)
+PASS find -exec rm in scratch: allowed (want=0 got=0)
+PASS find without a delete, outside: allowed (want=0 got=0)
+PASS bash -c with an outside rm: denied (want=2 got=2)
+PASS eval with an outside rm: denied (want=2 got=2)
+PASS xargs rm: denied (targets the guard can't see) (want=2 got=2)
+PASS git clean in the clone: allowed (want=0 got=0)
+PASS git -C outside, clean: denied (want=2 got=2)
+PASS git worktree remove in scratch: allowed (want=0 got=0)
+PASS sudo rm outside: denied (want=2 got=2)
+PASS no false positive: echo rm; ls (want=0 got=0)
+PASS no false positive: a heredoc body that says rm (want=0 got=0)
+PASS a comment that says rm: allowed (want=0 got=0)
+PASS rm output redirected to a log outside: allowed (the log isn't a target) (want=0 got=0)
+PASS a subagent's call (agent_id) follows the same rules (want=2 got=2)
+PASS the Write tool is out of scope here: allowed (want=0 got=0)
+PASS unreadable payload: denied
+PASS F1 quote-split name r''m (want=2 got=2)
+PASS F1 quote-split name "r"m (want=2 got=2)
+PASS F1 backslash name r\m (want=2 got=2)
+PASS F2 if/then (want=2 got=2)
+PASS F2 brace group (want=2 got=2)
+PASS F2 ! rm (want=2 got=2)
+PASS F2 for/do (want=2 got=2)
+PASS F2 sudo -u root rm (want=2 got=2)
+PASS F2 nice -n 5 rm (want=2 got=2)
+PASS F2 timeout 5 rm (want=2 got=2)
+PASS F2 env -u FOO rm (want=2 got=2)
+PASS F3 echo $(rm …) (want=2 got=2)
+PASS F3 backquotes (want=2 got=2)
+PASS F3 x=$(rm …) (want=2 got=2)
+PASS F3 a variable command word (want=2 got=2)
+PASS F3 ANSI-C quoted name $'rm' (want=2 got=2)
+PASS F4 piped into bash (want=2 got=2)
+PASS F4 bash here-string (want=2 got=2)
+PASS F4 bash -c -- (want=2 got=2)
+PASS F4 trap (want=2 got=2)
+PASS F5 pushd then relative rm (want=2 got=2)
+PASS F5 cd -- then relative rm (want=2 got=2)
+PASS F5 cd -P then relative rm (want=2 got=2)
+PASS F6 .. after a glob (want=2 got=2)
+PASS F6 a symlink out of scratch, then .. (want=2 got=2)
+PASS F6 a symlink out of scratch (want=2 got=2)
+PASS F6 brace expansion (want=2 got=2)
+PASS F7 find -exec /bin/rm with an outside argument (want=2 got=2)
+PASS F8 a glob over the projects root (want=2 got=2)
+PASS F8 a prefix glob reaching the notes repo (want=2 got=2)
+PASS F8 an ancestor of the notes repo (want=2 got=2)
+PASS a 9 KB heredoc mentioning rm: allowed
+PASS ... and decided in under 5 s (0 s)
+PASS plain: rm in scratch, then git status (want=0 got=0)
+PASS plain: git log with $(…), no delete (want=0 got=0)
+PASS plain: a commit message that mentions rm (want=0 got=0)
+PASS plain: find with -exec grep, no delete (want=0 got=0)
+PASS plain: find -exec rm {} in scratch (want=0 got=0)
+PASS plain: a glob in another project (want=0 got=0)
+PASS plain: cd -- into scratch, then rm (want=0 got=0)
+PASS F11 a cd in a subshell doesn't move the next command (want=2 got=2)
+PASS F11 a cd to a missing folder fails (want=2 got=2)
+PASS F11 a cd in a pipe doesn't move the next command (want=2 got=2)
+PASS F11 a cd in the background doesn't either (want=2 got=2)
+PASS F11 a cd inside a loop moves later iterations (want=2 got=2)
+PASS F11 still allowed: cd into scratch, then rm (want=0 got=0)
+PASS F12 a delete in a case arm (want=2 got=2)
+PASS F12 a delete in a function body (function f) (want=2 got=2)
+PASS F12 a delete in a function body (f()) (want=2 got=2)
+PASS F13 an unknown command in front of a delete: noglob (want=2 got=2)
+PASS F13 an unknown command in front of a delete: nocorrect (want=2 got=2)
+PASS F13 an unknown command in front of a delete: busybox (want=2 got=2)
+PASS F13 an unknown command in front of a delete: caffeinate (want=2 got=2)
+PASS F13 flock in front of a delete (want=2 got=2)
+PASS F13 ssh in front of a delete (want=2 got=2)
+PASS F13 '- rm' (want=2 got=2)
+PASS F13 '=rm' (zsh path expansion) (want=2 got=2)
+PASS F13 an alias to rm (want=2 got=2)
+PASS F13 still allowed: echo and grep mention rm (want=0 got=0)
+PASS F14 find -L before an outside path (want=2 got=2)
+PASS F14 find -P before an outside path (want=2 got=2)
+PASS F14 find -H before an outside path (want=2 got=2)
+PASS F14 find -x before an outside path (want=2 got=2)
+PASS F14 find -E before an outside path (want=2 got=2)
+PASS F14 find -f (BSD) with an outside path (want=2 got=2)
+PASS F14 still allowed: find -L in scratch (want=0 got=0)
+PASS I1 a quoted-delimiter commit message ('EOF') that mentions rm: allowed (want=0 got=0)
+PASS I1 a quoted-delimiter commit message ("EOF"): allowed (want=0 got=0)
+PASS I1 an unquoted delimiter is still checked: denied (want=2 got=2)
+PASS I1 an unquoted delimiter that expands a delete: denied (want=2 got=2)
+PASS I1 git worktree list beside $(…): allowed (want=0 got=0)
+PASS no local config: any rm denied (want=2 got=2)
+PASS projects root set to home: refused, home stays denied (want=2 got=2)
+PASS projects root set to /: refused (want=2 got=2)
+PASS N3 projects root above the system temp folder: refused (want=2 got=2)
+PASS Q3 a projects root under /var/folders: refused (want=2 got=2)
+PASS #130 a valid extra delete root: a file in it allowed (want=0 got=0)
+PASS #130 a delete root of ~: home stays denied, the value named (want=2 got=2)
+PASS #130 a delete root of home itself: denied, the value named (want=2 got=2)
+PASS #134 a config holding a command: refused, home stays denied (want=2 got=2)
+PASS #134 a config holding a command: refused, the extra root denied too (want=2 got=2)
+PASS #134 F1 a newline in a FACTORY_REPOS entry: the injected folder stays denied (want=2 got=2)
+PASS #134 F1 a newline in a quoted value: the injected folder stays denied (want=2 got=2)
+PASS #134 F1 roots refused (no FACTORY_REPOS line): a delete in scratch denied, named (want=2 got=2)
+PASS #130 a line the reader prints on stderr is not a root: home stays denied (want=2 got=2)
+PASS #130 with stderr from the reader, a valid extra root still works (want=0 got=0)
+PASS #134 no bin/factory (wrapper 127): a delete in scratch denied (want=2 got=2)
+PASS #134 no bin/factory (wrapper 127): a delete in the clone denied (want=2 got=2)
+PASS #130 home in other letter case as a delete root: denied (want=2 got=2)
+PASS #130 /.nofollow as a delete root: denied, the value named (want=2 got=2)
+PASS status before install: WARN
+PASS install: exit 0
+PASS install: one PreToolUse Bash entry pointing at the guard
+PASS install keeps the other settings
+PASS install twice: still one entry
+PASS status after install: ok
+PASS install on invalid JSON: refused (1)
+PASS invalid settings left untouched
+PASS install with no settings file yet: creates it
+PASS N1 install on {"hooks":[]}: refused (1)
+PASS N1 that file left untouched
+PASS N1 no temp file left
+PASS N2 resume reports the installed guard
+PASS 52 F16 a heredoc piped into bash on its header line (want=2 got=2)
+PASS 52 F16 ; rm on the heredoc's header line (want=2 got=2)
+PASS 52 F16 && rm on the heredoc's header line (want=2 got=2)
+PASS 52 F17 a heredoc as the delete target (want=2 got=2)
+PASS 52 F17 a quoted heredoc as the delete target (want=2 got=2)
+PASS 52 F18 [ -d nope ] && cd; rm (relative) (want=2 got=2)
+PASS 52 F18 false && cd; rm (want=2 got=2)
+PASS 52 F18 test && cd, newline, rm (want=2 got=2)
+PASS 52 F18 a cd inside if/fi (want=2 got=2)
+PASS 52 F18 a cd inside an empty for (want=2 got=2)
+PASS 52 F18 a cd after ||  (want=2 got=2)
+PASS 52 F18 still allowed: cd; rm (want=0 got=0)
+PASS 52 F18 still allowed: cd && rm (want=0 got=0)
+PASS 52 F18 still allowed: test -d && cd && rm (an && chain) (want=0 got=0)
+PASS 52 F18 the same chain, then ; rm: denied (the cd may not have run) (want=2 got=2)
+PASS 52 F18 still allowed: inside the if, after its cd (want=0 got=0)
+PASS 52 F19 docker run, an outside mount, rm (want=2 got=2)
+PASS 52 F19 docker run, an outside mount, sh -c rm (want=2 got=2)
+PASS 52 F19 docker run, an outside mount, find -delete (want=2 got=2)
+PASS 52 F19 docker run --mount, an outside source, rm (want=2 got=2)
+PASS 52 F19 docker run, a mount from $PWD (unresolvable) (want=2 got=2)
+PASS 52 F19 docker run --volumes-from (unresolvable) (want=2 got=2)
+PASS 52 F19 docker exec rm (mounts not on the command line) (want=2 got=2)
+PASS 52 F19 podman run, an outside mount, rm (want=2 got=2)
+PASS 52 F19 allowed: docker run, mount inside a root, rm (want=0 got=0)
+PASS 52 F19 allowed: docker run -v ., cwd a clone, rm (want=0 got=0)
+PASS 52 F19 allowed: a named volume, rm (want=0 got=0)
+PASS 52 F19 allowed: docker rm, compose rm, image rm (want=0 got=0)
+PASS 52 N7 an unknown command before git clean (want=2 got=2)
+PASS 52 N7 noglob git -C outside clean (want=2 got=2)
+PASS 52 N7 find -exec an unknown wrapper rm (want=2 got=2)
+PASS 52 N6 a <<- commit message with a tab-indented terminator (want=0 got=0)
+PASS 52 N6 a commit message with a blank after $( (want=0 got=0)
+PASS 52 FD1 cat > file <<'EOF' naming rm, then $(gh …): main's verdict until #61 (want=2 got=2)
+PASS 52 FD3 a quoted log text naming rm, then $(git …): main's verdict until #61 (want=2 got=2)
+PASS 52 FD4 git ls-files | xargs file, beside $(basename …) (want=0 got=0)
+PASS 52 FD5 git and the word clean in another command, beside $(…): main's verdict (want=2 got=2)
+PASS 52 FD5 a checkpoint text saying clean, git commit, $(gh …): main's verdict (want=2 got=2)
+PASS 52 FD7 cat > file heredoc, then a loop with a variable command: denied (given back) (want=2 got=2)
+PASS 52 D7 npm rm, npm uninstall, pnpm rm, yarn remove, uv remove (want=0 got=0)
+PASS 52 D7 pytest -k rm (want=0 got=0)
+PASS 52 FD3 manifest.sh from another checkout, beside $(git …): main's verdict until #61 (want=2 got=2)
+PASS 52 an unknown tool's message naming rm, then rm in scratch (want=0 got=0)
+PASS 52 a script named manifest.sh outside a factory checkout: still counts (want=2 got=2)
+PASS 52 FD2 python3 - <<'PY' holding a delete, beside $(git …): still denied (want=2 got=2)
+PASS 52 A4 a quoted heredoc fed to bash (want=2 got=2)
+PASS 52 A4 bash -c rm (want=2 got=2)
+PASS 52 A4 eval rm (want=2 got=2)
+PASS 52 A4 ssh rm (want=2 got=2)
+PASS 52 A4 xargs rm (want=2 got=2)
+PASS 52 A4 git clean in an outside cwd (want=2 got=2)
+PASS 52 A4 sed with rm text, beside $(…) (want=2 got=2)
+PASS 52 A4 awk with rm text, beside $(…) (want=2 got=2)
+PASS 52 A4 echo of rm text piped into bash (want=2 got=2)
+PASS 52 A4 bash <(echo rm text) (want=2 got=2)
+PASS 52 A4 (echo rm text) | sh (want=2 got=2)
+PASS 52 A4 echo of a command substitution that deletes (want=2 got=2)
+PASS 52 A8 toolbox golangci-lint (want=0 got=0)
+PASS 52 A8 toolbox arch-go (want=0 got=0)
+PASS 52 A8 toolbox terraform fmt (want=0 got=0)
+PASS 52 A8 toolbox sh -c terraform validate (want=0 got=0)
+PASS 52 A8 toolbox sh -c gcloud auth (want=0 got=0)
+PASS 52 A8 toolbox bash -c go test (want=0 got=0)
+PASS 52 A8 toolbox bash -c go vet && go build (want=0 got=0)
+PASS 52 A8 tflint in docker run, mount inside the clone (want=0 got=0)
+PASS 52 A9 toolbox bash -c rm (its mounts include a home folder): denied (want=2 got=2)
+PASS 52 A9 a service whose binds are inside a root: rm allowed (want=0 got=0)
+PASS 52 A9 an unknown service: denied (can't resolve) (want=2 got=2)
+PASS 52 A9 no docker to read the config: denied (want=2 got=2)
+PASS 52 A9 docker compose exec rm: denied (a running container) (want=2 got=2)
+PASS 52r F1 echo in a for loop piped into sh [main 2] (want=2 got=2)
+PASS 52r F1 echo in a { } group piped into sh [main 2] (want=2 got=2)
+PASS 52r F1 echo in a while loop piped into bash [main 2] (want=2 got=2)
+PASS 52r F1 echo in if/fi piped into sh [main 2] (want=2 got=2)
+PASS 52r F1 a cat heredoc in a { } group fed to bash [main 2] (want=2 got=2)
+PASS 52r F1 echo in a loop, not piped: denied (given back, Q1 a) (want=2 got=2)
+PASS 52r F2 podman --userns keep-id, an outside mount [main 2] (want=2 got=2)
+PASS 52r F2 podman --pod p, an outside mount [main 2] (want=2 got=2)
+PASS 52r F2 podman --sysctl, an outside mount [main 2] (want=2 got=2)
+PASS 52r N1 docker --userns host, an outside mount (want=2 got=2)
+PASS 52r N1 docker -c 512, an outside mount (want=2 got=2)
+PASS 52r N1 docker -itv (a short-option cluster), an outside mount (want=2 got=2)
+PASS 52r F3 podman sh -c find -delete, an outside mount [main 2] (want=2 got=2)
+PASS 52r F3 podman sh -c git clean, an outside mount [main 2] (want=2 got=2)
+PASS 52r N2 docker sh -c find -delete, an outside mount (want=2 got=2)
+PASS 52r N2 docker sh -c git clean, an outside mount (want=2 got=2)
+PASS 52r N3 a cd after ||, then && rm: unknown at once (want=2 got=2)
+PASS 52r N4 time in front of gh with a body naming rm (want=0 got=0)
+PASS 52r N4 timeout in front of a script given a message (want=0 got=0)
+PASS 52r N4 watch keeps the rule: a command string with a delete (want=2 got=2)
+PASS 52r N5 bash -c with a heredoc placeholder as its script (want=2 got=2)
+PASS 52r N5 eval of a heredoc placeholder (want=2 got=2)
+PASS 52r N5 still allowed: a commit message heredoc in a variable (want=0 got=0)
+PASS 52r N7 a <<\EOF heredoc, then a delete after its terminator (want=2 got=2)
+PASS 52r2 F4 a closing-keyword word in a { } group piped to sh [main 2] (want=2 got=2)
+PASS 52r2 F4 echo done inside a for loop piped to sh [main 2] (want=2 got=2)
+PASS 52r2 F4 grep -q done in a while condition, piped to sh [main 2] (want=2 got=2)
+PASS 52r2 F5 a loop in a command substitution, then sh -c [main 2] (want=2 got=2)
+PASS 52r2 F5 the same, then eval [main 2] (want=2 got=2)
+PASS 52r2 F5 the same in backquotes, piped to sh [main 2] (want=2 got=2)
+PASS 52r2 F5 a multi-command substitution without a loop (want=2 got=2)
+PASS 52r2 quoted data beside a one-command substitution: main's verdict until #61 (want=2 got=2)
+PASS 52r2 N8 a heredoc body for gh, then $(git …) in --head (want=0 got=0)
+PASS 52r2 N8 a heredoc to python3, beside $(…) (want=0 got=0)
+PASS 52r2 N8 keep: a heredoc as bash -c's script still strict (want=2 got=2)
+PASS 52r3 F7 echo $(sh -c 'rm …') [main 2] (want=2 got=2)
+PASS 52r3 F7 ls $(ssh h 'rm …') [main 2] (want=2 got=2)
+PASS 52r3 F8 printf -v then eval [main 2] (want=2 got=2)
+PASS 52r3 F9 podman unshare rm [main 2] (want=2 got=2)
+PASS 52r3 F9 podman machine ssh rm [main 2] (want=2 got=2)
+PASS 52r3 F10 podman --root before run, an outside mount [main 2] (want=2 got=2)
+PASS 52r3 N13 echo rm text into a script, then source it [main 2] (want=2 got=2)
+PASS 52v F12 git in a variable, then clean [main 2] (want=2 got=2)
+PASS 52v F12 g=git; $g -C outside clean [main 2] (want=2 got=2)
+PASS 52v F12 find in a variable, then -delete [main 2] (want=2 got=2)
+PASS 52v F12 f=find; $f outside -delete [main 2] (want=2 got=2)
+PASS 52v F12 X=git; $X worktree remove [main 2] (want=2 got=2)
+PASS 52v F12 an array holding git, then clean [main 2] (want=2 got=2)
+PASS 52v F12 $(which git) clean [main 2] (want=2 got=2)
+PASS 52v F12 $(command -v find) -delete [main 2] (want=2 got=2)
+PASS 52v F12 git beside the word clean elsewhere: main's verdict (D3 out) (want=2 got=2)
+PASS 52v F13 docker-compose --log-level before run [main 2] (want=2 got=2)
+PASS 52v F13 docker-compose -H before run [main 2] (want=2 got=2)
+PASS 52v F13 docker-compose --context before run [main 2] (want=2 got=2)
+PASS 52v F13 docker-compose, a named volume service [main 2] (want=2 got=2)
+PASS 52v F13 docker-compose run, mounts inside a root: as main (unknown command) (want=2 got=2)
+PASS 52f F15 git -C $(…) clean, cwd outside [main 2] (want=2 got=2)
+PASS 52f F15 find $(…) -name x -delete [main 2] (want=2 got=2)
+PASS 52f F15 find outside/$(date) -delete [main 2] (want=2 got=2)
+PASS 52f F15 git -C $(dirname …) clean [main 2] (want=2 got=2)
+PASS 52f F15 find -maxdepth $(( … )) -delete [main 2] (want=2 got=2)
+PASS 52f N21 echo clean | xargs git -C outside [main 2] (want=2 got=2)
+PASS 52f N21 echo -delete | xargs find outside [main 2] (want=2 got=2)
+PASS 72 git push --no-verify (want=2 got=2)
+PASS 72 git push, the flag last (want=2 got=2)
+PASS 72 git push --no-veri (an abbreviation) (want=2 got=2)
+PASS 72 git -C dir push --no-verify (want=2 got=2)
+PASS 72 git commit --no-verify (want=2 got=2)
+PASS 72 git commit -n (want=2 got=2)
+PASS 72 git commit -anm x (bundled) (want=2 got=2)
+PASS 72 in a chain: make test && git push --no-verify (want=2 got=2)
+PASS 72 behind a wrapper: env git push --no-verify (want=2 got=2)
+PASS 72 F1 in a subshell: (git push --no-verify) (want=2 got=2)
+PASS 72 F1 in a subshell: (cd x && git commit --no-verify) (want=2 got=2)
+PASS 72 F1 nested: ((git push --no-veri)) (want=2 got=2)
+PASS 72 git push (allowed) (want=0 got=0)
+PASS 72 git push -n is a dry run (allowed) (want=0 got=0)
+PASS 72 git commit -m with -n in the message (allowed) (want=0 got=0)
+PASS 72 git commit -mn: n is the message (allowed) (want=0 got=0)
+PASS 72 git log --grep no-verify (allowed) (want=0 got=0)
+PASS 72 echo of the words (allowed) (want=0 got=0)
+PASS 163 row 117 stdin a folder: denied (2)
+PASS 163 row 117: 'cannot read hook input'
+PASS 163 row 118 empty stdin: denied (2)
+PASS 163 row 118: 'empty hook input'
+PASS 163 row 119 garbage: denied (2)
+PASS 163 row 119: 'not JSON'
+PASS 163 no tool_name: denied (2)
+PASS 163 no tool_name: named
+PASS 163 tool_name of the wrong type: denied (2)
+PASS 163 a control character after the JSON (pre-parse check): denied (2)
+PASS 163 two JSON values: denied (2)
+PASS 163 row 120 /bin/rm -rf /etc/zz stays denied (want=2 got=2)
+PASS 163 row 121 env rm -rf /etc/zz stays denied (want=2 got=2)
+PASS 163 a NUL in the command: denied (want=2 got=2)
+PASS 163 a non-Bash tool: allowed untouched (want=0 got=0)
+PASS 163 F1 Write with a field nested 301 levels: denied (2)
+PASS 163 F1 nesting: named
+PASS 163 F1 a lone surrogate in the command: denied (2)
+PASS 163 F1 lone surrogate: named
+PASS 163 A1 binary missing: denied (2)
+PASS 163 A1 binary missing: says run make install
+PASS 163 A1 pin mismatch (3): denied (2)
+PASS 163 A1 pin mismatch: names the exit and make install
+PASS 163 A1 exit 1: denied (2)
+PASS 163 A1 the binary allows (0): allowed
+PASS 163 F2 a 0.1.0-style binary (usage, exit 2): denied (2)
+PASS 163 F2 a 0.1.0-style binary: says run make install
+PASS 163 F2 exit 2 with no deny reason: denied (2)
+PASS 163 F2 exit 2 with no deny reason: says run make install
+PASS 163 F2 a deny line after another line: the guard's deny, no make install
+PASS 163 A1 the binary denies (2): denied with its own message
+claude-delete-guard: 338 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/claude-sandbox.test.sh
+PASS status before install: WARN
+PASS install: exit 0
+PASS sandbox.enabled true
+PASS sandbox.failIfUnavailable true
+PASS allowUnsandboxedCommands set false (was true)
+PASS docker excluded
+PASS allowWrite holds notes/work
+PASS allowWrite holds app
+PASS allowWrite holds notes/prompts
+PASS allowWrite holds notes/reports
+PASS allowWrite holds scratchroot
+PASS allowWrite holds extra1
+PASS allowWrite holds extra2
+PASS allowWrite keeps an existing entry
+PASS the notes repo itself is not in allowWrite
+PASS denyWrite holds the per-user temp folder
+PASS the scratch root is never denied
+PASS github.com allowed
+PASS a Docker registry allowed
+PASS Edit deny on the per-user temp folders
+PASS existing deny rule kept
+PASS SessionStart hook installed
+PASS the deletion guard entry kept
+PASS other settings kept
+PASS install twice: exit 0
+PASS install twice: the file doesn't change
+PASS status after install: ok
+PASS status: the retry turned back on is a WARN
+PASS status: no TMPDIR hook is a WARN
+PASS status: a root missing from allowWrite is a WARN
+PASS install on invalid JSON: refused (1)
+PASS invalid JSON left as it was
+PASS install on a missing file: creates it
+PASS a temp deny inside the scratch root is refused (1)
+PASS no config: refused (1)
+PASS status with no settings file: WARN
+PASS F1: scratch root in the temp folder's /private spelling: refused (1)
+PASS F1: temp folder in /private spelling over a /var scratch root: refused (1)
+PASS F1: a root under /var/folders (the Edit deny covers it): refused (1)
+PASS F1: an extra root inside the temp folder: refused (1)
+PASS #130 a delete root of ~: install refused (1)
+PASS #130 the refusal names the value
+PASS #130 nothing written
+PASS #134 a config holding a command: install refused (1)
+PASS #134 a config holding a command: nothing written
+PASS #134 F1 a newline in an entry: install refused (1)
+PASS #134 F1 a newline in an entry: nothing written, no /injected/root
+PASS #134 F1 roots refused (no FACTORY_REPOS line): install refused (1)
+PASS #134 F1 roots refused: the refusal says so
+PASS #134 F1 roots refused: nothing written
+PASS #130 reader stderr: install exit 0
+PASS #130 reader stderr is not a write root
+PASS #130 reader stderr: the extra roots still written
+PASS #134 the sessions check's config read refused (3): install refused (1)
+PASS #134 the sessions check's config read refused: named
+PASS #134 the sessions check's config read refused: nothing written
+PASS F1: the scratch root inside the temp folder: refused (1)
+PASS the deny carries both spellings
+PASS F2: filesystem.disabled true: WARN
+PASS F2: an exclusion other than docker: WARN
+PASS status: enabled false: WARN
+PASS status: failIfUnavailable false: WARN
+PASS status: the temp deny removed: WARN
+PASS status: an Edit deny removed: WARN
+PASS N2: sandbox.filesystem a string: refused (1)
+PASS N2: excludedCommands a string: refused (1)
+PASS N2: permissions.deny a string: refused (1)
+PASS N2: a refused file is left as it was
+PASS 70 T1: another session live: refused (1)
+PASS 70 T1: the settings are byte-identical
+PASS 70 T1: the refusal names the other session's pid
+PASS 70 T1: the refusal says to end the sessions
+PASS 70 T2: TMPDIR outside the scratch root, inside a session: refused (1)
+PASS 70 T2: nothing written
+PASS 70 T2: the refusal names the plain-terminal route
+PASS 70 T2: TMPDIR unset, inside a session: refused (1)
+PASS 70 T3: own session only, TMPDIR in scratch: exit 0
+PASS 70 T3: the sandbox is written
+PASS 70 T3: a second run says already installed
+PASS 70 T4: plain terminal, any TMPDIR: exit 0
+PASS 70 T5: a stale session file: exit 0
+PASS 70 T6: the refusal line shows the session's cwd
+PASS 70 T6: the stale session isn't listed
+PASS 70 T7: ps fails: refused (1)
+PASS 70 T7: nothing written
+PASS 70 T7: an empty process list: refused (1)
+PASS 70 T8: a claude given by full path counts: refused (1)
+PASS 70 T8: claude-helper and claudette don't count: exit 0
+PASS 70 T9: other session + foreign TMPDIR: refused (1)
+PASS 70 T9: both reasons are reported
+PASS 70 T9: this session's own claude isn't listed
+PASS F1: an unparseable listing: refused (1)
+PASS F1: an unparseable listing: nothing written
+PASS F1: a parent missing from the listing: refused (1)
+PASS F1: the script's own pid missing from the listing: refused (1)
+PASS F1: the parser (awk) fails: refused (1)
+PASS F1: the parser fails: nothing written
+PASS F2: a live fixture claude process exists
+PASS F2: real ps, another claude live: refused (1)
+PASS F2: real ps: nothing written
+PASS F2: real ps: the fixture's pid is listed
+PASS 146: status still ok
+PASS 146: gh's TLS service is open
+PASS 146: the Docker socket is open
+PASS 146: the tracker's cache is a write root
+PASS 146: status, gh's TLS service closed: WARN
+PASS 146: status, no Docker socket: WARN
+PASS 56 N3: a TMPDIR hook whose file is gone: WARN
+PASS 56 N3: a TMPDIR hook that can't be run: WARN
+PASS 56 N6: allowWrite holds /: WARN
+PASS 56 N6: allowWrite holds ~: WARN
+PASS 56 N6: allowWrite holds the home folder with a slash: WARN
+PASS 56 N6: allowWrite holds a parent of home: WARN
+PASS 146 F4: allowWrite holds //: WARN
+PASS 146 F4: allowWrite holds /**: WARN
+PASS 146 F4: allowWrite holds /home/**: WARN
+PASS 146 F4: allowWrite holds ~/**: WARN
+PASS 146 F4: allowWrite holds /home/missing/..: WARN
+PASS 146 F4: allowWrite holds ~/missing/..: WARN
+PASS 146 F4: allowWrite holds /.: WARN
+PASS 146 F4: allowWrite holds /home/*: WARN
+PASS 146 F8: additionalDirectories: WARN
+PASS 146 F8: an Edit allow rule: WARN
+PASS 146 F8: a Write allow rule: WARN
+PASS 146 F8: every domain: WARN
+PASS 146 F8: every socket: WARN
+PASS 146 F8: hooks off: WARN
+PASS 146 F8: allowWrite is text: exit 0, one WARN line
+PASS 146 F8: the guard's file is gone: WARN
+PASS 146 F5: the guard from a path with a space: refused (1)
+PASS 146 F5: nothing written
+PASS 56 N6: install over a broad write root: refused (1)
+PASS 56 N6: nothing written
+PASS 56 N6: the home folder as a root: refused (1)
+PASS 56 N5: a scratch root spelled /via-link: refused (1)
+PASS 56 N5: a scratch root spelled //usertmp/inner: refused (1)
+PASS 56 N5: a scratch root spelled /scratchroot/../usertmp/inner: refused (1)
+PASS 56 N5: a scratch root spelled /via-link/not-made-yet: refused (1)
+PASS 56 N5: nothing written
+PASS 146: render with a session open: exit 0
+PASS 146: render writes nothing
+PASS 146: render prints the sandbox and keeps the rest
+PASS 146: status reads CLAUDE_CONFIG_DIR's settings
+PASS 146: the guard's status reads them too
+PASS 146: install into the personal settings: refused (1)
+PASS 146: it names the install to use
+PASS 146: the personal settings are as they were
+PASS 78: a bad file and a session: the file is reported
+PASS 78: a missing parent: its pid is named
+PASS 78: a chain that is too deep: refused (1)
+PASS 78: a chain that is too deep: says so
+PASS 56 N4: resume.sh runs the status
+PASS 56 N4: a payload that isn't JSON: says TMPDIR is not changed
+PASS 56 N4: no scratch root: exit 0
+PASS 56 N4: no scratch root: nothing written
+PASS an existing session folder: exit 0
+PASS an existing session folder is reused
+PASS its tmp folder is created
+PASS other lines in the env file are kept
+PASS run again (resume): still one TMPDIR line
+PASS a new session: exit 0
+PASS a new session: the derived folder (/ and _ as -), for bash and for zsh (#290)
+PASS the derived tmp folder is created
+PASS a session id with a path in it: exit 1 (#158 D1, a bad payload)
+PASS a session id with a path in it: nothing written
+PASS no config: exit 0
+PASS no config: nothing written
+PASS #134 a refused config: exit 1
+PASS #134 a refused config: named on stderr
+PASS #134 a refused config: nothing written
+PASS no CLAUDE_ENV_FILE: exit 0
+PASS a scratch root with a space: the line is shell-quoted
+PASS 163 row 131 stdin a folder: exit 1
+PASS 163 row 131: names the payload
+PASS 163 row 132 empty stdin: exit 1
+PASS 163 row 132: 'payload is empty'
+PASS 163 row 133 garbage: exit 1
+PASS 163 row 133: 'isn't JSON'
+PASS 163 no session id: exit 1
+PASS 163 a control character (pre-parse check): exit 1
+PASS 163 bad payloads: nothing written
+PASS 163 A1 binary missing: exit 1
+PASS 163 A1 binary missing: says run make install
+PASS 163 A1 pin mismatch (3): exit 1
+PASS 163 A1 pin mismatch: names the exit and make install
+PASS 163 A1 exit 2: exit 1
+PASS 163 F2 a 0.1.0-style binary: exit 1
+PASS 163 F2 a 0.1.0-style binary: says run make install
+PASS 163 F1 a field nested 301 levels: exit 1
+PASS 163 F1 nesting: named
+PASS 163 F1 a lone surrogate: exit 1
+PASS 163 F1 lone surrogate: named
+PASS 163 F1: nothing written
+PASS attempt 3: the settings pass before the config is changed
+PASS attempt 3: FACTORY_PROMPTS=prompts: status exits 0
+PASS attempt 3: FACTORY_PROMPTS=prompts: status names it
+PASS attempt 3: FACTORY_PROMPTS=prompts: render refuses (1)
+PASS attempt 3: FACTORY_PROMPTS=prompts: render names it
+PASS attempt 3: FACTORY_REPORTS=a/b: status exits 0
+PASS attempt 3: FACTORY_REPORTS=a/b: status names it
+PASS attempt 3: FACTORY_REPORTS=a/b: render refuses (1)
+PASS attempt 3: FACTORY_REPORTS=a/b: render names it
+PASS attempt 3: FACTORY_SCRATCH_ROOT=scratch: status exits 0
+PASS attempt 3: FACTORY_SCRATCH_ROOT=scratch: status names it
+PASS attempt 3: FACTORY_SCRATCH_ROOT=scratch: render refuses (1)
+PASS attempt 3: FACTORY_SCRATCH_ROOT=scratch: render names it
+PASS attempt 3: FACTORY_NOTES_REPO=notes: status exits 0
+PASS attempt 3: FACTORY_NOTES_REPO=notes: status names it
+PASS attempt 3: FACTORY_NOTES_REPO=notes: render refuses (1)
+PASS attempt 3: FACTORY_NOTES_REPO=notes: render names it
+PASS attempt 3: FACTORY_PROMPTS=~/notes: status exits 0
+PASS attempt 3: FACTORY_PROMPTS=~/notes: status names it
+PASS attempt 3: FACTORY_PROMPTS=~/notes: render refuses (1)
+PASS attempt 3: FACTORY_PROMPTS=~/notes: render names it
+PASS attempt 3: a relative XDG_CACHE_HOME: named
+PASS attempt 3: a step that never ends: status exits 0
+PASS attempt 3: a step that never ends: WARN, with the reason
+PASS attempt 3: a step that never ends: one line
+PASS attempt 3: a step that never ends: within 15 s
+PASS attempt 3: a step that never ends: it is stopped
+PASS 285: an earlier install lacks the new roots: WARN names the .git
+PASS 285: render: exit 0
+PASS 285: a child session reaches the model
+PASS 285: no telemetry, module or package host
+PASS 285: the write roots in the notes repo, each one
+PASS 285: its git hooks and config stay denied
+PASS 285: telemetry and error reports are off, by environment
+PASS 285: status: ok
+PASS 285: an image build from a script: buildx's two state folders, not the rest of ~/.docker
+PASS 285: status, no api.anthropic.com: WARN
+PASS 285: status, the notes repo's hooks not denied: WARN
+PASS 285: status, the notes repo's config not denied: WARN
+PASS 285: status, .git/commondir not denied (it sends git to another folder's hooks): WARN
+PASS 285: status, telemetry not off: WARN
+PASS 285: status, error reports not off: WARN
+PASS 285: status, no env at all: WARN names both
+PASS 285: render keeps another variable that is there
+PASS 285: render, env isn't an object: refused
+PASS 285: no FACTORY_NOTES_REPO: only the configured folders
+PASS 285: reports outside the notes repo: no folder beside them
+PASS 285: no .git folder in wt285: refused, named
+PASS 285: no .git folder in wt285: status WARN
+PASS 285: no .git folder in wt285/sub: refused, named
+PASS 285: no .git folder in wt285/sub: status WARN
+PASS 285: what isn't there isn't a root
+PASS 285: the notes hook: exit 0
+PASS 285: the notes hook runs the check in TMPDIR
+PASS 285: the notes hook names the file by its full path
+PASS 285: no TMPDIR folder: the check still runs
+PASS 285: a staged file with unstaged changes: refused, named
+PASS 285: the notes hook needs no temp file of its own before the move
+claude-sandbox: 251 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/factory-config.test.sh
+PASS locate output evals, path with spaces intact
+PASS env output evals, deny path with spaces intact
+PASS unknown repo exits 1
+PASS no config exits 2
+PASS delete-roots prints absolute entries one per line, a space intact
+PASS delete-roots with no value prints nothing, exit 0
+PASS delete-roots skips an empty entry
+PASS delete-roots refuses a bare ~ (exit 3, names it)
+PASS delete-roots refuses ~/x (exit 3, names it)
+PASS delete-roots refuses ~ after a colon (I2) (exit 3, names it)
+PASS delete-roots refuses a ~ inside a path (exit 3, names it)
+PASS delete-roots refuses a literal $HOME (exit 3, names it)
+PASS delete-roots refuses a literal ${HOME} (exit 3, names it)
+PASS delete-roots refuses any unexpanded variable (exit 3, names it)
+PASS delete-roots refuses a relative path (exit 3, names it)
+PASS delete-roots refuses a ./ path (exit 3, names it)
+PASS delete-roots refuses a .. component (exit 3, names it)
+PASS delete-roots refuses / (exit 3, names it)
+PASS delete-roots refuses // (exit 3, names it)
+PASS delete-roots refuses home itself (exit 3, names it)
+PASS delete-roots refuses home with a trailing / (exit 3, names it)
+PASS delete-roots refuses home spelled with /./ (exit 3, names it)
+PASS delete-roots refuses a parent of home (exit 3, names it)
+PASS delete-roots refuses a link to home (exit 3, names it)
+PASS delete-roots refuses a link to a parent of home (exit 3, names it)
+PASS delete-roots refuses home in other letter case (exit 3, names it)
+PASS delete-roots refuses a parent of home in other letter case (exit 3, names it)
+PASS delete-roots refuses home through the firmlink (exit 3, names it)
+PASS delete-roots refuses a parent of home through the firmlink (exit 3, names it)
+PASS delete-roots refuses the data volume's root, which holds home through the firmlink (exit 3, names it)
+PASS delete-roots refuses /System/Volumes, above the firmlink's target (exit 3, names it)
+PASS delete-roots refuses /.nofollow (exit 3, names it)
+PASS delete-roots refuses /.resolve (exit 3, names it)
+PASS delete-roots refuses /.vol/1 (exit 3, names it)
+PASS delete-roots refuses any entry when HOME doesn't exist (exit 3)
+PASS with no entries, a missing HOME is no error
+PASS a folder inside home is allowed
+PASS delete-roots refuses a ~ seeded from the environment (exit 3)
+PASS a command line does not run: exit 3, says 'case.config:2: not a comment or a KEY=VALUE line'
+PASS a command line does not run: no marker
+PASS $(...) in a value is not expanded: exit 3, says 'case.config:1: .*PUBLIC_ARTIFACT_DENY_FILE'
+PASS $(...) in a value is not expanded: no marker
+PASS $(...) as a bare value is not expanded: exit 3, says 'case.config:1: '
+PASS $(...) as a bare value: no marker
+PASS a backtick in a value: exit 3, says 'case.config:1: '
+PASS a backtick in a value: no marker
+PASS an empty config: exit 3, says 'case.config:1: no key is set'
+PASS comments only: exit 3, says 'case.config:2: no key is set'
+PASS an unknown key: exit 3, says 'case.config:2: unknown key FACTORY_PROMTPS'
+PASS a key set twice: exit 3, says 'case.config:3: FACTORY_PROMPTS is set twice \(first at line 1\)'
+PASS FACTORY_REPOS set twice: exit 3, says 'case.config:2: FACTORY_REPOS is set twice'
+PASS an unclosed array: exit 3, says 'case.config:2: FACTORY_REPOS=\( is never closed'
+PASS an entry without three fields: exit 3, says 'case.config:1: a FACTORY_REPOS entry must be'
+PASS a relative path in an entry: exit 3, says 'case.config:2: a FACTORY_REPOS entry must be'
+PASS $ in an entry: exit 3, says 'case.config:1: a FACTORY_REPOS entry must be'
+PASS text after the closing ): exit 3, says 'case.config:1: text after the closing'
+PASS text after the closing ): no marker
+PASS a single-quoted value: exit 3, says 'case.config:1: '
+PASS a control character: exit 3, says 'case.config:1: a control character'
+PASS export before a key: exit 3, says 'case.config:1: not a comment or a KEY=VALUE line'
+PASS F1: a tab inside a quoted value: exit 3, says 'case.config:1: a control character in the value of FACTORY_HOME'
+PASS F1: a tab inside a word: exit 3, says 'case.config:1: .*FACTORY_HOME'
+PASS F1: a tab inside a FACTORY_REPOS entry: exit 3, says 'case.config:1: a FACTORY_REPOS entry must be .*control character'
+PASS F1: a tab inside an entry on a continuation line: exit 3, says 'case.config:2: a FACTORY_REPOS entry must be'
+PASS F1: an escape character inside a quoted value: exit 3, says 'case.config:1: a control character'
+PASS I1: a backslash then a tab inside a word: exit 3, says 'case.config:1: .*FACTORY_HOME'
+PASS F1': a newline inside a quoted value: exit 3, says 'case.config:1: a control character in the value of FACTORY_HOME'
+PASS F1': a newline inside a FACTORY_REPOS entry: exit 3, says 'case.config:1: a FACTORY_REPOS entry must be .*control character'
+PASS F1': a newline inside an entry on a continuation line: exit 3, says 'case.config:2: a FACTORY_REPOS entry must be'
+PASS F1': a carriage return inside a quoted value: exit 3, says 'case.config:1: a control character'
+PASS F1': roots on an entry holding a newline (nlc): exit 3, no root printed (got 3: )
+PASS F1': roots on an entry holding a newline (nlr): exit 3, no root printed (got 3: )
+PASS F1': clones on an entry holding a newline (nlc): exit 3, no root printed (got 3: )
+PASS F1': clones on an entry holding a newline (nlr): exit 3, no root printed (got 3: )
+PASS F1': locate a/b#1 on an entry holding a newline (nlc): exit 3, no root printed (got 3: )
+PASS F1': locate a/b#1 on an entry holding a newline (nlr): exit 3, no root printed (got 3: )
+PASS F1': a newline in a value from the environment: exit 3 naming the key, nothing printed (got 3)
+PASS F1': an escape character in a value from the environment: exit 3 (got 3)
+PASS F1'': U+2028 in a quoted value: exit 3, says 'case.config:1: column 17: U\+2028, a character outside printable ASCII, in the value of FACTORY_HOME'
+PASS F1'': a noncharacter in an entry: exit 3, says 'case.config:1: column 24: U\+FDD0, a character outside printable ASCII, in a FACTORY_REPOS entry'
+PASS F1'': a tag character in a bare word: exit 3, says 'case.config:1: column 16: U\+E0041, a character outside printable ASCII, in the value of FACTORY_HOME'
+PASS F1'': e acute in a quoted value: exit 3, says 'case.config:1: column 19: U\+00E9, a character outside printable ASCII, in the value of FACTORY_HOME'
+PASS F1'': roots on an entry holding e acute: exit 3, no root printed (got 3)
+PASS F1'': \342\200\250 in a value from the environment: exit 3 naming the key and position (got 3)
+PASS F1'': \357\267\220 in a value from the environment: exit 3 naming the key and position (got 3)
+PASS F1'': \363\240\201\201 in a value from the environment: exit 3 naming the key and position (got 3)
+PASS F1'': \303\251 in a value from the environment: exit 3 naming the key and position (got 3)
+PASS F1 (attempt 3): C1 in a quoted value names its column: exit 3, says 'case.config:1: .*column 17: U\+0085 \(a control character\)'
+PASS F1 (attempt 3): C1 in an entry names its column: exit 3, says 'case.config:1: .*column 24: U\+0085 \(a control character\)'
+PASS F1 (attempt 3): an escape character names its column: exit 3, says 'case.config:1: .*column 17: U\+001B \(a control character\)'
+PASS F1 (attempt 3): invalid UTF-8 in a value names the byte and its column: exit 3, says 'case.config:2: column 17: the byte 0xFF \(not valid UTF-8\)'
+PASS F1 (attempt 3): invalid UTF-8 in a multi-line list names its line: exit 3, says 'case.config:3: column 14: the byte 0xFF \(not valid UTF-8\)'
+PASS F1 (attempt 3): \302\205 in a value from the environment: exit 3 naming the key and position (got 3)
+PASS F1 (attempt 3): \377 in a value from the environment: exit 3 naming the key and position (got 3)
+PASS F1 (attempt 3): \033 in a value from the environment: exit 3 naming the key and position (got 3)
+PASS F1'': non-ASCII in a comment is accepted: exit 0, says ''
+PASS F2: a ~ inside double quotes reads literally and prints as bash 5 does: FACTORY_SCRATCH_ROOT=\~/x
+PASS F2: a ~ inside double quotes reads literally and prints as bash 5 does: FACTORY_PROMPTS=/p:\~
+PASS F2: a ~ inside double quotes reads literally and prints as bash 5 does: FACTORY_REPORTS=/a=\~b
+PASS F2: a ~ inside double quotes reads literally and prints as bash 5 does: FACTORY_NOTES_REPO=/x~y
+PASS F2: eval of env keeps the ~ literal, never home (got ~/x)
+PASS F2: a ~ from the environment prints as \~ (got FACTORY_PROMPTS=\~/fromenv)
+PASS F1: a tab as whitespace outside values and in a comment still reads
+PASS F2: FACTORY_PROMPTS='/p': exit 3, says 'case.config:1: the value of FACTORY_PROMPTS is neither'
+PASS F2: FACTORY_PROMPTS=$(touch /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.AkFugO9L/marker): exit 3, says 'case.config:1: the value of FACTORY_PROMPTS is neither'
+PASS F2: FACTORY_PROMPTS=`touch /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.AkFugO9L/marker`: exit 3, says 'case.config:1: the value of FACTORY_PROMPTS is neither'
+PASS F2: FACTORY_PROMPTS=~/p: exit 3, says 'case.config:1: the value of FACTORY_PROMPTS is neither'
+PASS F2: FACTORY_PROMPTS=$HOME/p: exit 3, says 'case.config:1: the value of FACTORY_PROMPTS is neither'
+PASS F2: FACTORY_PROMPTS="/p: exit 3, says 'case.config:1: the value of FACTORY_PROMPTS is neither'
+PASS F2: the bad values: no marker
+PASS F2: KEY= (an empty word) still reads as empty
+PASS F3: a directory as the config: exit 3, says not a regular file (got 3)
+PASS F3: a directory as the config: env exit 3 too (got 3)
+PASS the known forms: roots, in order
+PASS the known forms: clones
+PASS the known forms: %q word decoded, FACTORY_HOME printed, empty value
+PASS FACTORY_REPOS=() is no repos: roots prints nothing, exit 0
+PASS FACTORY_REPOS=() is no repos: locate exits 1, not a crash
+PASS no FACTORY_REPOS line: roots refused with exit 3 (D5 a)
+PASS no FACTORY_REPOS line: env still works
+PASS an environment value fills a key the config leaves out (D6 a)
+PASS Q3: a symlink to the wrapper reaches bin/factory (PATH without it)
+PASS Q3: bash factory-config.sh from scripts/ reaches bin/factory
+PASS Q2: no bin/factory next to the clone exits 127 (got 127)
+PASS D5: the pin matches the binary: the config is read (got 0)
+PASS D5: the pin matches, no config: still 2 (got 2)
+PASS D5: the pin differs: 3 before the config is read, naming both (got 3: factory: REFUSED the pin differs from this binary's version: /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.AkFugO9L/pin/factory.yaml pins factory 99.0.0 (tooling.factory.version), this binary is 0.43.0; run make install in /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.AkFugO9L/pin)
+PASS D5: no pin in factory.yaml: 3, naming the binary's version (got 3)
+PASS D5: no factory.yaml at all: 3 (got 3)
+PASS D5: no FACTORY_CLONE (factory from PATH): no pin check (got 0)
+PASS the contract moved to factory config --help, which needs no pin
+PASS make install stamped bin/factory with factory.yaml's pin
+factory-config: 132 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/factory-new-prompts.test.sh
+PASS factory-new: execute, same session as the previous prompt: prompt-execute-2 written (#188) want=0 got=0
+PASS factory-new: another session: prompt-execute-3 written want=0 got=0
+PASS factory-new: review, same session as the previous prompt: refused, no file (#188) want=1 got=1
+PASS factory-new after a gap (1, 3): writes 4, the newest want=0 got=0
+PASS factory-new: a name with no number: refused, named want=1 got=1
+PASS factory-new refused: no file written    
+PASS factory-new: duplicate numbers: refused  want=1 got=1
+PASS factory-new: first prompt written        want=0 got=0
+PASS factory-new: Stage entered = the current execute entry
+PASS #102 Q2: manifest missing: refused       want=2 got=2
+PASS   ...and no prompt written              
+PASS #102 Q2: manifest unreadable: refused    want=2 got=2
+PASS   ...and no prompt written              
+PASS #102 Q2: manifest is a folder: refused   want=2 got=2
+PASS   ...and no prompt written              
+PASS #102 Q2: manifest empty: refused         want=2 got=2
+PASS   ...and no prompt written              
+PASS #102 Q2: manifest not in an execute entry (no frontmatter): refused want=2 got=2
+PASS   ...and no prompt written              
+PASS #102 Q2: manifest in a review entry: refused want=2 got=2
+PASS   ...and no prompt written              
+PASS #102 Q3: current entry has no entered: refused, no carry-over want=2 got=2
+PASS   ...and no prompt written              
+PASS #102 I3: entered is null: refused        want=2 got=2
+PASS   ...and no prompt written              
+PASS #102 I3: entered is ~: refused           want=2 got=2
+PASS   ...and no prompt written              
+PASS #102 I3: entered is double-quoted: refused want=2 got=2
+PASS   ...and no prompt written              
+PASS #102 I3: entered is single-quoted: refused want=2 got=2
+PASS   ...and no prompt written              
+factory-new-prompts: 31 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/failure-classes.test.sh
+PASS the standard has the section
+PASS the section has exactly one K1 row
+PASS the section has exactly one K2 row
+PASS the section has exactly one K3 row
+PASS the section has exactly one K4 row
+PASS the section has exactly one K5 row
+PASS K2 names MAKEFLAGS
+PASS K5 says to read an environment value as "$$VAR"
+PASS K5 says never `$(VAR)`
+PASS K5: an environment value read as $$V arrives unchanged ($(echo x))
+PASS K5: an environment value read as $(V) is changed by make ($(echo x))
+PASS K5: make V=<value> is changed by make either way ($(echo x))
+PASS K5: an environment value read as $$V arrives unchanged (a$$b)
+PASS K5: an environment value read as $(V) is changed by make (a$$b)
+PASS K5: make V=<value> is changed by make either way (a$$b)
+PASS execute contract names the section
+PASS compiled-prompt template names the section
+PASS factory-run skill names the section
+failure-classes: 18 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/gate-check-advance.test.sh
+gate-check-advance: 42 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/gate-check.test.sh
+gate-check: 32 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/gitleaks-scan.test.sh
+PASS all 3 commits scanned                                          want=0 got=0
+PASS fewer commits scanned than exist (1 of 3)                      want=1 got=1
+PASS no commit count logged (0 of 3)                                want=1 got=1
+PASS 0 commits scanned (the worktree bug's log)                     want=1 got=1
+PASS gitleaks logged an error                                       want=1 got=1
+PASS gitleaks found a leak                                          want=1 got=1
+PASS shallow clone, counts agree (1 of 1)                           want=1 got=1
+PASS rename/mode/empty/delete commits not expected (3 of 7)         want=0 got=0
+PASS a content commit skipped (2 of 3 content)                      want=1 got=1
+PASS more scanned than content commits (4 of 3)                     want=1 got=1
+PASS more scanned than content commits (4 of 3), plain              want=1 got=1
+PASS binary-only commit is content, not scanned (3 of 4)            want=1 got=1
+PASS the content count can't be read (git log fails)                want=2 got=2
+PASS binary rename-only and mode-only, empty add not expected (3 of 6) want=0 got=0
+PASS repo-local showRoot/renames off: still 3 expected (3 of 7)     want=0 got=0
+PASS repo-local showRoot off: a skipped root commit fails (2 of 3)  want=1 got=1
+PASS global showRoot/renames off: still 3 expected (3 of 3)         want=0 got=0
+PASS global showRoot off: a skipped root commit fails (2 of 3)      want=1 got=1
+PASS same-blob typechanges are content (5 of 5)                     want=0 got=0
+PASS same-blob typechange: a skipped one fails (4 of 5)             want=1 got=1
+PASS typechange can't mask a skipped binary-only commit (3 of 4)    want=1 got=1
+PASS typechange plus binary, all scanned (4 of 4)                   want=0 got=0
+PASS symlink to empty file is not content (2 of 3)                  want=0 got=0
+PASS args recorded (3 of 3)                                         want=0 got=0
+PASS gitleaks's --log-opts has --root                              
+PASS gitleaks's --log-opts has -M                                  
+PASS gitleaks's --log-opts has --diff-merges=separate              
+PASS gitleaks's --log-opts has --no-textconv                       
+PASS gitleaks's --log-opts has --no-ext-diff                       
+gitleaks-scan: 29 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/heredoc-check.test.sh
+heredoc-check: 23 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/hook-check.test.sh
+PASS branch matches main's hook                       want=0 got=0
+PASS stale: main changed the hook after the fork      want=1 got=1
+PASS stale, default mode only warns                   want=0 got=0
+PASS branch cut from the new main                     want=0 got=0
+PASS both changed the hook since the fork             want=1 got=1
+PASS main ref missing (not fetched)                   want=1 got=1
+PASS hooks not enabled                                want=1 got=1
+hook-check: 7 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/late-checks-docs.test.sh
+PASS ADOPTING.md line 1 is its H1
+PASS ADOPTING.md's merge-checks row names --late
+PASS execute.md Gate: no green-head-only review
+PASS execute.md Next stage: no green-head-only
+PASS review.md Inputs: no green-head-only
+PASS stages/README.md: no green-head-only
+PASS ADOPTING.md: no green-head-only
+PASS factory.yaml order rules: no green-head-only
+PASS factory.yaml execute next: no green-head-only
+PASS factory-run skill: no green-on-the-head gate
+PASS merge-checks.sh header: not green-only
+PASS merge-checks.sh exit 0: not green-only
+PASS execute.md Next stage names the late checks
+PASS review.md Inputs names the late checks
+PASS stages/README.md names the late checks
+PASS ADOPTING.md names the late checks
+PASS factory.yaml names the late checks
+PASS factory-run skill names the late checks
+PASS merge-checks.sh header names --late
+PASS factory run help names the late checks
+20 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/macos-native-status.test.sh
+PASS the log committed on top of its commit
+PASS on the pull request's head
+PASS the context
+PASS the log's path in the description
+PASS a link to the log at the head
+PASS a review on top of the log
+PASS the gate failed at test
+PASS the gate failed at macos-native
+PASS a pass on a later commit with the same code doesn't hide a failure
+PASS a second run on the same commit doesn't hide a failure
+PASS a deleted log of a failure still counts
+PASS a failure on the commit before an amend, with the same code
+PASS a failure on a commit this clone doesn't have
+PASS a pass on a commit that isn't in the branch
+PASS a failure that only a merged side holds
+PASS a failure on older code doesn't count
+PASS no log
+PASS a log cut short
+PASS code changed after the gate
+PASS another file of the item changed after the gate
+PASS another item's review after the gate
+PASS the gate failed at another target
+PASS a log with other targets than the list
+PASS a gate that has no macos-native
+PASS a log for main's commit
+PASS a log that isn't committed
+PASS a closed pull request
+PASS another account
+PASS GitHub refuses the status
+PASS GitHub answers another state
+PASS the head isn't in this clone
+PASS no head in the answer
+macos-native-status: 34 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/macos-native.test.sh
+PASS a pass: exit 0, the last line
+PASS the log names the system and the Go version
+PASS it runs the race tests in the current folder, without the caller's Go settings (test -race -count=1 ./...|GOENV=off GOTOOLCHAIN=local |/private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.MO0bHSm1/mod)
+PASS the archive comes from go.dev
+PASS a failing test: exit 1
+PASS a failing test never says ok
+PASS another system: refused
+PASS another system: nothing downloaded or run
+PASS an unknown machine: refused
+PASS a sum that isn't one: refused
+PASS another checksum: refused
+PASS another checksum: nothing run
+PASS no checksums: usage
+PASS the download fails: refused
+PASS an archive that holds another version: refused
+PASS another version: no test run
+PASS a second run
+PASS a second run downloads nothing
+PASS a damaged copy in the cache is replaced
+PASS a damaged copy is downloaded again
+PASS the Makefile pins both archives' checksums
+PASS make macos-native passes the pinned version
+PASS the factory's gate runs test and macos-native
+macos-native: 23 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/manifest-get.test.sh
+PASS row 18: an empty manifest is refused, 2                    want=2 got=2
+PASS row 19: a manifest with no frontmatter is refused, 2       want=2 got=2
+PASS an unreadable manifest: 2, cannot read                     want=2 got=2
+PASS a key the schema lacks: 2                                  want=2 got=2
+PASS a list of mappings (stages): 2                             want=2 got=2
+PASS a title holding ' #N' is read whole (E8)                   want=0 got=0
+PASS a scalar, its comment dropped                              want=0 got=0
+PASS null reads as ''                                           want=0 got=0
+PASS an absent key reads as ''                                  want=0 got=0
+PASS a block list, in flow form                                 want=0 got=0
+PASS a flow list, an item quoted                                want=0 got=0
+PASS too few arguments: usage, 2                                want=2 got=2
+PASS through a symlink to the script                            want=0 got=0
+PASS no bin/factory: 127                                        want=127 got=127
+PASS the clone pins another version: 3                          want=3 got=3
+PASS the same clone at this binary's pin: 0                     want=0 got=0
+
+16 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/manifest-mirror.test.sh
+PASS set title 'a: b': the manifest still validates
+PASS get title returns 'a: b'
+PASS an already quoted value is written as given
+PASS set title "Foo" vs "Bar": the manifest still validates
+PASS set title "a": "b": the manifest still validates
+PASS set title 'it' and 'that': the manifest still validates
+PASS a well-formed single-quoted scalar is written as given
+PASS a plain value is written as before
+PASS set title with an undefined escape (\d): refused, the file unchanged
+PASS after the refused set the manifest still validates
+PASS set when the validator can't run (schema dir missing): refused, the file unchanged
+PASS a pre-quoted value with a defined escape (\t) still goes
+PASS two-line log text: exit 0, exactly one new row
+PASS newlines become <br>, '|' is escaped
+PASS backslashes reach the row unchanged
+PASS a manifest with no Log table: exit 2
+PASS and it says so
+PASS advance spec -> split: exit 0
+PASS advance mirrored: set-stage acme/app 7 split
+PASS a refused advance (no evidence): no tracker call
+PASS a refused advance (spec -> execute, no appetite): no tracker call
+PASS tracker exit 4: advance exits 4
+PASS tracker exit 4: the manifest is advanced
+PASS tracker exit 4: 'mirror deferred' logged
+PASS tracker failure: advance exits 3 (manifest written, mirror failed)
+PASS tracker failure: 'mirror failed' logged
+PASS advance verify -> done: exit 0
+PASS done: set-stage done, then close completed
+PASS set-stage runs before close
+PASS done: the closing comment goes on the issue
+PASS after the close, and once: no pull request
+PASS it is the item's own text
+PASS it passes the public-artifact check
+artifact-check: 1 checked, 0 skipped, 0 violations
+PASS with a pull request: the comment goes there too
+PASS a comment that fails: the close stands, exit 0
+PASS it is logged, and says what to run
+PASS the manifest still validates
+artifact-check: 1 checked, 0 skipped, 0 violations
+PASS a pull request of another repo: no comment there, the close stands
+artifact-check: 1 checked, 0 skipped, 0 violations
+PASS only the pull request's comment fails: the log names it alone
+PASS posted again: there, and not on the issue
+PASS post without where: usage
+PASS set-stage exit 4: exit 4, no comment yet
+PASS set-stage exit 4: the owed comment is logged and told
+PASS close exit 4: exit 4, no comment yet
+PASS close exit 4: the owed comment is logged and told
+PASS close exit 1: exit 3, no comment yet
+PASS close exit 1: the owed comment is logged and told
+PASS a deferred mirror before done: no comment is owed
+PASS a comment that fails and can't be logged: still exit 0
+PASS and it says so
+PASS a failed set-stage: close is never called
+PASS reopen review -> execute mirrors set-stage execute
+PASS a refused reopen: no tracker call
+PASS close-unfinished wont-do: set-stage done, close 'not planned'
+PASS close-unfinished merged: close duplicate
+PASS closed without being built: no appetite comment
+PASS evidence file empty: refused, no tracker call
+PASS evidence file empty: stage unchanged
+PASS comment URL on another issue: refused, no tracker call
+PASS comment URL on this issue: accepted
+PASS the copy has no errexit
+PASS no errexit: refused advance, no tracker call
+PASS no errexit: failed set-stage, close never called, exit 3
+PASS no errexit: empty evidence refused, no tracker call
+PASS no errexit: mv call 1 fails: advance refused, no tracker call
+PASS no errexit: mv call 1 fails: stage stays spec
+PASS no errexit: mv call 2 fails: advance refused, no tracker call
+PASS no errexit: mv call 2 fails: stage stays spec
+PASS no errexit: mv call 3 fails: advance refused, no tracker call
+PASS no errexit: mv call 3 fails: stage stays spec
+PASS no errexit: cp call 1 fails: advance refused, no tracker call
+PASS no errexit: cp call 1 fails: stage stays spec
+PASS comment on an item another session owns: refused, gh not called
+PASS the refusal names the holder
+PASS close of an item another session owns: refused
+PASS set-stage of an item another session owns: refused
+PASS edit-body of an item another session owns: refused
+artifact-check: 1 checked, 0 skipped, 0 violations
+PASS own session: comment posted
+PASS comment prints the comment URL
+PASS a comment failing the public check: refused, gh not called
+PASS an issue body failing the public check: refused
+PASS own session: body edited
+artifact-check: 1 checked, 0 skipped, 0 violations
+PASS no owner: close goes
+PASS no manifest for the item: comment goes
+PASS config missing: comment refused, gh not called
+PASS the refusal says the owner could not be checked
+PASS config missing: close refused, gh not called
+PASS a repo the config does not list: comment goes
+PASS work root missing: comment refused, gh not called
+PASS work root missing: the refusal says the owner could not be checked
+PASS work root missing: close refused, gh not called
+PASS work root a file: comment refused, gh not called
+PASS work root a file: the refusal says the owner could not be checked
+PASS work root a file: close refused, gh not called
+PASS work root unreadable: comment refused, gh not called
+PASS work root unreadable: the refusal says the owner could not be checked
+PASS work root unreadable: close refused, gh not called
+manifest-mirror: 97 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/manifest-rules.test.sh
+PASS a manifest without threat_class is valid (existing manifests stay valid)
+PASS threat_class: mistakes is valid
+PASS threat_class: adversarial is valid
+PASS threat_class: hostile is refused by the schema
+PASS manifest.sh set threat_class mistakes: accepted
+PASS spec -> split without threat_class: refused, exit 2
+PASS spec -> split without threat_class: nothing written
+PASS spec -> split without threat_class: no tracker call
+PASS spec -> split: the refusal names threat_class
+PASS spec -> split with threat_class: advances
+PASS spec -> execute without threat_class: refused, exit 2
+PASS spec -> execute without threat_class: nothing written
+PASS spec -> execute without threat_class: no tracker call
+PASS spec -> execute: the refusal names threat_class
+PASS spec -> execute with threat_class: advances
+PASS context -> spec without threat_class: not affected
+PASS reopen to execute attempt 2: allowed
+PASS reopen to execute attempt 3, no override: refused, exit 2
+PASS attempt 3, no override: nothing written
+PASS attempt 3, no override: no tracker call
+PASS attempt 3: the refusal names the attempt
+PASS reopen to execute attempt 3 with Alexis's override line: allowed
+PASS attempt 4 with only attempt 3's override: refused
+PASS attempt 3 with a malformed override line refused: 'Override: execute attempt 3, Alexis 2026…'
+PASS attempt 3 with a malformed override line refused: 'Override: execute attempt 3, Claude 2026…'
+PASS attempt 3 with a malformed override line refused: '  Override: execute attempt 3, Alexis 20…'
+PASS attempt 3 with a malformed override line refused: '| 2026-12-11T00:00:00Z | review | Overri…'
+PASS attempt 3 with the override only as a frontmatter comment: refused
+PASS context -> execute without threat_class: refused, exit 2
+PASS context -> execute without threat_class: nothing written
+PASS context -> execute without threat_class: no tracker call
+PASS context -> execute: the refusal names threat_class
+PASS context -> execute with threat_class: advances
+PASS split -> execute without threat_class: refused, exit 2
+PASS split -> execute without threat_class: nothing written
+PASS split -> execute without threat_class: no tracker call
+PASS split -> execute: the refusal names threat_class
+PASS split -> execute with threat_class: advances
+PASS reopen review -> execute without threat_class: refused, exit 2
+PASS reopen -> execute without threat_class: nothing written
+PASS reopen -> execute without threat_class: no tracker call
+PASS advance spec -> execute attempt 3, no override: refused, exit 2
+PASS advance spec -> execute attempt 3, no override: nothing written
+PASS advance spec -> execute attempt 3, no override: no tracker call
+PASS advance spec -> execute attempt 3: the refusal names the attempt
+PASS advance spec -> execute attempt 3 with Alexis's override line: advances
+PASS advance split -> execute attempt 3, no override: refused, exit 2
+PASS advance split -> execute attempt 3, no override: nothing written
+PASS advance split -> execute attempt 3, no override: no tracker call
+PASS advance split -> execute attempt 3: the refusal names the attempt
+PASS advance split -> execute attempt 3 with Alexis's override line: advances
+PASS advance spec -> execute attempt 4 with only attempt 3's override: refused
+PASS split: PR 3 attempt 1 after PR 1 and PR 2 each used 2: allowed
+PASS split: a 5th, unplanned PR: refused, exit 2
+PASS split: unplanned PR: nothing written
+PASS split: unplanned PR: no tracker call
+PASS split: the refusal says the PR is beyond the plan
+PASS split: the entry open when a PR's marker is written counts for that PR (PR 2 attempt 4 refused)
+PASS split: the refusal names the attempt and the planned PR
+PASS split: PR 3 attempt 3 with Alexis's PR 3 override line: allowed
+PASS split: PR 3 attempt 3 with only an item-level override line: refused
+PASS attempt 3 with the override as a frontmatter line: refused
+PASS split: a plan line in the frontmatter is not a plan (the marker is refused)
+PASS split: split-out-of-order: refused, exit 2 (fails closed)
+PASS split: no-plan: refused, exit 2 (fails closed)
+PASS split: two-plans: refused, exit 2 (fails closed)
+PASS split: bad-marker: refused, exit 2 (fails closed)
+PASS factory.yaml stages.execute.retry_budget is 2 (two execute attempts per item)
+PASS /factory-run names execute's retry_budget from factory.yaml
+PASS reopen to spec after two attempts: not an execute attempt, allowed
+manifest-rules: 70 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/merge-checks.test.sh
+PASS the #19 state (one green, others running): pending, 3 (want=3 got=3)
+PASS the #19 state with --wait: still pending at the cap, 3 (want=3 got=3)
+PASS --wait: pending, then all green: 0 (want=0 got=0)
+PASS failure then a passing re-run: 1, FAILED-THEN-PASSED (want=1 got=1)
+PASS both flakes accepted, citing a tracking issue: 0 (want=0 got=0)
+PASS only one of the two accepted: 1 (want=1 got=1)
+PASS accept citing a pull request: 2 (want=2 got=2)
+PASS accept citing a missing issue: 2 (want=2 got=2)
+PASS accept with a malformed reference: 2 (want=2 got=2)
+PASS accept a check that never failed: 2 (want=2 got=2)
+PASS --wait: a cited check not created yet is waited for: 0 (want=0 got=0)
+PASS accept a check whose latest attempt failed: 2 (want=2 got=2)
+PASS success, skipped, neutral: 0 (want=0 got=0)
+PASS one cancelled: 1 (want=1 got=1)
+PASS one timed_out: 1 (want=1 got=1)
+PASS one failure: 1 (want=1 got=1)
+PASS one action_required: 1 (want=1 got=1)
+PASS one stale: 1 (want=1 got=1)
+PASS no check runs yet: pending, 3 (want=3 got=3)
+PASS 44 N3: no check runs, one green status: pending, 3 (want=3 got=3)
+PASS 44 N3: no check runs, one failed status: 1 (want=1 got=1)
+PASS no statuses next to green runs: 0 (want=0 got=0)
+PASS one commit status failure: 1 (want=1 got=1)
+PASS one commit status pending: 3 (want=3 got=3)
+PASS a status error, then success: 1, FAILED-THEN-PASSED (want=1 got=1)
+PASS a failure on page two: 1 (want=1 got=1)
+PASS same name, other suite still running: pending, 3 (want=3 got=3)
+PASS same name: a re-run pass in one suite, a failure in another: 1 (want=1 got=1)
+PASS accepting that name accepts only the re-run, not the failure: 1 (want=1 got=1)
+PASS failure and re-run in one suite: FAILED-THEN-PASSED, 1 (want=1 got=1)
+PASS the output carries completed_at (want=0 got=0)
+PASS --wait, an accepted check still pending at the cap: 3 (want=3 got=3)
+PASS --wait, a cited check that never appears: pending, 3 (want=3 got=3)
+PASS --wait, a cited check created on a later poll: 0, ACCEPTED (want=0 got=0)
+PASS one read, a cited check that never appears: 2 (want=2 got=2)
+PASS 200 b0faa7d: two queue cancels, then a pass: 0 (want=0 got=0)
+PASS 200 b0faa7d: the summary names the capacity check (want=0 got=0)
+PASS 200 02da221: one queue cancel (runner null), then a pass: 0 (want=0 got=0)
+PASS 200 eb01656: one queue cancel, then a pass: 0 (want=0 got=0)
+PASS 200 eb01656: under --wait too: 0 (want=0 got=0)
+PASS 200 3851928: one queue cancel, then a pass: 0 (want=0 got=0)
+PASS 200 3851928: only the cancelled job is read (want=0 got=0)
+PASS 200 3851928: accepting a capacity check: nothing to accept, 2 (want=2 got=2)
+PASS 200: a real failure, then a pass: FAILED-THEN-PASSED, 1 (want=1 got=1)
+PASS 200: a cancel with a runner, 0 steps, then a pass: 1 (want=1 got=1)
+PASS 200: a cancel after 3 steps ran, then a pass: 1 (want=1 got=1)
+PASS 200: a cancel with no runner but 2 steps, then a pass: 1 (want=1 got=1)
+PASS 200: a queue cancel and a real failure, then a pass: 1 (want=1 got=1)
+PASS 200: not a GitHub Actions run: FAILED-THEN-PASSED, 1 (want=1 got=1)
+PASS 200: not a GitHub Actions run: no job is read (want=1 got=1)
+PASS 200: a run with no app: FAILED-THEN-PASSED, 1 (want=1 got=1)
+PASS 200: the latest attempt a queue cancel, no re-run: FAILED, 1 (want=1 got=1)
+PASS 200: a pass, then a queue-cancelled re-run: FAILED, 1 (want=1 got=1)
+PASS 200: a queue cancel, its re-run still queued: pending, 3 (want=3 got=3)
+PASS 200: a job read fails: 2 (want=2 got=2)
+PASS 200: a job not found: 2 (want=2 got=2)
+PASS 200: a job with no steps field: 2 (want=2 got=2)
+PASS 200: a job whose steps is not a list: 2 (want=2 got=2)
+PASS 200: a job with no runner_name field: 2 (want=2 got=2)
+PASS 200: a job whose id is another: 2 (want=2 got=2)
+PASS 200: a job whose conclusion is not cancelled: 2 (want=2 got=2)
+PASS 200: a job that is not JSON: 2 (want=2 got=2)
+PASS 200 F1: a real failure, empty completed_at, then a pass: FAILED-THEN-PASSED, 1 (want=1 got=1)
+PASS 200 F1: a status error, then success, empty updated_at: 1 (want=1 got=1)
+PASS 200 F2: the only attempt cancelled, app a string: FAILED, 1 (want=1 got=1)
+PASS 200 F2: a pass, then a cancelled latest attempt, app a list: FAILED, 1 (want=1 got=1)
+PASS an unchanged copy there passes the read: 1, as e3 does (want=1 got=1)
+PASS 222: mutant without the compare's --paginate: fails (2) (want=2 got=2)
+PASS mutant without filter=all: fails (2) (want=2 got=2)
+PASS mutant without --paginate: fails (2) (want=2 got=2)
+PASS 207: test-macos queued, no --late: pending, 3 (want=3 got=3)
+PASS 207: test-macos queued, --late test-macos: 0 (want=0 got=0)
+PASS 207: the summary names the late check (want=0 got=0)
+PASS 207: --late another name: test-macos still holds, 3 (want=3 got=3)
+PASS 207: --wait --late returns on the first read: 0 (want=0 got=0)
+PASS 207: --wait without --late: still pending at the cap, 3 (want=3 got=3)
+PASS 207: test-macos running, --late: 0 (want=0 got=0)
+PASS 207: a Linux check pending too: 3, only it held (want=3 got=3)
+PASS 207: --wait --late: Linux finishes, macOS still queued: 0 (want=0 got=0)
+PASS 207: a late check that failed: FAILED, 1 (want=1 got=1)
+PASS 207: a late check cancelled in the queue, no re-run: FAILED, 1 (want=1 got=1)
+PASS 207: a late check failed then passed: FAILED-THEN-PASSED, 1 (want=1 got=1)
+PASS 207: a late check green: passed, 0 (want=0 got=0)
+PASS 207: only a late check, still queued: nothing passed, 3 (want=3 got=3)
+PASS 207: no check runs yet, --late: pending, 3 (want=3 got=3)
+PASS 207: --late with no name: usage, 2 (want=2 got=2)
+PASS 207: --late with an empty name: usage, 2 (want=2 got=2)
+PASS 207: --late followed by an option: usage, 2 (want=2 got=2)
+PASS 222: every commit the agent account's: 0 (want=0 got=0)
+PASS 222: a commit on main (none ahead): 0 (want=0 got=0)
+PASS 222: a person's author under a good head: FAILED, 1 (want=1 got=1)
+PASS 222: the summary counts it (want=1 got=1)
+PASS 222: --wait stops on it: 1 (want=1 got=1)
+PASS 222: --accept-flaky can't accept it: 2 (want=2 got=2)
+PASS 222: another committer: FAILED, 1 (want=1 got=1)
+PASS 222: an empty author email: FAILED, 1 (want=1 got=1)
+PASS 222: a bad commit on page two: FAILED, 1 (want=1 got=1)
+PASS 222: a tab in a subject keeps the line's four columns: 1 (want=1 got=1)
+PASS 222: refused while a check is pending: 1 (want=1 got=1)
+PASS 222: the compare read fails: 2 (want=2 got=2)
+PASS 222: fewer commits listed than counted: 2 (want=2 got=2)
+PASS 222: a compare answer that is 'not json': 2 (want=2 got=2)
+PASS 222: a compare answer that is '{}': 2 (want=2 got=2)
+PASS 222: a compare answer that is '{"total_commits":1,"commits":[{"sha":"a"}]}': 2 (want=2 got=2)
+PASS 222: a compare answer that is '{"total_commits":1,"commits":"x"}': 2 (want=2 got=2)
+PASS 222: a compare answer that is '': 2 (want=2 got=2)
+PASS 222: no config, so no agent account: 2 (want=2 got=2)
+PASS 222 F1: an account from the environment: 2 (want=2 got=2)
+PASS gh fails: 2 (want=2 got=2)
+PASS 218: gh hangs: 2, naming the call and its limit (want=2 got=2)
+PASS 218: and it ends at its limit (want=0 got=0)
+PASS 218 F1: a check read hangs: 2, the reason on stderr (want=2 got=2)
+PASS 218 F1: a check read hangs with --wait: 2, the reason on stderr (want=2 got=2)
+PASS no SHA: usage, 2 (want=2 got=2)
+PASS 104: a required name that ran: 0 (want=0 got=0)
+PASS 104: a required name that never ran: pending, 3 (want=3 got=3)
+PASS 104: a required name is no pattern: 3 (want=3 got=3)
+PASS 104: --require with no name: usage, 2 (want=2 got=2)
+PASS 104: --require with an empty name: 2 (want=2 got=2)
+PASS 104: --require with an option: 2 (want=2 got=2)
+PASS 104: --require with two lines: 2 (want=2 got=2)
+PASS 104: a required name in two suites: 0 (want=0 got=0)
+PASS 104: --wait waits for a required name: 0 (want=0 got=0)
+PASS 289: test-macos queued and not required: 0 (want=0 got=0)
+PASS 289: the summary names it (want=0 got=0)
+PASS 289: test-macos queued and required: pending, 3 (want=3 got=3)
+PASS 289: --wait returns on the first read: 0 (want=0 got=0)
+PASS 289: a required name that never ran: pending, 3 (want=3 got=3)
+PASS 289: a required status that passed: 0 (want=0 got=0)
+PASS 289: a required status that failed: 1 (want=1 got=1)
+PASS 289: a check that isn't required and failed: 1 (want=1 got=1)
+PASS 289 F1: failed, its re-run queued: pending, 3 (want=3 got=3)
+PASS 289 F1: the re-run passes under --wait: FAILED-THEN-PASSED, 1 (want=1 got=1)
+PASS 289 F1: a status that failed, then pending: 3 (want=3 got=3)
+PASS 289 F1: cancelled in the runner queue, its re-run queued: 0 (want=0 got=0)
+PASS 289 F1: cancelled while it ran, its re-run queued: 3 (want=3 got=3)
+PASS 289 F1: the cancelled job can't be read: 2 (want=2 got=2)
+PASS 289 F1: the same without --required-only, no job read: 3 (want=3 got=3)
+PASS 289: --required-only with no --require: usage, 2 (want=2 got=2)
+PASS 104: an empty statuses answer: 2 (want=2 got=2)
+PASS 104: statuses null: 2 (want=2 got=2)
+PASS 104: statuses {"message":"x"}: 2 (want=2 got=2)
+PASS 104: statuses ["x"]: 2 (want=2 got=2)
+PASS 104: fewer check runs than counted: 2 (want=2 got=2)
+PASS 104: check runs '': 2 (want=2 got=2)
+PASS 104: check runs 'null': 2 (want=2 got=2)
+PASS 104: check runs '{"message":"x"}': 2 (want=2 got=2)
+PASS 104: check runs '{"check_runs":[]}': 2 (want=2 got=2)
+PASS 104: check runs '{"total_count":1,"check_runs":[null]}': 2 (want=2 got=2)
+PASS bad repo: usage, 2 (want=2 got=2)
+PASS unknown option: usage, 2 (want=2 got=2)
+merge-checks: 151 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/merge-eligible.test.sh
+merge-eligible: 56 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/metrics.test.sh
+PASS its own clone's binary, arguments and exit code kept
+PASS through two relative links: the same clone
+metrics: 2 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/mktemp-check.test.sh
+mktemp-check: 25 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/mutation-report.test.sh
+mutation-report: 18 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/pin-bump-check.test.sh
+pin-bump-check: 47 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/pin-bump-env.test.sh
+pin-bump-env: 4 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/pin-bump-fixture.test.sh
+pin-bump-fixture: 30 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/pin-bump-report.test.sh
+pin-bump-report: 15 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/pre-push.test.sh
+PASS the hook exists and is executable
+PASS ci-local fails: the push is refused
+PASS ci-local fails: the remote didn't get the branch
+PASS the hook ran ci-local
+PASS a refusal says what failed (make ci-local)
+PASS ci-local passes: the push goes through
+PASS the remote has the commit
+PASS from a worktree: its own ci-local decides (refused)
+PASS from a worktree: the worktree's Makefile ran
+PASS F1: a worktree push whose ci-local runs git goes through
+PASS F1: ci-local inherited no GIT_ variable
+PASS F1: the pushed repo is not made bare
+PASS F1: the pushed repo got no user.name
+PASS F1: the main checkout's HEAD is unchanged
+PASS F1: the fixture's own repo got the config
+PASS 72 P1: no log: a push to main is refused
+PASS 72 P1: the remote didn't get main
+PASS 72: the refusal names gate-check.sh
+PASS 72 D1: gate-check passes on the fixture
+PASS 72 D1: gate-check wrote the same log to the common dir
+PASS 72: a PASS log for the pushed SHA: the push goes through
+PASS 72: the remote has the commit
+PASS 72 D3: with an accepted log, ci-local didn't run
+PASS 72 P2: a log for another SHA only: refused
+PASS 72 P2: the remote is still at one
+PASS 72 P3: a FAIL log: refused
+PASS 72 P3: a log whose first line names another SHA: refused
+PASS 72 P3: a log whose targets differ from factory.yaml: refused
+PASS 72 P3: the refusal says which targets differ
+PASS 72 P3: the remote is still at one
+PASS 72 P4: another ref, ci-local fails: refused
+PASS 72 P4: another ref, ci-local passes: goes through
+PASS 72 P4: another ref ran ci-local
+PASS 72 P5: removing a remote branch needs no log
+PASS 72 D1: gate-check from a worktree passes
+PASS 72 D1: the main checkout finds the worktree's log
+PASS 72 D1: the remote has two
+PASS 172: allowed author and committer: the push goes through
+PASS 172: the remote has base
+PASS 172: an allowed identity in another case: goes through
+PASS 172: a t@example.invalid commit: refused
+PASS 172: the remote didn't get it
+PASS 172: the refusal names the commit, its author and subject
+PASS 172: the same commit on a new branch: refused
+PASS 172: the remote has no new branch
+PASS 172: an allowed author with a committer outside the list: refused
+PASS 172: the refusal names the committer
+PASS 172 F1: empty author and committer, empty subject: refused
+PASS 172 F1: empty emails, subject an allowed address: refused
+PASS 172 F1: empty author, allowed committer: refused
+PASS 172 F1: the refusal reads each field from its own column
+PASS 172: no FACTORY_COMMIT_IDENTITIES in the config: refused
+PASS 172: the refusal names the key
+PASS 172: an empty FACTORY_COMMIT_IDENTITIES: refused
+PASS 172: no config at all: refused
+PASS 172: (setup) the foreign commit reaches the remote while allowed
+PASS 172: a commit already on the remote is not checked again
+PASS 172: a new branch whose foreign commits the remote already has: goes through
+pre-push: 58 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/preflight.test.sh
+PASS no binary: not ready (3)
+PASS no binary: says run make install in the clone
+PASS a binary older than preflight (usage, exit 2): not ready (3)
+PASS a binary older than preflight: says run make install in the clone
+PASS a refused pin (3): not ready (3)
+PASS a refused pin (an exit 3 with no preflight line): says run make install in the clone
+PASS the binary says not ready (3): 3
+PASS the binary's not ready: its own line, no make install
+PASS preflight's own usage (2): 2
+PASS a crash (exit 1): not ready (3)
+PASS a crash: names the exit and make install
+PASS the binary is ready (0): 0
+PASS the wrapper runs <clone>/bin/factory preflight with FACTORY_CLONE
+PASS real binary: another gh account: not ready (3)
+PASS real binary: another gh account: named
+PASS real binary: FACTORY_HOME is another folder: not ready (3)
+PASS real binary: FACTORY_HOME is another folder: named
+PASS resume: preflight not ready: exit 1
+PASS resume: the reason is printed as check.preflight
+PASS resume: nothing else is printed (it refuses to start)
+PASS resume: RESUME_SKIP_CHECKS=1 skips preflight, with the other checks
+PASS F1 an old binary's 14-line usage: one stderr line, the make install line
+PASS F1 no binary: one stderr line, the make install line
+PASS F1 a crash with output: one stderr line, the make install line
+PASS F1 resume with an old binary: exit 1
+PASS F1 resume with an old binary: check.preflight names make install in the clone
+PASS F1 resume with no binary: check.preflight names make install in the clone
+PASS /factory-run: step 0 is scripts/preflight.sh
+preflight: 28 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/public-artifact-check.test.sh
+PASS deny file unset: refuses (private text)        want=2 got=2
+PASS deny file unset: refuses (clean text)          want=2 got=2
+PASS deny file empty string: refuses                want=2 got=2
+PASS deny file missing: refuses                     want=2 got=2
+PASS deny file is a directory: refuses              want=2 got=2
+PASS deny path whitespace only: refuses             want=2 got=2
+PASS deny file without final newline: name loads    want=1 got=1
+PASS private name found                             want=1 got=1
+PASS clean text passes                              want=0 got=0
+PASS wiki-link found (built-in pattern)             want=1 got=1
+PASS empty deny file (explicit): clean passes       want=0 got=0
+PASS stdin: private name found                      want=1 got=1
+PASS stdin: clean text passes                       want=0 got=0
+PASS stdin given twice: refuses                     want=2 got=2
+PASS input file missing: refuses                    want=2 got=2
+PASS input is a directory: refuses                  want=2 got=2
+PASS invalid deny pattern: refuses                  want=2 got=2
+PASS stdin with a NUL byte: names -, no temp path   want=1 got=1
+PASS stdin closed: refuses                          want=2 got=2
+public-artifact-check: 19 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/repo-standards.test.sh
+PASS T1 app branch                                                    want=0 got=0
+PASS T1 app pr_template                                               want=0 got=0
+PASS T1 app sources                                                   want=0 got=0
+PASS T1 app red_commit                                                want=0 got=0
+PASS T1 factory pr_template                                           want=0 got=0
+PASS T1 factory commit                                                want=0 got=0
+PASS T1 factory issue_template                                        want=0 got=0
+PASS T1 a key that isn't a standards key: usage                       want=2 got=2
+PASS T2 repo with no block refuses                                    want=1 got=1
+PASS T2 message shows how to add the block                           
+PASS T2 repo not listed refuses                                       want=1 got=1
+PASS T2 block missing a key refuses                                   want=1 got=1
+PASS T2 message names the missing key                                
+PASS T2b multi-line value refuses                                     want=1 got=1
+PASS T2b message names the key                                       
+PASS T2b YAML anchor refuses                                          want=1 got=1
+PASS T2b YAML alias refuses                                           want=1 got=1
+PASS T2b unknown key refuses                                          want=1 got=1
+PASS T2b message names the unknown key                               
+PASS F2 a key given twice refuses                                     want=1 got=1
+PASS F2 message names the key                                        
+PASS F2 a second standards: block refuses                             want=1 got=1
+PASS F3 a single-quoted value refuses                                 want=1 got=1
+PASS F3 text after the closing quote refuses                          want=1 got=1
+PASS F3 a backslash in a quoted value refuses                         want=1 got=1
+PASS N1 a second standards: as a one-line map refuses                 want=1 got=1
+PASS N1 message names the line                                       
+PASS N1 a one-line-map standards: before the block refuses            want=1 got=1
+PASS N1 an unknown 4-space key in the repo entry refuses              want=1 got=1
+PASS N1 a 6-space key outside standards: refuses                      want=1 got=1
+PASS N1 an 8-space line under standards: refuses                      want=1 got=1
+PASS N1 a 3-space line in the repo entry refuses                      want=1 got=1
+PASS N1 a tab-indented line in the repo entry refuses                 want=1 got=1
+PASS N1 the repo as a one-line map refuses                            want=1 got=1
+PASS N1 the other repo's entry still reads                            want=0 got=0
+PASS N2 a second, empty standards: block refuses                      want=1 got=1
+PASS N2 message is the second-block one                              
+PASS N3 the repo key again, in quotes, refuses                        want=1 got=1
+PASS N3 the repo key again, plain, refuses                            want=1 got=1
+PASS N3 message says the repo is listed twice                        
+PASS A1 skills: [go] reads back as go                                 want=0 got=0
+PASS A1 two skills, one a line                                        want=0 got=0
+PASS A1 an unknown name refuses                                       want=1 got=1
+PASS A1 message names the unknown skill                              
+PASS A1 the known name beside it isn't printed
+PASS A1 an empty value refuses                                        want=1 got=1
+PASS A1 message says it is empty                                     
+PASS A1 an empty list refuses                                         want=1 got=1
+PASS A1 message says the list is empty                               
+PASS A1 a malformed value (no list) refuses                           want=1 got=1
+PASS A1 message says it is malformed                                 
+PASS A1 a malformed name (a path) refuses                             want=1 got=1
+PASS A1 message says the name is malformed                           
+PASS A1 a list that isn't closed refuses                              want=1 got=1
+PASS A1 message says the file can't be read                          
+PASS A1 an anchor before the list refuses                             want=1 got=1
+PASS A1 message says anchor                                          
+PASS A1 the anchored list isn't printed
+PASS A1 a block with no skills key refuses skills                     want=1 got=1
+PASS A1 message says there is no skills key                          
+PASS A1 a block with no skills key refuses every key                  want=1 got=1
+PASS A1 message names skills                                         
+PASS A1 a repo with no block refuses skills                           want=1 got=1
+PASS A1 message says there is no block                               
+PASS A1 no bin/factory refuses                                        want=1 got=1
+PASS A1 message says make install                                    
+PASS A1 a binary older than the subcommand refuses                    want=1 got=1
+PASS A1 message says make install again                              
+PASS A1 the other keys need no binary                                 want=0 got=0
+PASS T3 RMP#84 example                                                want=0 got=0
+PASS T3 punctuation collapses to one hyphen                           want=0 got=0
+PASS T3 slug cut to 40 chars at a hyphen                              want=0 got=0
+PASS F1 one long word is cut to 40 chars                              want=0 got=0
+PASS F1 a 45-char word then more is cut to 40                         want=0 got=0
+PASS T3 a type that isn't lower-case letters refuses                  want=2 got=2
+PASS T3 a non-numeric issue refuses                                   want=2 got=2
+PASS T3 a title with no letters or digits refuses                     want=2 got=2
+PASS real factory.yaml: factory branch                                want=0 got=0
+PASS real factory.yaml: RMP pr_template                               want=0 got=0
+PASS real factory.yaml: factory sources, CONTRIBUTING.md first (#77 review F2) want=0 got=0
+PASS real factory.yaml: factory skills (#149)                         want=0 got=0
+PASS real factory.yaml: RMP skills, Go and Terraform (#149, #80)      want=0 got=0
+PASS real factory.yaml: the fixture's skills, not a Go repo (#149)    want=0 got=0
+PASS T5 no work/<N> in skills or stages
+PASS T6 skill has ## Overview
+PASS T6 skill has ## When to use
+PASS T6 skill has ## Process
+PASS T6 skill has ## Common rationalizations
+PASS T6 skill has ## Red flags
+PASS T6 skill has ## Verification
+repo-standards: 90 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/resume-vault.test.sh
+PASS in sync with its remote: ok
+PASS two commits not pushed: warns with the count
+PASS no upstream: warns there is no backup
+PASS not in a git repo: says so
+PASS a warning keeps exit 0
+resume-vault: 5 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/run-attempt.test.sh
+PASS a folder inside the clone: refused (2)
+PASS a folder inside the clone: says it is inside the clone
+PASS a case-variant path into the clone: refused (2)
+PASS a case-variant path into the clone: says it is inside the clone
+PASS --sandbox: a case-variant spelling of the notes repo as the working folder: refused (3)
+PASS --sandbox: the case-variant refusal names the notes repo
+PASS the refused runs left the prompt unfilled
+run-attempt: 7 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/run-parked.test.sh
+ok a diff that can be read: the reviewer runs
+ok a diff that can be read: it merges
+ok a diff that can be read: the report says merged
+ok the file list fails: the run ends well
+ok the file list fails: the report says parked
+ok the file list fails: the issue is told why
+ok the file list fails: no reviewer starts
+ok the file list fails: nothing merges
+ok the file list fails: the item stays at review, unclaimed
+ok the factory.yaml read fails: the run ends well
+ok the factory.yaml read fails: the report says parked
+ok the factory.yaml read fails: the issue is told why
+ok the factory.yaml read fails: no reviewer starts
+ok the factory.yaml read fails: nothing merges
+ok the factory.yaml read fails: the item stays at review, unclaimed
+ok no common history: the run ends well
+ok no common history: the report says parked
+ok no common history: the issue is told why
+ok no common history: no reviewer starts
+ok no common history: nothing merges
+ok no common history: the item stays at review, unclaimed
+ok t/a_test.go deleted: the run stops the line
+ok t/a_test.go deleted: the stop names the file
+ok t/a_test.go deleted: the report says stopped
+ok t/a_test.go deleted: no reviewer starts
+ok t/a_test.go deleted: nothing merges
+ok t/a_test.go deleted: the item stays at review, unclaimed
+ok t/é_test.go deleted: the run stops the line
+ok t/é_test.go deleted: the stop names the file
+ok t/é_test.go deleted: the report says stopped
+ok t/é_test.go deleted: no reviewer starts
+ok t/é_test.go deleted: nothing merges
+ok t/é_test.go deleted: the item stays at review, unclaimed
+ok a gate: line changed, in colour: the run stops the line
+ok a gate: line changed, in colour: the report says stopped
+ok a gate: line changed, in colour: no reviewer, no merge
+run-parked: 36 of 36 checks passed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/run-tests.test.sh
+PASS Docker up: every suite runs, exit 0
+PASS Docker up: the Docker suite ran
+PASS Docker down, the skip expected: exit 0
+PASS Docker down: the Docker suite didn't run
+PASS Docker down: a SKIP line names the suite
+PASS Docker down: the other suites still run
+PASS Docker down, no skip expected (unset): exit 1
+PASS Docker down, the expected set names a suite that ran: exit 1
+PASS Docker up, a skip expected that didn't happen: exit 1
+PASS a failing suite: exit 1
+PASS a failing suite: the later suites still run
+PASS #113 a missing folder: exit 2
+PASS #113 a missing folder: says 'no such folder'
+PASS #113 a dangling link: exit 2
+PASS #113 a dangling link: says 'no such folder'
+PASS #113 a file: exit 2
+PASS #113 a file: says 'not a folder'
+PASS #113 an empty folder: exit 2
+PASS #113 an empty folder: says 'no test suites'
+PASS #113 a folder with no *.test.sh: exit 2
+PASS #113 a folder with no *.test.sh: says 'no test suites'
+PASS #113 an unreadable folder: exit 2
+PASS #113 an unreadable folder: says 'can't be read'
+PASS the suites marked needs-docker are the macOS job's expected skips
+PASS they are the eight known today (gate-check-advance added by #71, manifest-mirror by #55, factory-new-prompts by #41, manifest-rules by #177, mutation-report by #83)
+run-tests: 25 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/session-check.test.sh
+PASS same session as previous                 want=1 got=1
+PASS different session                        want=0 got=0
+PASS previous records no session              want=1 got=1
+PASS previous has the template placeholder    want=1 got=1
+PASS first run of a chain                     want=0 got=0
+PASS no current session id                    want=2 got=2
+PASS unreadable previous prompt               want=2 got=2
+PASS same session, id from environment        want=1 got=1
+PASS E2 form: prose before the id, same session want=1 got=1
+PASS E2 form: prose before the id, other session want=0 got=0
+PASS prose after the id still read            want=0 got=0
+PASS two ids: the first after the label (same) want=1 got=1
+PASS two ids: a backticked id before the label is not read want=0 got=0
+PASS label with no backticked id: refused     want=1 got=1
+PASS the template has a Ran in session line  
+PASS template line filled: read (same session) want=1 got=1
+PASS template line filled: read (other session) want=0 got=0
+PASS template line unfilled: refused          want=1 got=1
+PASS Q1: template header, id not backticked: refused want=1 got=1
+PASS Q1: template header, id empty: refused   want=1 got=1
+PASS #102 Q1 E1: field after an unbackticked id (other): refused want=1 got=1
+PASS #102 Q1 E2: field after an unbackticked id (this session): refused want=1 got=1
+PASS #102 Q1 E2: refused as 'records no session' want=1 got=1
+PASS #102 D2 (a): backticked id before the next field: read (same) want=1 got=1
+PASS #102 D2 (a): backticked id before the next field: read (other) want=0 got=0
+PASS #102 D2 (a): a backtick pair across the next label: refused want=1 got=1
+PASS --attempt: first entry, its prompt in this session want=0 got=0
+PASS --attempt: first entry, its prompt ran in another session want=1 got=1
+PASS --attempt: no prompt for the entry: refused want=1 got=1
+PASS --attempt: retry with no new prompt (the moved case) want=1 got=1
+PASS the refusal names the missing prompt     session-check: FAILED. /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.jkzXo7kx/att/3/prompt-execute-1.md (the newest prompt) already ran in session aaaa-1111; this attempt (session bbbb-2222) needs a new compiled prompt (prompt-execute-2.md, scripts/factory-new.sh compiled-prompt).
+PASS --attempt: new prompt, same session as the previous (#188 continuation) want=0 got=0
+PASS --attempt: new prompt from another session want=0 got=0
+PASS --attempt: unreadable manifest           want=2 got=2
+PASS F1a history: 4 entries, newest prompt 2 in this session want=0 got=0
+PASS F1b re-issued prompt: 2 entries, newest prompt 3 in this session want=0 got=0
+PASS F1b re-issued: the prompt before the newest is 2, not entry-count based want=1 got=1
+PASS numeric order: 10 is newer than 2 (this session) want=0 got=0
+PASS numeric order: 10 is newer than 2 (2's session refused) want=1 got=1
+PASS a gap in numbering: the next lower prompt ran in this session (#188 continuation) want=0 got=0
+PASS SKILL step 2 does not run --attempt     
+PASS SKILL step 7: factory-new compiled-prompt, then session-check.sh --attempt
+PASS the template's standing rules name --attempt (review N2)
+PASS N1: a prompt-execute name with no number: refused, named want=1 got=1
+PASS N1: a prompt-execute directory: refused, named want=1 got=1
+PASS N1: no prompt: refused with its message  want=1 got=1
+PASS duplicate numbers (1, 01): refused, named want=1 got=1
+PASS N2: same-session retry, no new prompt: refused want=1 got=1
+PASS N2: a prompt with no Stage entered: refused want=1 got=1
+PASS N2: Stage entered left as the placeholder: refused want=1 got=1
+PASS N2: a prompt tied to the current entry passes want=0 got=0
+PASS #102 Q3 E7: no entered on the last execute entry: refused want=1 got=1
+session-check: 52 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/shared-drift-check.test.sh
+PASS identical copies, header after shebang and on line 1: ok want=0 got=0
+PASS one character changed: drift, file named                 want=1 got=1
+PASS content of another commit than the pin: drift            want=1 got=1
+PASS header with a short commit: refuses                      want=2 got=2
+PASS pinned commit not in the source: refuses                 want=2 got=2
+PASS pinned path not in the source: refuses                   want=2 got=2
+PASS no file carries a header: refuses (empty run is no pass) want=2 got=2
+PASS named file only: the other copy is not read              want=0 got=0
+PASS header naming another repo: refuses                      want=2 got=2
+PASS header above the shebang: refuses                        want=2 got=2
+PASS header on line 2 without a shebang: refuses              want=2 got=2
+PASS pinned path is a directory: refuses                      want=2 got=2
+PASS a doc quoting the header is ignored                      want=0 got=0
+PASS run from a subdirectory: still checks the whole repo     want=1 got=1
+PASS fetch exits 0 but writes nothing: refuses                want=2 got=2
+PASS production fetch: identical copies ok                    want=0 got=0
+PASS production fetch: the URL names the factory, pin and path
+PASS header path with '..': refuses before any fetch          want=2 got=2
+PASS header path with '..': nothing fetched
+PASS header path with a '.' segment: refuses                  want=2 got=2
+PASS header path with '%': refuses                            want=2 got=2
+PASS drifted copy under a non-ASCII path: drift found         want=1 got=1
+PASS path in a dot-directory (.githooks/): ok                 want=0 got=0
+shared-drift-check: 23 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/shared-sources.test.sh
+PASS pattern: '# cites #68 here' is a bare reference
+PASS pattern: '(#77 review F1)' is a bare reference
+PASS pattern: '#12 at the start' is a bare reference
+PASS pattern: '# cites factory#68' is not a bare reference
+PASS pattern: 'see RMP#105' is not a bare reference
+PASS pattern: 'issues/68#issuecomment-1' is not a bare reference
+PASS pattern: 'file.sh#L12' is not a bare reference
+PASS pattern: 'a-#3' is not a bare reference
+PASS pattern: '#!/usr/bin/env bash' is not a bare reference
+PASS pattern: '# no ref' is not a bare reference
+PASS fixture good: passes
+PASS fixture missing-file: fails with '(a) scripts/a.sh exists and is readable'
+PASS fixture bare-ref: fails with '(b) scripts/a.sh has no bare issue reference'
+PASS fixture row-no-backticks: fails with 'table: line 5: cannot read the row'
+PASS fixture row-no-space-after-pipe: fails with 'table: line 6: cannot read the row'
+PASS fixture row-empty-file-cell: fails with 'cannot read the row'
+PASS fixture row-empty-used-by: fails with 'cannot read the row'
+PASS fixture row-three-cells: fails with 'cannot read the row'
+PASS fixture row-text-beside-path: fails with 'cannot read the row'
+PASS fixture row-absolute-path: fails with 'not a plain repo-relative path'
+PASS fixture row-dotdot-path: fails with 'not a plain repo-relative path'
+PASS fixture no-standard: fails with 'can be read'
+PASS fixture no-rows: fails with 'lists files (0)'
+PASS the shared-scripts table lists files (10)
+PASS (a) .githooks/pre-commit exists and is readable
+PASS (b) .githooks/pre-commit has no bare issue reference
+PASS (a) scripts/gitleaks-scan.sh exists and is readable
+PASS (b) scripts/gitleaks-scan.sh has no bare issue reference
+PASS (a) scripts/hook-check.sh exists and is readable
+PASS (b) scripts/hook-check.sh has no bare issue reference
+PASS (a) scripts/adr-amendment-check.sh exists and is readable
+PASS (b) scripts/adr-amendment-check.sh has no bare issue reference
+PASS (a) scripts/adr_amendment_check.py exists and is readable
+PASS (b) scripts/adr_amendment_check.py has no bare issue reference
+PASS (a) scripts/tests/gitleaks-scan.test.sh exists and is readable
+PASS (b) scripts/tests/gitleaks-scan.test.sh has no bare issue reference
+PASS (a) scripts/tests/hook-check.test.sh exists and is readable
+PASS (b) scripts/tests/hook-check.test.sh has no bare issue reference
+PASS (a) scripts/shared-drift-check.sh exists and is readable
+PASS (b) scripts/shared-drift-check.sh has no bare issue reference
+PASS (a) scripts/lib/tmp.sh exists and is readable
+PASS (b) scripts/lib/tmp.sh has no bare issue reference
+PASS (a) scripts/mktemp-check.sh exists and is readable
+PASS (b) scripts/mktemp-check.sh has no bare issue reference
+shared-sources: 44 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/shellcheck-baseline.test.sh
+PASS update: exit 0
+PASS update: one line per (file, code), counted
+PASS only the shell files are passed to ShellCheck
+PASS check on the same findings: exit 0
+PASS one more finding of a baselined (file, code): exit 1
+PASS the new finding is named, with its line
+PASS a new code: exit 1
+PASS the new code is named
+PASS fewer findings: exit 0
+PASS fewer findings: says the baseline can shrink
+PASS no findings at all: exit 0
+PASS ShellCheck exit 2 (could not check): exit 2, never a pass
+PASS ShellCheck exit 3 (could not check): exit 2, never a pass
+PASS ShellCheck exit 4 (could not check): exit 2, never a pass
+PASS a report that isn't JSON: exit 2
+PASS findings and no baseline file: exit 1
+PASS an unknown mode: exit 2
+PASS N7: a new code in a file not in the baseline: exit 1
+PASS N7: it is named
+PASS N1: a duplicated baseline line: exit 2
+PASS N3: a baselined file with a space in its name: exit 0
+PASS N3: one more finding there: exit 1
+PASS N2: no shell files but a non-empty baseline: exit 2
+PASS N4: SHELLCHECK alone is ignored, FACTORY_SHELLCHECK is used
+shellcheck-baseline: 24 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/skill-eval-wall.test.sh
+ok 1 with no wall the thief reads the labels, 4 ways
+ok 2 a walled run runs
+ok 3 the child ran for each file, with the skill and without
+ok 4 and the run says what the skill adds
+ok 5 the child read nothing
+ok 6 a second run, with a recorded result
+ok 7 nor the recorded result
+ok 8 a wall that can't be put up: refused
+ok 9 and the child never started
+ok 10 and it says why
+skill-eval-wall: 10 checks, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/sync-check.test.sh
+PASS review + merged PR: stale                                want=1 got=1
+PASS review + open PR: in sync                                want=0 got=0
+PASS manifest done, Project review: mismatch                  want=1 got=1
+PASS manifest execute, Project spec: mismatch                 want=1 got=1
+PASS manifest spec, Project spec: in sync                     want=0 got=0
+PASS issue closed, stage spec: mismatch                       want=1 got=1
+PASS item not on the Project                                  want=1 got=1
+PASS done, closed_as duplicate, issue CLOSED: in sync         want=0 got=0
+PASS no manifest argument: usage                              want=2 got=2
+sync-check: 9 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/teardown-check.test.sh
+PASS nothing left: exit 0
+PASS nothing left: 13 PASS lines
+PASS nothing left: the last line
+PASS named: compute networks list
+PASS named: container clusters list
+PASS named: managed-kafka clusters list
+PASS named: beta managed-kafka schema-registries list
+PASS named: redis instances list
+PASS named: firestore databases list
+PASS named: compute instances list
+PASS named: compute disks list
+PASS named: compute forwarding-rules list
+PASS named: compute addresses list
+PASS named: compute routers list
+PASS named: artifacts repositories list
+PASS named: secrets list
+PASS 13 calls
+PASS every call names the project
+PASS every call refuses a partial compute list
+PASS the region is the settings'
+PASS every call runs in the checkout
+PASS only the settings, HOME, PATH and USER reach it
+PASS it says which project and region
+PASS a relative path, no newline at the end: exit 0
+PASS no REGION: us-central1
+PASS compute networks list, one left: exit 1
+PASS compute networks list, one left: named, 12 others pass
+PASS compute networks list, one left: the last line
+PASS container clusters list, one left: exit 1
+PASS container clusters list, one left: named, 12 others pass
+PASS container clusters list, one left: the last line
+PASS managed-kafka clusters list, one left: exit 1
+PASS managed-kafka clusters list, one left: named, 12 others pass
+PASS managed-kafka clusters list, one left: the last line
+PASS beta managed-kafka schema-registries list, one left: exit 1
+PASS beta managed-kafka schema-registries list, one left: named, 12 others pass
+PASS beta managed-kafka schema-registries list, one left: the last line
+PASS redis instances list, one left: exit 1
+PASS redis instances list, one left: named, 12 others pass
+PASS redis instances list, one left: the last line
+PASS firestore databases list, one left: exit 1
+PASS firestore databases list, one left: named, 12 others pass
+PASS firestore databases list, one left: the last line
+PASS compute instances list, one left: exit 1
+PASS compute instances list, one left: named, 12 others pass
+PASS compute instances list, one left: the last line
+PASS compute disks list, one left: exit 1
+PASS compute disks list, one left: named, 12 others pass
+PASS compute disks list, one left: the last line
+PASS compute forwarding-rules list, one left: exit 1
+PASS compute forwarding-rules list, one left: named, 12 others pass
+PASS compute forwarding-rules list, one left: the last line
+PASS compute addresses list, one left: exit 1
+PASS compute addresses list, one left: named, 12 others pass
+PASS compute addresses list, one left: the last line
+PASS compute routers list, one left: exit 1
+PASS compute routers list, one left: named, 12 others pass
+PASS compute routers list, one left: the last line
+PASS artifacts repositories list, one left: exit 1
+PASS artifacts repositories list, one left: named, 12 others pass
+PASS artifacts repositories list, one left: the last line
+PASS secrets list, one left: exit 1
+PASS secrets list, one left: named, 12 others pass
+PASS secrets list, one left: the last line
+PASS a list that fails: exit 1
+PASS a list that fails: by name
+PASS a list that fails: its message
+PASS a zone that didn't answer: exit 1
+PASS a zone that didn't answer: by name
+PASS default is allowed for networks only
+PASS a second network is left
+PASS docker fails: 13 FAIL lines, exit 1
+PASS no temp file can be written: nothing says CLEAN
+PASS no temp file can be written and nothing is left: still not CLEAN
+PASS region in lower case: exit 2
+PASS region in lower case: says so
+PASS no REGION: says it is the default
+PASS gcloud's messages and output are on
+PASS a checkout named partial-refunds: clean
+PASS an impersonation notice: clean
+PASS a long message: its first line is shown
+PASS a list that fails after showing a name: the name is shown
+PASS a bad settings line: its number
+PASS Windows line ends: exit 2
+PASS Windows line ends: visible
+PASS no compose file: exit 2, no list
+PASS an empty checkout: exit 2, no list
+PASS CDPATH doesn't change the checkout
+PASS stopped at the fifth list: exit 1
+PASS stopped at the fifth list: no list after it
+PASS stopped: the last line says so
+PASS a block read by bash -s: 13 results, then the next line
+PASS a block read by bash: 13 results, then the next line
+PASS a block read by zsh -s: 13 results, then the next line
+PASS no settings file: exit 2
+PASS no settings file: no list ran
+PASS no settings file: nothing says clean
+PASS no PROJECT_ID: exit 2
+PASS no PROJECT_ID: no list ran
+PASS no PROJECT_ID: nothing says clean
+PASS an empty PROJECT_ID: exit 2
+PASS an empty PROJECT_ID: no list ran
+PASS an empty PROJECT_ID: nothing says clean
+PASS two PROJECT_IDs: exit 2
+PASS two PROJECT_IDs: no list ran
+PASS two PROJECT_IDs: nothing says clean
+PASS a quoted PROJECT_ID: exit 2
+PASS a quoted PROJECT_ID: no list ran
+PASS a quoted PROJECT_ID: nothing says clean
+PASS a line that isn't KEY=VALUE: exit 2
+PASS a line that isn't KEY=VALUE: no list ran
+PASS a line that isn't KEY=VALUE: nothing says clean
+PASS an odd REGION: exit 2
+PASS an odd REGION: no list ran
+PASS an odd REGION: nothing says clean
+PASS no checkout: exit 2
+PASS no checkout: no list ran
+PASS no checkout: nothing says clean
+PASS no arguments: usage (2)
+PASS one argument: usage (2)
+teardown-check: 120 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/tmp.test.sh
+tmp: 106 passed, 0 failed (60 targets)
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/tracker-gh-queue.test.sh
+PASS queue-fields: this repo's issues, both pages, TSV            want=0/[11	2	151	0	OPEN|16	2	30	3	OPEN|86	2	23.5	0	OPEN|94	Later		0	OPEN|7			0	CLOSED] got=0/[11	2	151	0	OPEN|16	2	30	3	OPEN|86	2	23.5	0	OPEN|94	Later		0	OPEN|7			0	CLOSED] 
+PASS queue-fields: one query per page (2)                         got=2
+PASS queue-fields: each page in the ledger                        got=2
+PASS empty (no issue of this repo) -> 2, nothing printed          want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. the Project holds no issue of acme/factory (an empty read); nothing printed (exit 2) 
+PASS empty: says so                                              
+PASS malformed: not JSON -> 2                                     want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: parse error: Invalid numeric literal at line 1, column 4)
+PASS malformed: nodes not a list -> 2                             want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): items.nodes is not a list); nothing
+PASS malformed: no pageInfo -> 2                                  want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): pageInfo.hasNextPage is missing); n
+PASS malformed: hasNextPage with no endCursor -> 2                want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): a next page with no endCursor); not
+PASS malformed: number a string -> 2                              want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): an issue number is not an integer);
+PASS malformed: order a string -> 2                               want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): issue #11: Order is set but not a n
+PASS malformed: Phase set but not a single-select -> 2            want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): issue #11: Phase is set but not a s
+PASS malformed: no subIssuesSummary -> 2                          want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): issue #11: no sub-issue count); not
+PASS GraphQL errors in a 200 response -> 2                        want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): the response carries GraphQL errors
+PASS GraphQL error (gh exit 1) -> 2                               want=2/[] got=2/[] GraphQL: Could not resolve to a node with the global id of PROJ_9 tracker-gh: queue-fields: REFUSED. the Project read fa
+PASS page 2 malformed after a good page 1 -> 2, nothing printed   want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: parse error: Invalid numeric literal at line 2, column 0)
+PASS rate-limited, reset far away -> 4 (deferred), nothing printed want=4/[] got=4/[] tracker-gh: rate-limited; deferred until 2100-01-01T00:00:00Z (more than 600 s away; exit 4) 
+PASS budget spent -> 4, no call                                   want=4/[] got=4/[] tracker-gh: budget spent: 1000 of 1000 points this hour for session sess-Q; nothing called (exit 4) 
+PASS F2 page 2 with no items (node null) -> 2, not page 1's rows  want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): the response has no Project items);
+PASS F2 no items: says so                                        
+PASS F2 page 1 with no items -> 2                                 want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): the response has no Project items);
+PASS F2 a non-integer issue number (11.5) -> 2                    want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): an issue number is not an integer);
+PASS F2 11.5: names the integer rule                             
+PASS F2 a non-integer sub-issue count -> 2                        want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): issue #11: no sub-issue count); not
+PASS F2 the response is not an object -> 2                        want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): the response is not an object); not
+PASS F2 not an object: says so                                   
+PASS F2 an item that is not an object -> 2                        want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): an item is not an object); nothing 
+PASS F2 item not an object: says so                              
+PASS F2 an issue with no repository -> 2                          want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): an issue with no repository); nothi
+PASS F2 no repository: says so                                   
+PASS F2 a cached Project id that is not a string -> 2             want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. the cached Project id of acme/factory is unreadable; nothing printed (exit 2) 
+PASS F2 bad cached id: says so                                   
+PASS F5 no open linked Project -> 2                               want=2/[] got=2/[] tracker-gh: acme/factory must have exactly one open linked Project, has 0 () tracker-gh: queue-fields: REFUSED. the Proj
+PASS F5 no Project: names the read                               
+PASS F5 two open linked Projects -> 2                             want=2/[] got=2/[] tracker-gh: acme/factory must have exactly one open linked Project, has 2 (9 10) tracker-gh: queue-fields: REFUSED. the 
+PASS #141 PR 2: a state other than OPEN or CLOSED -> 2            want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): issue #11: its state is not OPEN or
+PASS state: says so                                              
+PASS #141 PR 2: no state -> 2                                     want=2/[] got=2/[] tracker-gh: queue-fields: REFUSED. malformed Project page (jq: error (at <stdin>:1): issue #11: its state is not OPEN or
+PASS queue-fields with no repo -> usage 2                         want=2/[] got=2/[] Usage:   scripts/tracker-gh.sh project   OWNER/REPO               -> Project number   scripts/tracker-gh.sh item      OW
+PASS queue-fields with two args -> usage 2                        want=2/[] got=2/[] Usage:   scripts/tracker-gh.sh project   OWNER/REPO               -> Project number   scripts/tracker-gh.sh item      OW
+PASS queue-fields bad repo -> 2, bad input                        want=2/[] got=2/[] tracker-gh: repo must be OWNER/REPO, got 'acme factory' 
+PASS queue_fields, sub_issues: parsing only through jq (the check catches 6 probes)
+PASS sub-issues of a parent: OWNER/REPO#N lines                   want=0/[acme/factory#104|acme/factory#24] got=0/[acme/factory#104|acme/factory#24] 
+PASS sub-issues of a leaf: nothing, exit 0                        want=0/[] got=0/[] 
+PASS sub-issues: no such issue -> 2                               want=2/[] got=2/[] tracker-gh: sub-issues: REFUSED. acme/factory#99999: jq: error (at <stdin>:1): no such issue; nothing printed (exit 2) 
+PASS sub-issues: malformed -> 2                                   want=2/[] got=2/[] tracker-gh: sub-issues: REFUSED. acme/factory#16: jq: parse error: Unmatched ']' at line 1, column 2; nothing printed (e
+PASS sub-issues: more than one page (101) -> 2                    want=2/[] got=2/[] tracker-gh: sub-issues: REFUSED. acme/factory#16: jq: error (at <stdin>:1): more than 100 sub-issues (one page is read);
+PASS sub-issues: count and list disagree -> 2                     want=2/[] got=2/[] tracker-gh: sub-issues: REFUSED. acme/factory#16: jq: error (at <stdin>:1): totalCount and the list disagree; nothing pr
+PASS sub-issues: GraphQL error -> 2                               want=2/[] got=2/[] GraphQL: Something went wrong tracker-gh: sub-issues: REFUSED. the read of acme/factory#16 failed; nothing printed (exit
+PASS sub-issues: number not a number -> 2, bad input              want=2/[] got=2/[] tracker-gh: issue number must be a number, got 'x' 
+PASS F1 sub-issues: GraphQL errors in a 200 -> 2                  want=2/[] got=2/[] tracker-gh: sub-issues: REFUSED. acme/factory#16: jq: error (at <stdin>:1): the response carries GraphQL errors; nothing
+PASS F1 errors: says so                                          
+PASS F1 sub-issues: subIssues null -> 2, not a leaf               want=2/[] got=2/[] tracker-gh: sub-issues: REFUSED. acme/factory#16: jq: error (at <stdin>:1): no sub-issue list; nothing printed (exit 2) 
+PASS F1 null list: says so                                       
+PASS F1 sub-issues: nodes not a list -> 2, not a leaf             want=2/[] got=2/[] tracker-gh: sub-issues: REFUSED. acme/factory#16: jq: error (at <stdin>:1): a malformed sub-issue list; nothing printed 
+PASS F1 nodes not a list: says so                                
+PASS F1 sub-issues: totalCount not a number -> 2                  want=2/[] got=2/[] tracker-gh: sub-issues: REFUSED. acme/factory#16: jq: error (at <stdin>:1): a malformed sub-issue list; nothing printed 
+PASS F1 totalCount: says so                                      
+PASS F1 sub-issues: a number that is a string -> 2                want=2/[] got=2/[] tracker-gh: sub-issues: REFUSED. acme/factory#16: jq: error (at <stdin>:1): a malformed sub-issue; nothing printed (exit
+PASS F1 bad node: says so                                        
+PASS F1 sub-issues: a node with no repository -> 2                want=2/[] got=2/[] tracker-gh: sub-issues: REFUSED. acme/factory#16: jq: error (at <stdin>:1): a malformed sub-issue; nothing printed (exit
+PASS F1 sub-issues: rate-limited far away -> 4, nothing printed   want=4/[] got=4/[] tracker-gh: rate-limited; deferred until 2100-01-01T00:00:00Z (more than 600 s away; exit 4) 
+PASS F1 sub-issues: budget spent -> 4, no call                    want=4/[] got=4/[] tracker-gh: budget spent: 1000 of 1000 points this hour for session sess-Q; nothing called (exit 4) 
+PASS F1 budget spent: no sub-issues call                          got=0
+tracker-gh-queue: 64 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/tracker-gh.test.sh
+PASS old lookup, app#3: returns factory's item (wrong)    want=0/ITEM_F3 got=0/ITEM_F3
+PASS old lookup, #5: returns two items (ambiguous)        want=0/ITEM_F5 ITEM_R5 got=0/ITEM_F5 ITEM_R5
+PASS app#5 -> its own item                                want=0/ITEM_R5 got=0/ITEM_R5
+PASS factory#5 -> its own item                            want=0/ITEM_F5 got=0/ITEM_F5
+PASS app#3 (not on board) -> refused                      want=1/* got=1/tracker-gh: acme/app#3: expected one Project item, found 0
+PASS repo match ignores case                              want=0/ITEM_F3 got=0/ITEM_F3
+PASS get-stage app#5                                      want=0/review got=0/review
+PASS get-stage factory#5                                  want=0/spec got=0/spec
+PASS number alone -> usage error                          want=2/* got=2/Usage:   scripts/tracker-gh.sh project   OWNER/REPO               -> Project number   scripts/tracker-gh.sh item      OWNER/REPO NUMBER        -> Project item id   scripts/tracker-gh.sh get-stage OWNER/REPO NUMBER        -> Stage value   scripts/tracker-gh.sh set-stage OWNER/REPO NUMBER STAGE  -> Stage read back (never closes the issue)   scripts/tracker-gh.sh close     OWNER/REPO NUMBER [REASON] -> close the issue; CLOSED read back. REASON:                                    completed (default), 'not planned' or duplicate (gh issue close --reason;                                    the mapping from a manifest's closed_as is in adapters/github-issues.md)   scripts/tracker-gh.sh comment   OWNER/REPO NUMBER FILE   -> post FILE as a comment; the comment URL   scripts/tracker-gh.sh edit-body OWNER/REPO NUMBER FILE   -> replace the issue body with FILE; the issue URL   scripts/tracker-gh.sh pr-state  PR_URL                   -> OPEN|MERGED|CLOSED   scripts/tracker-gh.sh issue-state OWNER/REPO NUMBER      -> OPEN|CLOSED   scripts/tracker-gh.sh queue-fields OWNER/REPO            -> one line per issue of REPO on its Project:                                    NUMBER<TAB>PHASE<TAB>ORDER<TAB>SUB_ISSUES<TAB>STATE (an unset field is                                    empty; STATE is OPEN or CLOSED)   scripts/tracker-gh.sh sub-issues OWNER/REPO NUMBER       -> OWNER/REPO#N per sub-issue (none: no lines)  The two queue reads (factory#141, A2 a) refuse with exit 2 and print nothing on an empty, malformed or failed read (a GraphQL error included); a spent budget or a deferred rate limit is still exit 4. Every read of the response is a jq filter: no hand-rolled parsing.
+PASS bad repo -> usage error                              want=2/* got=2/tracker-gh: repo must be OWNER/REPO, got 'app'
+PASS unreadable item list -> error, not 'found 0'         want=1/* got=1/tracker-gh: Project item list is not valid item-list JSON; nothing written
+PASS says the read failed, nothing written               
+PASS get-stage acme/app#5 (cold cache)                    want=0/review got=0/review
+PASS get-stage: no full list read                         want=0 got=0
+PASS get-stage again (warm cache)                         want=0/review got=0/review
+PASS warm get-stage: GraphQL calls (2 item pages)         want=2 got=2
+PASS repo match ignores case; number alone never matches  want=0/ITEM_A5 got=0/ITEM_A5
+PASS acme/app#9 not on the board -> 1                     want=1/* got=1/tracker-gh: acme/app#9: expected one Project item, found 0
+PASS set-stage acme/app#5 spec (warm)                     want=0/spec got=0/spec
+PASS set-stage: no full list read                         want=0 got=0
+PASS set-stage: GraphQL calls (2 pages + write + read-back) want=4 got=4
+PASS set-stage ... done                                   want=0/done got=0/done
+PASS set-stage done never closes the issue                want=0 got=0
+PASS close acme/app 5                                     want=0/CLOSED got=0/CLOSED
+PASS close: one gh issue close                            want=1 got=1
+PASS close without a number -> usage                      want=2/* got=2/Usage:   scripts/tracker-gh.sh project   OWNER/REPO               -> Project number   scripts/tracker-gh.sh item      OWNER/REPO NUMBER        -> Project item id   scripts/tracker-gh.sh get-stage OWNER/REPO NUMBER        -> Stage value   scripts/tracker-gh.sh set-stage OWNER/REPO NUMBER STAGE  -> Stage read back (never closes the issue)   scripts/tracker-gh.sh close     OWNER/REPO NUMBER [REASON] -> close the issue; CLOSED read back. REASON:                                    completed (default), 'not planned' or duplicate (gh issue close --reason;                                    the mapping from a manifest's closed_as is in adapters/github-issues.md)   scripts/tracker-gh.sh comment   OWNER/REPO NUMBER FILE   -> post FILE as a comment; the comment URL   scripts/tracker-gh.sh edit-body OWNER/REPO NUMBER FILE   -> replace the issue body with FILE; the issue URL   scripts/tracker-gh.sh pr-state  PR_URL                   -> OPEN|MERGED|CLOSED   scripts/tracker-gh.sh issue-state OWNER/REPO NUMBER      -> OPEN|CLOSED   scripts/tracker-gh.sh queue-fields OWNER/REPO            -> one line per issue of REPO on its Project:                                    NUMBER<TAB>PHASE<TAB>ORDER<TAB>SUB_ISSUES<TAB>STATE (an unset field is                                    empty; STATE is OPEN or CLOSED)   scripts/tracker-gh.sh sub-issues OWNER/REPO NUMBER       -> OWNER/REPO#N per sub-issue (none: no lines)  The two queue reads (factory#141, A2 a) refuse with exit 2 and print nothing on an empty, malformed or failed read (a GraphQL error included); a spent budget or a deferred rate limit is still exit 4. Every read of the response is a jq filter: no hand-rolled parsing.
+PASS close with no reason: --reason completed             want=1 got=1
+PASS close acme/app 5 'not planned'                       want=0/CLOSED got=0/CLOSED
+PASS close: --reason not planned reaches gh               want=1 got=1
+PASS close acme/app 5 duplicate                           want=0/CLOSED got=0/CLOSED
+PASS close: --reason duplicate reaches gh                 want=1 got=1
+PASS close with an unknown reason -> 2                    want=2/* got=2/tracker-gh: close reason is completed, 'not planned' or duplicate, not 'merged'
+PASS unknown reason: no gh issue close                    want=0 got=0
+PASS stale cached field id: re-read once, then the write lands want=0/spec got=0/spec
+PASS the stale-id retry is reported on stderr             want=1 got=1
+PASS stale cache: ids re-read once                        want=1 got=1
+PASS rate-limited, reset 2 s away: waits, then passes     want=0/review got=0/review
+PASS the wait is announced on stderr                      want=1 got=1
+PASS rate-limited, reset 30 min away: deferred, 4         want=4/* got=4/tracker-gh: rate-limited; deferred until 2026-12-29T20:41:57Z (more than 600 s away; exit 4)
+PASS deferred: no wait, one GraphQL call                  want=1 got=1
+PASS refused again on the retry: 4                        want=4/* got=4/tracker-gh: rate-limited; waiting 1 s for the reset, then one retry tracker-gh: rate-limited again on the retry; deferred (exit 4)
+PASS never loops: exactly 2 GraphQL calls                 want=2 got=2
+PASS 1000 points spent this hour (default budget): 4      want=4/* got=4/tracker-gh: budget spent: 1000 of 1000 points this hour for session sess-T; nothing called (exit 4)
+PASS budget spent: no gh call at all                      want=0 got=0
+PASS 990 spent, default budget: passes                    want=0/review got=0/review
+PASS FACTORY_TRACKER_BUDGET=50 in config, 50 spent: 4     want=4/* got=4/tracker-gh: budget spent: 50 of 50 points this hour for session sess-T; nothing called (exit 4)
+PASS #134 a refused config: refused (1), names it         want=1/* got=1/factory-config: REFUSED /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.68rFVqCN/b/config:3: FACTORY_TRACKER_BUDGET is set twice (first at line 2) (the config is read as data; docs/ADOPTING.md §9) tracker-gh: REFUSED. The local config can't be read (factory-config.sh exit 3), so the budget is unknown; nothing sent
+PASS #134 a refused config: no gh call at all             want=0 got=0
+PASS #134 no config (exit 2): the default budget, the read goes want=1 got=1
+PASS spend older than an hour doesn't count               want=0/review got=0/review
+PASS each call's cost is recorded                         want=2 got=2
+PASS a cache fetched 25 h ago is re-read, whatever its mtime want=1 got=1
+PASS a cache fetched just now is not re-read              want=0 got=0
+PASS reset from the refused response's header (2 s), not REST (30 min) want=0/review got=0/review
+PASS REST /rate_limit is never read                       want=0 got=0
+PASS write rate-limited, reset 30 min away: 4             want=4 got=4
+PASS the deferral message reaches the caller              want=1 got=1
+PASS no temp file left behind                             want=0 got=0
+PASS set-stage acme/factory#5 review (page 1, warm)       want=0/review got=0/review
+PASS one page, warm: exactly 3 GraphQL calls              want=3 got=3
+PASS hung board write: refused, 1                         want=1/ got=1/
+PASS hung board write: ends at its limit                  want=yes got=yes
+PASS the reason names the call and its limit              want=1 got=1
+PASS the hung write isn't sent again                      want=1 got=1
+PASS hung board write: no process left                    want=0 got=0
+PASS a limit that isn't 1 to 600: refused                 want=1/* got=1/factory timeout: REFUSED FACTORY_NET_TIMEOUT is "0": a network call's limit is whole seconds, 1 to 600
+tracker-gh: 66 passed, 0 failed
+== /private/var/folders/_j/7pcsdk4n2y13mctz8wg1gdr40000gn/T/factory.Iv47PG7J/wt/scripts/tests/train.test.sh
+PASS its own clone's binary, arguments and exit code kept
+PASS through two relative links: the same clone
+train: 2 passed, 0 failed
+target test: exit 0
+scripts/macos-native.sh go1.26.11 e3a42e67a7a8acf450ebada2b074c7ca863000ca514907b7185b45e8f5cdff57 394baae971332f2bc783d6e2004ae57101479bd3b06ed8209a3fe3570d4ce498
+macos-native: macOS 26.6.2, go version go1.26.11 darwin/arm64, checksum e3a42e67a7a8acf450ebada2b074c7ca863000ca514907b7185b45e8f5cdff57
+macos-native: go test -race -count=1 ./...
+ok  	github.com/ae-lexs/ai-software-factory/cmd/factory	4.869s
+ok  	github.com/ae-lexs/ai-software-factory/internal/appetite	1.511s
+ok  	github.com/ae-lexs/ai-software-factory/internal/clock	1.609s
+ok  	github.com/ae-lexs/ai-software-factory/internal/config	1.783s
+ok  	github.com/ae-lexs/ai-software-factory/internal/continuation	1.960s
+ok  	github.com/ae-lexs/ai-software-factory/internal/deleteguard	2.129s
+ok  	github.com/ae-lexs/ai-software-factory/internal/hookinput	2.284s
+?   	github.com/ae-lexs/ai-software-factory/internal/hookreplay	[no test files]
+ok  	github.com/ae-lexs/ai-software-factory/internal/iteration	8.676s
+ok  	github.com/ae-lexs/ai-software-factory/internal/manifest	2.513s
+ok  	github.com/ae-lexs/ai-software-factory/internal/mergeeligible	3.370s
+ok  	github.com/ae-lexs/ai-software-factory/internal/metrics	32.000s
+ok  	github.com/ae-lexs/ai-software-factory/internal/mutationreport	5.055s
+ok  	github.com/ae-lexs/ai-software-factory/internal/netcall	13.382s
+ok  	github.com/ae-lexs/ai-software-factory/internal/pin	2.106s
+ok  	github.com/ae-lexs/ai-software-factory/internal/preflight	2.752s
+ok  	github.com/ae-lexs/ai-software-factory/internal/procsweep	6.781s
+ok  	github.com/ae-lexs/ai-software-factory/internal/prompt	4.126s
+ok  	github.com/ae-lexs/ai-software-factory/internal/queue	3.825s
+ok  	github.com/ae-lexs/ai-software-factory/internal/reviewscope	17.261s
+ok  	github.com/ae-lexs/ai-software-factory/internal/run	109.809s
+ok  	github.com/ae-lexs/ai-software-factory/internal/runattempt	284.871s
+ok  	github.com/ae-lexs/ai-software-factory/internal/sandbox	1.478s
+ok  	github.com/ae-lexs/ai-software-factory/internal/scratchclone	27.105s
+ok  	github.com/ae-lexs/ai-software-factory/internal/sessioncheck	29.187s
+ok  	github.com/ae-lexs/ai-software-factory/internal/sessiontmp	1.271s
+ok  	github.com/ae-lexs/ai-software-factory/internal/shconfig	1.260s
+ok  	github.com/ae-lexs/ai-software-factory/internal/skillcheck	1.726s
+ok  	github.com/ae-lexs/ai-software-factory/internal/skilleval	19.206s
+ok  	github.com/ae-lexs/ai-software-factory/internal/skills	1.359s
+ok  	github.com/ae-lexs/ai-software-factory/internal/stale	12.757s
+ok  	github.com/ae-lexs/ai-software-factory/internal/train	46.997s
+?   	github.com/ae-lexs/ai-software-factory/internal/yamlio	[no test files]
+ok  	github.com/ae-lexs/ai-software-factory/third_party/go-senior-level-handbook	1.274s
+ok  	github.com/ae-lexs/ai-software-factory/third_party/google-cloud-terraform-best-practices	1.436s
+macos-native: ok
+target macos-native: exit 0
+scripts/shellcheck-baseline.sh check
+shellcheck-baseline: fewer findings than the baseline; it can shrink (make lint-baseline)
+shellcheck-baseline: no findings beyond the baseline (71 baselined)
+scripts/mktemp-check.sh
+mktemp-check: clean
+scripts/heredoc-check.sh
+heredoc-check: clean
+target lint: exit 0
+docker run --rm --init -v "$PWD":/src -w /src golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62 sh -c 'go build -buildvcs=false ./... && go test -race -buildvcs=false ./...'
+go: downloading mvdan.cc/sh/v3 v3.15.0
+go: downloading go.yaml.in/yaml/v4 v4.0.0
+go: downloading go.uber.org/goleak v1.3.0
+ok  	github.com/ae-lexs/ai-software-factory/cmd/factory	1.560s
+ok  	github.com/ae-lexs/ai-software-factory/internal/appetite	1.226s
+ok  	github.com/ae-lexs/ai-software-factory/internal/clock	1.126s
+ok  	github.com/ae-lexs/ai-software-factory/internal/config	3.907s
+ok  	github.com/ae-lexs/ai-software-factory/internal/continuation	1.077s
+ok  	github.com/ae-lexs/ai-software-factory/internal/deleteguard	1.069s
+ok  	github.com/ae-lexs/ai-software-factory/internal/hookinput	1.065s
+?   	github.com/ae-lexs/ai-software-factory/internal/hookreplay	[no test files]
+ok  	github.com/ae-lexs/ai-software-factory/internal/iteration	1.419s
+ok  	github.com/ae-lexs/ai-software-factory/internal/manifest	1.172s
+ok  	github.com/ae-lexs/ai-software-factory/internal/mergeeligible	1.753s
+ok  	github.com/ae-lexs/ai-software-factory/internal/metrics	4.770s
+ok  	github.com/ae-lexs/ai-software-factory/internal/mutationreport	1.392s
+ok  	github.com/ae-lexs/ai-software-factory/internal/netcall	12.288s
+ok  	github.com/ae-lexs/ai-software-factory/internal/pin	1.052s
+ok  	github.com/ae-lexs/ai-software-factory/internal/preflight	1.282s
+ok  	github.com/ae-lexs/ai-software-factory/internal/procsweep	3.319s
+ok  	github.com/ae-lexs/ai-software-factory/internal/prompt	2.648s
+ok  	github.com/ae-lexs/ai-software-factory/internal/queue	1.069s
+ok  	github.com/ae-lexs/ai-software-factory/internal/reviewscope	2.685s
+ok  	github.com/ae-lexs/ai-software-factory/internal/run	22.973s
+ok  	github.com/ae-lexs/ai-software-factory/internal/runattempt	117.755s
+ok  	github.com/ae-lexs/ai-software-factory/internal/sandbox	1.174s
+ok  	github.com/ae-lexs/ai-software-factory/internal/scratchclone	3.275s
+ok  	github.com/ae-lexs/ai-software-factory/internal/sessioncheck	5.854s
+ok  	github.com/ae-lexs/ai-software-factory/internal/sessiontmp	1.064s
+ok  	github.com/ae-lexs/ai-software-factory/internal/shconfig	1.021s
+ok  	github.com/ae-lexs/ai-software-factory/internal/skillcheck	1.493s
+ok  	github.com/ae-lexs/ai-software-factory/internal/skilleval	6.369s
+ok  	github.com/ae-lexs/ai-software-factory/internal/skills	1.045s
+ok  	github.com/ae-lexs/ai-software-factory/internal/stale	1.380s
+ok  	github.com/ae-lexs/ai-software-factory/internal/train	12.820s
+?   	github.com/ae-lexs/ai-software-factory/internal/yamlio	[no test files]
+ok  	github.com/ae-lexs/ai-software-factory/third_party/go-senior-level-handbook	1.016s
+ok  	github.com/ae-lexs/ai-software-factory/third_party/google-cloud-terraform-best-practices	1.013s
+docker run --rm -v "$PWD":/src -w /src golangci/golangci-lint:v2.16.0@sha256:8e228091f8898f4c47250baee41ec2a45efe3a4e8d34872a3d041b05ce86ff93 golangci-lint run ./...
+0 issues.
+target go: exit 0
+scripts/gitleaks-scan.sh history
+[90m8:20PM[0m [32mINF[0m [1m853 commits scanned.[0m
+[90m8:20PM[0m [32mINF[0m [1mscanned ~20502459 bytes (20.50 MB) in 1.53s[0m
+[90m8:20PM[0m [32mINF[0m [1mno leaks found[0m
+target scan: exit 0
+status after: clean
+gate-check: PASS 6750e6e12fa9c6da2b0653e680a6bc642a0b21de

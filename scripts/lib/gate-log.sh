@@ -28,7 +28,7 @@ gate_slug() {
   local url
   url="$(git -C "$1" remote get-url origin 2>/dev/null || true)"
   [[ -n "${url}" ]] || return 0
-  sed -E 's#^(git@[^:]+:|https?://[^/]+/)##; s#\.git$##' <<<"${url}"
+  sed -E 's#^(git@[^:]+:|https?://[^/]+/)##; s#\.git$##' < <(printf '%s\n' "${url}")
 }
 
 gate_log_dir() {

@@ -79,7 +79,7 @@ for f in "$@"; do
     # never prints "Binary file <path> matches" with the temp path (factory#20 F1).
     rc=0; hits="$(grep -a -n -E -i -- "${p}" "${src}" 2>/dev/null)" || rc=$?
     case "${rc}" in
-      0) while IFS= read -r h; do echo "${f}:${h%%:*}: matches /${p}/" >&2; done <<<"${hits}"; found=1 ;;
+      0) while IFS= read -r h; do echo "${f}:${h%%:*}: matches /${p}/" >&2; done < <(printf '%s\n' "${hits}"); found=1 ;;
       1) ;;
       *) echo "public-artifact-check: FAILED CLOSED. grep failed (exit ${rc}) on pattern /${p}/ for input ${f} (an invalid pattern, or an input it could not read)" >&2; exit 2 ;;
     esac

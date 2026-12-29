@@ -113,7 +113,8 @@ func TestWritesLine(t *testing.T) {
 	if got := Run(strings.NewReader(`{"session_id":"sess-2","cwd":"/Users/someone/my_proj"}`), env, io.Discard); got != 0 {
 		t.Fatalf("exit %d", got)
 	}
-	want := "export TMPDIR=" + sr + "/-Users-someone-my-proj/sess-2/scratchpad/tmp\n"
+	dir := sr + "/-Users-someone-my-proj/sess-2/scratchpad/tmp"
+	want := "export TMPDIR=" + dir + "\nexport TMPPREFIX=" + dir + "/zsh\n" // zsh's here-documents (#290)
 	if b, _ := os.ReadFile(ef); string(b) != want {
 		t.Fatalf("env file %q, want %q", b, want)
 	}

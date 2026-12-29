@@ -109,7 +109,7 @@ fi
 
 plain="$(sed 's/\x1b\[[0-9;]*m//g' "${log}")"
 
-if grep -q ' ERR ' <<<"${plain}"; then
+if grep -q ' ERR ' < <(printf '%s\n' "${plain}"); then
   echo "gitleaks-scan: FAILED (gitleaks logged an error; the scan is not trustworthy)" >&2
   exit 1
 fi
@@ -117,7 +117,7 @@ fi
 case "${MODE}" in
   staged)
     added="$(git diff --cached --numstat | awk '{ a += ($1 == "-" ? 0 : $1) } END { print a + 0 }')"
-    if [[ "${added}" -gt 0 ]] && grep -q 'scanned ~0 bytes' <<<"${plain}"; then
+    if [[ "${added}" -gt 0 ]] && grep -q 'scanned ~0 bytes' < <(printf '%s\n' "${plain}"); then
       echo "gitleaks-scan: FAILED (${added} staged lines added, but gitleaks scanned 0 bytes)" >&2
       exit 1
     fi
@@ -138,9 +138,9 @@ case "${MODE}" in
     expected="$(awk -v empty="${empty}" '
       $1 == "commit" && NF == 2 { c = $2; next }
       /^:/ && (($5 ~ /^[AT]/ && $4 != empty) || ($5 ~ /^[MRC]/ && $3 != $4)) && !seen[c]++ { n++ }
-      END { print n + 0 }' <<<"${raw}")"
+      END { print n + 0 }' < <(printf '%s\n' "${raw}"))"
     total="$(git rev-list --count --all)"
-    scanned="$(sed -n 's/.*INF \([0-9][0-9]*\) commits scanned.*/\1/p' <<<"${plain}" | tail -1)"
+    scanned="$(sed -n 's/.*INF \([0-9][0-9]*\) commits scanned.*/\1/p' < <(printf '%s\n' "${plain}") | tail -1)"
     if [[ "${scanned:-0}" -ne "${expected}" ]]; then
       echo "gitleaks-scan: FAILED (${expected} of ${total} commits add or change file content, but gitleaks scanned ${scanned:-0})" >&2
       exit 1

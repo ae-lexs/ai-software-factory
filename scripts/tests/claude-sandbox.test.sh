@@ -380,7 +380,8 @@ pl sess-1 /any/where resume | CLAUDE_ENV_FILE="${EF}" "${H}" 2>/dev/null
 is "run again (resume): still one TMPDIR line" "$(grep -c '^export TMPDIR=' "${EF}")" 1
 EF2="${T}/env2"; : >"${EF2}"
 pl sess-2 /Users/someone/my_proj | CLAUDE_ENV_FILE="${EF2}" "${H}" 2>/dev/null; is "a new session: exit 0" "$?" 0
-is "a new session: the derived folder (/ and _ as -)" "$(cat "${EF2}")" "export TMPDIR=${SR}/-Users-someone-my-proj/sess-2/scratchpad/tmp"
+D2="${SR}/-Users-someone-my-proj/sess-2/scratchpad/tmp"
+is "a new session: the derived folder (/ and _ as -), for bash and for zsh (#290)" "$(cat "${EF2}")" "export TMPDIR=${D2}"$'\n'"export TMPPREFIX=${D2}/zsh"
 [[ -d "${SR}/-Users-someone-my-proj/sess-2/scratchpad/tmp" ]]; is "the derived tmp folder is created" "$?" 0
 EF3="${T}/env3"; : >"${EF3}"
 pl '../../etc' /x | CLAUDE_ENV_FILE="${EF3}" "${H}" 2>/dev/null; is "a session id with a path in it: exit 1 (#158 D1, a bad payload)" "$?" 1

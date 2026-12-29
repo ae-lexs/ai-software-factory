@@ -37,7 +37,7 @@ die() { echo "pin-bump-check: REFUSED. $*" >&2; exit 2; }
 names="$(compgen -e)" || die "can't list the environment"
 while IFS= read -r v; do
   if [[ "${v}" == GIT_* ]]; then unset "${v}" || die "can't unset ${v}"; fi
-done <<<"${names}"
+done < <(printf '%s\n' "${names}")
 
 repo="."
 if [[ $# -ge 1 && "$1" == "--repo" ]]; then

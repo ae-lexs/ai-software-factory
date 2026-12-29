@@ -24,7 +24,7 @@ agent_email() {
   if ! out="$("$1" agent-identity 2>&1)"; then
     echo "the agent account's identity can't be read from the local config: ${out%%$'\n'*}"; return 1
   fi
-  email="$(sed -n 's/^email=//p' <<<"${out}")"
+  email="$(sed -n 's/^email=//p' < <(printf '%s\n' "${out}"))"
   [[ "${email}" == *@* && "${email}" != *[[:space:]]* ]] \
     || { echo "the agent account's identity can't be read from the local config: no single email in the answer"; return 1; }
   printf '%s\n' "${email}"
@@ -32,10 +32,10 @@ agent_email() {
 
 agent_commits_bad() {
   local want sha ae ce subj a c
-  want="$(tr '[:upper:]' '[:lower:]' <<<"$1")"
+  want="$(tr '[:upper:]' '[:lower:]' < <(printf '%s\n' "$1"))"
   while IFS=$'\x1f' read -r sha ae ce subj; do
     [[ -n "${sha}" ]] || continue
-    a="$(tr '[:upper:]' '[:lower:]' <<<"${ae}")"; c="$(tr '[:upper:]' '[:lower:]' <<<"${ce}")"
+    a="$(tr '[:upper:]' '[:lower:]' < <(printf '%s\n' "${ae}"))"; c="$(tr '[:upper:]' '[:lower:]' < <(printf '%s\n' "${ce}"))"
     [[ -n "${want}" && "${a}" == "${want}" && "${c}" == "${want}" ]] && continue
     printf "%s author %s committer %s '%s'\n" "${sha:0:7}" "${ae:-<none>}" "${ce:-<none>}" "${subj//[[:cntrl:]]/ }"
   done

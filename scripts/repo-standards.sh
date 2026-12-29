@@ -37,9 +37,7 @@ usage() { echo "usage: $0 [--file F] OWNER/REPO KEY | [--file F] branch-name OWN
 die() { echo "repo-standards: $*" >&2; exit 1; }
 
 how_to_add() {
-  cat >&2 <<EOF
-repo-standards: add a standards: block under repos.$1 in factory.yaml, one-line values, every key:
-    standards:
+  printf '%s\n' "repo-standards: add a standards: block under repos.$1 in factory.yaml, one-line values, every key:" '    standards:
       sources: [CONTRIBUTING.md]
       branch: "{type}/{issue}-{slug}"
       commit: conventional
@@ -47,8 +45,7 @@ repo-standards: add a standards: block under repos.$1 in factory.yaml, one-line 
       issue_template: templates/ticket.md
       red_commit: allowed-on-branch
       skills: [go]
-(docs/design/STANDARDS.md)
-EOF
+(docs/design/STANDARDS.md)' >&2
 }
 
 # Print "key<TAB>value" for every key of the repo's block, or "!reason<TAB>what"

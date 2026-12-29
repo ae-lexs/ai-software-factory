@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ae-lexs/ai-software-factory/internal/scratchclone"
 )
 
 // started is an agent that leaves a mark when it runs.
@@ -103,6 +105,27 @@ func TestTheWallHidesTheRepo(t *testing.T) {
 	for _, p := range []string{dir, filepath.Join(repo, "skill-labels", "s"), repo, filepath.Join(repo, ".git"), other} {
 		if !strings.Contains(all, "\n"+p+"\n") {
 			t.Errorf("the wall isn't told to hide %s:%s", p, all)
+		}
+	}
+	// In a scratch clone the repo it came from has the labels too, and so may the
+	// folders the caller names (#290).
+	copied := filepath.Join(base, "scratch", "wt")
+	if err := scratchclone.New(context.Background(), repo, copied, "HEAD"); err == nil {
+		t.Fatal("fixture: the source has no origin yet")
+	}
+	git("remote", "add", "origin", filepath.Join(base, "origin.git"))
+	if err := scratchclone.New(context.Background(), repo, copied, "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	runs := filepath.Join(base, "run-1")
+	write(t, filepath.Join(runs, "x"), "x\n")
+	if _, err := Run(context.Background(), filepath.Join(copied, "skills", "s"), Opts{Agent: agent, Wall: spy, Limit: 20 * time.Second, Hide: []string{runs}}, &out); err != nil {
+		t.Fatal(err)
+	}
+	all = "\n" + strings.Join(got, "\n") + "\n"
+	for _, p := range []string{copied, filepath.Join(copied, ".git"), repo, filepath.Join(repo, ".git"), other, runs} {
+		if !strings.Contains(all, "\n"+p+"\n") {
+			t.Errorf("from a scratch clone, the wall isn't told to hide %s:%s", p, all)
 		}
 	}
 	// Git data that can't be read is a refusal, not a repo with none.

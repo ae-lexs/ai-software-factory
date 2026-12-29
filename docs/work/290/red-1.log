@@ -1,0 +1,57 @@
+# go test -count=1 ./internal/run ./internal/runattempt ./internal/scratchclone ./internal/sessiontmp, in the pinned golang container, at 995ed86 (red commit, #290)
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run [build failed]
+# github.com/ae-lexs/ai-software-factory/internal/run [github.com/ae-lexs/ai-software-factory/internal/run.test]
+internal/run/clone290_test.go:61:15: e.Cleanup undefined (type *Exec has no field or method Cleanup)
+internal/run/clone290_test.go:68:15: e.Cleanup undefined (type *Exec has no field or method Cleanup)
+# github.com/ae-lexs/ai-software-factory/internal/scratchclone [github.com/ae-lexs/ai-software-factory/internal/scratchclone.test]
+internal/scratchclone/scratchclone_test.go:103:12: undefined: New
+internal/scratchclone/scratchclone_test.go:176:12: undefined: New
+internal/scratchclone/scratchclone_test.go:183:12: undefined: New
+internal/scratchclone/scratchclone_test.go:190:12: undefined: New
+internal/scratchclone/scratchclone_test.go:261:14: undefined: New
+internal/scratchclone/scratchclone_test.go:279:11: undefined: Remove
+--- FAIL: TestFactoryHomeIsTheSnapshotSHA (0.06s)
+    runattempt_test.go:326: the snapshot is not a clone of its own: <nil>
+    runattempt_test.go:329: the factory clone has a worktree for the snapshot:
+        /tmp/TestFactoryHomeIsTheSnapshotSHA1036272519/001/clone         ac86e9d [main]
+        /tmp/TestFactoryHomeIsTheSnapshotSHA1036272519/001/run/snapshot  ac86e9d (detached HEAD)
+        /tmp/TestFactoryHomeIsTheSnapshotSHA1036272519/001/wt            1a0801c [feat/137-x]
+--- FAIL: TestLateRefusals (0.17s)
+    --- FAIL: TestLateRefusals/snapshot_clone_fails (0.03s)
+        runattempt_test.go:757: exit 3 stderr "run-attempt: not ready: can't add the snapshot worktree at /tmp/TestLateRefusalssnapshot_clone_fails1221526118/001/run/snapshot: git worktree add --detach --quiet /tmp/TestLateRefusalssnapshot_clone_fails1221526118/001/run/snapshot a92adbe088dbb22009b423c7a66de15cde18c194: exit status 128: fatal: '/tmp/TestLateRefusalssnapshot_clone_fails1221526118/001/run/snapshot' already exists\n", want 3 and "can't make the snapshot clone"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/runattempt	17.927s
+FAIL	github.com/ae-lexs/ai-software-factory/internal/scratchclone [build failed]
+--- FAIL: TestWritesLine (0.00s)
+    sessiontmp_test.go:119: env file "export TMPDIR=/tmp/TestWritesLine4010920762/001/scratch/-Users-someone-my-proj/sess-2/scratchpad/tmp\n", want "export TMPDIR=/tmp/TestWritesLine4010920762/001/scratch/-Users-someone-my-proj/sess-2/scratchpad/tmp\nexport TMPPREFIX=/tmp/TestWritesLine4010920762/001/scratch/-Users-someone-my-proj/sess-2/scratchpad/tmp/zsh\n"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/sessiontmp	0.036s
+FAIL
+# exit 1
+
+# scripts/tests/heredoc-check.test.sh at 995ed86
+FAIL a here-string (got '127', want '1')
+FAIL a here-string: names the line (got '1', want '0')
+FAIL a here-document (got '127', want '1')
+FAIL a here-document: names the line (got '1', want '0')
+FAIL a quoted delimiter (got '127', want '1')
+FAIL a quoted delimiter: names the line (got '1', want '0')
+FAIL a double-quoted delimiter (got '127', want '1')
+FAIL a double-quoted delimiter: names the line (got '1', want '0')
+FAIL an escaped delimiter (got '127', want '1')
+FAIL an escaped delimiter: names the line (got '1', want '0')
+FAIL a tab-stripped here-document (got '127', want '1')
+FAIL a tab-stripped here-document: names the line (got '1', want '0')
+FAIL a blank before the delimiter (got '127', want '1')
+FAIL a blank before the delimiter: names the line (got '1', want '0')
+FAIL a library with no shebang (got '127', want '1')
+FAIL a library with no shebang: names the line (got '1', want '0')
+FAIL a comment (got '127', want '0')
+FAIL a process substitution (got '127', want '0')
+FAIL the token in quotes (got '127', want '0')
+FAIL a test suite (got '127', want '0')
+FAIL a file that isn't shell (got '127', want '0')
+FAIL not a git work tree (got '127', want '2')
+FAIL this repo is clean (got '127', want '0')
+heredoc-check: 0 passed, 23 failed
+# exit 1

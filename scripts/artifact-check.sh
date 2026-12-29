@@ -48,9 +48,9 @@ if [[ ${cfg_rc} -ne 0 && ${cfg_rc} -ne 2 ]]; then
 fi
 while IFS= read -r r; do
   [[ -n "${r}" && -d "${r}" ]] && roots+=("$(cd "${r}" && pwd -P)")
-done <<<"${cfg_roots}"
+done < <(printf '%s\n' "${cfg_roots}")
 for k in FACTORY_PROMPTS FACTORY_REPORTS; do
-  r="$(sed -n "s/^${k}=//p" <<<"${cfg_env}")"; eval "r=${r}"   # %q-quoted by factory-config.sh
+  r="$(sed -n "s/^${k}=//p" < <(printf '%s\n' "${cfg_env}"))"; eval "r=${r}"   # %q-quoted by factory-config.sh
   [[ -n "${r}" && -d "${r}" ]] && roots+=("$(cd "${r}" && pwd -P)")
 done
 

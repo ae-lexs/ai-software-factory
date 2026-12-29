@@ -62,7 +62,7 @@ full="$(git -C "${repo}" rev-parse --verify --quiet "${sha}^{commit}")" || die "
 
 if [[ ${targets_set} -eq 0 ]]; then
   url="$(git -C "${repo}" remote get-url origin 2>/dev/null || true)"
-  slug="$(sed -E 's#^(git@[^:]+:|https?://[^/]+/)##; s#\.git$##' <<<"${url}")"
+  slug="$(sed -E 's#^(git@[^:]+:|https?://[^/]+/)##; s#\.git$##' < <(printf '%s\n' "${url}"))"
   # F2: the list from factory.yaml at that commit, not the working copy's.
   if [[ -n "${slug}" ]]; then
     targets="$( { git -C "${repo}" show "${full}:factory.yaml" 2>/dev/null || true; } | awk -v r="  ${slug}:" '
@@ -72,7 +72,7 @@ if [[ ${targets_set} -eq 0 ]]; then
     ')"
   fi
 fi
-read -r -a tlist <<<"${targets}" || true
+read -r -a tlist < <(printf '%s\n' "${targets}") || true
 for t in "${tlist[@]+"${tlist[@]}"}"; do
   [[ "${t}" != -* ]] || die "target '${t}' starts with '-' (make would read it as an option)"
 done
@@ -122,12 +122,12 @@ if ! commits="$(git --no-replace-objects -C "${repo}" log --format='%H%n%ae%n%ce
   | LC_ALL=C tr '\037' ' ' | paste -d $'\037' - - - -)"; then
   finish 2 "gate-check: FAIL ${full} commit-identity"
 fi
-bad="$(agent_commits_bad "${agent}" <<<"${commits}")"
+bad="$(agent_commits_bad "${agent}" < <(printf '%s\n' "${commits}"))"
 if [[ -n "${bad}" ]]; then
-  while IFS= read -r line; do echo "gate-check: not the agent account's commit (#222): ${line}"; done <<<"${bad}" | tee -a "${log}" >&2
+  while IFS= read -r line; do echo "gate-check: not the agent account's commit (#222): ${line}"; done < <(printf '%s\n' "${bad}") | tee -a "${log}" >&2
   finish 1 "gate-check: FAIL ${full} commit-identity"
 fi
-echo "commits since main: $(grep -c . <<<"${commits}" || true), all by the agent account" >>"${log}"
+echo "commits since main: $(grep -c . < <(printf '%s\n' "${commits}") || true), all by the agent account" >>"${log}"
 for t in "${tlist[@]}"; do
   rc=0
   make -C "${wt}" "${t}" >>"${log}" 2>&1 || rc=$?

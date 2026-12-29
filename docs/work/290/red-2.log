@@ -1,0 +1,25 @@
+# go test -count=1 ./cmd/factory ./internal/runattempt ./internal/scratchclone ./internal/skilleval, in the pinned golang container, at 5379523 (red commit, #290)
+# github.com/ae-lexs/ai-software-factory/cmd/factory [github.com/ae-lexs/ai-software-factory/cmd/factory.test]
+cmd/factory/runfolders290_test.go:23:14: undefined: runFolders
+cmd/factory/runfolders290_test.go:27:16: undefined: runFolders
+cmd/factory/runfolders290_test.go:33:14: undefined: runFolders
+FAIL	github.com/ae-lexs/ai-software-factory/cmd/factory [build failed]
+# github.com/ae-lexs/ai-software-factory/internal/skilleval [github.com/ae-lexs/ai-software-factory/internal/skilleval.test]
+internal/skilleval/wall_test.go:122:134: unknown field Hide in struct literal of type Opts
+--- FAIL: TestFactoryHomeIsTheSnapshotSHA (0.07s)
+    runattempt_test.go:328: the snapshot holds .git: <nil>
+    runattempt_test.go:328: the snapshot holds skill-labels: <nil>
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/runattempt	19.363s
+--- FAIL: TestRemove (0.82s)
+    --- FAIL: TestRemove/an_untracked_file,_with_git_set_to_hide_them (0.05s)
+        scratchclone_test.go:301: err <nil>, want one saying "uncommitted"
+    --- FAIL: TestRemove/a_source_tag_that_no_origin_branch_has (0.06s)
+        scratchclone_test.go:299: not removed: /tmp/TestRemovea_source_tag_that_no_origin_branch_has809609581/001/scratch/7/wt has a commit that is not on origin (906c875043a450e052e96e62cbce4f8cada04dd4)
+    --- FAIL: TestRemove/a_source_tag_named_like_its_branch (0.05s)
+        scratchclone_test.go:295: git branch: exit status 1: error: branch 'heads/main' not found
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/scratchclone	1.184s
+FAIL	github.com/ae-lexs/ai-software-factory/internal/skilleval [build failed]
+FAIL
+# exit 1

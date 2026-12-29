@@ -353,7 +353,7 @@ evidence_check() { # evidence
   if [[ "${w}" =~ ^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([0-9]+)#issuecomment-[0-9]+$ ]]; then
     local r="${BASH_REMATCH[1]}" n="${BASH_REMATCH[2]}" mr mi
     mr="$(get repo)"; mi="$(get id)"
-    if [[ "$(tr '[:upper:]' '[:lower:]' <<<"${r}")" != "$(tr '[:upper:]' '[:lower:]' <<<"${mr}")" || "${n}" != "${mi}" ]]; then
+    if [[ "$(tr '[:upper:]' '[:lower:]' < <(printf '%s\n' "${r}"))" != "$(tr '[:upper:]' '[:lower:]' < <(printf '%s\n' "${mr}"))" || "${n}" != "${mi}" ]]; then
       echo "manifest: the evidence is a comment on ${r}#${n}, not on this item (${mr}#${mi}); stage not changed" >&2; exit 2
     fi
   elif [[ "${w}" =~ ^[A-Za-z0-9_.-]+\.(md|log|txt)$ ]]; then
@@ -450,7 +450,7 @@ advance() { # evidence next text
   [[ -n "${ev}" ]] || { echo "manifest: advance needs gate evidence (left is never set without it)" >&2; exit 2; }
   local stages; stages="$(stage_values)"
   [[ -n "${stages}" ]] || { echo "manifest: no stage values in ${SCHEMA}" >&2; exit 2; }
-  grep -qxF -- "${next}" <<<"${stages}" || { echo "manifest: ${next} is not a stage (schemas/manifest.schema.yaml: $(tr '\n' ' ' <<<"${stages}"| sed 's/ $//')); stage not advanced" >&2; exit 2; }
+  grep -qxF -- "${next}" < <(printf '%s\n' "${stages}") || { echo "manifest: ${next} is not a stage (schemas/manifest.schema.yaml: $(tr '\n' ' ' < <(printf '%s\n' "${stages}")| sed 's/ $//')); stage not advanced" >&2; exit 2; }
   cur="$(get stage)"
   local pc np; pc="$(stage_pos "${cur}")"; np="$(stage_pos "${next}")"
   [[ -n "${pc}" ]] || { echo "manifest: current stage '${cur}' is not a stage; stage not advanced" >&2; exit 2; }

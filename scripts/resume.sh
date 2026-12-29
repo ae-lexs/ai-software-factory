@@ -34,8 +34,8 @@ f="$1"; [[ -r "${f}" ]] || { echo "resume: cannot read ${f}" >&2; exit 2; }
 # under the test seam RESUME_SKIP_CHECKS=1.
 if [[ "${RESUME_SKIP_CHECKS:-0}" != 1 ]]; then
   pf=0; pfo="$("${HERE}/preflight.sh" 2>&1)" || pf=$?
-  if [[ ${pf} -ne 0 ]]; then echo "check.preflight=FAILED $(head -1 <<<"${pfo}")"; exit 1; fi
-  sed -n 's/^preflight: config folder /check.config_dir=/p' <<<"${pfo}"
+  if [[ ${pf} -ne 0 ]]; then echo "check.preflight=FAILED $(head -1 < <(printf '%s\n' "${pfo}"))"; exit 1; fi
+  sed -n 's/^preflight: config folder /check.config_dir=/p' < <(printf '%s\n' "${pfo}")
 fi
 stage="$("${M}" get "${f}" stage)"; repo="$("${M}" get "${f}" repo)"
 # The current stage's entry: the last `- name: <stage>` entry's `entered`.
@@ -49,7 +49,7 @@ echo "entered=${entered}"
 cp="$("${M}" last-log "${f}" '\(checkpoint\)')"
 # A checkpoint counts only if it belongs to the current stage visit.
 if [[ -n "${cp}" && -n "${entered}" ]]; then
-  cpt="$(awk -F'|' '{gsub(/ /,"",$2); print $2}' <<<"${cp}")"
+  cpt="$(awk -F'|' '{gsub(/ /,"",$2); print $2}' < <(printf '%s\n' "${cp}"))"
   [[ "${cpt}" > "${entered}" || "${cpt}" == "${entered}" ]] || cp=""
 fi
 echo "last_checkpoint=${cp:-none}"

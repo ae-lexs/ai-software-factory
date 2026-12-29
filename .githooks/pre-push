@@ -53,7 +53,7 @@ if ! cfg="$("${top}/scripts/factory-config.sh" env 2>/dev/null)"; then
 fi
 ids="$(eval "${cfg}"; printf '%s' "${FACTORY_COMMIT_IDENTITIES:-}")" || ids=""
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
-read -r -a id_list <<<"$(lower "${ids}")" || true
+read -r -a id_list < <(printf '%s\n' "$(lower "${ids}")") || true
 if [[ ${#id_list[@]} -eq 0 ]]; then
   echo "pre-push: FACTORY_COMMIT_IDENTITIES is unset or empty in the local config, so no commit author can be checked (#172); the push is stopped." >&2
   exit 1
@@ -89,7 +89,7 @@ while read -r _lref lsha rref rsha; do
       echo "pre-push: ${h} author ${ae:-<none>} committer ${ce:-<none>} '${subj}': not in FACTORY_COMMIT_IDENTITIES (#172)" >&2
       bad=1
     fi
-  done <<<"${new}"
+  done < <(printf '%s\n' "${new}")
   if [[ ${bad} -eq 1 ]]; then
     echo "pre-push: commits by an identity outside the local config's FACTORY_COMMIT_IDENTITIES are going to ${rref}; the push is stopped." >&2
     refused=1; continue

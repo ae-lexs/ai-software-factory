@@ -22,6 +22,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/iteration"
 	"github.com/ae-lexs/ai-software-factory/internal/netcall"
 	"github.com/ae-lexs/ai-software-factory/internal/queue"
+	"github.com/ae-lexs/ai-software-factory/internal/scratchclone"
 )
 
 // Exec is the real Env: each action is one of the factory's own commands in
@@ -228,6 +229,8 @@ func prompts(dir, stage string) ([]string, error) {
 	return out, nil
 }
 
+// worktree is the item's working copy, made once per run: a clone in the
+// run's scratch folder, at the branch's head on origin, or main's (#290).
 func (e *Exec) worktree(it Item) (string, error) {
 	if w := e.worktrees[it.ID]; w != "" {
 		return w, nil
@@ -252,8 +255,12 @@ func (e *Exec) worktree(it Item) (string, error) {
 	case code != 2:
 		return "", fmt.Errorf("git ls-remote: exit %d: %s", code, strings.TrimSpace(errs))
 	}
+	sha, err := must(e.RepoDir, "git", "rev-parse", "--verify", base+"^{commit}")
+	if err != nil {
+		return "", err
+	}
 	w := filepath.Join(e.Scratch, strconv.Itoa(it.ID), "wt")
-	if _, err := must(e.RepoDir, "git", "worktree", "add", "-q", "--detach", w, base); err != nil {
+	if err := scratchclone.Make(e.RepoDir, w, strings.TrimSpace(sha)); err != nil {
 		return "", err
 	}
 	if e.worktrees == nil {
@@ -261,6 +268,47 @@ func (e *Exec) worktree(it Item) (string, error) {
 	}
 	e.worktrees[it.ID] = w
 	return w, nil
+}
+
+// dropPosted removes the pr-body.md the child wrote at the top of the item's
+// clone, when the pull request's body holds the same text: nothing is lost, and
+// Cleanup would keep every clone for it. A tracked, changed or unposted file
+// stays, and so does the clone (#290, the live run).
+func (e *Exec) dropPosted(it Item, posted string) error {
+	w := e.worktrees[it.ID]
+	if w == "" {
+		return nil
+	}
+	const name = "pr-body.md"
+	st, err := must(w, "git", "status", "--porcelain", "-z", "--untracked-files=normal", "--", name)
+	if err != nil || st != "?? "+name+"\x00" {
+		return err
+	}
+	f := filepath.Join(w, name)
+	b, err := os.ReadFile(f) //nolint:gosec // G304: the item's own clone
+	if err != nil {
+		return err
+	}
+	text := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+	if text(string(b)) != text(posted) {
+		return nil
+	}
+	return os.Remove(f)
+}
+
+// Cleanup removes the run's clones that have nothing to lose, and says which
+// it kept and why (scratchclone.Clear).
+func (e *Exec) Cleanup() []string {
+	var kept []string
+	for id, w := range e.worktrees {
+		if err := scratchclone.Clear(e.Scratch, w); err != nil {
+			kept = append(kept, fmt.Sprintf("#%d's clone %s: %v", id, w, err))
+			continue
+		}
+		delete(e.worktrees, id)
+	}
+	sort.Strings(kept)
+	return kept
 }
 
 var otherIDRE = regexp.MustCompile(`session_id (\S+) is not (\S+),`)
@@ -312,7 +360,7 @@ func (e *Exec) outDir(it Item, stage string) (string, error) {
 // permissions.deny rules for Read and Edit on the notes repo, the factory
 // clone and DenyRoots, each as given and resolved, as review-folder writes them for the
 // reviewer (review 1 F2). The coordinator scratch is not denied: the child's
-// worktree is in it, and a deny rule beats an allow. With no notes repo it
+// clone is in it, and a deny rule beats an allow. With no notes repo it
 // refuses: the child would be free to read the manifests.
 func (e *Exec) executeOverlay(it Item) (string, error) {
 	if e.NotesRepo == "" {
@@ -588,6 +636,9 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 	if werr := os.WriteFile(body, []byte(b), 0o600); werr != nil {
 		return head, Launch{}, werr
 	}
+	if derr := e.dropPosted(it, b); derr != nil {
+		return head, Launch{}, derr
+	}
 	m, err := os.ReadFile(it.Path)
 	if err != nil {
 		return head, Launch{}, err
@@ -687,7 +738,7 @@ func (e *Exec) commitReview(it Item, review string, n int, reviewed string) (str
 	if err != nil {
 		return "", fmt.Errorf("the reviewer wrote no review.md: %w", err)
 	}
-	if err = os.WriteFile(dst, b, 0o600); err != nil { //nolint:gosec // G703: the item's own worktree
+	if err = os.WriteFile(dst, b, 0o600); err != nil { //nolint:gosec // G703: the item's own clone
 		return "", err
 	}
 	for _, c := range [][]string{
@@ -700,7 +751,15 @@ func (e *Exec) commitReview(it Item, review string, n int, reviewed string) (str
 		}
 	}
 	out, err := must(w, "git", "rev-parse", "HEAD")
-	return strings.TrimSpace(out), err
+	if err != nil {
+		return "", err
+	}
+	// The next steps read this commit in the target clone, which shares no
+	// objects with the scratch clone it was made in (#290).
+	if _, err = must(e.RepoDir, "git", "fetch", "-q", "origin", br); err != nil {
+		return "", fmt.Errorf("the review commit is pushed, but the target clone can't fetch it: %w", err)
+	}
+	return strings.TrimSpace(out), nil
 }
 
 // identityEnv is the agent account's identity for a commit the coordinator
@@ -846,7 +905,7 @@ var localPathRE = regexp.MustCompile("(^|[^A-Za-z0-9_./~])(/[A-Za-z0-9._-]+(?:/[
 
 // publicWhy is why with each local path replaced by <local path>, for the
 // park comment, a public artifact (#215: a run-attempt refusal names the
-// clone, a git error a worktree, and the public-artifact check refused the
+// clone, a git error a scratch clone, and the public-artifact check refused the
 // whole comment, which stopped the line). The run (park) row keeps why as
 // it is. The check still runs on the comment: a private name from the deny
 // file is not replaced, and still refuses it.

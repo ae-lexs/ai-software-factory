@@ -138,12 +138,12 @@ wanted() {
   local rts cls
   rts="$("${HERE}/factory-config.sh" roots 2>/dev/null)" || { echo "the local factory config's work roots can't be read (scripts/factory-config.sh roots)"; return 1; }
   cls="$("${HERE}/factory-config.sh" clones 2>/dev/null)" || { echo "the local factory config's clones can't be read (scripts/factory-config.sh clones)"; return 1; }
-  while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done <<<"${rts}${rts:+$'\n'}${cls}"
+  while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done < <(printf '%s\n' "${rts}${rts:+$'\n'}${cls}")
   for r in "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}" "${FACTORY_SCRATCH_ROOT}"; do [[ -n "${r}" ]] && roots+=("${r}"); done
   # Checked entries, not the eval'd env value: on bash 3.2 its ~ becomes home (factory#130).
   # stdout only: a line the config prints on stderr is never a root (PR #131 review).
   local drs; drs="$("${HERE}/factory-config.sh" delete-roots 2>/dev/null)" || { "${HERE}/factory-config.sh" delete-roots 2>&1 >/dev/null | sed 's/^factory-config: //'; return 1; }
-  while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done <<<"${drs}"
+  while IFS= read -r r; do [[ -n "${r}" ]] && roots+=("${r}"); done < <(printf '%s\n' "${drs}")
   roots+=("${XDG_CACHE_HOME:-${HOME}/.cache}/ai-software-factory/tracker")   # scripts/tracker-gh.sh's cache (#146)
   roots+=("${HOME}/.docker/buildx/activity" "${HOME}/.docker/buildx/refs")   # an image build that make or a script starts (#285)
   # The notes repo (#285): commits need its .git. Its hooks and config stay denied: git
@@ -220,15 +220,15 @@ sessions_check() {
       print "walk " walk
       print "self " self
       for (q in cl) if (cl[q] && q != self) print "other " q
-    }' <<<"${list}")" || { echo "can't parse the process list to look for other Claude Code sessions"; return 1; }
-  local walk; walk="$(sed -n 's/^walk //p' <<<"${found}")"
+    }' < <(printf '%s\n' "${list}"))" || { echo "can't parse the process list to look for other Claude Code sessions"; return 1; }
+  local walk; walk="$(sed -n 's/^walk //p' < <(printf '%s\n' "${found}"))"
   case "${walk}" in
     ok) ;;
     missing*) echo "can't follow this script's parent chain in the process list: pid ${walk#missing } is missing from it (or it isn't ps output), so other Claude Code sessions can't be ruled out"; return 1 ;;
     *) echo "can't follow this script's parent chain in the process list: no end within 64 processes, so other Claude Code sessions can't be ruled out"; return 1 ;;
   esac
-  self="$(sed -n 's/^self //p' <<<"${found}")"
-  while read -r _ pid; do [[ -n "${pid}" ]] && others+=("${pid}"); done < <(grep '^other ' <<<"${found}" | sort -n -k2)
+  self="$(sed -n 's/^self //p' < <(printf '%s\n' "${found}"))"
+  while read -r _ pid; do [[ -n "${pid}" ]] && others+=("${pid}"); done < <(grep '^other ' < <(printf '%s\n' "${found}") | sort -n -k2)
   for pid in ${others[@]+"${others[@]}"}; do
     label="pid ${pid}"
     f="${CLAUDE_SANDBOX_SESSIONS_DIR:-${HOME}/.claude/sessions}/${pid}.json"
@@ -323,11 +323,11 @@ case "${1:-}" in
       | .permissions.deny = union(.permissions.deny; $w.edit)
       | if ([(.hooks.SessionStart // [])[] | (.hooks // [])[] | select((.command // "") | endswith("/hooks/claude-session-tmpdir"))] | length) > 0 then .
         else .hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: $w.hook}]}]) end
-    ' <<<"${cur}" 2>/dev/null)" && [[ -n "${merged}" ]] \
+    ' < <(printf '%s\n' "${cur}") 2>/dev/null)" && [[ -n "${merged}" ]] \
       || die "${SF} isn't shaped like Claude Code settings (an object or list where one is expected, under sandbox, hooks, permissions or env); not touching it"
     while IFS= read -r r; do
       if broad "${r}"; then die "allowWrite in ${SF} holds ${r}: the home folder, or one that holds it, is too broad for a write scope; not touching it"; fi
-    done < <(jq -r '.sandbox.filesystem.allowWrite[] | strings' <<<"${merged}")
+    done < <(jq -r '.sandbox.filesystem.allowWrite[] | strings' < <(printf '%s\n' "${merged}"))
     if [[ "$1" == render ]]; then printf '%s\n' "${merged}"; exit 0; fi
     if [[ "$(physical "$(dirname "${SF}")")/$(basename "${SF}")" == "$(physical "${HOME}/.claude")/settings.json" ]]; then
       die "${SF} is the personal settings: with a sandbox block there, run-attempt launches no sandboxed reviewer. The sandbox goes in the agent profile: scripts/install-agent-profile.sh"

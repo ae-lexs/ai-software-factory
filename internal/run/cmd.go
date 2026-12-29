@@ -40,7 +40,7 @@ const Help = `factory run: the serial loop over one phase's queue (factory#141, 
                nothing
 --render N     the dry render (#215): write to --out the execute prompt the
                run would hand item N's child, rendered from the manifest,
-               the issue and the repo's standards, in a fresh worktree under
+               the issue and the repo's standards, in a fresh clone under
                FACTORY_SCRATCH_ROOT, and run the prompt check on it as
                run-attempt would; exit 0 when it passes, 3 when it doesn't.
                It launches, claims and stores nothing
@@ -67,8 +67,16 @@ frontmatter and Stage entered; the run replaces the rest with the spec quoted
 from the issue, the branch (the manifest's; when null, repo-standards.sh
 branch-name from the title's type, set in the manifest; a title with no type
 is a refusal), the commands the stage overlay allows, the repo's rule files and
-pull request template that are in the worktree, the steps, and the stage
-rules inline, so the child needs nothing outside its worktree and its prompt.
+pull request template that are in its clone, the steps, and the stage
+rules inline, so the child needs nothing outside its clone and its prompt.
+Each item's working copy is a clone (git clone --local) of the repo's clone in
+the run's folder under FACTORY_SCRATCH_ROOT, never a worktree, so a sandboxed
+session can make it (#290). Its origin is GitHub, and it runs the hooks in its
+.githooks folder, or the repo's clone's own when it has none. At the run's end
+a clone is removed when it has no uncommitted file (the child's pr-body.md
+doesn't count once the pull request has its text), no file that git ignores
+but bin/factory, and no commit that isn't on origin; any other is kept, and
+named on stdout. --render's clone is never removed.
 Its Skills section (#222) carries the factory's skills that apply, for execute
 and review: those the repo's standards list (repo-standards.sh OWNER/REPO
 skills), those a skill:NAME label on the issue adds, and those the spec names;
@@ -83,7 +91,7 @@ newest prompt that was never launched (its Ran in session still the
 placeholder) is removed and its number used again. The execute child is
 launched with a copy of stages/overlays/execute.json that denies Read and Edit
 on the notes repo (FACTORY_NOTES_REPO, required) and the factory clone. Nothing
-else holds the execute child to its worktree: its file tools can still reach
+else holds the execute child to its clone: its file tools can still reach
 other paths, the coordinator scratch included, and its Bash (git, make, gh) is
 not sandboxed.
 run-attempt checks the prompt before the launch (run-attempt --help lists what
@@ -338,6 +346,9 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 		env = o.NewEnv(e)
 	}
 	rep := Run(env, Opts{Phase: r.phase, Minutes: r.minutes, AgentMerge: r.agentMerge})
+	for _, k := range e.Cleanup() {
+		fmt.Fprintf(stdout, "run: kept %s\n", k)
+	}
 	// A second run of the phase on the same day gets -2, -3, ...: a report
 	// is never overwritten (stored reports are never edited).
 	path := filepath.Join(reports, rep.Name())
@@ -390,7 +401,7 @@ func render(r args, e *Exec, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "run: REFUSED the prompt of #%d can't be rendered: %v\n", r.render, err)
 		return Refused
 	}
-	fmt.Fprintf(stdout, "render: #%d's execute prompt written to %s; worktree %s\n", r.render, r.out, e.worktrees[r.render])
+	fmt.Fprintf(stdout, "render: #%d's execute prompt written to %s; clone %s\n", r.render, r.out, e.worktrees[r.render])
 	if len(ps) > 0 {
 		for _, p := range ps {
 			fmt.Fprintf(stdout, "render: prompt check: %s\n", p)

@@ -23,7 +23,7 @@ Execute attempt 2 of ae-lexs/ai-software-factory#149, "Go skill from the handboo
 - **Commands:** `git`, `make` and `gh`, each through Bash, one plain command per call: no pipes, no &&, no backticks or $( ) in it, and no multi-line arguments. The permission settings deny anything else without asking. If a step needs more, stop and say what.
 - **Branch:** `feat/149-go-skill-from-the-handbook-rules`, from the item's record (the repo's branch standard). Commit on the current HEAD and push with `git push origin HEAD:refs/heads/feat/149-go-skill-from-the-handbook-rules`. Never force a push, and never push to main.
 - **Repo rules:** `CONTRIBUTING.md` and `standards/README.md`, read before step 2.
-- **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of `templates/pr.md`; the body links the red commit and quotes its failing output. Then open it with `gh pr create --base main --head feat/149-go-skill-from-the-handbook-rules --body-file pr-body.md --title` and, in double quotes, a Conventional Commits title that ends in (#149).
+- **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of `templates/pr.md`; the body links the red commit and quotes its failing output. Then open it with `gh pr create --base main --head feat/149-go-skill-from-the-handbook-rules --assignee @me --body-file pr-body.md --title` and, in double quotes, a Conventional Commits title that ends in (#149).
 - **An earlier review:** `docs/work/149/review.md` in your tree; its open findings (the findings list in its frontmatter, status open) are part of this attempt's work.
 
 ## Spec

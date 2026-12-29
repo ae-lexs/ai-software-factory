@@ -4,8 +4,9 @@
 // hooks/claude-session-tmpdir. hooks/claude-session-tmpdir is now the ADR-001
 // D2 wrapper that runs it and maps any exit but 0 and 1 to 1.
 //
-// It keeps the shell hook's output: one line `export TMPDIR=<dir>` (the dir
-// quoted as bash's printf %q quotes it) appended to CLAUDE_ENV_FILE, once,
+// It keeps the shell hook's output, one line `export TMPDIR=<dir>` (the dir
+// quoted as bash's printf %q quotes it) appended to CLAUDE_ENV_FILE, once, and
+// adds `export TMPPREFIX=<dir>/zsh`, where zsh writes its here-documents (#290),
 // where <dir> is <session>/scratchpad/tmp and <session> is the existing
 // FACTORY_SCRATCH_ROOT/*/<session_id>/, else FACTORY_SCRATCH_ROOT/<cwd with
 // every byte outside [A-Za-z0-9-] as ->/<session_id>/. The folder is created.
@@ -33,8 +34,8 @@ SessionStart hook that points TMPDIR at the session's own scratch directory.
 Input: the SessionStart payload on stdin (session_id, cwd, source). The bytes go
 through the pre-parse check first (invalid UTF-8, and a control character other
 than tab or newline, are refused), then are decoded as one JSON object.
-Output: one line "export TMPDIR=<dir>" appended once to CLAUDE_ENV_FILE, where
-<dir> is <session>/scratchpad/tmp and <session> is FACTORY_SCRATCH_ROOT/*/<id>/
+Output: the lines "export TMPDIR=<dir>" and "export TMPPREFIX=<dir>/zsh" (where
+zsh writes here-documents), each appended once to CLAUDE_ENV_FILE, where <dir> is <session>/scratchpad/tmp and <session> is FACTORY_SCRATCH_ROOT/*/<id>/
 if it exists, else FACTORY_SCRATCH_ROOT/<cwd, every byte outside [A-Za-z0-9-]
 as ->/<id>/. The folder is created.
 
@@ -122,16 +123,17 @@ func Run(stdin io.Reader, env config.Env, stderr io.Writer) int {
 	if err = os.MkdirAll(dir, 0o755); err != nil {
 		return msg(0, "can't create %s", dir)
 	}
-	line := "export TMPDIR=" + config.Quote(dir)
-	has, err := hasLine(envFile, line)
-	if err != nil {
-		return msg(1, "can't read CLAUDE_ENV_FILE %s (%v)", envFile, err)
-	}
-	if has {
-		return 0
-	}
-	if err := appendLine(envFile, line); err != nil {
-		return msg(1, "can't write CLAUDE_ENV_FILE %s (%v)", envFile, err)
+	for _, line := range []string{"export TMPDIR=" + config.Quote(dir), "export TMPPREFIX=" + config.Quote(dir+"/zsh")} {
+		has, err := hasLine(envFile, line)
+		if err != nil {
+			return msg(1, "can't read CLAUDE_ENV_FILE %s (%v)", envFile, err)
+		}
+		if has {
+			continue
+		}
+		if err := appendLine(envFile, line); err != nil {
+			return msg(1, "can't write CLAUDE_ENV_FILE %s (%v)", envFile, err)
+		}
 	}
 	return 0
 }

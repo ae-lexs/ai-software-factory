@@ -18,7 +18,7 @@ unknown() { echo "build-commit: $*; bin/factory is stamped 'unknown'" >&2; echo 
 names="$(compgen -e)" || unknown "can't list the environment"
 while IFS= read -r v; do
   if [[ "${v}" == GIT_* ]]; then unset "${v}" || unknown "can't unset ${v}"; fi
-done <<<"${names}"
+done < <(printf '%s\n' "${names}")
 
 clone="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || unknown "can't find the clone"
 top="$(git -C "${clone}" rev-parse --show-toplevel 2>/dev/null)" || unknown "${clone} is not a git work tree"

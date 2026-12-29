@@ -127,9 +127,9 @@ strict=0
 # The fast path, text-wide: no delete word anywhere means no delete. When this
 # fires, the trigger is decided again per simple command (trigger(), below),
 # which can only narrow it.
-grep -qE "${B}(rm|rmdir|unlink|shred|truncate|xargs)${E}" <<<"${bare}" && strict=1
-grep -qE "${B}find${E}" <<<"${bare}" && grep -qE -- '-(delete|exec|execdir|ok|okdir)' <<<"${bare}" && strict=1
-grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" <<<"${bare}" && strict=1
+grep -qE "${B}(rm|rmdir|unlink|shred|truncate|xargs)${E}" < <(printf '%s\n' "${bare}") && strict=1
+grep -qE "${B}find${E}" < <(printf '%s\n' "${bare}") && grep -qE -- '-(delete|exec|execdir|ok|okdir)' < <(printf '%s\n' "${bare}") && strict=1
+grep -qE "${B}git${E}" < <(printf '%s\n' "${bare}") && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" < <(printf '%s\n' "${bare}") && strict=1
 # a heredoc placeholder hides its text: the trigger decides (#52 review N5: bash -c "$(cat <<'EOF' …)")
 [[ "${cmd}" == *$'\002'* ]] && strict=1
 # #72 D6 (Alexis, 2026-12-05): git with --no-verify (or a short -n) anywhere is
@@ -138,16 +138,16 @@ grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree[[:space:]]+
 # from it, so an agent's command never sets one: alone, before a command, after env,
 # export or declare, or in a quoted script. Naming one without = is fine; naming it
 # with = in a search or a message is denied too. Not caught: printf -v, read, ${X:=y}.
-seam="$(grep -oE '(^|[^[:alnum:]_])CLAUDE_SANDBOX_(PS|START_PID|SESSIONS_DIR)[+]?=' <<<"${bare}" | grep -oE 'CLAUDE_[A-Z_]+' | head -1)"
+seam="$(grep -oE '(^|[^[:alnum:]_])CLAUDE_SANDBOX_(PS|START_PID|SESSIONS_DIR)[+]?=' < <(printf '%s\n' "${bare}") | grep -oE 'CLAUDE_[A-Z_]+' | head -1)"
 [[ -z "${seam}" ]] || deny "the command sets ${seam}, a test seam of scripts/claude-sandbox.sh that can hide running sessions from its check (#78); only its test suite sets it. Run it without the variable; to search for the name or write about it, leave out the = sign."
 nv=0
-grep -qE "${B}git${E}" <<<"${bare}" && grep -qE -- '(^|[[:space:]])(--no-veri|-[[:alnum:]]*n)' <<<"${bare}" && nv=1
+grep -qE "${B}git${E}" < <(printf '%s\n' "${bare}") && grep -qE -- '(^|[[:space:]])(--no-veri|-[[:alnum:]]*n)' < <(printf '%s\n' "${bare}") && nv=1
 [[ ${strict} -eq 1 || ${nv} -eq 1 ]] || exit 0
 
 # ---- paths -------------------------------------------------------------------
 real() { # absolute path -> resolved physically, component by component: a symlink is followed before a later ..
   local p="/" part t depth=0 parts=() k=0 l
-  local IFS=/; read -r -a parts <<<"${1#/}"; unset IFS
+  local IFS=/; read -r -a parts < <(printf '%s\n' "${1#/}"); unset IFS
   while (( k < ${#parts[@]} )); do
     part="${parts[k]}"; k=$((k+1))
     case "${part}" in
@@ -161,7 +161,7 @@ real() { # absolute path -> resolved physically, component by component: a symli
       [[ "${l}" == /* ]] || l="${p%/}/${l}"
       # restart on the link's target plus the remaining components
       local rest=(${parts[@]:k+0}) newp=()
-      local IFS=/; read -r -a newp <<<"${l#/}"; unset IFS
+      local IFS=/; read -r -a newp < <(printf '%s\n' "${l#/}"); unset IFS
       parts=(${newp[@]+"${newp[@]}"} ${rest[@]+"${rest[@]}"}); k=0; p=/; continue
     fi
     if [[ -d "${t}" ]]; then p="$(cd "${t}" 2>/dev/null && pwd -P)" || p="${t}"; else p="${t}"; fi
@@ -185,11 +185,11 @@ load_roots() {
   local FACTORY_SCRATCH_ROOT="${FACTORY_GUARD_SCRATCH_ROOT:-}" FACTORY_PROJECTS_ROOT="${FACTORY_GUARD_PROJECTS_ROOT:-}"
   addr() { [[ -n "$1" ]] && ROOTS+=("$(real "$1")"); return 0; }
   local rts="${FACTORY_GUARD_ROOTS:-}" cls="${FACTORY_GUARD_CLONES:-}" drs="${FACTORY_GUARD_DELETE_ROOTS:-}"
-  while IFS= read -r r; do [[ -n "${r}" ]] || continue; addr "${r}"; NOTE_ROOTS+=("$(real "${r}")"); done <<<"${rts}"
-  while IFS= read -r r; do addr "${r}"; done <<<"${cls}"
+  while IFS= read -r r; do [[ -n "${r}" ]] || continue; addr "${r}"; NOTE_ROOTS+=("$(real "${r}")"); done < <(printf '%s\n' "${rts}")
+  while IFS= read -r r; do addr "${r}"; done < <(printf '%s\n' "${cls}")
   for r in "${FACTORY_PROMPTS}" "${FACTORY_REPORTS}"; do [[ -n "${r}" ]] && { addr "${r}"; NOTE_ROOTS+=("$(real "${r}")"); }; done
   # The extra roots come checked by internal/config's DeleteRoots (factory#130).
-  while IFS= read -r r; do addr "${r}"; done <<<"${drs}"
+  while IFS= read -r r; do addr "${r}"; done < <(printf '%s\n' "${drs}")
   if [[ -n "${FACTORY_SCRATCH_ROOT}" ]]; then
     for s in "${sid}" "${CLAUDE_CODE_SESSION_ID:-}"; do
       [[ -n "${s}" && "${s}" =~ ^[A-Za-z0-9_.-]+$ ]] || continue
@@ -363,8 +363,8 @@ trigger() {
   # git and find keep main's whole-text rule: git anywhere with clean or worktree remove anywhere,
   # find anywhere with -delete/-exec/-ok anywhere (#52 landed without its D3: reviews found a variable
   # or a $( ) between the words splitting the command, F12, F15)
-  grep -qE "${B}git${E}" <<<"${bare}" && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" <<<"${bare}" && return 0
-  grep -qE "${B}find${E}" <<<"${bare}" && grep -qE -- '-(delete|exec|execdir|ok|okdir)' <<<"${bare}" && return 0
+  grep -qE "${B}git${E}" < <(printf '%s\n' "${bare}") && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" < <(printf '%s\n' "${bare}") && return 0
+  grep -qE "${B}find${E}" < <(printf '%s\n' "${bare}") && grep -qE -- '-(delete|exec|execdir|ok|okdir)' < <(printf '%s\n' "${bare}") && return 0
   tokenize "$1"
   [[ ${TOKERR} -eq 1 ]] && return 0
   local tok=(${TOK[@]+"${TOK[@]}"}) tokf=(${TOKF[@]+"${TOKF[@]}"}) total=${#TOK[@]} k=0 hds=() any=0 rw=() rf=()
@@ -403,10 +403,10 @@ sc_holds_delete() { # words[], flags[], hds[], rw[] -> 0 when this simple comman
 }
 text_holds_delete() { # text -> 0 when it holds a delete (quotes and backslashes stripped)
   local t; t="$(printf '%s' "$1" | tr -d "'\"\\\\")"
-  grep -qE "${DEL_RE}" <<<"${t}" && return 0
-  grep -qE "${B}xargs${E}.*${B}(rm|rmdir|unlink|shred|truncate|bash|sh|zsh|dash|ksh|mksh|fish|csh|tcsh)${E}" <<<"${t}" && return 0
-  grep -qE "${B}find${E}" <<<"${t}" && grep -qE -- '-(delete|exec|execdir|ok|okdir)' <<<"${t}" && return 0
-  grep -qE "${B}git${E}" <<<"${t}" && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" <<<"${t}" && return 0
+  grep -qE "${DEL_RE}" < <(printf '%s\n' "${t}") && return 0
+  grep -qE "${B}xargs${E}.*${B}(rm|rmdir|unlink|shred|truncate|bash|sh|zsh|dash|ksh|mksh|fish|csh|tcsh)${E}" < <(printf '%s\n' "${t}") && return 0
+  grep -qE "${B}find${E}" < <(printf '%s\n' "${t}") && grep -qE -- '-(delete|exec|execdir|ok|okdir)' < <(printf '%s\n' "${t}") && return 0
+  grep -qE "${B}git${E}" < <(printf '%s\n' "${t}") && grep -qE "${B}(clean|worktree[[:space:]]+remove)${E}" < <(printf '%s\n' "${t}") && return 0
   return 1
 }
 
@@ -474,7 +474,7 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
   if [[ "${WRAPPERS}" == *" ${name} "* ]]; then
     for (( x=j+1; x<n; x++ )); do
       [[ "${DELETES}${SHELLS}${NEVER} find git " == *" ${words[x]##*/} "* ]] && deny "\`${name}\` wraps a delete or a shell (${words[x]}); ${PLAIN}."
-      [[ "${STRING_RUNNERS}" == *" ${name} "* && "${flags[x]}" == *q* ]] && grep -qE "${DEL_RE}" <<<"${words[x]}" && deny "\`${name}\` runs a command string holding a delete ('${words[x]}'); ${PLAIN}."
+      [[ "${STRING_RUNNERS}" == *" ${name} "* && "${flags[x]}" == *q* ]] && grep -qE "${DEL_RE}" < <(printf '%s\n' "${words[x]}") && deny "\`${name}\` runs a command string holding a delete ('${words[x]}'); ${PLAIN}."
     done
     return 0
   fi
@@ -496,7 +496,7 @@ simple() { # words[], flags[], prev, redir_in; updates cwd
           [[ "${words[y]}" == clean || ( "${words[y]}" == worktree && "${words[y+1]:-}" == remove ) ]] && deny "\`${name}\` stands in front of \`git ${words[y]}\`, and the guard can't tell whether it runs it; ${PLAIN}."
         done
       fi
-      [[ "${STRING_RUNNERS}" == *" ${name} "* && "${flags[x]}" == *q* ]] && grep -qE "${DEL_RE}" <<<"${words[x]}" && deny "\`${name}\` runs a command string holding a delete ('${words[x]}'); ${PLAIN}."
+      [[ "${STRING_RUNNERS}" == *" ${name} "* && "${flags[x]}" == *q* ]] && grep -qE "${DEL_RE}" < <(printf '%s\n' "${words[x]}") && deny "\`${name}\` runs a command string holding a delete ('${words[x]}'); ${PLAIN}."
     done
     return 0
   fi
@@ -681,8 +681,8 @@ docker_check() { # words[], flags[], j, name, n, cwd
     [[ -n "${dir}" && -n "${svc}" ]] || deny "\`${name} compose run\` with a delete: the project folder or the service is unknown, so its mounts can't be resolved; ${PLAIN}."
     [[ "${dir}" == /* ]] || dir="${cwd}/${dir}"
     js="$(cd "${dir}" 2>/dev/null && docker compose ${cargs[@]+"${cargs[@]}"} config --format json 2>/dev/null)" || deny "\`docker compose run ${svc}\` with a delete: its mounts can't be read (docker compose config failed); ${PLAIN}."
-    jq -e --arg s "${svc}" '.services[$s]' <<<"${js}" >/dev/null 2>&1 || deny "\`docker compose run ${svc}\` with a delete: no service ${svc} in the project, so its mounts can't be resolved; ${PLAIN}."
-    local src; while IFS= read -r src; do [[ -n "${src}" ]] && mount_src "${src}" -; done < <(jq -r --arg s "${svc}" '.services[$s].volumes // [] | .[] | select(.type == "bind") | .source' <<<"${js}")
+    jq -e --arg s "${svc}" '.services[$s]' < <(printf '%s\n' "${js}") >/dev/null 2>&1 || deny "\`docker compose run ${svc}\` with a delete: no service ${svc} in the project, so its mounts can't be resolved; ${PLAIN}."
+    local src; while IFS= read -r src; do [[ -n "${src}" ]] && mount_src "${src}" -; done < <(jq -r --arg s "${svc}" '.services[$s].volumes // [] | .[] | select(.type == "bind") | .source' < <(printf '%s\n' "${js}"))
   fi
   [[ ${MUNRES} -eq 1 ]] && deny "\`${name} ${sub}\` with a delete or a shell: a mount source can't be resolved; ${PLAIN}."
   load_roots
