@@ -324,6 +324,8 @@ func TestBuildRefusals(t *testing.T) {
 		"spec.md missing":             func(f *fx, in *Inputs) { _ = os.Remove(filepath.Join(f.work, "spec.md")) },
 		"pr body missing":             func(f *fx, in *Inputs) { in.PRBody = "" },
 		"pr body unreadable":          func(f *fx, in *Inputs) { in.PRBody = filepath.Join(f.base, "nope") },
+		"pr body with a bare claim":   func(f *fx, in *Inputs) { put(f.t, in.PRBody, "- Refs #7\n- The tests pass.\n") },
+		"pr body that isn't UTF-8":    func(f *fx, in *Inputs) { put(f.t, in.PRBody, "- One \xe9 #7\n") },
 		"a check that is a folder":    func(f *fx, in *Inputs) { in.Checks = []string{f.base} },
 		"two checks with one name":    func(f *fx, in *Inputs) { in.Checks = []string{f.check, f.check} },
 		"a check named like the gate": func(f *fx, in *Inputs) { in.Checks = []string{filepath.Join(f.work, "gate-"+f.head+".log")} },
@@ -383,6 +385,20 @@ func TestBuildRefusals(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The refusal names the claim's line, and nothing is written (#294).
+func TestABodyWithABareClaimIsRefusedBeforeAnythingIsMade(t *testing.T) {
+	f := newFx(t)
+	put(t, f.prBody, "- Refs #7\n- The tests pass.\n")
+	pre, _ := os.ReadDir(f.root)
+	_, err := Build(f.in())
+	if err == nil || !strings.Contains(err.Error(), "line 2: ") || !strings.Contains(err.Error(), "The tests pass.") {
+		t.Errorf("err %v, want one naming line 2 and its text", err)
+	}
+	if post, _ := os.ReadDir(f.root); len(post) != len(pre) {
+		t.Errorf("the refusal wrote something: %v", post)
 	}
 }
 

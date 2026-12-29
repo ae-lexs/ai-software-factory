@@ -23,7 +23,7 @@ Execute attempt 1 of ae-lexs/realtime-messaging-platform#96, "test: Go fuzzing a
 - **Commands:** `git`, `make` and `gh`, each through Bash, one plain command per call: no pipes, no &&, no backticks or $( ) in it, and no multi-line arguments. The permission settings deny anything else without asking. If a step needs more, stop and say what.
 - **Branch:** `test/96-go-fuzzing`, from the item's record (the repo's branch standard). Commit on the current HEAD and push with `git push origin HEAD:refs/heads/test/96-go-fuzzing`. Never force a push, and never push to main.
 - **Repo rules:** `CONTRIBUTING.md` and `docs/standards/GO.md`, read before step 2.
-- **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of `.github/pull_request_template.md`; the body links the red commit and quotes its failing output. Then open it with `gh pr create --base main --head test/96-go-fuzzing --assignee @me --body-file pr-body.md --title` and, in double quotes, a Conventional Commits title that ends in (#96).
+- **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of `.github/pull_request_template.md`; the body links the red commit and quotes its failing output. Each list item, table row and paragraph in it needs an evidence link outside backticks (a full URL, #N or a commit SHA) or, in its place, (no link: the reason); the review doesn't start while one has neither. Then open it with `gh pr create --base main --head test/96-go-fuzzing --assignee @me --body-file pr-body.md --title` and, in double quotes, a Conventional Commits title that ends in (#96).
 
 ## Spec
 
