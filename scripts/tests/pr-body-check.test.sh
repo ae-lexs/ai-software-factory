@@ -5,7 +5,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 S="${HERE}/.."
 # shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
-. "${S}/lib/tmp.sh" || exit 2
+. "${BASH_SOURCE%/*}/../lib/tmp.sh" || exit 2
 tmp_dir T
 trap 'rm -rf "${T}"' EXIT
 pass=0; fail=0
