@@ -53,7 +53,7 @@
   - every commit of the branch is the agent account's, author and committer (`merge-checks.sh`, #222);
   - the branch is up to date with `main`;
   - a fresh-context review is committed as `review.md`, and its findings meet the landing condition below (Standing rules): it passes at attempt 1; from review attempt 2 on, nothing critical and no in-class safety finding; at any attempt, the pull request doesn't make `main` worse (Standing rules, **Never worse than `main`**; no program checks this one);
-  - the PR description passes the link check: the public-artifact check, and every claim links its source or says why not (`scripts/pr-body-check.sh`, then lens L2);
+  - the PR description passes the link check: the public-artifact check, and every claim links its source or says why not (lens L2; `scripts/pr-body-check.sh` checked the body before review 1, and `factory run` doesn't repeat it at the merge);
   - **the red-commit proof lives on the PR**: the squash leaves only the green result on `main`, so the PR body links the red commit and its failing output; the red commit stays reachable through the PR, so the link keeps resolving after the merge deletes the branch.
 - **After every merge, verify on the merge commit** (`stages/verify.md`). If `main`'s CI goes red or verify fails, open a revert PR at once, merge it when its checks are green, then stop that run's lane and report.
 - **Never** weaken or remove a check, test, guard or protection, and never change repo settings or branch protection. If a fix seems to need that, park the item.

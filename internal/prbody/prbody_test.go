@@ -93,12 +93,12 @@ func TestEachClaimNeedsItsEvidence(t *testing.T) {
 		"a lone carriage return":               {"- One #1\r- Two\r", []int{2}},
 		"a byte order mark":                    {"\ufeff- One\n", []int{1}},
 		// Review 1 F1: words in backticks are words.
-		"a row of code and a tick":               {"| a | b |\n|---|---|\n| `make test` | ✅ |\n", []int{3}},
-		"an item all in code":                    {"- One #1\n- `make test: PASS`\n", []int{2}},
-		"a paragraph all in code":                {"One #1\n\n`all 42 tests pass`\n", []int{3}},
-		"an unfilled placeholder":                {"- One #1\n- <what failed>\n", []int{2}},
-		"a line of code inside a paragraph":      {"It holds\n`x`\nas #1 says.\n", nil},
-		"an image and nothing else":              {"- One #1\n\n<img src=\"x\">\n", nil},
+		"a row of code and a tick":          {"| a | b |\n|---|---|\n| `make test` | ✅ |\n", []int{3}},
+		"an item all in code":               {"- One #1\n- `make test: PASS`\n", []int{2}},
+		"a paragraph all in code":           {"One #1\n\n`all 42 tests pass`\n", []int{3}},
+		"an unfilled placeholder":           {"- One #1\n- <what failed>\n", []int{2}},
+		"a line of code inside a paragraph": {"It holds\n`x`\nas #1 says.\n", nil},
+		"an image and nothing else":         {"- One #1\n\n<img src=\"x\">\n", nil},
 		// Review 1 F2: what GitHub shows is read, whatever was left open above it.
 		"a comment never closed, in a line":      {"See #1. <!-- note\n\n- Two\n- Three\n", []int{3, 4}},
 		"a comment closed in its paragraph":      {"See #1. <!-- note\nto self --> done\n- Two\n", []int{3}},
@@ -108,16 +108,16 @@ func TestEachClaimNeedsItsEvidence(t *testing.T) {
 		"a fence never closed":                   {"- One #1\n\n```\nFAIL\n- Two\n", []int{3}},
 		"a comment never closed, a line's start": {"- One #1\n\n<!-- note\n\n- Two\n", []int{3}},
 		// Review 1 F5 and F6: links and labels as GitHub shows them.
-		"a reference link":                       {"- Passes ([log][1]).\n\n[1]: " + evidence + "\n", nil},
-		"a short reference link":                 {"- Passes ([The  Log]).\n\n[the log]: <" + evidence + "> \"t\"\n", nil},
-		"a reference to a relative link":         {"- Passes ([log][1]).\n\n[1]: docs/a.md\n", []int{1}},
-		"a definition is no claim":               {"- One #1\n\n[1]: docs/a.md\n", nil},
-		"a URL before a line break tag":          {"| a | b |\n|---|---|\n| x | " + evidence + "<br>more |\n", nil},
-		"a bold introduction":                    {"**What changed:**\n\n- One #1\n", nil},
-		"an underlined heading":                  {"What changed\n------------\n\n- One #1\n", nil},
+		"a reference link":               {"- Passes ([log][1]).\n\n[1]: " + evidence + "\n", nil},
+		"a short reference link":         {"- Passes ([The  Log]).\n\n[the log]: <" + evidence + "> \"t\"\n", nil},
+		"a reference to a relative link": {"- Passes ([log][1]).\n\n[1]: docs/a.md\n", []int{1}},
+		"a definition is no claim":       {"- One #1\n\n[1]: docs/a.md\n", nil},
+		"a URL before a line break tag":  {"| a | b |\n|---|---|\n| x | " + evidence + "<br>more |\n", nil},
+		"a bold introduction":            {"**What changed:**\n\n- One #1\n", nil},
+		"an underlined heading":          {"What changed\n------------\n\n- One #1\n", nil},
 		// Review 1 F7.
-		"a target with dots for its middle":      {"- See https://github.com/.../pull/12\n", []int{1}},
-		"a reason still to do":                   {"- Two (no link: TODO)\n", []int{1}},
+		"a target with dots for its middle": {"- See https://github.com/.../pull/12\n", []int{1}},
+		"a reason still to do":              {"- Two (no link: TODO)\n", []int{1}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := Check(c.body)
@@ -144,7 +144,7 @@ func TestABodyWithNoClaimIsRefused(t *testing.T) {
 // The refusal quotes the line as written, its backticked words too.
 func TestTheRefusalQuotesTheLine(t *testing.T) {
 	r := Check("- `make test` passes\n")
-	if len(r.Problems) != 1 || !strings.Contains(r.Problems[0].String(), "line 1: ") || !strings.Contains(r.Problems[0].Why, "`make test` passes") {
+	if len(r.Problems) != 1 || !strings.Contains(r.Problems[0].String(), "line 1: ") || !strings.Contains(r.Problems[0].String(), "`make test` passes") {
 		t.Errorf("%v", r.Problems)
 	}
 }

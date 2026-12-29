@@ -631,9 +631,10 @@ func claims(path string) error {
 	}
 	why := make([]string, len(ps))
 	for i, p := range ps {
-		why[i] = p.String()
+		// The lines, not their words: this ends in the item's park comment.
+		why[i] = p.Where()
 	}
-	return fmt.Errorf("the pull request body has %d unlinked claim(s) (#294): %s", len(ps), strings.Join(why, "; "))
+	return fmt.Errorf("the pull request body has %d problem(s) (#294; scripts/pr-body-check.sh quotes each line): %s", len(ps), strings.Join(why, "; "))
 }
 
 // Run is `factory review-folder`.

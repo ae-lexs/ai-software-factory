@@ -33,13 +33,15 @@ scripts/pr-body-check.sh on the body: no review starts until it passes (#294).
 
 - 
 
-**Recorded exceptions:** <none (no link: nothing departs from the spec) / e.g. more than one concern, with Alexis's decision and its link>
+<!-- Or the exception, e.g. more than one concern, with Alexis's decision and its link. -->
+
+**Recorded exceptions:** none (no link: nothing departs from the spec)
 
 ## Red first
 
 <!-- The failing-test commits and their logs, recorded in the manifest before the first implementation commit. -->
 
-- `<sha>`, `docs/work/<id>/red-1.log`: <what failed, and why that proves the prediction>
+- <sha>, [`red-1.log`](<link to it at the head>): <what failed, and why that proves the prediction>
 
 ## Documents
 
@@ -51,6 +53,6 @@ scripts/pr-body-check.sh on the body: no review starts until it passes (#294).
 
 ## Verification
 
-- **CI:** <n>/<n> required checks green on `<sha>`.
-- **Tests:** <the named tests from the ticket's test plan>
-- **Live gate:** <met, with evidence / not run here, runs <when> (#<id>, D<n>)>. <state whether the work item stays not Done until then>
+- **CI:** <n>/<n> required checks green on <sha, outside backticks>.
+- **Tests:** <the named tests from the ticket's test plan>, in [<the file>](<link to it at the head>)
+- **Live gate:** <met, with evidence / not run here, runs <when>> (#<id>, D<n>). <state whether the work item stays not Done until then>

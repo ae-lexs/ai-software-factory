@@ -388,14 +388,15 @@ func TestBuildRefusals(t *testing.T) {
 	}
 }
 
-// The refusal names the claim's line, and nothing is written (#294).
+// The refusal names the claim's line but not its words, which could keep the
+// park comment from being posted (review 1 F3), and nothing is written (#294).
 func TestABodyWithABareClaimIsRefusedBeforeAnythingIsMade(t *testing.T) {
 	f := newFx(t)
 	put(t, f.prBody, "- Refs #7\n- The tests pass.\n")
 	pre, _ := os.ReadDir(f.root)
 	_, err := Build(f.in())
-	if err == nil || !strings.Contains(err.Error(), "line 2: ") || !strings.Contains(err.Error(), "The tests pass.") {
-		t.Errorf("err %v, want one naming line 2 and its text", err)
+	if err == nil || !strings.Contains(err.Error(), "line 2: ") || strings.Contains(err.Error(), "The tests pass.") {
+		t.Errorf("err %v, want one naming line 2, without its text", err)
 	}
 	if post, _ := os.ReadDir(f.root); len(post) != len(pre) {
 		t.Errorf("the refusal wrote something: %v", post)
