@@ -3,26 +3,28 @@ type: review
 schema_version: 1
 work_item: ae-lexs/ai-software-factory#294
 created: 2026-12-29
-attempt: 1
+attempt: 2
 verdict: fail
 safety: []
 findings:
-  - {id: F1, severity: important, kind: fail-open, status: open}
-  - {id: F2, severity: important, kind: fail-open, status: open}
-  - {id: F3, severity: important, kind: other, status: open}
-  - {id: F4, severity: important, kind: docs-code-mismatch, status: open}
-  - {id: F5, severity: important, kind: other, status: open}
+  - {id: F1, severity: important, kind: fail-open, status: fixed}
+  - {id: F2, severity: important, kind: fail-open, status: fixed}
+  - {id: F3, severity: important, kind: other, status: fixed}
+  - {id: F4, severity: important, kind: docs-code-mismatch, status: fixed}
+  - {id: F5, severity: important, kind: other, status: fixed}
   - {id: F6, severity: nice-to-have, kind: other, status: open}
   - {id: F7, severity: nice-to-have, kind: fail-open, status: open}
   - {id: F8, severity: nice-to-have, kind: test-gap, status: open}
-  - {id: F9, severity: nice-to-have, kind: docs-code-mismatch, status: open}
+  - {id: F9, severity: nice-to-have, kind: docs-code-mismatch, status: fixed}
   - {id: F10, severity: nice-to-have, kind: other, status: open}
+  - {id: F11, severity: important, kind: fail-open, status: open}
+  - {id: F12, severity: nice-to-have, kind: other, status: open}
 ---
 
 # Work item 294: review against the ticket
 
-**Spec source:** issue #294. **Diff:** PR #298, `main...5c90a3888c7fdbadc58dd1f89f2fc3c86356dad0`.
-**Reviewer:** a fresh-context agent, 2026-12-29, given the spec, the diff, the PR body, the CI summary, the stage's rules and lenses, and a disposable clone. **Attempt:** 1
+**Spec source:** issue #294. **Diff:** PR #298, `main...65068c3b96c1b64650d883f8d6124fd5929c4d4d`.
+**Reviewer:** a fresh-context agent, 2026-12-29, given the spec, the diff, the change since review 1, review 1, the PR body, the CI summary, the stage's rules and lenses, and a disposable clone. **Attempt:** 2
 
 ## Step zero: grade the spec
 
@@ -38,46 +40,47 @@ findings:
 
 | Area | Files | Inside the predicted set? |
 |---|---|---|
-| Checker and its wrapper | `internal/prbody/`, `cmd/factory/main.go`, `scripts/pr-body-check.sh`, their tests | yes |
+| Checker, command and wrapper | `internal/prbody/`, `cmd/factory/`, `scripts/pr-body-check.sh`, their tests | yes |
 | Review folder | `internal/reviewscope/` | yes |
 | Prompt | `internal/prompt/prompt.go`, four golden files | yes |
 | Run fixture | `scripts/tests/run-parked.test.sh` | yes |
-| Documents | `stages/execute.md`, `stages/review.md`, `standards/review-lenses.md`, `templates/pr.md`, `CONTRIBUTING.md`; also `skills/repo-standards/SKILL.md`, not in the ticket's list and consistent with it | yes |
+| Documents | `stages/execute.md`, `stages/review.md`, `standards/review-lenses.md`, `templates/pr.md`, `CONTRIBUTING.md`, `skills/repo-standards/SKILL.md` | yes |
 | Pin | `factory.yaml` to 0.44.0 | yes |
 
-20 files, 692 insertions, 21 deletions, without `docs/work`.
+21 files, 874 insertions, 26 deletions, without `docs/work`.
 
 ## Red-first proof
 
-| Red commit | Failing output | Precedes the first implementation commit? |
+| Red commit | Failing output | Precedes the implementation commit? |
 |---|---|---|
-| `afdc2f0` | `docs/work/294/red-1.log`: `undefined: Check`; `review-folder` builds on a bare claim; the prompt goldens differ; the wrapper gives 127 | yes, `9124a0b` follows it |
+| `afdc2f0` | `docs/work/294/red-1.log`: no check, no refusal, the prompt without the rule | yes, `9124a0b` follows it |
+| `a3851e0` | `docs/work/294/red-2.log`: review 1's cases fail on the code of `5c90a38`, and the double-bracket body ends the run with exit 1 | yes, `65068c3` follows it |
 
 ## Claims checked against the diff
 
 | Ticket claim | Where it holds | Result |
 |---|---|---|
-| 1. Exit 1 naming each unlinked list item, row or paragraph; 0; 2 | `internal/prbody/prbody.go` (`Check`, `Run`) | does not hold: F1, F2. The exit codes themselves hold when the binary is there (F10) |
-| 2. What evidence is, as GitHub links it | `linked`, `apart` | does not hold in full: F5, F7 |
+| 1. Exit 1 naming each unlinked list item, row or paragraph; 0; 2 | `internal/prbody/prbody.go` (`Check`, `Run`) | does not hold in one ordinary shape: F11. The exit codes hold when the binary is there (F10) |
+| 2. What evidence is, as GitHub links it | `linked`, `referenced`, `evidenceURL` | holds for the forms the ticket names; rarer ones in F6 and F7 |
 | 3. An empty reason doesn't count; the count is printed | `reasoned`, `Run` | holds |
 | 4. A body with no claim is refused | `Check` | holds |
-| 5. `review-folder` refuses before it writes; no reviewer | `internal/reviewscope/reviewscope.go` (`claims`, called in `check`) | holds. What `factory run` does next fails for some bodies: F3 |
-| 6. The execute prompt states the rule | `internal/prompt/prompt.go` | holds, and agrees with the checker on the forms it names |
-| 7. Documents | see row D | `templates/pr.md` does not match: F4 |
+| 5. `review-folder` refuses before it writes; no reviewer | `internal/reviewscope/reviewscope.go` (`claims`) | holds, and the item parks |
+| 6. The execute prompt states the rule | `internal/prompt/prompt.go` | holds |
+| 7. Documents | row D | holds |
 
-PR body claims checked: the counts for #282, #284, #286, #288 and #291 are 8, 7, 20, 8 and 13, so "7 to 20" is right; realtime-messaging-platform#163 and #297 are clean; the PR's own body is clean (22 claims, 4 reasons); the gate log ends in PASS for the reviewed commit.
+PR body: it passes the check (24 claims, 4 reasons) and the public-artifact check with an empty deny file. Its "7 to 19" is right: 8, 7, 19, 8 and 13 for #282, #284, #286, #288 and #291. #297 and realtime-messaging-platform#163 are clean. The gate log ends in PASS for `65068c3`.
 
 ## Definition of done (pre-merge items)
 
 | # | Item | Evidence | Met? |
 |---|---|---|---|
-| 1 | The script | F1, F2 | no |
-| 2 | Evidence | F5 | no |
-| 3 | Reasons | `TestReasonsAreCounted`, and run by hand | yes |
+| 1 | The script | F11 | no |
+| 2 | Evidence | review 1's F5 cases run, exit 0 | yes |
+| 3 | Reasons | `TestReasonsAreCounted` | yes |
 | 4 | No claim | `TestABodyWithNoClaimIsRefused` | yes |
-| 5 | `review-folder` | `TestABodyWithABareClaimIsRefusedBeforeAnythingIsMade`; removing the call fails it | yes |
-| 6 | Prompt | removing the sentence fails the goldens | yes |
-| D | Documents: `stages/execute.md`, `stages/review.md`, `standards/review-lenses.md`, `templates/pr.md`, `CONTRIBUTING.md` | all in the diff; `templates/pr.md` contradicts the check (F4); `stages/review.md`: F3, F9 | no |
+| 5 | `review-folder` | `TestABodyWithABareClaimIsRefusedBeforeAnythingIsMade`; `run-parked.test.sh`, 40 of 40 | yes |
+| 6 | Prompt | the golden files pass | yes |
+| D | Documents: `stages/execute.md`, `stages/review.md`, `standards/review-lenses.md`, `templates/pr.md`, `CONTRIBUTING.md` | all in the diff, and they match the code | yes |
 
 ## Lenses
 
@@ -93,43 +96,49 @@ PR body claims checked: the counts for #282, #284, #286, #288 and #291 are 8, 7,
 
 | # | Severity | Kind | Finding | Evidence | Disposition |
 |---|---|---|---|---|---|
-| F1 | important | fail-open | **A claim whose words are all in backticks or in `<...>` is skipped.** `Check` looks for a letter or digit after code spans and tags are taken out, and treats a block with none as no claim. A results table of commands and check marks, the most checkable claims a body has, passes with no link. It isn't counted either, and `--help` doesn't list it under "Not read". | `prbody.go:101-103`. Each exits 0 beside one linked line: the rows `\| \`make test\` \| ✅ \|` and `\| \`make lint\` \| ✅ \|`; the item `` - `make test: PASS` ``; the paragraph `` `all 42 tests pass` ``; `` - ✅ `make test` ``; `- <what failed>`; and the template's own unfilled Red first line. The row `\| lint \| ✅ \|` is refused, so only the backticks make the difference. | open |
-| F2 | important | fail-open | **One construct left open hides every claim after it, and the check says clean.** (a) `<!--` with no `-->` in the middle of a line: by the GFM spec an inline comment that never closes is literal text, so GitHub shows the rest, while the check reads none of it. (b) A code fence left open inside a list item: by the spec it ends with the item, while the check reads to the end of the body. | `prbody.go` (`uncomment`; the `fence` branch of `blocks`). `See #1. <!-- note to self`, then the items `- The tests pass.` and `- The gate is green.`: "clean, 1 claims". `- It fails (#1):` with an unclosed indented fence, then `- The tests pass.` and a paragraph: "clean, 1 claims". An open comment or fence at the end of the body could be refused. | open |
-| F3 | important | other | **For some bodies `factory run` stops the whole run instead of parking the item.** The refusal quotes the claim, and the park comment carries it. `tracker-gh.sh comment` runs the public-artifact check on that comment; `publicWhy` replaces local paths only. An unlinked claim with two opening square brackets together (a wiki-link, or bash's test syntax, also in backticks, since the line is quoted as written) or with a name from the deny file makes the check refuse the comment. The park then fails, which is stop-the-line: later items don't run, the issue is told nothing, and the item stays queued for the next run to stop on. On `main` such a body goes on to the reviewer. | `reviewscope.go` (`claims`), `internal/run/exec.go` (`Park`, `publicWhy`), `internal/run/run.go` (`park`). Run in `run-parked.test.sh`'s fixture with its tracker stub changed to run the real public-artifact check, as `tracker-gh.sh` does. Body `Adds b.txt, and the X test passes.`, where X is bash's double-bracket test of `-f x`: exit 1, `stop-the-line: #7 can't be parked (tracker-gh.sh comment: exit 1: ...`, and no reviewer. The same body without the brackets parks, exit 0. The same body with `#1` added reaches the reviewer. The new test misses it because its stub posts without the check. The deny-file case is read from the code, not run. Contradicts `stages/review.md`, Inputs ("parks the item with the lines named"). | open |
-| F4 | important | docs-code-mismatch | **`templates/pr.md`, filled in honestly in its own shape, is refused.** Three lines still lead the author to a form the check refuses: Red first, `` - `<sha>`, `docs/work/<id>/red-1.log`: ... `` (SHA and log in backticks); `` **CI:** ... green on `<sha>` `` (backticks); `**Tests:** <the named tests ...>` (no place for a link). The PR fixed two lines of this kind and left these. | Filled with this item's real values: exit 1, "3 of 8 claims", on exactly these three lines. The header comment states the rule, but the lines below it contradict it. | open |
-| F5 | important | other | **Two forms of real evidence are refused,** against done-when 2 ("a markdown link or bare URL ... as GitHub links them"). (a) A reference link with its definition: `([log][1])` and `[1]: https://...`, and the short form `[log]`. (b) A bare URL right before a tag, as in a table cell: `https://github.com/o/r/blob/main/a.md<br>more`. The `<` rule meant for `https://github.com/<owner>/r` catches it. | `linked` (`!strings.HasPrefix(text[m[1]:], "<")`); all three run, exit 1. The suite has a reference link only without its definition. The author can work around it, and the refusal names the line, but not why the link didn't count. | open |
-| F6 | nice-to-have | other | Honest prose GitHub shows as a label or heading is refused as a claim: a bold or italic introduction (`**What changed:**`, `*Results:*`: the text ends in `**`, not `:`), a bold label before a list (`**Tests**`), a heading underlined with `===` or `---`, `<summary>Full log</summary>`, a trailer such as `Co-authored-by:`, an introduction ending in a full-width colon. Real references refused: a SHA of digits only (documented in `--help`, not in the refusal), `_#12_`, `__#12__`, `_abc1234_`, `GH-12`, `HTTPS://`, a URL with `$`, a footnote. A reason all in backticks is refused too. | Each run, exit 1. The bold introduction is the likeliest one in real bodies. | open |
-| F7 | nice-to-have | fail-open | Rarer text that counts as evidence and isn't: a target with three ASCII dots (`https://github.com/.../pull/12`; only `…` is known as a placeholder); a code span over two lines; an indented code block inside an item; backticks after a comment's `-->`; `\#12`; `#0`; a colour such as `#112233`; `#12` in an HTML attribute; an image or badge alone; `(no link: TODO)`. A comment line between an unlinked item and a linked paragraph joins the two. An introduction that is itself a claim ("The tests pass on Linux and macOS, and the gate is green:") is skipped, as `--help` says. | Each run, exit 0. | open |
-| F8 | nice-to-have | test-gap | Behaviour no test holds. Of 20 mutants, 15 pass `internal/prbody`, `internal/reviewscope`, `internal/prompt` and `cmd/factory`. The main one: **removing the pin check from the `pr-body` command**; `cmd/factory/main_test.go` has pin rows for `review-folder` and none for `pr-body`. The others: the characters refused before `#N` and before a SHA; the trailing dash; a refused URL's text not counting again; the host's dot; a heading ending the item; the 4-space rule for items; the nested introduction's indent; backticks in a fence's info; the table header's `\|`; the change of quote level; a comment-only line; the `===` rule; the 80-character clip. | Mutation run in the pinned Go container. Some may be equivalent; I didn't check each. The refusal, UTF-8, prompt, tag and `<` mutants are killed. | open |
-| F9 | nice-to-have | docs-code-mismatch | `stages/review.md`, Agent merge, now names `scripts/pr-body-check.sh` in a condition that must hold at the merge. `factory run --agent-merge` fetches the body again there and runs only the public-artifact check, so a body edited after the review isn't checked for links. | `internal/run/exec.go` (`Merge`), read, not run. | open |
-| F10 | nice-to-have | other | With no `bin/factory`, the wrapper exits 127 and not 2 ("can't tell"). It still fails closed, and `scripts/review-folder.sh` and `scripts/train.sh` have the same last line. | Run with the binary moved away: 127. With a different pin: 3, naming both versions, as documented. | open |
+| F1 | important | fail-open | A claim all in backticks or in `<...>` was skipped. | Review 1's cases (rows, items, a paragraph, a placeholder) each exit 1 now, naming the line. | fixed |
+| F2 | important | fail-open | A comment or fence left open hid every claim after it. | Both bodies of review 1 exit 1, naming each later claim. GitHub's renderer agrees on an open comment inside a line and on a fence its item ends. A comment or fence that runs to the end of the body is refused. | fixed |
+| F3 | important | other | For some bodies `factory run` stopped the run instead of parking the item. | The refusal carries fixed words and line numbers, none of the body's text (`Problem.Where`), so nothing in the body can make the public-artifact check refuse the comment. `run-parked.test.sh`, whose tracker stub now runs that check for real, parks the double-bracket body and starts no reviewer: 40 of 40, run here. | fixed |
+| F4 | important | docs-code-mismatch | `templates/pr.md`, filled in its own shape, was refused. | `TestTheFilledTemplatePasses` fills every placeholder and passes; on the old template it named five lines (`red-2.log`). | fixed |
+| F5 | important | other | Reference links, and a URL right before a tag, were refused. | `[log][1]`, `[log]` and `[log][]` with a definition, and a URL before `<br>`: exit 0. GitHub's renderer links the reference forms. A relative target, or a definition inside a code block, doesn't count. | fixed |
+| F6 | nice-to-have | other | Honest text still refused: `<summary>Full log</summary>` (8 of the 120 recent bodies read have one, 7 of them refused for that label), `**Tests**` before a list, a `Co-authored-by:` trailer, a full-width colon, `_#12_`, `GH-12`, `HTTPS://`, a URL with `$`, a SHA of digits only, a reason all in backticks, a reason split between "no" and "link" by a line end, a footnote whose text is more than the URL. Bold introductions and underlined headings are fixed. | Each run, exit 1. The line is named, and the author can add a reason. | open |
+| F7 | nice-to-have | fail-open | Rarer text that still counts as evidence: `\#12`, `#0`, `#112233`, `#12` in an HTML attribute, a badge alone, a code span over two lines, an indented code block in an item, backticks after a comment's `-->`. A comment line between an unlinked item and a linked paragraph joins the two, and one between a paragraph and a `---` turns the paragraph into a heading, which isn't read. An introduction that is itself a claim is skipped, as `--help` says. The three-dot URL and `(no link: TODO)` are fixed. | Each run, exit 0. | open |
+| F8 | nice-to-have | test-gap | The pin check on `pr-body` is now held by a test. Not held by any: what ends the paragraph in `closes` (item, heading, fence, quote), that `[a](x)` isn't a reference, that a definition can't interrupt a paragraph, the setext guard, the space before the mark (F11), and still the trailing dash after a reference. | 12 mutants of `prbody.go` compiled; 9 pass `internal/prbody` and `internal/reviewscope`. Some may be equivalent, the setext one probably. Review 1's other mutants weren't run again. | open |
+| F9 | nice-to-have | docs-code-mismatch | `stages/review.md` implied that the check runs at the merge. | It now says `factory run` doesn't repeat it there. | fixed |
+| F10 | nice-to-have | other | With no `bin/factory`, the wrapper exits 127, not 2. It fails closed. | Run with the binary moved away. | open |
+| F11 | important | fail-open | **A paragraph that starts with a code span, after a list and a blank line, is read as part of the last list item.** `uncode` puts a space before its mark, so the line looks indented by one, and `blocks` takes any indent greater than the item's marker as a continuation. An unlinked paragraph hides behind the item's link and isn't counted. The reverse happens too: an unlinked item passes on the paragraph's link. | `- One #1`, a blank line, then `` `make test` passes on both. ``: "clean, 1 claims", exit 0. GitHub's renderer shows a separate paragraph. The same line starting with "The" is refused. The same happens after a numbered list, inside a quote, and between two lists. `- The tests pass.`, a blank line, then `` `make test`: see #1. ``: exit 0. The code review 1 read does the same, and review 1 missed it. With no space before the mark, both bodies are refused and the package's tests still pass. How often: no body among the 120 read has this shape, though realtime-messaging-platform#163 has a paragraph that starts with a code span, with no list above it. | open |
+| F12 | nice-to-have | other | Other places where an item's extent differs from GitHub's. (a) The same space moves the text column of an item that starts with a code span, so a fence left open in it isn't ended by the next item. (b) A paragraph back at the outer item's level after a nested list is a claim of its own, though GitHub gives it to the outer item. (c) A line indented by one tab in an item's code block, whose fence has two spaces, ends the block, and the closing fence then opens another. (d) A paragraph indented past the item's marker but not to its text joins the item: `  - One #1`, a blank line, then three spaces and text. | Each run. (a) and (c) can be refused as "never closes"; (b) is refused in two real bodies, #217 and realtime-messaging-platform#41. (d) exits 0 and hides a claim, in a shape no real body had. | open |
 
-None is a safety finding: none loses data, leaks a secret, changes infrastructure or gets round one of the guards the rule names. The public-artifact check in F3 does its job.
+None is a safety finding: none loses data, leaks a secret, changes infrastructure or gets round one of the guards the rule names. `main` has no such check, so F11 lets through nothing that `main` refuses.
+
+**How the block reading was checked.** The claim lines that `blocks` finds were compared with those of a CommonMark parser (markdown-it-py, with tables), run locally. On 120 real bodies (2,529 claims): no claim missed, and 10 bodies with an extra one, from F6 and F12 (b). On 4,000 generated bodies: 168 with a claim missed, 114 of them F11's shape. I opened nine of the other 54: seven are F12 (d) or a comment line between two blocks (F7), and two are a comment with a blank line in it right after a line of tags, where the two parsers differ and I didn't ask GitHub's.
 
 ## Read scope
 
 | Source | Why read | Relied on (finding or verdict) |
 |---|---|---|
-| The bodies of #282, #284, #286, #288, #291, #297, #298 and realtime-messaging-platform#163 on GitHub | The PR body cites them, or is one of them | The PR body's counts; no finding |
-| The disposable clone, beyond the diff: `internal/run/`, `scripts/tracker-gh.sh`, `scripts/public-artifact-check.sh`, `skills/go/SKILL.md` | What follows the refusal; lens L4 | F3, F9 |
+| The bodies of #282, #284, #286, #288, #291, #297, #298 and realtime-messaging-platform#163 | The PR body cites them, or is one of them | The PR body's counts |
+| The last 60 pull request bodies of each of the two repos | How often each form occurs. This goes past the pages the PR body cites | The frequencies in F6, F11 and F12; not the verdict |
+| GitHub's markdown API, made-up text only | What GitHub shows | F2, F5, F11 |
+| The disposable clone, beyond the diff: `internal/run/exec.go`, `scripts/public-artifact-check.sh` | What follows the refusal | F3 |
 
-Not checked: GitHub's own renderer. F2, F5 and F6 rest on the GFM spec as I know it. `test-macos` was still queued. The public-artifact check passes on the PR body with an empty deny file; no real one was handed over, so private names weren't checked.
+Not checked: private names in the PR body, since no deny file was handed over; `test-macos`, which was cancelled in GitHub's queue with no step run (`main` doesn't require it); `make ci-local`, which the gate ran.
 
 ## Raise the bar (not blocking)
 
-- Run the check in `factory run` right after execute: today a bad body is found only after the gate and the wait for CI.
-- Let the refusal say why a link that is there didn't count (in backticks, relative, a placeholder, digits only).
-- Print the number of blocks skipped as no claim, so a skip like F1's shows.
+- Compare a later paragraph's indent with the item's text column, not its marker. With no space before the mark, that covers F11 and F12 (a) and (d).
+- Keep a small generated comparison with a CommonMark parser as a test: it finds this kind in seconds.
+- Let the refusal say why a link that is there didn't count.
 
 ## Gate
 
 - [ ] `review.md` committed on the PR head
-- [ ] No open critical or important findings: F1 to F5 are open
-- [ ] Every document in the definition of done updated and matching the code: F4
+- [ ] No open critical or important findings: F11 is open
+- [x] Every document in the definition of done updated and matching the code
 - [ ] Head still green after this commit
 
 ## Changelog
 
 | Date | Change |
 |---|---|
-| 2026-12-29 | Review attempt 1 of PR #298 against #294. |
+| 2026-12-29 | Review attempt 2 of PR #298 against #294. |
