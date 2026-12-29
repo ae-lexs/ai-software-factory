@@ -55,6 +55,11 @@ run "${RED}"; rc=$?
 if [[ ${rc} -eq 1 && "$(tail -n 1 "${OUT}/gate-${RED}.log")" == "gate-check: FAIL ${RED} test" ]]; then ok; else bad "red: rc=${rc}: $(tail -n 3 "${OUT}/gate-${RED}.log" 2>/dev/null)"; fi
 if ! grep -q '^target lint:' "${OUT}/gate-${RED}.log"; then ok; else bad "red: a target ran after the failure"; fi
 
+# #295: a person's git settings don't hide the file a target leaves.
+printf '[status]\n\tshowUntrackedFiles = no\n[color]\n\tui = always\n' >"${T}/settings"
+( export GIT_CONFIG_GLOBAL="${T}/settings"; run "${DIRTY}" ); rc=$?
+if [[ ${rc} -eq 2 && "$(tail -n 1 "${OUT}/gate-${DIRTY}.log")" == "gate-check: FAIL ${DIRTY} dirty-after" ]]; then ok; else bad "dirty, showUntrackedFiles=no: rc=${rc}: $(tail -n 3 "${OUT}/gate-${DIRTY}.log" 2>/dev/null)"; fi
+
 # Dirty: a target that writes into the tree fails, exit 2.
 run "${DIRTY}"; rc=$?
 if [[ ${rc} -eq 2 && "$(tail -n 1 "${OUT}/gate-${DIRTY}.log")" == "gate-check: FAIL ${DIRTY} dirty-after" ]]; then ok; else bad "dirty: rc=${rc}: $(tail -n 3 "${OUT}/gate-${DIRTY}.log" 2>/dev/null)"; fi

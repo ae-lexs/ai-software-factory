@@ -92,5 +92,12 @@ is "N2: no shell files but a non-empty baseline: exit 2" "$(STUB_JSON="${T}/r.js
 report "$(c a.sh 2 info 2016)"
 is "N4: SHELLCHECK alone is ignored, FACTORY_SHELLCHECK is used" "$(env -u FACTORY_SHELLCHECK SHELLCHECK=/nonexistent FACTORY_SHELLCHECK="${T}/stub" STUB_JSON="${T}/r.json" STUB_RC=1 "${L}" check --root "${G}" >/dev/null 2>&1; echo $?)" 1
 
+# #295: git quotes such a name in its plain output, and no file has the quoted one.
+O="${T}/odd"; git -C "${T}" init -q odd
+for f in "é.sh" 'a "b".sh' "$(printf 'a\tb.sh')"; do printf '#!/usr/bin/env bash\necho a\n' >"${O}/${f}"; done
+git -C "${O}" add -A; report; : >"${T}/args"
+STUB_JSON="${T}/r.json" STUB_RC=0 "${L}" check --root "${O}" >/dev/null 2>&1
+is "#295: a script with an accent, a quote or a tab in its name is checked" "$(grep -c '\.sh$' "${T}/args")" 3
+
 echo "shellcheck-baseline: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
