@@ -42,9 +42,9 @@ else
   base="$(git merge-base HEAD "${ref}" 2>/dev/null || true)"
   if [[ -z "${base}" ]]; then
     warn "HEAD and ${ref} share no history; the hook can't be compared"
-  elif ! git diff --quiet "${base}" "${ref}" -- "${files[@]}"; then
-    if git diff --quiet "${base}" HEAD -- "${files[@]}"; then
-      warn "this branch runs an old hook: ${ref} changed $(git diff --name-only "${base}" "${ref}" -- "${files[@]}" | paste -sd, -) after the branch forked. Merge or rebase on ${ref#origin/}."
+  elif ! git diff --quiet --no-ext-diff "${base}" "${ref}" -- "${files[@]}"; then
+    if git diff --quiet --no-ext-diff "${base}" HEAD -- "${files[@]}"; then
+      warn "this branch runs an old hook: ${ref} changed $(git diff -z --name-only --no-renames --no-relative "${base}" "${ref}" -- "${files[@]}" | tr '\0' '\n' | paste -sd, -) after the branch forked. Merge or rebase on ${ref#origin/}."
     else
       warn "this branch and ${ref} both changed the hook files since they forked; check which version runs"
     fi

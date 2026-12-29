@@ -116,7 +116,11 @@ fi
 
 case "${MODE}" in
   staged)
-    added="$(git diff --cached --numstat | awk '{ a += ($1 == "-" ? 0 : $1) } END { print a + 0 }')"
+    # -z: "<added> TAB <deleted> TAB <name>"; a rename's two names follow on their own.
+    added="$(git diff -z --cached --numstat -M --no-relative | LC_ALL=C tr '\0\n' '\n\001' | LC_ALL=C awk -F '\t' '
+      skip > 0 { skip--; next }
+      { a += ($1 == "-" ? 0 : $1); if ($3 == "") skip = 2 }
+      END { print a + 0 }')"
     if [[ "${added}" -gt 0 ]] && grep -q 'scanned ~0 bytes' < <(printf '%s\n' "${plain}"); then
       echo "gitleaks-scan: FAILED (${added} staged lines added, but gitleaks scanned 0 bytes)" >&2
       exit 1
@@ -124,19 +128,23 @@ case "${MODE}" in
     ;;
   history)
     # The commits that add or change file content (see the header), from the
-    # raw diff: ":<old mode> <new mode> <old blob> <new blob> <status>".
+    # raw diff: ":<old mode> <new mode> <old blob> <new blob> <status>", then
+    # the name, or the two names of a rename or copy, each on its own (-z).
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
     if ! empty="$(git hash-object -t blob --stdin </dev/null)"; then
       echo "gitleaks-scan: FAILED (git can't name the empty blob; the scan's count can't be checked)" >&2
       exit 2
     fi
     # shellcheck disable=SC2086 # LOG_OPTS is a list of plain options, split on purpose
-    if ! raw="$(git log ${LOG_OPTS} --raw --no-abbrev --format='commit %H')"; then
-      echo "gitleaks-scan: FAILED (git log can't list the commits that add or change file content; the scan's count can't be checked)" >&2
+    if ! raw="$(git log ${LOG_OPTS} -z --raw -M --no-relative --no-show-signature --no-abbrev --format='commit %H' | LC_ALL=C tr '\0\n' '\n\001')"; then
+      echo "gitleaks-scan: FAILED (git can't list the commits that add or change file content; the scan's count can't be checked)" >&2
       exit 2
     fi
-    expected="$(awk -v empty="${empty}" '
+    expected="$(LC_ALL=C awk -v empty="${empty}" '
+      skip > 0 { skip--; next }
+      { sub(/^\001/, "") }
       $1 == "commit" && NF == 2 { c = $2; next }
+      /^:/ { skip = ($5 ~ /^[RC]/ ? 2 : 1) }
       /^:/ && (($5 ~ /^[AT]/ && $4 != empty) || ($5 ~ /^[MRC]/ && $3 != $4)) && !seen[c]++ { n++ }
       END { print n + 0 }' < <(printf '%s\n' "${raw}"))"
     total="$(git rev-list --count --all)"

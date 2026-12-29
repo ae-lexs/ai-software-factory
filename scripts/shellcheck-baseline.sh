@@ -32,10 +32,10 @@ BASE="${ROOT}/.shellcheck-baseline"
 
 cd "${ROOT}" || exit 2
 files=()
-while IFS= read -r f; do
+while IFS= read -r -d '' f; do
   [[ -f "${f}" ]] || continue
   head -n 1 "${f}" 2>/dev/null | grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)' && files+=("${f}")
-done < <(git ls-files)
+done < <(git ls-files -z)
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "shellcheck-baseline: ${ROOT} isn't a git work tree" >&2; exit 2; }
 
 if [[ ${#files[@]} -eq 0 ]]; then report='{"comments":[]}'; src=0

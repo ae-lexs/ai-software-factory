@@ -76,7 +76,7 @@ while read -r _lref lsha rref rsha; do
   [[ "${lsha}" == "${zero}" ]] && continue          # removing a remote branch
   excl=(--not "--remotes=${remote}")
   if [[ -n "${rsha:-}" && "${rsha}" != "${zero}" ]] && git cat-file -e "${rsha}^{commit}" 2>/dev/null; then excl+=("${rsha}"); fi
-  if ! new="$(git log --format='%h%x1f%ae%x1f%ce%x1f%s' "${lsha}" "${excl[@]}")"; then
+  if ! new="$(git log --no-show-signature --format='%h%x1f%ae%x1f%ce%x1f%s' "${lsha}" "${excl[@]}")"; then
     echo "pre-push: can't list the commits pushed to ${rref}; the push is stopped." >&2
     refused=1; continue
   fi
