@@ -32,7 +32,7 @@ The key type it is proven for is `*rsa.PrivateKey`. `*ecdsa` and `*ecdh` keys al
 
 **Severity:** important.
 
-**Promotion to a check:** partly done. The per-section link count is the target repo's PR-body check (realtime-messaging-platform#84). Telling which sentence is a claim needs judgement, so this part stays a lens.
+**Promotion to a check:** partly done. `scripts/pr-body-check.sh` refuses a body in which a list item, table row or paragraph has neither a link nor a stated reason, before review 1 (ae-lexs/ai-software-factory#294). It can't open a link. So the lens keeps what needs judgement: does the link show what the claim says, does the reason hold, and does one link cover every claim of a long paragraph.
 
 ## L3. Reading outside the handed set
 
@@ -74,6 +74,7 @@ The key type it is proven for is `*rsa.PrivateKey`. `*ecdsa` and `*ecdh` keys al
 
 | Date | Change |
 |---|---|
+| 2026-12-29 | v0.6. L2: the link itself is checked before review 1; what is left to the reviewer (ae-lexs/ai-software-factory#294). |
 | 2026-12-26 | v0.5. L5: Terraform that breaks a rule of the Terraform skill (ae-lexs/ai-software-factory#80). |
 | 2026-12-22 | v0.4. L4: Go that breaks a rule of the Go skill (ae-lexs/ai-software-factory#149). |
 | 2026-11-29 | v0.1. Created with L1 (generic equality on crypto key types), from ae-lexs/realtime-messaging-platform#50 (Alexis: a review rubric item, or a lint check if cheap). |

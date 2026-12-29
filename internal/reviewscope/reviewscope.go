@@ -22,9 +22,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ae-lexs/ai-software-factory/internal/config"
 	"github.com/ae-lexs/ai-software-factory/internal/manifest"
+	"github.com/ae-lexs/ai-software-factory/internal/prbody"
 	"github.com/ae-lexs/ai-software-factory/internal/sandbox"
 	"github.com/ae-lexs/ai-software-factory/internal/yamlio"
 )
@@ -36,7 +38,9 @@ const Help = `factory review-folder: build one review attempt's handed set and i
 It makes ROOT/review-<id>-<N>/ (refused if it, or its .partial staging
 folder, exists) with the parts stages.review.scope in factory.yaml names:
   spec      spec.md, from the manifest's folder
-  pr-body   pr-body.md, a copy of --pr-body (the coordinator fetched it)
+  pr-body   pr-body.md, a copy of --pr-body (the coordinator fetched it);
+            refused when a claim in it has no evidence link and no stated
+            reason (scripts/pr-body-check.sh --help, factory#294)
   diff      diff.patch, git diff origin/main...SHA in DIR
   head      head/, the tree at SHA (git ls-tree and cat-file): regular files
             and their folders only, byte for byte; no .git, no symlink, no
@@ -327,6 +331,9 @@ func check(in Inputs) (plan, error) {
 		if err = regular("--pr-body", in.PRBody); err != nil {
 			return p, err
 		}
+		if err = claims(in.PRBody); err != nil {
+			return p, err
+		}
 	}
 	if has("diff") {
 		if _, err = git(in.RepoDir, "rev-parse", "--verify", "--quiet", "origin/main^{commit}"); err != nil {
@@ -606,6 +613,27 @@ func parse(args []string) (Inputs, error) {
 	in.Manifest, in.Attempt = pos[0], n
 	in.Head, in.RepoDir, in.Root, in.PRBody = vals["--head"], vals["--repo-dir"], vals["--root"], vals["--pr-body"]
 	return in, nil
+}
+
+// claims refuses a pull request body with a claim that has no evidence link and
+// no stated reason (#294): a reviewer isn't started on it.
+func claims(path string) error {
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the body the coordinator fetched
+	if err != nil {
+		return err
+	}
+	if !utf8.Valid(b) {
+		return errors.New("the pull request body isn't UTF-8")
+	}
+	ps := prbody.Check(string(b)).Problems
+	if len(ps) == 0 {
+		return nil
+	}
+	why := make([]string, len(ps))
+	for i, p := range ps {
+		why[i] = p.String()
+	}
+	return fmt.Errorf("the pull request body has %d unlinked claim(s) (#294): %s", len(ps), strings.Join(why, "; "))
 }
 
 // Run is `factory review-folder`.

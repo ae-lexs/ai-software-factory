@@ -39,7 +39,7 @@ Every change is made on a branch named `{type}/{issue}-{slug}`, for example `fix
 1. Work in a worktree on the branch: `git worktree add --no-track -b <branch> <dir> origin/main`, never in the clone's own checkout.
 2. Run `scripts/gate-check.sh --out <work-item folder> <head sha>`. It runs the repo's `gate` targets (`install`, `test`, `macos-native`, `lint`, `go`, `scan`; `install` builds `bin/factory`, which the suites need, factory#134) in a clean detached worktree of that SHA, and writes `gate-<sha>.log` ending in `gate-check: PASS <sha>`. It first refuses a branch with a commit that isn't the agent account's (#222). It stays a local check: it is execute's evidence, and the pre-push hook still asks for it before a push to `main`.
 3. Commit the log as `docs/work/<issue>/gate-<sha>.log`, push the branch and open a pull request. CI runs its checks on the head. Then run `scripts/macos-native-status.sh ae-lexs/ai-software-factory#<issue> <pr>`, which posts the commit status `macos-native` on the head from that log (#289). Run it again after every push. It accepts a head that adds only the item's review files and logs to the commit the gate ran on; after any other change, run the gate again.
-4. Review: a fresh context given the spec, the diff and the PR body writes `review.md` (`stages/review.md`). Alexis approves at the review gate, or the agent proceeds under the agent-merge policy where the run allows it (`stages/review.md`, Agent merge; #125).
+4. Run `gh pr view <pr> --json body -q .body | scripts/pr-body-check.sh -`: each list item, table row and paragraph of the PR body has an evidence link or `(no link: the reason)` (#294). Then review: a fresh context given the spec, the diff and the PR body writes `review.md` (`stages/review.md`). Alexis approves at the review gate, or the agent proceeds under the agent-merge policy where the run allows it (`stages/review.md`, Agent merge; #125).
 5. If `main` moved, rebase onto `origin/main`, then run `scripts/gate-check.sh` again on the rebased commit. Re-running `make test` alone is not enough.
 6. Alexis merges, or the agent under the agent-merge policy, as a **squash merge** (Alexis, 2026-12-06). The PR body links the red commit and its failing output, and the red commit stays reachable through the PR after the branch is deleted on merge (§4).
 
@@ -97,6 +97,7 @@ Run `make hooks` once per clone. It points git at `.githooks/`: pre-commit runs 
 
 | Date | Change |
 |---|---|
+| 2026-12-29 | v1.12. §3: the PR body's claims are checked before review (#294). |
 | 2026-12-28 | v1.11. §5: `make lint` runs `scripts/heredoc-check.sh` (#290). |
 | 2026-12-28 | v1.10. §3, §5: `make macos-native` in the gate, its log committed on the branch, and the status `macos-native` (#289). |
 | 2026-12-26 | v1.9. §5: `make pin-bump-report`; the commit in `bin/factory`, and committing before `make install` (#263). |

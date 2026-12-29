@@ -6,6 +6,7 @@
 
 ## Inputs
 - The pull request, **on a head green except the late checks**: review starts only after execute's gate (Alexis, 2026-11-29), whose wait lets the late checks (`test-macos`) finish later; the merge waits for the checks `main` requires (#207, #289). The diff, the ticket and the manifest.
+- **A PR body that passes `scripts/pr-body-check.sh`** (orchestrator, 2026-12-27, #294): each list item, table row and paragraph has an evidence link or `(no link: the reason)`. Review 1 doesn't start on one that fails. `factory review-folder` refuses it, so `factory run` parks the item with the lines named; a session by hand runs the script before it starts the reviewer. Fixing the body needs no commit and uses no attempt.
 
 ## Outputs
 - **`docs/work/<id>/review.md`**, committed to the PR branch:
@@ -52,7 +53,7 @@
   - every commit of the branch is the agent account's, author and committer (`merge-checks.sh`, #222);
   - the branch is up to date with `main`;
   - a fresh-context review is committed as `review.md`, and its findings meet the landing condition below (Standing rules): it passes at attempt 1; from review attempt 2 on, nothing critical and no in-class safety finding; at any attempt, the pull request doesn't make `main` worse (Standing rules, **Never worse than `main`**; no program checks this one);
-  - the PR description passes the link check: the public-artifact check, and every claim links its source (lens L2);
+  - the PR description passes the link check: the public-artifact check, and every claim links its source or says why not (`scripts/pr-body-check.sh`, then lens L2);
   - **the red-commit proof lives on the PR**: the squash leaves only the green result on `main`, so the PR body links the red commit and its failing output; the red commit stays reachable through the PR, so the link keeps resolving after the merge deletes the branch.
 - **After every merge, verify on the merge commit** (`stages/verify.md`). If `main`'s CI goes red or verify fails, open a revert PR at once, merge it when its checks are green, then stop that run's lane and report.
 - **Never** weaken or remove a check, test, guard or protection, and never change repo settings or branch protection. If a fix seems to need that, park the item.
@@ -101,6 +102,7 @@ Merge (by Alexis, or by the agent under the agent-merge policy above), then veri
 
 | Date | Change |
 |---|---|
+| 2026-12-29 | Inputs, Agent merge: the PR body passes `scripts/pr-body-check.sh` before review 1 (orchestrator, 2026-12-27, #294). |
 | 2026-12-28 | Agent merge: the merge waits for the checks `main` requires, not for every check; a failed one still refuses (orchestrator, 2026-12-28, #289; replaces the 2026-12-14 row). |
 | 2026-12-26 | Agent merge: the rounds count across every pull request linked to the item (#256). |
 | 2026-12-26 | Agent merge: `merge-eligible.sh` takes the manifest and refuses a review round past the attempt cap without Alexis's override line (#253). |

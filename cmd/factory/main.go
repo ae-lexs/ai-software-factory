@@ -16,6 +16,7 @@
 // factory#263: `factory commit`, the commit make install stamped.
 // factory#266: `factory train`, behind scripts/train.sh.
 // factory#12: `factory metrics`, behind scripts/metrics.sh.
+// factory#294: `factory pr-body`, behind scripts/pr-body-check.sh.
 // factory#149: `factory skills`, behind scripts/repo-standards.sh OWNER/REPO skills.
 package main
 
@@ -43,6 +44,7 @@ import (
 	"github.com/ae-lexs/ai-software-factory/internal/mutationreport"
 	"github.com/ae-lexs/ai-software-factory/internal/netcall"
 	"github.com/ae-lexs/ai-software-factory/internal/pin"
+	"github.com/ae-lexs/ai-software-factory/internal/prbody"
 	"github.com/ae-lexs/ai-software-factory/internal/preflight"
 	"github.com/ae-lexs/ai-software-factory/internal/procsweep"
 	"github.com/ae-lexs/ai-software-factory/internal/queue"
@@ -75,6 +77,7 @@ const usage = `usage: factory version | factory commit | factory pin FACTORY_YAM
        factory appetite item|report ...
        factory metrics dora|corrections ...
        factory train pending|open|status|join|record|close OWNER/REPO ...
+       factory pr-body FILE
 
   factory version            print this binary's version (no pin check)
   factory commit             print the git commit this binary was built from (no pin check);
@@ -89,6 +92,8 @@ const usage = `usage: factory version | factory commit | factory pin FACTORY_YAM
   factory run-attempt ...    one attempt as one headless child; factory run-attempt --help
   factory iteration ...      one iteration's exit predicate and moved row; factory iteration --help
   factory review-folder ...  one review attempt's handed set and overlay; factory review-folder --help
+  factory pr-body FILE       each claim in a pull request body has a link or a reason; factory
+                             pr-body --help
   factory queue ...          the run queue for a phase, and the leaf check; factory queue --help
   factory run ...            the serial loop over a phase's queue; factory run --help
   factory shell-prefix ...   the prefix of a run-attempt child's Bash commands: records
@@ -268,6 +273,14 @@ func run(ctx context.Context, args []string, env config.Env, stdin io.Reader, st
 			return config.Refused
 		}
 		return iteration.Run(args[1:], iteration.Opts{Clone: clone}, stdout, stderr)
+	case "pr-body":
+		if clone := env.Getenv("FACTORY_CLONE"); clone != "" && !config.IsHelp(args[1:]) {
+			if err := pin.Check(ctx, clone, version); err != nil {
+				fmt.Fprintf(stderr, "factory: REFUSED %v\n", err)
+				return config.Refused
+			}
+		}
+		return prbody.Run(args[1:], stdin, stdout, stderr)
 	case "review-folder":
 		// The pin first: exit 3 is also review-folder's refusal (ADR-001 D5).
 		if config.IsHelp(args[1:]) {
