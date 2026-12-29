@@ -1,4 +1,4 @@
-# scripts/git-read-check.sh of 1a7228a on the scripts and hooks of 13d67b9 (main plus #290)
+# scripts/git-read-check.sh of 555e8db on main at 26c72fc
 .githooks/pre-push:79: git log without --no-show-signature
 hooks/notes-pre-commit:20: git diff without --no-relative, --no-renames or -M
 hooks/notes-pre-commit:24: git diff without -z, --no-relative, --no-renames or -M
