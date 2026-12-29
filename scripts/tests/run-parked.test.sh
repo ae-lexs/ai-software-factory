@@ -123,7 +123,8 @@ SH
 #!/bin/sh
 case "$1" in
   queue-fields) printf '7\tFixture\t1\t0\tOPEN\n' ;;
-  comment) echo "comment $(cat "$4")" >>"${REC}" ;;
+  # As the real script: nothing is sent that the public-artifact check refuses.
+  comment) "$(dirname "$0")/public-artifact-check.sh" "$4" >&2 || exit 1; echo "comment $(cat "$4")" >>"${REC}" ;;
   *) echo "tracker $*" >>"${REC}" ;;
 esac
 SH
@@ -168,10 +169,10 @@ readable() {
 }
 # A claim in the pull request's body with no link and no reason (#294).
 bareclaim() {
-  fixture bareclaim; export BODY="Adds b.txt."; run; rc=$?
+  fixture bareclaim; export BODY="Adds b.txt, and the [[ -f b.txt ]] test passes."; run; rc=$?
   ok "an unlinked claim: the run ends well" "${rc}" 0
   ok "an unlinked claim: the report says parked" "$(result)" parked
-  ok "an unlinked claim: the issue is told which" "$(count 'line 1: .*Adds b.txt' "${REC}")" 1
+  ok "an unlinked claim: the issue is told which" "$(count 'line 1: no evidence link' "${REC}")/$(count '\[\[' "${REC}")" 1/0
   ok "an unlinked claim: no reviewer, no merge" "$(count '^child' "${REC}")/$(count '^gh pr merge' "${REC}")" 0/0
   [[ ${fails} -eq 0 ]] || cat "${F}/out" "${REC}" "${F}"/notes/reports/*.md
 }

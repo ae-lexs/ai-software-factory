@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -91,6 +92,32 @@ func TestEachClaimNeedsItsEvidence(t *testing.T) {
 		"line ends of Windows":                 {"- One #1\r\n- Two\r\n", []int{2}},
 		"a lone carriage return":               {"- One #1\r- Two\r", []int{2}},
 		"a byte order mark":                    {"\ufeff- One\n", []int{1}},
+		// Review 1 F1: words in backticks are words.
+		"a row of code and a tick":               {"| a | b |\n|---|---|\n| `make test` | ✅ |\n", []int{3}},
+		"an item all in code":                    {"- One #1\n- `make test: PASS`\n", []int{2}},
+		"a paragraph all in code":                {"One #1\n\n`all 42 tests pass`\n", []int{3}},
+		"an unfilled placeholder":                {"- One #1\n- <what failed>\n", []int{2}},
+		"a line of code inside a paragraph":      {"It holds\n`x`\nas #1 says.\n", nil},
+		"an image and nothing else":              {"- One #1\n\n<img src=\"x\">\n", nil},
+		// Review 1 F2: what GitHub shows is read, whatever was left open above it.
+		"a comment never closed, in a line":      {"See #1. <!-- note\n\n- Two\n- Three\n", []int{3, 4}},
+		"a comment closed in its paragraph":      {"See #1. <!-- note\nto self --> done\n- Two\n", []int{3}},
+		"a fence its item ends":                  {"- It fails (#1):\n  ```\n  FAIL\n- Two\n\nThree\n", []int{4, 6}},
+		"a fence the outer item holds":           {"- One #1\n  - Two #2\n\n  ```\n  FAIL\n  ```\n- Three\n", []int{7}},
+		"a fence its quote ends":                 {"> See #1\n> ```\n> FAIL\n\nTwo\n", []int{5}},
+		"a fence never closed":                   {"- One #1\n\n```\nFAIL\n- Two\n", []int{3}},
+		"a comment never closed, a line's start": {"- One #1\n\n<!-- note\n\n- Two\n", []int{3}},
+		// Review 1 F5 and F6: links and labels as GitHub shows them.
+		"a reference link":                       {"- Passes ([log][1]).\n\n[1]: " + evidence + "\n", nil},
+		"a short reference link":                 {"- Passes ([The  Log]).\n\n[the log]: <" + evidence + "> \"t\"\n", nil},
+		"a reference to a relative link":         {"- Passes ([log][1]).\n\n[1]: docs/a.md\n", []int{1}},
+		"a definition is no claim":               {"- One #1\n\n[1]: docs/a.md\n", nil},
+		"a URL before a line break tag":          {"| a | b |\n|---|---|\n| x | " + evidence + "<br>more |\n", nil},
+		"a bold introduction":                    {"**What changed:**\n\n- One #1\n", nil},
+		"an underlined heading":                  {"What changed\n------------\n\n- One #1\n", nil},
+		// Review 1 F7.
+		"a target with dots for its middle":      {"- See https://github.com/.../pull/12\n", []int{1}},
+		"a reason still to do":                   {"- Two (no link: TODO)\n", []int{1}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := Check(c.body)
@@ -107,7 +134,7 @@ func TestEachClaimNeedsItsEvidence(t *testing.T) {
 
 // A body that claims nothing gives a reviewer nothing to check.
 func TestABodyWithNoClaimIsRefused(t *testing.T) {
-	for _, b := range []string{"", "\n", "## Summary\n\n- \n", "<!-- to do -->\n", "```\nx #1\n```\n", "<!-- never closed\n- One #1\n"} {
+	for _, b := range []string{"", "\n", "## Summary\n\n- \n", "<!-- to do -->\n", "```\nx #1\n```\n"} {
 		if r := Check(b); len(r.Problems) != 1 || !strings.Contains(r.Problems[0].Why, "no claim") {
 			t.Errorf("%q: %v", b, r.Problems)
 		}
@@ -137,6 +164,32 @@ func TestTheUnfilledTemplateIsRefused(t *testing.T) {
 	}
 	if r := Check(string(b)); len(r.Problems) == 0 {
 		t.Error("the unfilled template passed")
+	}
+}
+
+// Review 1 F4: each placeholder filled as it asks, in the template's own shape.
+func TestTheFilledTemplatePasses(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "templates", "pr.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := regexp.MustCompile(`(?s)<!--.*?-->`).ReplaceAllString(string(b), "")
+	s = strings.ReplaceAll(s, "<id>", "12")
+	s = regexp.MustCompile(`<sha[^<>]*>`).ReplaceAllString(s, "995ed86")
+	s = regexp.MustCompile(`<link[^<>]*>`).ReplaceAllString(s, evidence)
+	for in := regexp.MustCompile(`<[^<>]*>`); in.MatchString(s); {
+		s = in.ReplaceAllString(s, "words")
+	}
+	if r := Check(s); len(r.Problems) != 0 || r.Claims < 7 {
+		t.Errorf("%d claims, refused %v in:\n%s", r.Claims, r.Problems, s)
+	}
+}
+
+// Review 1 F3: the place alone, for a comment that must not carry the text.
+func TestTheProblemWithoutItsText(t *testing.T) {
+	r := Check("- One #1\n- the [[ x ]] test\n")
+	if len(r.Problems) != 1 || r.Problems[0].Where() != "line 2: no evidence link and no (no link: reason)" {
+		t.Errorf("%v", r.Problems)
 	}
 }
 
