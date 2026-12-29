@@ -73,7 +73,8 @@ Each item's working copy is a clone (git clone --local) of the repo's clone in
 the run's folder under FACTORY_SCRATCH_ROOT, never a worktree, so a sandboxed
 session can make it (#290). Its origin is GitHub, and it runs the hooks in its
 .githooks folder, or the repo's clone's own when it has none. At the run's end
-a clone is removed when it has no uncommitted file and no commit that isn't on
+a clone is removed when it has no uncommitted file (the child's pr-body.md
+doesn't count once the pull request has its text) and no commit that isn't on
 origin; any other is kept, and named on stdout.
 Its Skills section (#222) carries the factory's skills that apply, for execute
 and review: those the repo's standards list (repo-standards.sh OWNER/REPO

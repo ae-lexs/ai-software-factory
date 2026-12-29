@@ -270,6 +270,32 @@ func (e *Exec) worktree(it Item) (string, error) {
 	return w, nil
 }
 
+// dropPosted removes the pr-body.md the child wrote at the top of the item's
+// clone, when the pull request's body holds the same text: nothing is lost, and
+// Cleanup would keep every clone for it. A tracked, changed or unposted file
+// stays, and so does the clone (#290, the live run).
+func (e *Exec) dropPosted(it Item, posted string) error {
+	w := e.worktrees[it.ID]
+	if w == "" {
+		return nil
+	}
+	const name = "pr-body.md"
+	st, err := must(w, "git", "status", "--porcelain", "-z", "--untracked-files=normal", "--", name)
+	if err != nil || st != "?? "+name+"\x00" {
+		return err
+	}
+	f := filepath.Join(w, name)
+	b, err := os.ReadFile(f) //nolint:gosec // G304: the item's own clone
+	if err != nil {
+		return err
+	}
+	text := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+	if text(string(b)) != text(posted) {
+		return nil
+	}
+	return os.Remove(f)
+}
+
 // Cleanup removes the run's clones that have nothing to lose, and says which
 // it kept and why (scratchclone.Clear).
 func (e *Exec) Cleanup() []string {
@@ -609,6 +635,9 @@ func (e *Exec) Review(it Item, head, s string) (string, Launch, error) {
 	}
 	if werr := os.WriteFile(body, []byte(b), 0o600); werr != nil {
 		return head, Launch{}, werr
+	}
+	if derr := e.dropPosted(it, b); derr != nil {
+		return head, Launch{}, derr
 	}
 	m, err := os.ReadFile(it.Path)
 	if err != nil {
