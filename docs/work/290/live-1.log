@@ -1,5 +1,5 @@
 # factory run --phase Fixture --minutes 160 ae-lexs/factory-fixture; clone at b004fdbb5dbbe4612ae49765f8bf0762d1653a0a (unmerged, factory#290); ; 2.1.358 (Claude Code); started 2026-12-29T18:49:06Z; no --agent-merge; host mode (config folder ~/.claude)
-run: kept #18's clone /private/tmp/claude-501/run-20261229T184907Z/18/wt: /private/tmp/claude-501/run-20261229T184907Z/18/wt has uncommitted files
+run: kept #18's clone <scratch>/run-20261229T184907Z/18/wt: <scratch>/run-20261229T184907Z/18/wt has uncommitted files
 run: stopped: the queue is empty
 run: report <notes>/reports/2026-12-29-run-phase-Fixture.md
 exit 0

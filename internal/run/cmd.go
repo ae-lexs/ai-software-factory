@@ -74,8 +74,9 @@ the run's folder under FACTORY_SCRATCH_ROOT, never a worktree, so a sandboxed
 session can make it (#290). Its origin is GitHub, and it runs the hooks in its
 .githooks folder, or the repo's clone's own when it has none. At the run's end
 a clone is removed when it has no uncommitted file (the child's pr-body.md
-doesn't count once the pull request has its text) and no commit that isn't on
-origin; any other is kept, and named on stdout.
+doesn't count once the pull request has its text), no file that git ignores
+but bin/factory, and no commit that isn't on origin; any other is kept, and
+named on stdout. --render's clone is never removed.
 Its Skills section (#222) carries the factory's skills that apply, for execute
 and review: those the repo's standards list (repo-standards.sh OWNER/REPO
 skills), those a skill:NAME label on the issue adds, and those the spec names;

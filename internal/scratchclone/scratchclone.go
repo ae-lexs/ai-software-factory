@@ -26,6 +26,10 @@ const hooksDir = ".githooks"
 // clone made by hand, moved or copied is never removed.
 const marker = "factory-clone"
 
+// built is the binary make install puts in a factory clone. git ignores it, and
+// it is made from the clone's commit, so Remove doesn't keep a clone for it.
+const built = "bin/factory"
+
 // New clones the repo at src to dir, which must not be there yet, and checks
 // out rev, detached. The clone fetches from and pushes to src's own origin (GitHub),
 // has the origin/* branches src last fetched, and no local branch. It runs the
@@ -111,9 +115,13 @@ func Source(gitDir string) (string, error) {
 
 // Make is New, and Clear is Remove, for a caller that has no context: factory
 // run, as with netcall.Bounded. They run local git commands only.
+//
+// go-skill: G-CTX-1: the run loop that calls them has no context to pass on.
 func Make(src, dir, rev string) error { return New(context.Background(), src, dir, rev) }
 
 // Clear is Remove without a context (Make).
+//
+// go-skill: G-CTX-1: as Make.
 func Clear(scratch, dir string) error { return Remove(context.Background(), scratch, dir) }
 
 // hooksPath is the clone's core.hooksPath.
@@ -130,7 +138,8 @@ func hooksPath(ctx context.Context, src, rev string) (string, error) {
 
 // Remove deletes the clone at dir. It refuses, and deletes nothing, unless
 // New made it, it is inside the folder scratch, and nothing in it would be
-// lost: no uncommitted or untracked file (ignored files don't count), and
+// lost: no uncommitted or untracked file, none that git ignores but the binary
+// that make install builds (a log or a local settings file is nowhere else), and
 // every commit made in it, a stash or an abandoned one included, on origin as
 // the clone last saw it.
 func Remove(ctx context.Context, scratch, dir string) error {
@@ -155,6 +164,14 @@ func Remove(ctx context.Context, scratch, dir string) error {
 	}
 	if st != "" {
 		return fmt.Errorf("%s has uncommitted files", dir)
+	}
+	ign, err := git(ctx, real, "status", "--porcelain", "--untracked-files=all", "--ignored=traditional", "--", ":/", ":(top,exclude)"+built)
+	if err != nil {
+		return err
+	}
+	if ign != "" {
+		first, _, _ := strings.Cut(ign, "\n")
+		return fmt.Errorf("%s has files that git ignores (%s)", dir, strings.TrimPrefix(first, "!! "))
 	}
 	left, err := git(ctx, real, "rev-list", "--max-count=1", "--all", "--reflog", "HEAD", "--not", "--remotes=origin")
 	if err != nil {
