@@ -1,0 +1,9 @@
+# go test -count=1 -run 'TestCleanup' ./internal/run, in the pinned golang container: the live run's finding, before the fix (#290)
+fatal: not a git repository: /Users/aelexs/ae-aelexs/ai-software-factory/.git/worktrees/wt290
+--- FAIL: TestCleanupTakesTheBodyThePullRequestHas (0.14s)
+    --- FAIL: TestCleanupTakesTheBodyThePullRequestHas/the_same_text (0.05s)
+        clone290_test.go:103: kept ["#7's clone /tmp/TestCleanupTakesTheBodyThePullRequestHasthe_same_text1953216251/001/scratch/7/wt: /tmp/TestCleanupTakesTheBodyThePullRequestHasthe_same_text1953216251/001/scratch/7/wt has uncommitted files"], want 0
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	0.267s
+FAIL
+# exit 1

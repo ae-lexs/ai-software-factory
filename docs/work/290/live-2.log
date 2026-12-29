@@ -1,0 +1,12 @@
+# factory run --phase Fixture --minutes 160 ae-lexs/factory-fixture; clone at a29103d6d1dafd2508d817312a27d82f6004289b (unmerged, factory#290); 0.43.0; 2.1.358 (Claude Code); started 2026-12-29T19:13:30Z; no --agent-merge; host mode (config folder ~/.claude)
+run: stopped: the queue is empty
+run: report <notes>/reports/2026-12-29-run-phase-Fixture-2.md
+exit 0
+# ended 2026-12-29T19:16:15Z
+# after the run: the item's folder, and the fixture clone's worktrees against before
+execute-1
+link-check-0ed031f.txt
+overlay-execute-1.json
+park.md
+pr-body-0ed031f.md
+no new worktree
