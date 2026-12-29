@@ -192,6 +192,20 @@ func TestNewRefuses(t *testing.T) {
 	}
 }
 
+// Review 1 F2: an exported GIT_DIR points git at another repo, and origin/HEAD
+// would name the source's local default branch.
+func TestNewIgnoresTheCallersGitVariables(t *testing.T) {
+	r := fixture(t, "")
+	t.Setenv("GIT_DIR", filepath.Join(t.TempDir(), "nowhere"))
+	dir := filepath.Join(r.scratch, "7", "wt")
+	if err := New(context.Background(), r.src, dir, r.main); err != nil {
+		t.Fatalf("GIT_DIR reached git: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, ".git", "refs", "remotes", "origin", "HEAD")); err == nil {
+		t.Errorf("the clone has origin/HEAD: %s", b)
+	}
+}
+
 // Done-when 4.
 func TestRemove(t *testing.T) {
 	gone := func(p string) bool { _, err := os.Lstat(p); return os.IsNotExist(err) }
@@ -248,6 +262,29 @@ func TestRemove(t *testing.T) {
 			put(t, filepath.Join(dir, "new.txt"), "x", 0o600)
 			return dir
 		}, "uncommitted"},
+		// Review 1 F1: what git ignores, a log or a local settings file, exists nowhere else.
+		{"a file git ignores", func(t *testing.T, r repos) string {
+			t.Helper()
+			dir := newClone(t, r)
+			put(t, filepath.Join(dir, ".git", "info", "exclude"), "*.log\n", 0o600)
+			put(t, filepath.Join(dir, "red.log"), "x", 0o600)
+			return dir
+		}, "git ignores"},
+		{"a file git ignores, in an ignored folder", func(t *testing.T, r repos) string {
+			t.Helper()
+			dir := newClone(t, r)
+			put(t, filepath.Join(dir, ".git", "info", "exclude"), "/bin/\n", 0o600)
+			put(t, filepath.Join(dir, "bin", "factory"), "x", 0o700)
+			put(t, filepath.Join(dir, "bin", "notes"), "x", 0o600)
+			return dir
+		}, "git ignores"},
+		{"only the binary make install builds", func(t *testing.T, r repos) string {
+			t.Helper()
+			dir := newClone(t, r)
+			put(t, filepath.Join(dir, ".git", "info", "exclude"), "/bin/\n", 0o600)
+			put(t, filepath.Join(dir, "bin", "factory"), "x", 0o700)
+			return dir
+		}, ""},
 		{"a source tag that no origin branch has", func(t *testing.T, r repos) string {
 			t.Helper()
 			g(t, r.src, "tag", "local-tag")

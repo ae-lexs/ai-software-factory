@@ -1,0 +1,8 @@
+--- FAIL: TestRemove (0.51s)
+    --- FAIL: TestRemove/a_file_git_ignores (0.03s)
+        scratchclone_test.go:338: err <nil>, want one saying "git ignores"
+    --- FAIL: TestRemove/a_file_git_ignores,_in_an_ignored_folder (0.03s)
+        scratchclone_test.go:338: err <nil>, want one saying "git ignores"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/scratchclone	0.734s
+FAIL
