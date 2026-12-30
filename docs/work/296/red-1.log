@@ -1,0 +1,149 @@
+# At 1961353, the tests alone: the config refuses the key.
+--- FAIL: TestChildGetsTheAgentsGHConfig (0.42s)
+    --- FAIL: TestChildGetsTheAgentsGHConfig/caller_ (0.22s)
+        ghaccount296_test.go:36: exit 3; run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)
+    --- FAIL: TestChildGetsTheAgentsGHConfig/caller_/person/gh (0.20s)
+        ghaccount296_test.go:36: exit 3; run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)
+--- FAIL: TestAnotherGHAccountRefuses (1.85s)
+    --- FAIL: TestAnotherGHAccountRefuses/the_folder_is_a_person's (0.26s)
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "\"person\""
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "gh account"
+    --- FAIL: TestAnotherGHAccountRefuses/nobody_is_logged_in (0.26s)
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "exit 4"
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "gh auth login
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "gh account"
+    --- FAIL: TestAnotherGHAccountRefuses/gh_prints_nothing (0.26s)
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "\"\""
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "gh account"
+    --- FAIL: TestAnotherGHAccountRefuses/gh_prints_more_than_the_login (0.27s)
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "person"
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "gh account"
+    --- FAIL: TestAnotherGHAccountRefuses/no_gh_on_the_child's_PATH (0.27s)
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "exit 127"
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "gh account"
+    --- FAIL: TestAnotherGHAccountRefuses/the_user_settings'_env_has_another_folder (0.26s)
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "\"person\""
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "gh account"
+    --- FAIL: TestAnotherGHAccountRefuses/the_user_settings'_env_has_a_token (0.26s)
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "\"token-owner
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n" does not name "gh account"
+--- FAIL: TestTheSettingsEnvDoesNotHideAnotherAccount (0.20s)
+    ghaccount296_test.go:125: exit 3, child ran false, stderr "run-attempt: not ready: the local config: factory-config: REFUSED <config>:3: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)\n"; want 
+--- FAIL: TestNoAgentGHConfigRefuses (2.20s)
+    --- FAIL: TestNoAgentGHConfigRefuses/unset (1.34s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/runattempt	4.995s
+--- FAIL: TestRunOutput (0.00s)
+    --- FAIL: TestRunOutput/env,_the_environment_fills_a_key_the_config_leaves_out (0.00s)
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/config	0.184s
+--- FAIL: TestRunRefusesWithNoAgentIdentity (0.00s)
+    identity222_test.go:88: no FACTORY_AGENT_ACCOUNT in the file: exit 3, run: REFUSED the local config can't be read: factory-config: REFUSED <config>:9: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md
+    identity222_test.go:88: no FACTORY_COMMIT_IDENTITIES in the file: exit 3, run: REFUSED the local config can't be read: factory-config: REFUSED <config>:8: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTIN
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	0.474s
+FAIL
+
+# The same tests with only the key's name known to the config reader (one word in config.go's key list): the defect itself.
+--- FAIL: TestChildGetsTheAgentsGHConfig (3.09s)
+    --- FAIL: TestChildGetsTheAgentsGHConfig/caller_ (1.60s)
+        ghaccount296_test.go:39: the child's GH_CONFIG_DIR is "", want "<tmp>/gh-agent"
+        ghaccount296_test.go:42: the child's gh is "person", want "acme-bot"
+        ghaccount296_test.go:49: the check's call "dir=unset pwd=<tmp>/wt prefix=<tmp>/run/snapshot/bin/shell-prefix args=api user --jq .login" lacks "dir=<tmp>/gh-agent "
+        ghaccount296_test.go:53: the pre-launch log doesn't name the account:
+    --- FAIL: TestChildGetsTheAgentsGHConfig/caller_/person/gh (1.49s)
+        ghaccount296_test.go:39: the child's GH_CONFIG_DIR is "", want "<tmp>/gh-agent"
+        ghaccount296_test.go:42: the child's gh is "person", want "acme-bot"
+        ghaccount296_test.go:49: the check's call "dir=unset pwd=<tmp>/wt prefix=<tmp>/run/snapshot/bin/shell-prefix args=api user --jq .login" lacks "dir=<tmp>/gh-agent "
+        ghaccount296_test.go:53: the pre-launch log doesn't name the account:
+--- FAIL: TestAnotherGHAccountRefuses (11.63s)
+    --- FAIL: TestAnotherGHAccountRefuses/the_folder_is_a_person's (1.67s)
+        ghaccount296_test.go:95: exit 0, want 3; stderr ""
+        ghaccount296_test.go:99: stderr "" does not name "\"person\""
+        ghaccount296_test.go:99: stderr "" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "" does not name "gh account"
+        ghaccount296_test.go:103: the child ran
+        ghaccount296_test.go:106: rows = ["run (attempt) | attempt_started=2026-12-12T10:00:00Z stage=execute session=11111111-2222-4333-8444-555555555555 soft=2026-12-12T11:30:00Z hard=2026-12-12T11:33:00Z" "run (attempt) | attempt_ended=2026-12-12T10:00:00Z 
+        ghaccount296_test.go:109: the prompt changed
+    --- FAIL: TestAnotherGHAccountRefuses/nobody_is_logged_in (1.68s)
+        ghaccount296_test.go:95: exit 0, want 3; stderr ""
+        ghaccount296_test.go:99: stderr "" does not name "exit 4"
+        ghaccount296_test.go:99: stderr "" does not name "gh auth login"
+        ghaccount296_test.go:99: stderr "" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "" does not name "gh account"
+        ghaccount296_test.go:103: the child ran
+        ghaccount296_test.go:106: rows = ["run (attempt) | attempt_started=2026-12-12T10:00:00Z stage=execute session=11111111-2222-4333-8444-555555555555 soft=2026-12-12T11:30:00Z hard=2026-12-12T11:33:00Z" "run (attempt) | attempt_ended=2026-12-12T10:00:00Z 
+        ghaccount296_test.go:109: the prompt changed
+    --- FAIL: TestAnotherGHAccountRefuses/gh_prints_nothing (1.65s)
+        ghaccount296_test.go:95: exit 0, want 3; stderr ""
+        ghaccount296_test.go:99: stderr "" does not name "\"\""
+        ghaccount296_test.go:99: stderr "" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "" does not name "gh account"
+        ghaccount296_test.go:103: the child ran
+        ghaccount296_test.go:106: rows = ["run (attempt) | attempt_started=2026-12-12T10:00:00Z stage=execute session=11111111-2222-4333-8444-555555555555 soft=2026-12-12T11:30:00Z hard=2026-12-12T11:33:00Z" "run (attempt) | attempt_ended=2026-12-12T10:00:00Z 
+        ghaccount296_test.go:109: the prompt changed
+    --- FAIL: TestAnotherGHAccountRefuses/gh_prints_more_than_the_login (1.65s)
+        ghaccount296_test.go:95: exit 0, want 3; stderr ""
+        ghaccount296_test.go:99: stderr "" does not name "person"
+        ghaccount296_test.go:99: stderr "" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "" does not name "gh account"
+        ghaccount296_test.go:103: the child ran
+        ghaccount296_test.go:106: rows = ["run (attempt) | attempt_started=2026-12-12T10:00:00Z stage=execute session=11111111-2222-4333-8444-555555555555 soft=2026-12-12T11:30:00Z hard=2026-12-12T11:33:00Z" "run (attempt) | attempt_ended=2026-12-12T10:00:00Z 
+        ghaccount296_test.go:109: the prompt changed
+    --- FAIL: TestAnotherGHAccountRefuses/no_gh_on_the_child's_PATH (1.65s)
+        ghaccount296_test.go:95: exit 0, want 3; stderr ""
+        ghaccount296_test.go:99: stderr "" does not name "exit 127"
+        ghaccount296_test.go:99: stderr "" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "" does not name "gh account"
+        ghaccount296_test.go:103: the child ran
+        ghaccount296_test.go:106: rows = ["run (attempt) | attempt_started=2026-12-12T10:00:00Z stage=execute session=11111111-2222-4333-8444-555555555555 soft=2026-12-12T11:30:00Z hard=2026-12-12T11:33:00Z" "run (attempt) | attempt_ended=2026-12-12T10:00:00Z 
+        ghaccount296_test.go:109: the prompt changed
+    --- FAIL: TestAnotherGHAccountRefuses/the_user_settings'_env_has_another_folder (1.65s)
+        ghaccount296_test.go:95: exit 0, want 3; stderr ""
+        ghaccount296_test.go:99: stderr "" does not name "\"person\""
+        ghaccount296_test.go:99: stderr "" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "" does not name "gh account"
+        ghaccount296_test.go:103: the child ran
+        ghaccount296_test.go:106: rows = ["run (attempt) | attempt_started=2026-12-12T10:00:00Z stage=execute session=11111111-2222-4333-8444-555555555555 soft=2026-12-12T11:30:00Z hard=2026-12-12T11:33:00Z" "run (attempt) | attempt_ended=2026-12-12T10:00:00Z 
+        ghaccount296_test.go:109: the prompt changed
+    --- FAIL: TestAnotherGHAccountRefuses/the_user_settings'_env_has_a_token (1.68s)
+        ghaccount296_test.go:95: exit 0, want 3; stderr ""
+        ghaccount296_test.go:99: stderr "" does not name "\"token-owner\""
+        ghaccount296_test.go:99: stderr "" does not name "acme-bot"
+        ghaccount296_test.go:99: stderr "" does not name "gh account"
+        ghaccount296_test.go:103: the child ran
+        ghaccount296_test.go:106: rows = ["run (attempt) | attempt_started=2026-12-12T10:00:00Z stage=execute session=11111111-2222-4333-8444-555555555555 soft=2026-12-12T11:30:00Z hard=2026-12-12T11:33:00Z" "run (attempt) | attempt_ended=2026-12-12T10:00:00Z 
+        ghaccount296_test.go:109: the prompt changed
+--- FAIL: TestTheSettingsEnvDoesNotHideAnotherAccount (1.34s)
+    ghaccount296_test.go:125: exit 0, child ran true, stderr ""; want 3 naming person
+--- FAIL: TestNoAgentGHConfigRefuses (6.65s)
+    --- FAIL: TestNoAgentGHConfigRefuses/unset (1.33s)
+        ghaccount296_test.go:145: exit 0, stderr ""; want 3 naming the key
+        ghaccount296_test.go:148: the child ran, or the prompt changed
+    --- FAIL: TestNoAgentGHConfigRefuses/empty (1.34s)
+        ghaccount296_test.go:145: exit 0, stderr ""; want 3 naming the key
+        ghaccount296_test.go:148: the child ran, or the prompt changed
+    --- FAIL: TestNoAgentGHConfigRefuses/relative (1.33s)
+        ghaccount296_test.go:145: exit 0, stderr ""; want 3 naming the key
+        ghaccount296_test.go:148: the child ran, or the prompt changed
+    --- FAIL: TestNoAgentGHConfigRefuses/missing (1.33s)
+        ghaccount296_test.go:145: exit 0, stderr ""; want 3 naming the key
+        ghaccount296_test.go:148: the child ran, or the prompt changed
+    --- FAIL: TestNoAgentGHConfigRefuses/a_file (1.32s)
+        ghaccount296_test.go:145: exit 0, stderr ""; want 3 naming the key
+        ghaccount296_test.go:148: the child ran, or the prompt changed
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/runattempt	22.991s
+ok  	github.com/ae-lexs/ai-software-factory/internal/config	0.575s
+--- FAIL: TestRunRefusesWithNoAgentIdentity (0.00s)
+    identity222_test.go:92: no "FACTORY_AGENT_GH_CONFIG_DIR" in the file: the loop started: the loop started
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	0.412s
+FAIL

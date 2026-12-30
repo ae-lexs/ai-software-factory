@@ -42,7 +42,7 @@ func TestReviewCommitNeedsAnIdentity(t *testing.T) {
 // the loop starts, and the environment never fills it in.
 func TestRunRefusesWithNoAgentIdentity(t *testing.T) {
 	root := t.TempDir()
-	for _, d := range []string{"repo", "scratch", "reports"} {
+	for _, d := range []string{"repo", "scratch", "reports", "gh-agent"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o750); err != nil {
 			t.Fatal(err)
 		}
@@ -52,8 +52,8 @@ func TestRunRefusesWithNoAgentIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := fmt.Sprintf("FACTORY_REPOS=(\n  \"o/r|%[1]s/work|%[1]s/repo\"\n)\nPUBLIC_ARTIFACT_DENY_FILE=%[1]s/deny.txt\nFACTORY_SCRATCH_ROOT=%[1]s/scratch\nFACTORY_NOTES_REPO=%[1]s/notes\nFACTORY_REPORTS=%[1]s/reports\n", root)
-	id := map[string]string{"FACTORY_AGENT_ACCOUNT": "acme-bot", "FACTORY_COMMIT_IDENTITIES": "12+acme-bot@users.noreply.github.com"}
-	for _, missing := range []string{"FACTORY_AGENT_ACCOUNT", "FACTORY_COMMIT_IDENTITIES", ""} {
+	id := map[string]string{"FACTORY_AGENT_ACCOUNT": "acme-bot", "FACTORY_COMMIT_IDENTITIES": "12+acme-bot@users.noreply.github.com", "FACTORY_AGENT_GH_CONFIG_DIR": filepath.Join(root, "gh-agent")}
+	for _, missing := range []string{"FACTORY_AGENT_ACCOUNT", "FACTORY_COMMIT_IDENTITIES", "FACTORY_AGENT_GH_CONFIG_DIR", ""} {
 		text := base
 		for k, v := range id {
 			if k != missing {
