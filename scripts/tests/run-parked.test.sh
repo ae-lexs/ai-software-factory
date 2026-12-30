@@ -105,7 +105,7 @@ CFG
   stub "${F}/bin/gh" <<'SH'
 #!/bin/sh
 echo "gh $*" >>"${REC}"
-case "$1 $2" in "pr view") echo "Adds b.txt." ;; esac
+case "$1 $2" in "pr view") echo "${BODY:-Adds b.txt (no link: the fixture has nothing to link).}" ;; esac
 SH
   # artifact-check.sh's validator image: the macOS CI runner has no Docker, and
   # the fixture's own files aren't what is tested here.
@@ -123,7 +123,8 @@ SH
 #!/bin/sh
 case "$1" in
   queue-fields) printf '7\tFixture\t1\t0\tOPEN\n' ;;
-  comment) echo "comment $(cat "$4")" >>"${REC}" ;;
+  # As the real script: nothing is sent that the public-artifact check refuses.
+  comment) "$(dirname "$0")/public-artifact-check.sh" "$4" >&2 || exit 1; echo "comment $(cat "$4")" >>"${REC}" ;;
   *) echo "tracker $*" >>"${REC}" ;;
 esac
 SH
@@ -166,6 +167,15 @@ readable() {
   ok "a diff that can be read: the report says merged" "$(result)" merged
   [[ ${fails} -eq 0 ]] || cat "${F}/out" "${REC}" "${F}"/notes/reports/*.md
 }
+# A claim in the pull request's body with no link and no reason (#294).
+bareclaim() {
+  fixture bareclaim; export BODY="Adds b.txt, and the [[ -f b.txt ]] test passes."; run; rc=$?
+  ok "an unlinked claim: the run ends well" "${rc}" 0
+  ok "an unlinked claim: the report says parked" "$(result)" parked
+  ok "an unlinked claim: the issue is told which" "$(count 'line 1: no evidence link' "${REC}")/$(count '\[\[' "${REC}")" 1/0
+  ok "an unlinked claim: no reviewer, no merge" "$(count '^child' "${REC}")/$(count '^gh pr merge' "${REC}")" 0/0
+  [[ ${fails} -eq 0 ]] || cat "${F}/out" "${REC}" "${F}"/notes/reports/*.md
+}
 names() { fixture names; run names; rc=$?; parked "the file list fails"; }
 gate() { fixture gate; run gate; rc=$?; parked "the factory.yaml read fails"; }
 # With nothing in git's way: a branch that shares no history with main.
@@ -205,9 +215,9 @@ gateline() {
 
 # The cases share nothing, so they run side by side, each in a subshell with
 # its own log. The total is fixed: a case that dies early is a failure.
-for c in readable names gate orphan ascii nonascii gateline; do "${c}" >"${T}/${c}.log" 2>&1 & done
+for c in readable bareclaim names gate orphan ascii nonascii gateline; do "${c}" >"${T}/${c}.log" 2>&1 & done
 wait
-cat "${T}"/{readable,names,gate,orphan,ascii,nonascii,gateline}.log
+cat "${T}"/{readable,bareclaim,names,gate,orphan,ascii,nonascii,gateline}.log
 passed="$(cat "${T}"/*.log | grep -c '^ok ')"
-echo "run-parked: ${passed} of 36 checks passed"
-[[ "${passed}" -eq 36 ]]
+echo "run-parked: ${passed} of 40 checks passed"
+[[ "${passed}" -eq 40 ]]

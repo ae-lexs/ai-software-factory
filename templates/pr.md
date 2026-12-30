@@ -1,5 +1,5 @@
 <!--
-PR template v0.3 (stages/execute.md). Shape taken from RMP PRs #32 and #41.
+PR template v0.4 (stages/execute.md). Shape taken from RMP PRs #32 and #41.
 
 The factory's own repo's template, and the default only for a repo whose
 `standards:` block names it (`pr_template: templates/pr.md`). A target repo's
@@ -18,6 +18,11 @@ document in parentheses when there is one.
 
 The PR description must match the ticket (execute gate). Claims link to the
 ticket's decisions by number rather than restating them.
+
+Each list item, table row and paragraph needs an evidence link outside
+backticks (a full URL, #N or a commit SHA) or, in its place, a reason, as in
+"revert, then make install (no link: an instruction)". Run
+scripts/pr-body-check.sh on the body: no review starts until it passes (#294).
 -->
 
 > **Tracked in #<id>.** Problem, decisions and status are in the issue; the spec is `docs/work/<id>/spec.md`.
@@ -28,13 +33,15 @@ ticket's decisions by number rather than restating them.
 
 - 
 
-**Recorded exceptions:** <none / e.g. more than one concern, with Alexis's decision>
+<!-- Or the exception, e.g. more than one concern, with Alexis's decision and its link. -->
+
+**Recorded exceptions:** none (no link: nothing departs from the spec)
 
 ## Red first
 
 <!-- The failing-test commits and their logs, recorded in the manifest before the first implementation commit. -->
 
-- `<sha>`, `docs/work/<id>/red-1.log`: <what failed, and why that proves the prediction>
+- <sha>, [`red-1.log`](<link to it at the head>): <what failed, and why that proves the prediction>
 
 ## Documents
 
@@ -42,10 +49,10 @@ ticket's decisions by number rather than restating them.
 
 | Document | Change |
 |---|---|
-| `docs/...` | <created / updated: what> |
+| [`docs/...`](<link to the file at the head>) | <created / updated: what> |
 
 ## Verification
 
-- **CI:** <n>/<n> required checks green on `<sha>`.
-- **Tests:** <the named tests from the ticket's test plan>
-- **Live gate:** <met, with evidence / not run here, runs <when> (#<id>, D<n>)>. <state whether the work item stays not Done until then>
+- **CI:** <n>/<n> required checks green on <sha, outside backticks>.
+- **Tests:** <the named tests from the ticket's test plan>, in [<the file>](<link to it at the head>)
+- **Live gate:** <met, with evidence / not run here, runs <when>> (#<id>, D<n>). <state whether the work item stays not Done until then>

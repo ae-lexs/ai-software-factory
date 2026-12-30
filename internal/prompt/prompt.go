@@ -156,7 +156,7 @@ Execute attempt %d of %s, "%s", inside factory run (phase %s): implement the spe
 - **Commands:** %s, each through Bash, one plain command per call: no pipes, no &&, no backticks or $( ) in it, and no multi-line arguments. The permission settings deny anything else without asking. If a step needs more, stop and say what.
 - **Branch:** `+"`%s`"+`, from the item's record (the repo's branch standard). Commit on the current HEAD and push with `+"`git push origin HEAD:refs/heads/%s`"+`. Never force a push, and never push to main.
 - **Repo rules:** %s.
-- **Pull request:** write its body with the Write tool to `+"`pr-body.md`"+` at the top of your tree (never commit it), filling in every section of %s; the body links the red commit and quotes its failing output. Then open it with `+"`gh pr create --base main --head %s --assignee @me --body-file pr-body.md --title`"+` and, in double quotes, a Conventional Commits title that ends in (#%d).
+- **Pull request:** write its body with the Write tool to `+"`pr-body.md`"+` at the top of your tree (never commit it), filling in every section of %s; the body links the red commit and quotes its failing output. Each list item, table row and paragraph in it needs an evidence link outside backticks (a full URL, #N or a commit SHA) or, in its place, (no link: the reason); the review doesn't start while one has neither. Then open it with `+"`gh pr create --base main --head %s --assignee @me --body-file pr-body.md --title`"+` and, in double quotes, a Conventional Commits title that ends in (#%d).
 %s
 ## Spec
 

@@ -23,7 +23,7 @@ The target repo's standards win (#76, Q1). Each repo in `factory.yaml` has a `st
 3. **Commits.** `commit: conventional`: Conventional Commits, types and scopes from the repo's `sources`. Commit the failing test only when `red_commit` is `allowed-on-branch`; otherwise keep the red output in the work item's folder and commit green only.
 4. **PR body.** Open the repo's `pr_template` at `origin/main` and keep its headings, in order, word for word. Put the factory's evidence (spec link, gate log or CI run, review) under the testing heading, and the definition of done, measurement plan, flag and rollback criteria under the rollout heading, each linked to the spec. Every claim links its source (review lens L2), or says `(no link: reason)`.
 5. **Issue body.** Use the repo's `issue_template`.
-6. **Check the text** with `scripts/public-artifact-check.sh` before posting.
+6. **Check the text** with `scripts/public-artifact-check.sh` before posting, and a PR body with `scripts/pr-body-check.sh` too (#294).
 
 ## Common rationalizations
 
@@ -51,6 +51,7 @@ The target repo's standards win (#76, Q1). Each repo in `factory.yaml` has a `st
 
 | Date | Change |
 |---|---|
+| 2026-12-29 | v0.4. Step 6: `scripts/pr-body-check.sh` on a PR body (#294). |
 | 2026-12-22 | v0.3. The block's `skills` key (#149). |
 | 2026-12-06 | v0.2. A repo that lists `gate` targets runs `scripts/gate-check.sh` whatever its merge mode (#123). |
 | 2026-12-05 | v0.1. Created (#76): branch, commits, PR body and issue body from the repo's `standards:` block. |
