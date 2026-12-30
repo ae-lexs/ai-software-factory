@@ -1,0 +1,60 @@
+# Read-only, 2026-12-30: ae-lexs/realtime-messaging-platform#164 at 2fa4931. No commit, no re-run.
+$ scripts/merge-checks.sh ae-lexs/realtime-messaging-platform 2fa49314bb11c2a0d7ba7d73ef4aa7f580db6dea
+
+## on main, 6304c7e
+adr-amendment	passed	2026-12-30T15:20:50Z	completed/success
+script-test	passed	2026-12-30T15:23:17Z	completed/success
+gitleaks	passed	2026-12-30T15:21:00Z	completed/success
+pr-title-check	passed	2026-12-30T15:21:43Z	completed/success
+pr-body-check	passed	2026-12-30T15:21:15Z	completed/success
+assignee-check (suite 142745772408)	FAILED	2026-12-30T15:20:42Z	completed/cancelled
+branch-name-check	passed	2026-12-30T15:21:51Z	completed/success
+shared-scripts	passed	2026-12-30T15:20:57Z	completed/success
+claims-check	passed	2026-12-30T15:21:18Z	completed/success
+govulncheck	passed	2026-12-30T15:23:00Z	completed/success
+Architecture	passed	2026-12-30T15:21:30Z	completed/success
+Build	passed	2026-12-30T15:21:12Z	completed/success
+CI Passed	passed	2026-12-30T15:23:03Z	completed/success
+Docker Build (chatmgmt)	passed	2026-12-30T15:22:54Z	completed/success
+Docker Build (fanout)	passed	2026-12-30T15:22:03Z	completed/success
+Docker Build (gateway)	passed	2026-12-30T15:22:19Z	completed/success
+Docker Build (ingest)	passed	2026-12-30T15:21:59Z	completed/success
+Go Lint	passed	2026-12-30T15:22:06Z	completed/success
+Proto Lint & Breaking	passed	2026-12-30T15:22:19Z	completed/success
+Substrate Boundary	passed	2026-12-30T15:20:53Z	completed/success
+Terraform Validate	passed	2026-12-30T15:20:55Z	completed/success
+Unit Tests	passed	2026-12-30T15:22:15Z	completed/success
+assignee-check (suite 142745776137)	passed	2026-12-30T15:21:15Z	completed/success
+assignee-check (suite 142746161453)	FAILED	2026-12-30T15:21:27Z	completed/cancelled
+assignee-check (suite 142746166254)	passed	2026-12-30T15:21:57Z	completed/success
+merge-checks: ae-lexs/realtime-messaging-platform@2fa49314bb11c2a0d7ba7d73ef4aa7f580db6dea: 23 passed (0 accepted), 0 pending, 2 failed; commits: 2, all by the agent account
+exit 1
+
+## on 4129281
+adr-amendment	passed	2026-12-30T15:20:50Z	completed/success
+script-test	passed	2026-12-30T15:23:17Z	completed/success
+gitleaks	passed	2026-12-30T15:21:00Z	completed/success
+pr-title-check	passed	2026-12-30T15:21:43Z	completed/success
+pr-body-check	passed	2026-12-30T15:21:15Z	completed/success
+assignee-check (suite 142745772408)	passed	2026-12-30T15:20:42Z	completed/cancelled; superseded: job 163364468455 cancelled before it started (no runner, 0 steps), a newer run passed (suite 142745776137)
+branch-name-check	passed	2026-12-30T15:21:51Z	completed/success
+shared-scripts	passed	2026-12-30T15:20:57Z	completed/success
+claims-check	passed	2026-12-30T15:21:18Z	completed/success
+govulncheck	passed	2026-12-30T15:23:00Z	completed/success
+Architecture	passed	2026-12-30T15:21:30Z	completed/success
+Build	passed	2026-12-30T15:21:12Z	completed/success
+CI Passed	passed	2026-12-30T15:23:03Z	completed/success
+Docker Build (chatmgmt)	passed	2026-12-30T15:22:54Z	completed/success
+Docker Build (fanout)	passed	2026-12-30T15:22:03Z	completed/success
+Docker Build (gateway)	passed	2026-12-30T15:22:19Z	completed/success
+Docker Build (ingest)	passed	2026-12-30T15:21:59Z	completed/success
+Go Lint	passed	2026-12-30T15:22:06Z	completed/success
+Proto Lint & Breaking	passed	2026-12-30T15:22:19Z	completed/success
+Substrate Boundary	passed	2026-12-30T15:20:53Z	completed/success
+Terraform Validate	passed	2026-12-30T15:20:55Z	completed/success
+Unit Tests	passed	2026-12-30T15:22:15Z	completed/success
+assignee-check (suite 142745776137)	passed	2026-12-30T15:21:15Z	completed/success
+assignee-check (suite 142746161453)	passed	2026-12-30T15:21:27Z	completed/cancelled; superseded: job 163364941969 cancelled before it started (no runner, 0 steps), a newer run passed (suite 142746166254)
+assignee-check (suite 142746166254)	passed	2026-12-30T15:21:57Z	completed/success
+merge-checks: ae-lexs/realtime-messaging-platform@2fa49314bb11c2a0d7ba7d73ef4aa7f580db6dea: 25 passed (0 accepted), 0 pending, 0 failed; superseded: assignee-check (suite 142745772408), assignee-check (suite 142746161453) (cancelled before it started, a newer run passed); commits: 2, all by the agent account
+exit 0
