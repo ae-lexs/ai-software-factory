@@ -220,7 +220,8 @@ func (p prelaunch) check(ctx context.Context) error {
 }
 
 // checkAccount asks gh who it is, exactly as the child would (#296): through
-// the prefix, in the child's folder and environment. Anything but the agent
+// the prefix, in the child's folder and environment. It doesn't see a gh alias
+// or function that Claude Code sources from the shell profile. Anything but the agent
 // account's login is an error that names what gh answered.
 func (p prelaunch) checkAccount(ctx context.Context) error {
 	r, err := p.run(ctx, "gh api user --jq .login", nil, p.netLimit)

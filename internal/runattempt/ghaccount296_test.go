@@ -13,7 +13,7 @@ import (
 // one, else the login of the config folder GH_CONFIG_DIR names, else the
 // machine's own login, a person's. It adds each call to gh.log beside itself.
 const ghStub = `#!/bin/sh
-echo "dir=${GH_CONFIG_DIR-unset} pwd=$(pwd) prefix=${CLAUDE_CODE_SHELL_PREFIX-unset} args=$*" >>"${0%/*}/gh.log"
+echo "dir=${GH_CONFIG_DIR-unset} pwd=$(pwd -P) prefix=${CLAUDE_CODE_SHELL_PREFIX-unset} args=$*" >>"${0%/*}/gh.log"
 [ -n "${GH_TOKEN:-}" ] && { echo "$GH_TOKEN"; exit 0; }
 [ -n "${GH_CONFIG_DIR:-}" ] || { echo person; exit 0; }
 [ -f "$GH_CONFIG_DIR/login" ] || { echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4; }
@@ -44,7 +44,7 @@ printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s",
 			// The check asked first, as the child would: the same folder,
 			// working directory and shell prefix.
 			first, _, _ := strings.Cut(readFile(t, filepath.Join(f.dir, "bin", "gh.log")), "\n")
-			for _, w := range []string{"dir=" + f.ghDir + " ", "prefix=" + filepath.Join(f.out, "snapshot", "bin", prefixName), "args=api user --jq .login"} {
+			for _, w := range []string{"dir=" + f.ghDir + " ", "pwd=" + resolved(t, f.workdir) + " ", "prefix=" + filepath.Join(f.out, "snapshot", "bin", prefixName), "args=api user --jq .login"} {
 				if !strings.Contains(first, w) {
 					t.Errorf("the check's call %q lacks %q", first, w)
 				}
@@ -109,6 +109,43 @@ func TestAnotherGHAccountRefuses(t *testing.T) {
 				t.Error("the prompt changed")
 			}
 		})
+	}
+}
+
+// Review 1 F3: a resumed child and a sandboxed reviewer get the same folder and
+// the same check as a fresh one.
+func TestEveryKindOfChildIsChecked(t *testing.T) {
+	for name, extra := range map[string][]string{"resumed": {"--resume", givenID}, "sandboxed": {"--sandbox", "reviewer"}} {
+		t.Run(name, func(t *testing.T) {
+			f, o := sandboxFx(t)
+			if code, errs := f.runOpts(t, o, append(f.args(), extra...)...); code != OK {
+				t.Fatalf("exit %d; %s", code, errs)
+			}
+			if got := childEnvOf(t, f)["GH_CONFIG_DIR"]; got != f.ghDir {
+				t.Errorf("the child's GH_CONFIG_DIR is %q, want %q", got, f.ghDir)
+			}
+			f, o = sandboxFx(t)
+			write(t, filepath.Join(f.ghDir, "login"), "person\n", 0o600)
+			code, errs := f.runOpts(t, o, append(f.args(), extra...)...)
+			if code != NotReady || !strings.Contains(errs, `"person"`) || f.childRan() {
+				t.Errorf("exit %d, child ran %v, stderr %q; want %d naming person", code, f.childRan(), errs, NotReady)
+			}
+		})
+	}
+}
+
+// A gh that gives no answer ends at the network limit, and launches nothing.
+func TestAGHThatHangsRefuses(t *testing.T) {
+	f := newFx(t)
+	f.env["FACTORY_NET_TIMEOUT"] = "1"
+	write(t, filepath.Join(f.dir, "bin", "gh"), "#!/bin/sh\nsleep 20\n", 0o700)
+	start := time.Now()
+	code, _, errs := f.run(t)
+	if code != NotReady || !strings.Contains(errs, "no answer in 1s") || f.childRan() {
+		t.Errorf("exit %d, child ran %v, stderr %q; want %d at the limit", code, f.childRan(), errs, NotReady)
+	}
+	if d := time.Since(start); d > 15*time.Second {
+		t.Errorf("it took %s", d)
 	}
 }
 

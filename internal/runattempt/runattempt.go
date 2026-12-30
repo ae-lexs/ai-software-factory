@@ -197,7 +197,8 @@ that holds one value it finds invalid, without an error, and the copy is in a
 file of its own. Then the gh account (factory#296): the login gh api user gives, run the same way,
 must be FACTORY_AGENT_ACCOUNT; run again without the settings' env when
 they set one. Any other answer, none, or no gh is exit 3 naming what it got.
-It asks gh alone: a git push is the same account only where git's credential
+It doesn't see a gh alias or function of the shell profile, which the child's
+Bash would use. It asks gh alone: a git push is the same account only where git's credential
 helper for github.com is gh. Anything else unexpected is exit 3 too, naming the command: a
 hook group that is null, has no hooks list, a key other than matcher and hooks,
 or a matcher that is not text; an env value or a statusMessage that is not
