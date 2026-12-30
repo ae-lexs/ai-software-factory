@@ -8,7 +8,7 @@
 ## Outputs
 - A **compiled execution prompt**: an artifact with its own id, built from [`templates/compiled-prompt.md`](../templates/compiled-prompt.md) plus the ticket and spec.
 - **TDD proof:** the failing test output, and its commit where the repo's `standards:` block says `red_commit: allowed-on-branch` (`scripts/repo-standards.sh OWNER/REPO red_commit`, #76): the red commit sits on the work branch only and never reaches `main` (Q3). Any other value: the red output is recorded in the work item's folder and the branch commits only green.
-- A **pull request** whose body is the repo's own template (`pr_template` from the same block; skill [`repo-standards`](../skills/repo-standards/SKILL.md)), linking the ticket. The factory's evidence (spec link, gate log, review) goes under **How Tested**; the definition of done, measurement plan, flag and rollback criteria go under **Rollout and verification**, each linked to the spec. Every claim links its source (Q4) or states why it has none, `(no link: the reason)`: `scripts/pr-body-check.sh` refuses the body otherwise, before review 1 (#294). [`templates/pr.md`](../templates/pr.md) is the factory's own repo's template. It is opened with an assignee, the agent account when an agent opens it (`gh pr create --assignee @me`); a repo may check for one (Alexis, 2026-12-28).
+- A **pull request** whose body is the repo's own template (`pr_template` from the same block; skill [`repo-standards`](../skills/repo-standards/SKILL.md)), linking the ticket. The factory's evidence (spec link, gate log, review) goes under **How Tested**; the definition of done, measurement plan, flag and rollback criteria go under **Rollout and verification**, each linked to the spec. Every claim links its source (Q4) or states why it has none, `(no link: the reason)`: `scripts/pr-body-check.sh` refuses the body otherwise, before review 1 (#294). [`templates/pr.md`](../templates/pr.md) is the factory's own repo's template. It is opened with an assignee, the person in `factory.yaml`'s `owner`, by name (`gh pr create --assignee <owner>`), also when an agent opens it: gh's own word for "me" is the agent account, and `make lint` refuses it in an assign call (Alexis, 2026-12-30, #301). A repo may check for an assignee (Alexis, 2026-12-28).
 - A **run report** linked to the prompt.
 
 ## Context loaded
@@ -59,6 +59,7 @@ review, on a head green except the late checks (#207). **Never merge from execut
 
 | Date | Change |
 |---|---|
+| 2026-12-30 | Outputs: the assignee is the owner in `factory.yaml`, never the agent account (Alexis, #301). |
 | 2026-12-29 | Outputs, Gate: `scripts/pr-body-check.sh` passes on the PR body before review 1 (orchestrator, 2026-12-27, #294). |
 | 2026-12-28 | Outputs: every pull request an agent opens has an assignee (Alexis, #290). |
 | 2026-12-28 | Gate: the native macOS check and its status `macos-native`; the merge waits for the checks `main` requires (orchestrator, 2026-12-28, #289). |

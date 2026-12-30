@@ -13,7 +13,7 @@ pass=0; fail=0
 is() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); else echo "FAIL $1 (got '$2', want '$3')"; fail=$((fail+1)); fi; }
 
 ME="@""me"
-R="${T}/r"; mkdir -p "${R}/scripts" "${R}/docs/work/7" "${R}/third_party" "${R}/internal"; git init -q "${R}"
+R="${T}/r"; mkdir -p "${R}/scripts" "${R}/docs/work/7" "${R}/third_party" "${R}/internal"; git init -q "${R}"; echo x >"${R}/README.md"
 check() { git -C "${R}" add -A; "${ROOT}/scripts/assignee-check.sh" --root "${R}" >"${T}/out" 2>&1; }
 one() { # NAME WANT TEXT [FILE] [LINE named]
   local f="${4:-scripts/a.sh}"

@@ -243,6 +243,10 @@ func (e *Exec) executeInputs(it Item) (prompt.Execute, error) {
 	if err != nil {
 		return in, err
 	}
+	own, err := owner(e.Clone)
+	if err != nil {
+		return in, err
+	}
 	ref, err := must(e.Clone, "git", "rev-parse", "HEAD")
 	if err != nil {
 		return in, err
@@ -267,7 +271,7 @@ func (e *Exec) executeInputs(it Item) (prompt.Execute, error) {
 		pr = t[0]
 	}
 	return prompt.Execute{
-		Repo: e.Repo, ID: it.ID, Title: title, Issue: issue, Spec: spec, Branch: br, Attempt: n, Phase: e.Phase,
+		Repo: e.Repo, Owner: own, ID: it.ID, Title: title, Issue: issue, Spec: spec, Branch: br, Attempt: n, Phase: e.Phase,
 		Commands: prompt.Commands(al), Rules: inTree(w, strings.Split(strings.Trim(src, "[]"), ",")), PRTemplate: pr,
 		FactoryRef: strings.TrimSpace(ref), StopPaths: stopNames(), Skills: ss,
 		EarlierReview: len(inTree(w, []string{"docs/work/" + strconv.Itoa(it.ID) + "/review.md"})) > 0,

@@ -143,7 +143,9 @@ GitHub noreply address in FACTORY_COMMIT_IDENTITIES, set in the config file
 itself: the review commit's author and committer (#222), refused at start
 otherwise. Needs FACTORY_AGENT_GH_CONFIG_DIR there too, the gh config folder
 where that login is logged in: each child's gh account, which run-attempt
-checks before it launches the child (#296). PUBLIC_ARTIFACT_DENY_FILE is read once from
+checks before it launches the child (#296). Needs the owner key in factory.yaml,
+the GitHub login of the person each child assigns its pull request to; the
+agent account is refused there (#301). PUBLIC_ARTIFACT_DENY_FILE is read once from
 the local config and must be a regular file (refused otherwise, naming it);
 every public-artifact check the run makes, the park comment's included, gets
 that path, whatever the run's own environment holds (#215). A park comment
@@ -327,6 +329,11 @@ func Main(a []string, o CmdOpts, stdout, stderr io.Writer) int {
 	}
 	// Whose GitHub account its children act as (#296); run-attempt reads it too.
 	if _, err = cfg.AgentGHConfigDir(); err != nil {
+		fmt.Fprintf(stderr, "run: REFUSED %v\n", err)
+		return Refused
+	}
+	// Who its pull requests are assigned to (#301).
+	if err = checkOwner(o.Clone, agent); err != nil {
 		fmt.Fprintf(stderr, "run: REFUSED %v\n", err)
 		return Refused
 	}

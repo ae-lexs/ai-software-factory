@@ -18,7 +18,7 @@ const fm = "---\ntype: compiled-prompt\nschema_version: 1\nwork_item: ae-lexs/fa
 
 func fixtureItem() Execute {
 	return Execute{
-		Frontmatter: fm, Repo: "ae-lexs/factory-fixture", ID: 2,
+		Frontmatter: fm, Repo: "ae-lexs/factory-fixture", Owner: "some-person", ID: 2,
 		Title:  "docs: add the second fixture line to the README",
 		Issue:  "https://github.com/ae-lexs/factory-fixture/issues/2",
 		Spec:   "Canary item.\n\n## Done when\n\n1. `README.md` has `- fixture 2: <the line>`.\n2. A test in `make test` fails first.\n\nSee /Users/someone/notes and `scripts/session-check.sh --attempt x`.",

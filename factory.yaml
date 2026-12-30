@@ -10,6 +10,13 @@ agents:
 # Where agents run: local containers, CI runners, cloud sandboxes.
 runners:
 
+# The person who owns the factory's work, as a GitHub login. Every pull request
+# or issue the factory assigns goes to this login, by name (#301): gh's own word
+# for "me" is the agent account (#296). factory run refuses to start without it,
+# or when it is the agent account. make lint refuses that word in an assign call
+# (scripts/assignee-check.sh).
+owner: ae-lexs
+
 # The repositories the factory works on, and how a change reaches main.
 # merge: pull-request (execute opens a PR; CI on its head is the green check;
 # Alexis merges, or the agent under stages/review.md Agent merge, #125) or direct-push (execute commits on its branch, named by the
@@ -178,4 +185,4 @@ run:
 # (enforcement: slice 2, factory#134 Q5).
 tooling:
   factory:
-    version: 0.45.0
+    version: 0.46.0

@@ -32,6 +32,7 @@ import (
 type Execute struct {
 	Frontmatter string // the stored prompt's frontmatter, both --- lines included
 	Repo        string // OWNER/REPO
+	Owner       string // the login the pull request is assigned to: factory.yaml's owner (#301)
 	ID          int
 	Title       string
 	Issue       string // the issue's URL
@@ -156,7 +157,7 @@ Execute attempt %d of %s, "%s", inside factory run (phase %s): implement the spe
 - **Commands:** %s, each through Bash, one plain command per call: no pipes, no &&, no backticks or $( ) in it, and no multi-line arguments. The permission settings deny anything else without asking. If a step needs more, stop and say what.
 - **Branch:** `+"`%s`"+`, from the item's record (the repo's branch standard). Commit on the current HEAD and push with `+"`git push origin HEAD:refs/heads/%s`"+`. Never force a push, and never push to main.
 - **Repo rules:** %s.
-- **Pull request:** write its body with the Write tool to `+"`pr-body.md`"+` at the top of your tree (never commit it), filling in every section of %s; the body links the red commit and quotes its failing output. Each list item, table row and paragraph in it needs an evidence link outside backticks (a full URL, #N or a commit SHA) or, in its place, (no link: the reason); the review doesn't start while one has neither. Then open it with `+"`gh pr create --base main --head %s --assignee @me --body-file pr-body.md --title`"+` and, in double quotes, a Conventional Commits title that ends in (#%d).
+- **Pull request:** write its body with the Write tool to `+"`pr-body.md`"+` at the top of your tree (never commit it), filling in every section of %s; the body links the red commit and quotes its failing output. Each list item, table row and paragraph in it needs an evidence link outside backticks (a full URL, #N or a commit SHA) or, in its place, (no link: the reason); the review doesn't start while one has neither. Then open it with `+"`gh pr create --base main --head %s --assignee %s --body-file pr-body.md --title`"+` and, in double quotes, a Conventional Commits title that ends in (#%d).
 %s
 ## Spec
 
@@ -194,7 +195,7 @@ Inline from the factory's execute contract (limits 1, 2, 4, 5 and 8 of %sstages/
 6. Pull request: if `+"`gh pr list --head %s`"+` lists none, open it as above. Output: its link.
 7. Stop, and print a short status: the red and green commits, the pull request's link, and anything you could not do, and why.
 `, in.Attempt, ref, in.Title, in.Phase, in.Branch,
-		in.Repo, ticks(in.Commands), in.Branch, in.Branch, rules(in.Rules), prTemplate(in.PRTemplate), in.Branch, in.ID, earlier(in),
+		in.Repo, ticks(in.Commands), in.Branch, in.Branch, rules(in.Rules), prTemplate(in.PRTemplate), in.Branch, in.Owner, in.ID, earlier(in),
 		in.Issue, quote(in.Spec), skillsText(in.Skills, "execute", "your tree"),
 		factoryURL+in.FactoryRef+"/", factoryURL+in.FactoryRef+"/", stopPaths(in.StopPaths),
 		in.Attempt, in.ID, in.Branch, in.Branch)
