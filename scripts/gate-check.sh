@@ -109,8 +109,9 @@ finish() { # rc last-line
 }
 
 git -C "${repo}" worktree add --quiet --detach "${wt}" "${full}" >>"${log}" 2>&1 || finish 2 "gate-check: FAIL ${full} worktree"
-# What is in the worktree beyond its commit, whatever the person's git settings (#295).
-left() { git -C "${wt}" status --porcelain -z --untracked-files=all 2>>"${log}" | tr '\0' '\n'; }
+# What is in the worktree beyond its commit, whatever the person's git settings
+# and own ignore file (#295). The repo's .gitignore and .git/info/exclude still count.
+left() { git -c core.excludesFile=/dev/null -C "${wt}" status --porcelain -z --untracked-files=all --ignore-submodules=none 2>>"${log}" | tr '\0' '\n'; }
 if ! dirt="$(left)" || [[ -n "${dirt}" ]]; then
   printf '%s\n' "${dirt:-git gives no status for the worktree}" >>"${log}"
   finish 2 "gate-check: FAIL ${full} dirty-before"

@@ -58,7 +58,7 @@ one "--raw is names"                  1 'git diff --raw a b'
 one "--stat is names"                 1 'git diff --stat a b'
 one "status, submodules unsaid"       1 'git status --porcelain -z --untracked-files=all'
 one "diff --quiet, submodules unsaid" 1 'git diff --quiet --no-ext-diff a b'
-one "a continued last line"           1 'git ls-files \'
+last="git ls-files \\"; one "a continued last line" 1 "${last}"
 # Review 1 F2: ordinary shell that hid the command or its options.
 one "-C with a nested quote"          1 'git -C "$(dirname "$x")" ls-files'
 one "-C with a folder change"         1 'n="$(git -C "$(cd "$x" && pwd)" status --porcelain)"'
@@ -88,6 +88,8 @@ one "a file at a commit from git"     0 'git show "$(git rev-parse HEAD):x"'
 one "a file at a default commit"      0 'git show "${1:-HEAD}:x"'
 one "ls-tree -rz"                     0 'git ls-tree -rz HEAD'
 one "a rename limit"                  0 'git diff -z --name-only -M90% --no-relative --ignore-submodules=none a b'
+one "--raw, fixed"                    0 "git diff --raw ${names} a b"
+one "--stat, fixed"                   0 "git diff --stat ${names} a b"
 one "--find-renames"                  0 'git diff -z --name-only --find-renames --no-relative --ignore-submodules=none a b'
 one "status -uno"                     0 'git status --porcelain -z -uno --ignore-submodules=none'
 one "a comment at the end of a line"  0 'x=1 # not git ls-files'

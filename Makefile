@@ -9,7 +9,7 @@ help:
 	@echo "make scan    Scan the full git history for secrets (gitleaks)"
 	@echo "make scan-staged  Scan the staged changes for secrets (the pre-commit hook runs it)"
 	@echo "make test    Run every test in scripts/tests/ (Docker suites need Docker)"
-	@echo "make lint    ShellCheck v0.11.0 against .shellcheck-baseline, then mktemp-check (temp paths only via scripts/lib/tmp.sh) heredoc-check (no here-documents) and git-read-check (safe reads of git's output)"
+	@echo "make lint    ShellCheck v0.11.0 against .shellcheck-baseline, then mktemp-check (temp paths only via scripts/lib/tmp.sh), heredoc-check (no here-documents) and git-read-check (safe reads of git's output)"
 	@echo "make lint-baseline  Rewrite .shellcheck-baseline from today's findings"
 	@echo "make ci-local  make test, make lint and make go, as CI does (the pre-push hook runs it for refs other than main)"
 	@echo "make pin-bump  A Go change bumps the factory pin: PIN_BUMP_BASE, PIN_BUMP_HEAD (and PIN_BUMP_REPO) from the environment (CI job pin-bump)"

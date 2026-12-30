@@ -39,6 +39,10 @@ c() { printf '{"file":"%s","line":%s,"column":1,"level":"%s","code":%s,"message"
 report() { local IFS=,; printf '{"comments":[%s]}\n' "$*" >"${T}/r.json"; }
 run() { STUB_JSON="${T}/r.json" STUB_RC="${1}" "${L}" "${2}" --root "${G}" >"${T}/out" 2>&1; echo $?; }
 
+# #295: the list of files can't be read: not "no shell files".
+report; cp "${G}/.git/index" "${T}/index"; printf x >"${G}/.git/index"
+is "a damaged index: exit 2" "$(run 0 check)" 2
+cp "${T}/index" "${G}/.git/index"
 report "$(c a.sh 2 info 2016)" "$(c a.sh 5 info 2016)" "$(c bin/b 1 warning 2034)"
 is "update: exit 0" "$(run 1 update)" 0
 is "update: one line per (file, code), counted" "$(grep -v '^#' "${G}/.shellcheck-baseline")" "$(printf '2 SC2016 a.sh\n1 SC2034 bin/b')"

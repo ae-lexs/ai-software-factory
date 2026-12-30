@@ -18,10 +18,10 @@ top="$(git rev-parse --show-toplevel)"
 
 files=()
 while IFS= read -r -d '' p; do files+=("${p}"); done \
-  < <(git diff --cached --name-only --no-renames --no-relative --diff-filter=ACM -z -- '*.md')
+  < <(git diff --cached --name-only --no-renames --no-relative --ignore-submodules=none --diff-filter=ACM -z -- '*.md')
 [[ ${#files[@]} -gt 0 ]] || exit 0
 
-partial="$(git diff -z --name-only --no-renames --no-relative -- "${files[@]}" | tr '\0' '\n')"
+partial="$(git diff -z --name-only --no-renames --no-relative --ignore-submodules=none -- "${files[@]}" | tr '\0' '\n')"
 if [[ -n "${partial}" ]]; then
   echo "notes-pre-commit: these staged files also have unstaged changes; stage or stash them first:" >&2
   printf '%s\n' "${partial}" | sed 's/^/  /' >&2   # no here-string: see the cd below (#285)

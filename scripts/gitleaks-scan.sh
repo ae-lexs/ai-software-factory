@@ -116,10 +116,11 @@ fi
 
 case "${MODE}" in
   staged)
-    # -z: "<added> TAB <deleted> TAB <name>"; a rename's two names follow on their own.
-    added="$(git diff -z --cached --numstat -M --no-relative | LC_ALL=C tr '\0\n' '\n\001' | LC_ALL=C awk -F '\t' '
+    # -z: "<added> TAB <deleted> TAB <name>"; a rename's name is empty, and its two
+    # names follow on their own. A name may start with a tab, which gives a fourth field.
+    added="$(git diff -z --cached --numstat -M --no-relative --ignore-submodules=none | LC_ALL=C tr '\0\n' '\n\001' | LC_ALL=C awk -F '\t' '
       skip > 0 { skip--; next }
-      { a += ($1 == "-" ? 0 : $1); if ($3 == "") skip = 2 }
+      { a += ($1 == "-" ? 0 : $1); if (NF == 3 && $3 == "") skip = 2 }
       END { print a + 0 }')"
     if [[ "${added}" -gt 0 ]] && grep -q 'scanned ~0 bytes' < <(printf '%s\n' "${plain}"); then
       echo "gitleaks-scan: FAILED (${added} staged lines added, but gitleaks scanned 0 bytes)" >&2
@@ -136,7 +137,7 @@ case "${MODE}" in
       exit 2
     fi
     # shellcheck disable=SC2086 # LOG_OPTS is a list of plain options, split on purpose
-    if ! raw="$(git log ${LOG_OPTS} -z --raw -M --no-relative --no-show-signature --no-abbrev --format='commit %H' | LC_ALL=C tr '\0\n' '\n\001')"; then
+    if ! raw="$(git log ${LOG_OPTS} -z --raw -M --no-relative --ignore-submodules=none --no-show-signature --no-abbrev --format='commit %H' | LC_ALL=C tr '\0\n' '\n\001')"; then
       echo "gitleaks-scan: FAILED (git can't list the commits that add or change file content; the scan's count can't be checked)" >&2
       exit 2
     fi

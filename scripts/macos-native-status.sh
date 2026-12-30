@@ -67,7 +67,7 @@ own="^${work}/(review(-[0-9]+)?\.md|[A-Za-z0-9._-]+\.log)$"
 # covers SHA: every change from SHA to the head is the item's own review or log.
 covers() {
   local p
-  git -C "${dir}" diff -z --name-only --no-renames --no-relative "$1" "${head}" >"${T}/changed" || die "the changes since $1 can't be listed"
+  git -C "${dir}" diff -z --name-only --no-renames --no-relative --ignore-submodules=none "$1" "${head}" >"${T}/changed" || die "the changes since $1 can't be listed"
   while IFS= read -r -d '' p; do [[ "${p}" =~ ${own} ]] || return 1; done <"${T}/changed"
 }
 notes=""
@@ -75,7 +75,7 @@ note() { notes="${notes}; $1"; }
 
 # Failures: every version of every gate log of the item in the head's history.
 failed=""; failed_at=""
-git -C "${dir}" log -z --full-history --no-follow -m --diff-filter=AM --no-renames --no-relative --no-show-signature --format='commit %H' --name-only "${head}" -- "${work}/" >"${T}/versions" \
+git -C "${dir}" log -z --full-history --no-follow -m --diff-filter=AM --no-renames --no-relative --ignore-submodules=none --no-show-signature --format='commit %H' --name-only "${head}" -- "${work}/" >"${T}/versions" \
   || die "the history of ${work}/ can't be read"
 at=""
 while IFS= read -r -d '' l; do

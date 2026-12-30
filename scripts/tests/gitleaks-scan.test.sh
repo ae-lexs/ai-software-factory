@@ -154,11 +154,11 @@ g "${T}/st" rm -q -- "${TABNAME}"; echo y >>"${T}/st/zz"; g "${T}/st" add -A
 staged "staged: a line added after a name that starts with a tab"  1 "${T}/st"
 g "${T}/st2" mv f g; echo y >>"${T}/st2/zz"; g "${T}/st2" add -A
 staged "staged: a line added after a rename"                       1 "${T}/st2"
-g "${T}/st3" mv f g
+g "${T}/st3" mv f 7   # a name that would count as 7 lines
 staged "staged: a rename alone adds nothing"                       0 "${T}/st3"
 staged "staged: a rename alone, diff.renames=false"                0 "${T}/st3" "${T}/global.gitconfig"
 # The history count skips a rename's two names, whatever they look like.
-g "${T}/st4" mv f ':100644 100644 a b M'; g "${T}/st4" commit -q -m rename
+g "${T}/st4" mv f ':100644 100644 a b M'; g "${T}/st4" mv zz zz2; g "${T}/st4" commit -q -m rename
 g "${T}/st4" mv ':100644 100644 a b M' 'commit abc'; g "${T}/st4" commit -q -m rename-again
 echo y >"${T}/st4/$(printf 'n\n:1 1 a b A')"; g "${T}/st4" add -A; g "${T}/st4" commit -q -m odd-name
 run_case "history: names that look like git's own lines (2 of 4)" 0 "${T}/st4" "$(scanned 2)" 0
