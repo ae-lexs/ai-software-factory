@@ -38,7 +38,7 @@ n=0
 created() { # file -> YYYY-MM-DD
   local d="" dir; dir="$(dirname "$1")"
   if git -C "${dir}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    d="$(git -C "${dir}" log --follow --diff-filter=A --format=%as -- "$(basename "$1")" 2>/dev/null | tail -n 1)"
+    d="$(git -C "${dir}" log --follow --no-show-signature --diff-filter=A --format=%as -- "$(basename "$1")" 2>/dev/null | tail -n 1)"
   fi
   [[ -n "${d}" ]] || d="$(date -u -r "$1" +%Y-%m-%d 2>/dev/null || true)"
   [[ -n "${d}" ]] || d="$(date -u +%Y-%m-%d)"

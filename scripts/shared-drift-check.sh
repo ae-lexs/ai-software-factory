@@ -41,7 +41,7 @@ else
   while IFS= read -r -d '' f; do
     [[ -f "${top}/${f}" && -r "${top}/${f}" ]] || die "${f} is tracked with a header but can't be read"
     if sed -n '1,2p' "${top}/${f}" | grep -q '^# shared-from: '; then files+=("${top}/${f}"); fi
-  done < <(git -C "${top}" grep -z -l -E '^# shared-from: ' 2>/dev/null || true)
+  done < <(git -C "${top}" grep --no-color -z -l -E '^# shared-from: ' 2>/dev/null || true)
 fi
 [[ ${#files[@]} -gt 0 ]] || die "no file carries a '# shared-from:' header, so nothing was checked"
 

@@ -39,6 +39,10 @@ c() { printf '{"file":"%s","line":%s,"column":1,"level":"%s","code":%s,"message"
 report() { local IFS=,; printf '{"comments":[%s]}\n' "$*" >"${T}/r.json"; }
 run() { STUB_JSON="${T}/r.json" STUB_RC="${1}" "${L}" "${2}" --root "${G}" >"${T}/out" 2>&1; echo $?; }
 
+# #295: the list of files can't be read: not "no shell files".
+report; cp "${G}/.git/index" "${T}/index"; printf x >"${G}/.git/index"
+is "a damaged index: exit 2" "$(run 0 check)" 2
+cp "${T}/index" "${G}/.git/index"
 report "$(c a.sh 2 info 2016)" "$(c a.sh 5 info 2016)" "$(c bin/b 1 warning 2034)"
 is "update: exit 0" "$(run 1 update)" 0
 is "update: one line per (file, code), counted" "$(grep -v '^#' "${G}/.shellcheck-baseline")" "$(printf '2 SC2016 a.sh\n1 SC2034 bin/b')"
@@ -91,6 +95,13 @@ is "N2: no shell files but a non-empty baseline: exit 2" "$(STUB_JSON="${T}/r.js
 # operator's shell is ignored (it would replace the pinned image).
 report "$(c a.sh 2 info 2016)"
 is "N4: SHELLCHECK alone is ignored, FACTORY_SHELLCHECK is used" "$(env -u FACTORY_SHELLCHECK SHELLCHECK=/nonexistent FACTORY_SHELLCHECK="${T}/stub" STUB_JSON="${T}/r.json" STUB_RC=1 "${L}" check --root "${G}" >/dev/null 2>&1; echo $?)" 1
+
+# #295: git quotes such a name in its plain output, and no file has the quoted one.
+O="${T}/odd"; git -C "${T}" init -q odd
+for f in "é.sh" 'a "b".sh' "$(printf 'a\tb.sh')"; do printf '#!/usr/bin/env bash\necho a\n' >"${O}/${f}"; done
+git -C "${O}" add -A; report; : >"${T}/args"
+STUB_JSON="${T}/r.json" STUB_RC=0 "${L}" check --root "${O}" >/dev/null 2>&1
+is "#295: a script with an accent, a quote or a tab in its name is checked" "$(grep -c '\.sh$' "${T}/args")" 3
 
 echo "shellcheck-baseline: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

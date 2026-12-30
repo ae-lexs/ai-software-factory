@@ -92,6 +92,18 @@ check "a failure that only a merged side holds" 1 "failure" failure
 new; gatelog "${C}" "gate-check: FAIL ${C} test"; put a.txt fixed; F="$(cat "${T}/head")"; gatelog "${F}" "gate-check: PASS ${F}"
 check "a failure on older code doesn't count" 0 "success" success
 
+# ---- names and settings (#295 review 1 F4) ---------------------------------
+printf '[log]\n\tfollow = true\n\tshowSignature = true\n[diff]\n\trelative = true\n\trenames = copies\n\tignoreSubmodules = all\n[color]\n\tui = always\n[core]\n\tquotePath = true\n' >"${T}/settings"
+new; gatelog "${C}" "gate-check: FAIL ${C} test"; L="$(cat "${T}/head")"; gatelog "${L}" "gate-check: PASS ${L}"
+GIT_CONFIG_GLOBAL="${T}/settings" check "a person's settings don't hide a failure" 1 "failure" failure
+new; mkdir -p "${R}/${D}"; echo x >"${R}/${D}/a-first.log"; gatelog "${C}" "gate-check: FAIL ${C} test"; L="$(cat "${T}/head")"; gatelog "${L}" "gate-check: PASS ${L}"
+check "a failure that isn't its commit's first file" 1 "failure" failure
+new; gatelog "${C}" "gate-check: PASS ${C}"; put "$(printf '%s/x.log\n%s/y.log' "${D}" "${D}")" r
+check "a name that reads as two logs" 2 "no gate log" none
+new; gatelog "${C}" "gate-check: PASS ${C}"
+git -C "${R}" update-index --add --cacheinfo "160000,${C},sub"; git -C "${R}" commit -q -m sub; git -C "${R}" rev-parse HEAD >"${T}/head"
+GIT_CONFIG_GLOBAL="${T}/settings" check "a submodule added after the gate, ignoreSubmodules=all" 2 "no gate log" none
+
 # ---- nothing posted --------------------------------------------------------
 new; check "no log" 2 "no gate log" none
 new; gatelog "${C}" "target macos-native: exit 0"

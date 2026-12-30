@@ -1,0 +1,23 @@
+# scripts/git-read-check.sh of 555e8db on main at 26c72fc
+.githooks/pre-push:79: git log without --no-show-signature
+hooks/notes-pre-commit:20: git diff without --no-relative, --no-renames or -M
+hooks/notes-pre-commit:24: git diff without -z, --no-relative, --no-renames or -M
+scripts/adr-amendment-check.sh:28: git diff without -z, --no-relative
+scripts/artifact-migrate.sh:41: git log without --no-show-signature
+scripts/build-commit.sh:28: git status without -z
+scripts/gate-check.sh:112: git status without -z, --untracked-files=<which>
+scripts/gate-check.sh:113: git status without -z, --untracked-files=<which>
+scripts/gate-check.sh:121: git log without --no-show-signature
+scripts/gate-check.sh:137: git status without -z, --untracked-files=<which>
+scripts/gate-check.sh:138: git status without -z, --untracked-files=<which>
+scripts/gitleaks-scan.sh:119: git diff without -z, --no-relative, --no-renames or -M
+scripts/gitleaks-scan.sh:134: git log without --no-show-signature, -z, --no-relative, --no-renames or -M
+scripts/gitleaks-scan.sh:135: git log without --no-show-signature, --format
+scripts/hook-check.sh:45: git diff without --no-ext-diff
+scripts/hook-check.sh:46: git diff without --no-ext-diff
+scripts/hook-check.sh:47: git diff without -z, --no-relative, --no-renames or -M
+scripts/macos-native-status.sh:70: git diff without -z, --no-relative
+scripts/macos-native-status.sh:78: git log without --no-show-signature, -z, --no-relative
+scripts/macos-native-status.sh:95: git ls-tree without -z
+scripts/shellcheck-baseline.sh:38: git ls-files without -z
+git-read-check: FAILED. A file's name or a git setting can change what these read; scripts/git-read-check.sh says what each command needs (#295)

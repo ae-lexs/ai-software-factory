@@ -109,8 +109,11 @@ finish() { # rc last-line
 }
 
 git -C "${repo}" worktree add --quiet --detach "${wt}" "${full}" >>"${log}" 2>&1 || finish 2 "gate-check: FAIL ${full} worktree"
-if [[ -n "$(git -C "${wt}" status --porcelain)" ]]; then
-  git -C "${wt}" status --porcelain >>"${log}"
+# What is in the worktree beyond its commit, whatever the person's git settings
+# and own ignore file (#295). The repo's .gitignore and .git/info/exclude still count.
+left() { git -c core.excludesFile=/dev/null -C "${wt}" status --porcelain -z --untracked-files=all --ignore-submodules=none 2>>"${log}" | tr '\0' '\n'; }
+if ! dirt="$(left)" || [[ -n "${dirt}" ]]; then
+  printf '%s\n' "${dirt:-git gives no status for the worktree}" >>"${log}"
   finish 2 "gate-check: FAIL ${full} dirty-before"
 fi
 echo "status before: clean" >>"${log}"
@@ -118,7 +121,7 @@ base=()
 if git -C "${repo}" rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then base=(--not refs/remotes/origin/main); fi
 # One field a line, joined by 0x1f once any 0x1f inside a field is gone; no
 # replace ref stands in for a commit.
-if ! commits="$(git --no-replace-objects -C "${repo}" log --format='%H%n%ae%n%ce%n%s' "${full}" ${base[@]+"${base[@]}"} 2>>"${log}" \
+if ! commits="$(git --no-replace-objects -C "${repo}" log --no-show-signature --format='%H%n%ae%n%ce%n%s' "${full}" ${base[@]+"${base[@]}"} 2>>"${log}" \
   | LC_ALL=C tr '\037' ' ' | paste -d $'\037' - - - -)"; then
   finish 2 "gate-check: FAIL ${full} commit-identity"
 fi
@@ -134,8 +137,8 @@ for t in "${tlist[@]}"; do
   echo "target ${t}: exit ${rc}" >>"${log}"
   if [[ ${rc} -ne 0 ]]; then finish 1 "gate-check: FAIL ${full} ${t}"; fi
 done
-if [[ -n "$(git -C "${wt}" status --porcelain)" ]]; then
-  git -C "${wt}" status --porcelain >>"${log}"
+if ! dirt="$(left)" || [[ -n "${dirt}" ]]; then
+  printf '%s\n' "${dirt:-git gives no status for the worktree}" >>"${log}"
   finish 2 "gate-check: FAIL ${full} dirty-after"
 fi
 echo "status after: clean" >>"${log}"

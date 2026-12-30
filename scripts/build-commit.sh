@@ -25,6 +25,6 @@ top="$(git -C "${clone}" rev-parse --show-toplevel 2>/dev/null)" || unknown "${c
 top="$(cd "${top}" && pwd -P)" || unknown "can't resolve ${clone}'s top level"
 [[ "${top}" == "${clone}" ]] || unknown "${clone} is inside another repo, ${top}"
 sha="$(git -C "${clone}" rev-parse --verify --quiet 'HEAD^{commit}')" || unknown "${clone} has no commit"
-changed="$(git -C "${clone}" status --porcelain --untracked-files=all -- ':(top,icase)cmd' ':(top,icase)internal' ':(top,icase)go.mod' ':(top,icase)go.sum')" \
+changed="$(git -C "${clone}" status --porcelain -z --untracked-files=all --ignore-submodules=none -- ':(top,icase)cmd' ':(top,icase)internal' ':(top,icase)go.mod' ':(top,icase)go.sum' | tr '\0' '\n')" \
   || unknown "can't read the status of ${clone}"
 echo "${sha}${changed:+-dirty}"

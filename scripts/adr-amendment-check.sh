@@ -24,16 +24,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 cd "${ROOT}"
 
 MB="$(git merge-base "${BASE}" "${HEAD}")"
+work=""
+tmp_dir work   # resolved, so Docker can mount it (macOS /var -> /private/var)
+trap 'rm -rf "${work}"' EXIT
+# -z: git quotes a name with an accent or a quote, and such an ADR was skipped (factory#295).
+git diff -z --name-only --no-renames --no-relative --ignore-submodules=none "${MB}" "${HEAD}" -- "${ADR_DIR}" >"${work}/names" \
+  || { echo "adr-amendment-check: the changes between ${BASE} and ${HEAD} can't be listed" >&2; exit 2; }
 files=()
-while IFS= read -r f; do files+=("$f"); done < <(git diff --name-only --no-renames "${MB}" "${HEAD}" -- "${ADR_DIR}" | grep -E '\.md$' || true)
+while IFS= read -r -d '' f; do if [[ "${f}" == *.md ]]; then files+=("${f}"); fi; done <"${work}/names"
 if [[ ${#files[@]} -eq 0 ]]; then
   echo "adr-amendment-check: no ADR changed between ${BASE} and ${HEAD}"
   exit 0
 fi
 
-work=""
-tmp_dir work   # resolved, so Docker can mount it (macOS /var -> /private/var)
-trap 'rm -rf "${work}"' EXIT
 for f in "${files[@]}"; do
   mkdir -p "${work}/base/$(dirname "$f")" "${work}/head/$(dirname "$f")"
   if git cat-file -e "${MB}:${f}" 2>/dev/null; then git show "${MB}:${f}" >"${work}/base/${f}"; fi

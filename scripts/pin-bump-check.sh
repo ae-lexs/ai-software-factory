@@ -88,7 +88,7 @@ goonly() {
 
 hpin="$(pin "${head}")" || exit 2
 # pipefail: a git failure fails the pipeline, whatever goonly prints (K3).
-gofiles="$(git -C "${repo}" diff -z --name-only --no-renames --no-relative "${base}...${head}" -- | goonly)" \
+gofiles="$(git -C "${repo}" diff -z --name-only --no-renames --no-relative --ignore-submodules=none "${base}...${head}" -- | goonly)" \
   || die "can't read the diff ${base}...${head}"
 if [[ -z "${gofiles}" ]]; then
   echo "pin-bump-check: no Go change in ${base}...${head}; pin ${hpin}"

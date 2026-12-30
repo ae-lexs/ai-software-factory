@@ -80,6 +80,11 @@ e_proper()        { amended "$1"; }
 e_changelog_only(){ sub "$1" "| v1.0 | 2026-01-01 | Accepted. |" "| v1.0 | 2026-01-01 | Accepted (typo fixed). |"; }
 e_new_adr()       { printf '# ADR-002: New\n\nText.\n' >"$(dirname "$1")/ADR-002.md"; }
 e_delete_adr()    { rm "$1"; }
+# #295: git quotes a name with a non-ASCII character, a quote or a tab.
+odd_adr() { local o; o="$(dirname "$1")/$2"; mv "$1" "${o}" && git add -A && git commit -q -m "odd name" && git branch -f main && e_silent "${o}"; }
+e_accent()        { odd_adr "$1" "ADR-é.md"; }
+e_quote()         { odd_adr "$1" 'ADR-"1".md'; }
+e_tab()           { odd_adr "$1" "$(printf 'ADR-\t1.md')"; }
 e_no_adr_change() { echo "x" >"$(dirname "$1")/../README.md"; }
 
 echo "== failing cases (each must fail, on the named rule)"
@@ -95,6 +100,16 @@ run_case no-inline-marker        fail R5 e_no_marker
 run_case original-text-deleted   fail R6 e_deleted_orig
 run_case status-change-silent    fail R1 e_status_change
 run_case adr-deleted             fail "ADR deleted" e_delete_adr
+run_case name-with-an-accent     fail R1 e_accent
+run_case name-with-a-quote       fail R1 e_quote
+run_case name-with-a-tab         fail R1 e_tab
+# #295 review 1 F4: git can't list the changes. Not "no ADR changed".
+REAL_GIT="$(command -v git)"; mkdir -p "${T}/badgit"
+# shellcheck disable=SC2016  # the stub expands these
+printf '#!/usr/bin/env bash\nif [[ "$1" == diff ]]; then echo "fatal: stub" >&2; exit 128; fi\nexec "%s" "$@"\n' "${REAL_GIT}" >"${T}/badgit/git"; chmod +x "${T}/badgit/git"
+KEEP="${PATH}"; PATH="${T}/badgit:${PATH}"
+run_case the-list-cannot-be-read fail "can't be listed" e_silent
+PATH="${KEEP}"
 echo "== passing cases"
 run_case proper-amendment        pass "" e_proper
 run_case changelog-only-edit     pass "" e_changelog_only

@@ -158,6 +158,8 @@ target "${S}/artifact-migrate.sh"      -- "${S}/artifact-migrate.sh"
 target "${S}/factory-new.sh"           -- "${S}/factory-new.sh" context-packet o/r#1
 git init -q "${T}/g"
 target "${S}/gitleaks-scan.sh"         -- env GIT_DIR="${T}/g/.git" GIT_WORK_TREE=. "${S}/gitleaks-scan.sh" staged
+target "${S}/git-read-check.sh"        -- "${S}/git-read-check.sh"
+target "${S}/shellcheck-baseline.sh"   -- env FACTORY_SHELLCHECK=true "${S}/shellcheck-baseline.sh" check
 target "${S}/manifest.sh"              -- "${S}/manifest.sh" set "${T}/m/ok.md" updated x
 target "${S}/tracker-gh.sh"            -- "${S}/tracker-gh.sh" issue-state o/r 1
 # shellcheck disable=SC2016  # the fixture script expands $1 itself

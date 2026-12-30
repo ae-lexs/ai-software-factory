@@ -66,19 +66,20 @@ git -C "${dir}" cat-file -e "${head}^{commit}" 2>/dev/null || die "the head ${he
 own="^${work}/(review(-[0-9]+)?\.md|[A-Za-z0-9._-]+\.log)$"
 # covers SHA: every change from SHA to the head is the item's own review or log.
 covers() {
-  local changed
-  changed="$(git -C "${dir}" diff --name-only --no-renames "$1" "${head}")" || die "the changes since $1 can't be listed"
-  [[ -z "${changed}" ]] || ! grep -qvE "${own}" < <(printf '%s\n' "${changed}")
+  local p
+  git -C "${dir}" diff -z --name-only --no-renames --no-relative --ignore-submodules=none "$1" "${head}" >"${T}/changed" || die "the changes since $1 can't be listed"
+  while IFS= read -r -d '' p; do [[ "${p}" =~ ${own} ]] || return 1; done <"${T}/changed"
 }
 notes=""
 note() { notes="${notes}; $1"; }
 
 # Failures: every version of every gate log of the item in the head's history.
 failed=""; failed_at=""
-versions="$(git -C "${dir}" -c core.quotePath=false log --full-history -m --diff-filter=AM --no-renames --format='commit %H' --name-only "${head}" -- "${work}/")" \
+git -C "${dir}" log -z --full-history --no-follow -m --diff-filter=AM --no-renames --no-relative --ignore-submodules=none --no-show-signature --format='commit %H' --name-only "${head}" -- "${work}/" >"${T}/versions" \
   || die "the history of ${work}/ can't be read"
 at=""
-while IFS= read -r l; do
+while IFS= read -r -d '' l; do
+  l="${l#$'\n'}"   # git puts a line break before a commit's first name
   if [[ "${l}" == "commit "* ]]; then at="${l#commit }"; continue; fi
   [[ "${l}" =~ ^${work}/gate-([0-9a-f]{40})\.log$ ]] || continue
   c="${BASH_REMATCH[1]}"
@@ -88,12 +89,12 @@ while IFS= read -r l; do
   git -C "${dir}" cat-file -e "${c}^{commit}" 2>/dev/null \
     || die "${l} records a failure on ${c}, which this clone doesn't have, so whether it was this code can't be told; fetch that commit"
   if covers "${c}"; then failed="${c}"; failed_at="${at}"; break; fi
-done < <(printf '%s\n' "${versions}")
+done <"${T}/versions"
 
 # Passes: the logs in the head's own tree.
 passed=""
-names="$(git -C "${dir}" ls-tree --name-only "${head}" "${work}/")" || die "the files of ${work}/ can't be listed"
-while IFS= read -r l; do
+git -C "${dir}" ls-tree -z --name-only "${head}" "${work}/" >"${T}/names" || die "the files of ${work}/ can't be listed"
+while IFS= read -r -d '' l; do
   [[ "${l}" =~ ^${work}/gate-([0-9a-f]{40})\.log$ ]] || continue
   c="${BASH_REMATCH[1]}"; log="${T}/gate-${c}.log"
   if ! git -C "${dir}" merge-base --is-ancestor "${c}" "${head}" 2>/dev/null; then note "gate-${c:0:7}: its commit isn't in the branch"; continue; fi
@@ -102,7 +103,7 @@ while IFS= read -r l; do
   if [[ "${targets}" != *" test "* || "${targets}" != *" macos-native "* ]]; then note "gate-${c:0:7}: the gate there doesn't list both test and macos-native"; continue; fi
   git -C "${dir}" show "${head}:${l}" >"${log}" || die "${l} can't be read"
   if why="$(gate_log_check "${log}" "${c}" "${dir}" "${slug}")"; then passed="${c}"; else note "gate-${c:0:7}: ${why}"; fi
-done < <(printf '%s\n' "${names}")
+done <"${T}/names"
 
 if [[ -n "${failed}" ]]; then to=failure; word=FAIL; sha="${failed}"; at="${failed_at}"
 elif [[ -n "${passed}" ]]; then to=success; word=PASS; sha="${passed}"; at="${head}"

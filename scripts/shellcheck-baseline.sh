@@ -21,6 +21,8 @@
 # Usage: scripts/shellcheck-baseline.sh check|update [--root DIR]
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=scripts/lib/tmp.sh  # followed with -x (make lint)
+. "${BASH_SOURCE%/*}/lib/tmp.sh" || exit 2
 IMAGE="koalaman/shellcheck:v0.11.0"
 usage() { sed -n '/^# Usage:/,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 
@@ -31,12 +33,16 @@ if [[ "${1:-}" == --root ]]; then ROOT="$(cd "${2:?}" && pwd -P)"; shift 2; fi
 BASE="${ROOT}/.shellcheck-baseline"
 
 cd "${ROOT}" || exit 2
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "shellcheck-baseline: ${ROOT} isn't a git work tree" >&2; exit 2; }
+work=""
+tmp_dir work
+trap 'rm -rf "${work}"' EXIT
+git ls-files -z >"${work}/files" || { echo "shellcheck-baseline: the files of ${ROOT} can't be listed" >&2; exit 2; }
 files=()
-while IFS= read -r f; do
+while IFS= read -r -d '' f; do
   [[ -f "${f}" ]] || continue
   head -n 1 "${f}" 2>/dev/null | grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)' && files+=("${f}")
-done < <(git ls-files)
-git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "shellcheck-baseline: ${ROOT} isn't a git work tree" >&2; exit 2; }
+done <"${work}/files"
 
 if [[ ${#files[@]} -eq 0 ]]; then report='{"comments":[]}'; src=0
 elif [[ -n "${FACTORY_SHELLCHECK:-}" ]]; then report="$("${FACTORY_SHELLCHECK}" -x -f json1 "${files[@]}")"; src=$?
