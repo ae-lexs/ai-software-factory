@@ -1,9 +1,9 @@
 # Before the merge (factory#296): a real launch on bde6c43 (0.44.0) is refused by the installed deletion guard, which is 0.43.0 and doesn't know the new config key. No child was started.
-# factory run --phase Fixture --minutes 160 ae-lexs/factory-fixture; clone at bde6c433fc6337cce5a22f73d9dd202ed478a3e3 (unmerged, factory#296); 0.44.0; 2.1.358 (Claude Code); started 2026-12-30T01:48:48Z; no --agent-merge; host mode (config folder ~/.claude)
+# factory run --phase Fixture --minutes 160 ae-lexs/factory-fixture; clone at bde6c433fc6337cce5a22f73d9dd202ed478a3e3 (unmerged, factory#296); 0.44.0; 2.1.358 (Claude Code); started 2026-12-30T01:48:48Z; no --agent-merge; host mode (personal config folder)
 run: stopped: the queue is empty
-run: report <home>/ae-aelexs/constellational_atelier/AI Software Factory/reports/2026-12-30-run-phase-Fixture.md
+run: report <reports>/2026-12-30-run-phase-Fixture.md
 exit 0
 # ended 2026-12-30T01:49:12Z
 
-run-attempt: not ready: the pre-launch check failed: the PreToolUse hook <home>/ae-aelexs/ai-software-factory/hooks/claude-delete-guard (<home>/.claude/settings.json): exit 2: delete-guard: denied: no readable local factory config, so no delete can be allowed (REFUSED <home>/aisf-live-296/config-wrong:16: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)) on a planted delete; want a deny that names /factory-prelaunch-canary; no child was started (#210)
+run-attempt: not ready: the pre-launch check failed: the PreToolUse hook <home>/ae-aelexs/ai-software-factory/hooks/claude-delete-guard (<claude config>/settings.json): exit 2: delete-guard: denied: no readable local factory config, so no delete can be allowed (REFUSED <home>/aisf-live-296/config-wrong:16: unknown key FACTORY_AGENT_GH_CONFIG_DIR (the config is read as data; docs/ADOPTING.md §9)) on a planted delete; want a deny that names /factory-prelaunch-canary; no child was started (#210)
 exit 3
