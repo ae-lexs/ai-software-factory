@@ -35,6 +35,13 @@ one "in Go code"                      1 "x := \"gh pr create --assignee ${ME} --
 one "Go arguments"                    1 "exec.Command(\"gh\", \"pr\", \"create\", \"--assignee\", \"${ME}\")" internal/p.go
 one "a continued line"                1 "gh pr create --assignee \\
   ${ME}" scripts/a.sh 3
+# Review 1 F2.
+one "escaped quotes"                  1 "x := \"gh pr create --assignee \\\"${ME}\\\"\"" internal/p.go
+one "short flags joined"              1 "gh pr create -fa ${ME}"
+one "a list, each in quotes"          1 "\"--add-assignee\", \"ae-lexs\",\"${ME}\"" internal/p.go
+one "a list with a blank"             1 "gh pr edit 7 --add-assignee \"ae-lexs, ${ME}\""
+one "an ANSI-C quote"                 1 "gh pr create --assignee \$'${ME}'"
+one "a last line with a backslash"    1 "gh pr create --assignee ${ME} \\"
 one "a name with a space"             1 "gh pr create --assignee ${ME}" "scripts/a b=c.sh"
 one "the owner by name"               0 "gh pr create --assignee ae-lexs"
 one "a mention of the word alone"     0 "since #296 ${ME} is the agent account"

@@ -1,0 +1,20 @@
+# review 1: F1 and F2, on 0728ddc
+$ scripts/tests/merge-checks.test.sh
+FAIL 301 F1: the newer run queued, the check not required: 3 (want=3 got=0)
+FAIL 301 F1: the newer run queued, the check late: 3 (want=3 got=0)
+merge-checks: 177 passed, 2 failed
+
+$ scripts/tests/assignee-check.test.sh
+FAIL escaped quotes (got '0', want '1')
+FAIL escaped quotes: names the line (got '1', want '0')
+FAIL short flags joined (got '0', want '1')
+FAIL short flags joined: names the line (got '1', want '0')
+FAIL a list, each in quotes (got '0', want '1')
+FAIL a list, each in quotes: names the line (got '1', want '0')
+FAIL a list with a blank (got '0', want '1')
+FAIL a list with a blank: names the line (got '1', want '0')
+FAIL an ANSI-C quote (got '0', want '1')
+FAIL an ANSI-C quote: names the line (got '1', want '0')
+FAIL a last line with a backslash (got '0', want '1')
+FAIL a last line with a backslash: names the line (got '1', want '0')
+assignee-check: 36 passed, 12 failed

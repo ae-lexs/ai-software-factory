@@ -336,6 +336,12 @@ check "301: the newer run is queued: pending, 3"                   3 'suite 21\)
 runs "${FIX}/runs-2.json" "${OTHERS[@]}" "10|${AC}|completed|cancelled|21|${GA}" "11|${AC}|completed|success|22|${GA}"
 check "301: --wait: queued, then passed: 0"                        0 'superseded' -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" --wait
 check "301: the newer run queued, the check required: 3"           3 -- "${MC}" "${R}" "${SHA}" --require "${AC}" --required-only
+# Review 1 F1: it has never passed, so no option lets the gate go on without it.
+two c301-hold cancelled queued ""
+check "301 F1: the newer run queued, the check not required: 3"    3 'pending: assignee-check \(suite 21\)' -- "${MC}" "${R}" "${SHA}" --require gitleaks --required-only
+check "301 F1: the newer run queued, the check late: 3"            3 'pending: assignee-check \(suite 21\)' -- "${MC}" "${R}" "${SHA}" --late "${AC}"
+runs "${FIX}/runs-2.json" "${OTHERS[@]}" "10|${AC}|completed|cancelled|21|${GA}" "11|${AC}|completed|failure|22|${GA}"
+check "301 F1: --wait: queued, then failed, not required: 1"       1 '2 failed' -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" --wait --require gitleaks --required-only
 # Fails closed (K1): what can't be read is exit 2, never a pass.
 two c301-err cancelled completed success
 check "301: a job read fails: 2"                                   2 'job 10' -- env JOB_FAIL=1 "${MC}" "${R}" "${SHA}"
