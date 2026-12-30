@@ -85,6 +85,7 @@ type fx struct {
 	dir, origin, clone, sha        string
 	cfg, deny, prompt, overlay     string
 	workdir, out, childLog, claude string
+	ghDir                          string // the agent account's gh config folder
 	env                            mapEnv
 	noCanary                       bool // the stub runs no SessionStart hook (a prefix not in effect)
 }
@@ -112,7 +113,11 @@ func newFx(t *testing.T) *fx {
 	f.deny = filepath.Join(d, "deny.txt")
 	write(t, f.deny, "private-name\n", 0o600)
 	f.cfg = filepath.Join(d, "config")
-	write(t, f.cfg, fmt.Sprintf(identityCfg+"FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\n", f.deny), 0o600)
+	// The gh the child finds on PATH, and the agent account's gh folder (#296).
+	f.ghDir = filepath.Join(d, "gh-agent")
+	write(t, filepath.Join(f.ghDir, "login"), agentName+"\n", 0o600)
+	write(t, filepath.Join(d, "bin", "gh"), ghStub, 0o700)
+	write(t, f.cfg, fmt.Sprintf(f.identity()+"FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\n", f.deny), 0o600)
 	f.prompt = filepath.Join(d, "work", "137", "prompt-execute-1.md")
 	write(t, f.prompt, promptTmpl, 0o600)
 	// The session check reads the item's manifest beside the prompt (#215).
@@ -130,7 +135,7 @@ func newFx(t *testing.T) *fx {
 	}
 	f.childLog = filepath.Join(d, "child")
 	f.env = mapEnv{
-		"FACTORY_CONFIG": f.cfg, "HOME": d, "PATH": "/usr/bin:/bin", "TMPDIR": d,
+		"FACTORY_CONFIG": f.cfg, "HOME": d, "PATH": filepath.Join(d, "bin") + ":/usr/bin:/bin", "TMPDIR": d,
 		"SECRET_TOKEN": "s3cret", "ANTHROPIC_API_KEY": "sk-x", "CLAUDE_CODE_SESSION_ID": "parent-session",
 	}
 	userSettings(t, f, "")

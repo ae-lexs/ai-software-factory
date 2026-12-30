@@ -15,6 +15,11 @@ const (
 	identityCfg = "FACTORY_AGENT_ACCOUNT=" + agentName + "\nFACTORY_COMMIT_IDENTITIES=\"" + agentEmail + " person@example.invalid\"\n"
 )
 
+// identity is identityCfg and the agent account's gh config folder (#296).
+func (f *fx) identity() string {
+	return identityCfg + "FACTORY_AGENT_GH_CONFIG_DIR=\"" + f.ghDir + "\"\n"
+}
+
 // factory#222: the child's git identity is the agent account's, from the local
 // config, whatever the caller's environment and the machine's git config say.
 // The stub child makes a real commit in its worktree.
@@ -63,7 +68,7 @@ func TestNoAgentIdentityRefusesBeforeTheLaunch(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFx(t)
 			f.env["FACTORY_AGENT_ACCOUNT"], f.env["FACTORY_COMMIT_IDENTITIES"] = agentName, agentEmail
-			write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\n%s", f.deny, c.cfg), 0o600)
+			write(t, f.cfg, fmt.Sprintf("FACTORY_REPOS=()\nPUBLIC_ARTIFACT_DENY_FILE=%q\nFACTORY_AGENT_GH_CONFIG_DIR=%q\n%s", f.deny, f.ghDir, c.cfg), 0o600)
 			before := readFile(t, f.prompt)
 			code, _, errs := f.run(t)
 			if code != NotReady || !strings.Contains(errs, c.want) {
