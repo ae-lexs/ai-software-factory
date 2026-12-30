@@ -23,16 +23,17 @@
 #                        with a runner or a step, any other failure, or a run
 #                        from another app keeps FAILED-THEN-PASSED. A job read
 #                        that fails, or a job not in that shape, is exit 2
-#     passed (superseded) every attempt in the suite was cancelled before it
-#                        started, as above, and a newer run of the same check
-#                        succeeded (#301): the same workflow (actions/runs?
+#     passed (superseded) the suite's latest attempt, and every earlier one that
+#                        failed, was cancelled before it started, as above, and
+#                        a newer run of the same check succeeded (#301): the same workflow (actions/runs?
 #                        check_suite_id=<suite>, its workflow_id) and job name,
 #                        a higher check run id, in a suite of its own, as a
 #                        workflow that reacts to pull request events makes.
 #                        "Succeeded" is success, not skipped or neutral. Its
 #                        line names the job ids and the newer suite, and the
 #                        summary names the check. While the only such newer run
-#                        hasn't finished, it is pending. A workflow that can't
+#                        hasn't finished, it is pending, and neither --late nor
+#                        --required-only lets it go: it has never passed. A workflow that can't
 #                        be read, or not in that shape, is exit 2
 #     FAILED             the latest attempt failed (any other conclusion;
 #                        status failure or error), but for the case above: so a
@@ -252,11 +253,12 @@ superseded() {
 # check whose every listed job never started becomes passed, with a note; any
 # other job leaves it as it was. Under --required-only a pending check's earlier
 # attempts are read the same way (#289); without it they change nothing, so no
-# job is read. A FAILED check with newer runs in other suites, whose every
-# attempt never started, is passed when one of the same workflow succeeded, and
-# pending when one hasn't finished (#301). Lines in: read_checks's; out: base,
-# name, verdict, latest, done, "capacity", "superseded", "failed" (pending,
-# after a failure that wasn't capacity) or "-".
+# job is read. A FAILED check with newer runs in other suites, whose failed
+# attempts all never started, is passed when one of the same workflow succeeded,
+# and pending when one hasn't finished (#301). Lines in: read_checks's; out:
+# base, name, verdict, latest, done, "capacity", "superseded", "failed" (pending,
+# after a failure that wasn't capacity), "unproven" (pending on a newer run in
+# another suite: held whatever the options) or "-".
 capacity() {
   local base name verdict latest fin ids suite newer cap rc hit
   while IFS=$'\t' read -r base name verdict latest fin ids suite newer; do
@@ -275,7 +277,7 @@ capacity() {
           case "${hit}" in
             *:passed) cap=superseded; verdict=passed
               latest="${latest}; superseded: job ${ids//,/, } cancelled before it started (no runner, 0 steps), a newer run passed (suite ${hit%%:*})" ;;
-            *:pending) verdict=pending
+            *:pending) cap=unproven; verdict=pending
               latest="${latest}; job ${ids//,/, } cancelled before it started, a newer run hasn't finished (suite ${hit%%:*})" ;;
           esac ;;
       esac
@@ -313,13 +315,13 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
         [[ "${acc_names[$i]}" == "${base}" ]] && { verdict="ACCEPTED"; latest="${latest} flaky, tracked in ${acc_urls[$i]}"; }
       done
     fi
-    if [[ "${verdict}" == pending ]]; then
+    if [[ "${verdict}" == pending && "${cap}" != unproven ]]; then
       for l in ${late_names[@]+"${late_names[@]}"}; do
         [[ "${l}" == "${base}" ]] && { verdict="pending (late)"; break; }
       done
     fi
     if [[ "${verdict}" == pending && "${cap}" == failed ]]; then latest="${latest}; an earlier attempt failed"
-    elif [[ "${verdict}" == pending && ${req_only} -eq 1 ]]; then
+    elif [[ "${verdict}" == pending && ${req_only} -eq 1 && "${cap}" != unproven ]]; then
       verdict="pending (not required)"
       for l in "${req_names[@]}"; do [[ "${l}" == "${base}" ]] && verdict=pending; done
     fi
