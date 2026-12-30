@@ -51,7 +51,7 @@ func fixture215b(t *testing.T, title, branch string) (*Exec, Item, string) {
 		t.Fatal(err)
 	}
 	g(t, e.Clone, "init", "-q", "-b", "main")
-	commitFile(t, e.Clone, "factory.yaml", "x: 1\n")
+	commitFile(t, e.Clone, "factory.yaml", "owner: some-person\n")
 	pushAside(t, e, "CONTRIBUTING.md")
 	bin := filepath.Join(filepath.Dir(e.RepoDir), "bin")
 	stubs := map[string]string{

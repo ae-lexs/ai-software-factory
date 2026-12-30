@@ -16,7 +16,8 @@ mkdir -p "${T}/bin"
 # (a later call reads runs-2.json, runs-3.json ... when present), statuses ->
 # $FIX/statuses.json ([] when absent), issues/N -> $FIX/issue-N.json or a 404,
 # actions/jobs/N -> $FIX/job-N.json or a 404 (JOB_FAIL=1: a 502 for jobs only;
-# each job read is logged to $FIX/.jobs, #200).
+# each job read is logged to $FIX/.jobs, #200), actions/runs?check_suite_id=N ->
+# $FIX/suite-N.json or a 404 (SUITE_FAIL=1: a 502; logged to $FIX/.suites, #301).
 cat >"${T}/bin/gh" <<'SH'
 #!/usr/bin/env bash
 [[ "${GH_FAIL:-0}" == 1 ]] && { echo "gh: HTTP 502" >&2; exit 1; }
@@ -40,6 +41,9 @@ case "${path}" in
   */actions/jobs/*) n="${path##*/}"; echo "${n}" >>"${FIX}/.jobs"
     [[ "${JOB_FAIL:-0}" == 1 ]] && { echo "gh: HTTP 502" >&2; exit 1; }
     [[ -f "${FIX}/job-${n}.json" ]] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; cat "${FIX}/job-${n}.json" ;;
+  */actions/runs\?check_suite_id=*) n="${path#*check_suite_id=}"; n="${n%%&*}"; echo "${n}" >>"${FIX}/.suites"
+    [[ "${SUITE_FAIL:-0}" == 1 ]] && { echo "gh: HTTP 502" >&2; exit 1; }
+    [[ -f "${FIX}/suite-${n}.json" ]] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; cat "${FIX}/suite-${n}.json" ;;
   */issues/*) n="${path##*/}"; [[ -f "${FIX}/issue-${n}.json" ]] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; cat "${FIX}/issue-${n}.json" ;;
   *) echo "stub: unexpected path ${path}" >&2; exit 9 ;;
 esac
@@ -65,7 +69,7 @@ pass=0; fail=0
 check() { # name want-exit [grep-pattern] -- cmd...
   local name="$1" want="$2" pat="" out rc ok=1; shift 2
   if [[ "$1" != "--" ]]; then pat="$1"; shift; fi; shift
-  rm -f "${FIX}/.calls" "${FIX}/.jobs"
+  rm -f "${FIX}/.calls" "${FIX}/.jobs" "${FIX}/.suites"
   out="$("$@" 2>&1)"; rc=$?
   [[ ${rc} -eq ${want} ]] || ok=0
   [[ -z "${pat}" ]] || grep -q -E -- "${pat}" <<<"${out}" || ok=0
@@ -281,6 +285,71 @@ check "200 F2: the only attempt cancelled, app a string: FAILED, 1" 1 't[[:space
 fixture c200-f2-latest
 printf '%s\n' '{"total_count":2,"check_runs":[{"id":10,"name":"t","status":"completed","conclusion":"success","completed_at":"x","check_suite":{"id":1},"app":["github-actions"]},{"id":11,"name":"t","status":"completed","conclusion":"cancelled","completed_at":"x","check_suite":{"id":1},"app":["github-actions"]}]}' >"${FIX}/runs.json"
 check "200 F2: a pass, then a cancelled latest attempt, app a list: FAILED, 1" 1 't[[:space:]]FAILED[[:space:]]' -- "${MC}" "${R}" "${SHA}"
+
+# #301: a run cancelled before it started, in a suite of its own, doesn't count
+# when a newer run of the same check (workflow and job name) passed.
+suite() { # suite-id workflow-id -> $FIX/suite-<id>.json, the workflow run of that suite
+  printf '{"total_count":1,"workflow_runs":[{"id":%s0,"workflow_id":%s,"check_suite_id":%s}]}\n' "$1" "$2" "$1" >"${FIX}/suite-$1.json"
+}
+AC=assignee-check; W=442151277
+# RMP#164 at 2fa4931: cancelled, passed, cancelled, passed; four suites.
+fixture c301-rmp164
+runs "${FIX}/runs.json" "${OTHERS[@]}" "163364468455|${AC}|completed|cancelled|142745772408|${GA}" "163364480521|${AC}|completed|success|142745776137|${GA}" \
+  "163364941969|${AC}|completed|cancelled|142746161453|${GA}" "163364953714|${AC}|completed|success|142746166254|${GA}"
+job "${FIX}" 163364468455 cancelled "" 0; job "${FIX}" 163364941969 cancelled "" 0
+for s in 142745772408 142745776137 142746161453 142746166254; do suite "${s}" "${W}"; done
+check "301 RMP#164: cancelled then passed, twice: 0"               0 '9 passed.*0 failed.*superseded: assignee-check' -- "${MC}" "${R}" "${SHA}"
+check "301 RMP#164: the first line names its job and the newer suite" 0 'suite 142745772408\)[[:space:]]passed.*163364468455.*newer run' -- "${MC}" "${R}" "${SHA}"
+check "301 RMP#164: the second line too"                           0 'suite 142746161453\)[[:space:]]passed.*163364941969.*142746166254' -- "${MC}" "${R}" "${SHA}"
+check "301 RMP#164: as a required check, for the merge: 0"         0 -- "${MC}" "${R}" "${SHA}" --require "${AC}" --required-only
+two() { # name first-conclusion second-status second-conclusion [second app]: suite 21, then suite 22
+  fixture "$1"; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|${AC}|completed|$2|21|${GA}" "11|${AC}|$3|$4|22|${5:-${GA}}"
+  job "${FIX}" 10 cancelled "" 0; suite 21 "${W}"; suite 22 "${W}"
+}
+fixture c301-alone; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|${AC}|completed|cancelled|21|${GA}"; job "${FIX}" 10 cancelled "" 0; suite 21 "${W}"
+check "301: cancelled, never run again: FAILED, 1"                 1 "${AC}[[:space:]]FAILED[[:space:]]" -- "${MC}" "${R}" "${SHA}"
+fixture c301-older; runs "${FIX}/runs.json" "${OTHERS[@]}" "10|${AC}|completed|success|21|${GA}" "11|${AC}|completed|cancelled|22|${GA}"
+job "${FIX}" 11 cancelled "" 0; suite 21 "${W}"; suite 22 "${W}"
+check "301: only an older run passed: FAILED, 1"                   1 'suite 22\)[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}"
+two c301-steps cancelled completed success; job "${FIX}" 10 cancelled "GitHub Actions 7" 3
+check "301: cancelled after steps ran, a newer run passed: 1"      1 'suite 21\)[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}"
+job "${FIX}" 10 cancelled "" 2
+check "301: cancelled with steps and no runner: 1"                 1 'suite 21\)[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}"
+job "${FIX}" 10 cancelled "GitHub Actions 7" 0
+check "301: cancelled with a runner and 0 steps: 1"                1 'suite 21\)[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}"
+two c301-fail failure completed success
+check "301: a real failure, a newer run passed: 1"                 1 'suite 21\)[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}"
+two c301-newfail cancelled completed failure
+check "301: the newer run failed: both FAILED, 1"                  1 '2 failed' -- "${MC}" "${R}" "${SHA}"
+two c301-skip cancelled completed skipped
+check "301: the newer run was skipped, not passed: 1"              1 'suite 21\)[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}"
+two c301-wf cancelled completed success; suite 22 999
+check "301: another workflow's job of that name passed: 1"         1 'suite 21\)[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}"
+two c301-app cancelled completed success other-ci
+check "301: another app's check of that name passed: 1"            1 'suite 21\)[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}"
+fixture c301-earlier; runs "${FIX}/runs.json" "${OTHERS[@]}" "9|${AC}|completed|failure|21|${GA}" "10|${AC}|completed|cancelled|21|${GA}" "11|${AC}|completed|success|22|${GA}"
+job "${FIX}" 10 cancelled "" 0; suite 21 "${W}"; suite 22 "${W}"
+check "301: its earlier attempt really failed: 1"                  1 'suite 21\)[[:space:]]FAILED' -- "${MC}" "${R}" "${SHA}"
+# A newer run that hasn't finished holds the gate; --wait doesn't stop on it.
+two c301-pend cancelled queued ""
+check "301: the newer run is queued: pending, 3"                   3 'suite 21\)[[:space:]]pending.*0 failed|0 failed' -- "${MC}" "${R}" "${SHA}"
+runs "${FIX}/runs-2.json" "${OTHERS[@]}" "10|${AC}|completed|cancelled|21|${GA}" "11|${AC}|completed|success|22|${GA}"
+check "301: --wait: queued, then passed: 0"                        0 'superseded' -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" --wait
+check "301: the newer run queued, the check required: 3"           3 -- "${MC}" "${R}" "${SHA}" --require "${AC}" --required-only
+# Review 1 F1: it has never passed, so no option lets the gate go on without it.
+two c301-hold cancelled queued ""
+check "301 F1: the newer run queued, the check not required: 3"    3 'pending: assignee-check \(suite 21\)' -- "${MC}" "${R}" "${SHA}" --require gitleaks --required-only
+check "301 F1: the newer run queued, the check late: 3"            3 'pending: assignee-check \(suite 21\)' -- "${MC}" "${R}" "${SHA}" --late "${AC}"
+runs "${FIX}/runs-2.json" "${OTHERS[@]}" "10|${AC}|completed|cancelled|21|${GA}" "11|${AC}|completed|failure|22|${GA}"
+check "301 F1: --wait: queued, then failed, not required: 1"       1 '2 failed' -- env MERGE_CHECKS_POLL="1 0 1 30" "${MC}" "${R}" "${SHA}" --wait --require gitleaks --required-only
+# Fails closed (K1): what can't be read is exit 2, never a pass.
+two c301-err cancelled completed success
+check "301: a job read fails: 2"                                   2 'job 10' -- env JOB_FAIL=1 "${MC}" "${R}" "${SHA}"
+check "301: a suite read fails: 2"                                 2 'suite 2[12]' -- env SUITE_FAIL=1 "${MC}" "${R}" "${SHA}"
+for b in 'not json' '{"total_count":0,"workflow_runs":[]}' '{"total_count":1,"workflow_runs":[{"check_suite_id":22}]}' \
+  '{"total_count":1,"workflow_runs":[{"workflow_id":442151277,"check_suite_id":99}]}' '{"total_count":2,"workflow_runs":[{"workflow_id":442151277,"check_suite_id":22}]}'; do
+  echo "${b}" >"${FIX}/suite-22.json"; check "301: suite 22 reads ${b}: 2" 2 'suite 22' -- "${MC}" "${R}" "${SHA}"
+done
 
 # Review F2: the tests can fail. A copy of the script without filter=all, or
 # without --paginate, is refused by the stub.

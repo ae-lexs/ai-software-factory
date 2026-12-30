@@ -51,6 +51,9 @@ func TestRunRefusesWithNoAgentIdentity(t *testing.T) {
 	if err := os.WriteFile(deny, []byte("x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(root, "factory.yaml"), []byte("owner: some-person\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	base := fmt.Sprintf("FACTORY_REPOS=(\n  \"o/r|%[1]s/work|%[1]s/repo\"\n)\nPUBLIC_ARTIFACT_DENY_FILE=%[1]s/deny.txt\nFACTORY_SCRATCH_ROOT=%[1]s/scratch\nFACTORY_NOTES_REPO=%[1]s/notes\nFACTORY_REPORTS=%[1]s/reports\n", root)
 	id := map[string]string{"FACTORY_AGENT_ACCOUNT": "acme-bot", "FACTORY_COMMIT_IDENTITIES": "12+acme-bot@users.noreply.github.com", "FACTORY_AGENT_GH_CONFIG_DIR": filepath.Join(root, "gh-agent")}
 	for _, missing := range []string{"FACTORY_AGENT_ACCOUNT", "FACTORY_COMMIT_IDENTITIES", "FACTORY_AGENT_GH_CONFIG_DIR", ""} {

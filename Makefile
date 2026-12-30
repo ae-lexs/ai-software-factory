@@ -56,6 +56,7 @@ lint:
 	scripts/mktemp-check.sh
 	scripts/heredoc-check.sh
 	scripts/git-read-check.sh
+	scripts/assignee-check.sh
 
 ## Rewrite the baseline from today's findings (review the diff: it should only shrink)
 lint-baseline:

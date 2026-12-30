@@ -246,6 +246,9 @@ func Run(args []string, env Env, stdout, stderr io.Writer) int {
 
 var loginRE = regexp.MustCompile(`^[A-Za-z0-9](?:-?[A-Za-z0-9])*$`)
 
+// IsLogin reports whether s has the shape of a GitHub login.
+func IsLogin(s string) bool { return loginRE.MatchString(s) }
+
 // AgentIdentity is what the factory's agents commit as (factory#222): the login
 // FACTORY_AGENT_ACCOUNT, and that login's GitHub noreply address, which
 // FACTORY_COMMIT_IDENTITIES must list exactly once. That list also holds the

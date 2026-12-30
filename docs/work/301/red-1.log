@@ -1,0 +1,108 @@
+$ go test -run "TestPromptAssignsTheOwner|TestRunRefusesWithNoOwner|TestRender" ./internal/run ./internal/prompt
+--- FAIL: TestPromptAssignsTheOwner (0.87s)
+    owner301_test.go:25: the prompt doesn't assign the owner:
+        - **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of the spec's done-when, one section per item; the body links the red commit and quotes its failing output. Each list item, table row and paragraph in it needs an evidence link outside backticks (a full URL, #N or a commit SHA) or, in its place, (no link: the reason); the 
+    owner301_test.go:28: the prompt still assigns the account the child is logged in as
+--- FAIL: TestRunRefusesWithNoOwner (0.03s)
+    --- FAIL: TestRunRefusesWithNoOwner/no_factory.yaml (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "factory.yaml"
+    --- FAIL: TestRunRefusesWithNoOwner/no_owner_key (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "owner"
+    --- FAIL: TestRunRefusesWithNoOwner/an_empty_string (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "owner"
+    --- FAIL: TestRunRefusesWithNoOwner/a_flag (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "not a GitHub login"
+    --- FAIL: TestRunRefusesWithNoOwner/a_number (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "owner"
+    --- FAIL: TestRunRefusesWithNoOwner/not_YAML (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "factory.yaml"
+    --- FAIL: TestRunRefusesWithNoOwner/the_agent_account (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "agent account"
+    --- FAIL: TestRunRefusesWithNoOwner/an_empty_owner (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "owner"
+    --- FAIL: TestRunRefusesWithNoOwner/gh's_word_for_me (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "not a GitHub login"
+    --- FAIL: TestRunRefusesWithNoOwner/two_words (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "not a GitHub login"
+    --- FAIL: TestRunRefusesWithNoOwner/a_list (0.00s)
+        owner301_test.go:83: exit -1, started the loop started, ""; want a refusal naming "owner"
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/run	1.234s
+--- FAIL: TestRenderExecuteGolden (0.00s)
+    --- FAIL: TestRenderExecuteGolden/execute-fixture.golden (0.00s)
+            - **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of `.github/pull_request_template.md`; the body links the red commit and quotes its failing output. Each list item, table row and paragraph in it needs an evidence link outside backticks (a full URL, #N or a commit SHA) or, in its place, (no link: the reason); the revi
+    --- FAIL: TestRenderExecuteGolden/execute-factory.golden (0.00s)
+            - **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of `templates/pr.md`; the body links the red commit and quotes its failing output. Each list item, table row and paragraph in it needs an evidence link outside backticks (a full URL, #N or a commit SHA) or, in its place, (no link: the reason); the review doesn't start 
+--- FAIL: TestRenderSkills (0.00s)
+    --- FAIL: TestRenderSkills/execute-factory-skills.golden (0.00s)
+            - **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of `templates/pr.md`; the body links the red commit and quotes its failing output. Each list item, table row and paragraph in it needs an evidence link outside backticks (a full URL, #N or a commit SHA) or, in its place, (no link: the reason); the review doesn't start 
+    --- FAIL: TestRenderSkills/execute-rmp-skills.golden (0.00s)
+            - **Pull request:** write its body with the Write tool to `pr-body.md` at the top of your tree (never commit it), filling in every section of `.github/pull_request_template.md`; the body links the red commit and quotes its failing output. Each list item, table row and paragraph in it needs an evidence link outside backticks (a full URL, #N or a commit SHA) or, in its place, (no link: the reason); the revi
+FAIL
+FAIL	github.com/ae-lexs/ai-software-factory/internal/prompt	0.020s
+FAIL
+
+$ scripts/tests/merge-checks.test.sh
+FAIL 301 RMP#164: cancelled then passed, twice: 0 (want=0 got=1)
+FAIL 301 RMP#164: the first line names its job and the newer suite (want=0 got=1)
+FAIL 301 RMP#164: the second line too (want=0 got=1)
+FAIL 301 RMP#164: as a required check, for the merge: 0 (want=0 got=1)
+FAIL 301: the newer run is queued: pending, 3 (want=3 got=1)
+FAIL 301: --wait: queued, then passed: 0 (want=0 got=1)
+FAIL 301: the newer run queued, the check required: 3 (want=3 got=1)
+FAIL 301: a job read fails: 2 (want=2 got=1)
+FAIL 301: a suite read fails: 2 (want=2 got=1)
+FAIL 301: suite 22 reads not json: 2 (want=2 got=1)
+FAIL 301: suite 22 reads {"total_count":0,"workflow_runs":[]}: 2 (want=2 got=1)
+FAIL 301: suite 22 reads {"total_count":1,"workflow_runs":[{"check_suite_id":22}]}: 2 (want=2 got=1)
+FAIL 301: suite 22 reads {"total_count":1,"workflow_runs":[{"workflow_id":442151277,"check_suite_id":99}]}: 2 (want=2 got=1)
+FAIL 301: suite 22 reads {"total_count":2,"workflow_runs":[{"workflow_id":442151277,"check_suite_id":22}]}: 2 (want=2 got=1)
+merge-checks: 162 passed, 14 failed
+
+  the RMP#164 case, as printed:
+       assignee-check (suite 142745772408)	FAILED	2026-11-29T17:55:00Z	completed/cancelled
+       assignee-check (suite 142745776137)	passed	2026-11-29T17:01:00Z	completed/success
+       assignee-check (suite 142746161453)	FAILED	2026-11-29T17:49:00Z	completed/cancelled
+       assignee-check (suite 142746166254)	passed	2026-11-29T17:34:00Z	completed/success
+       merge-checks: acme/app@170f249: 7 passed (0 accepted), 0 pending, 2 failed
+       assignee-check (suite 142745772408)	FAILED	2026-11-29T17:55:00Z	completed/cancelled
+       assignee-check (suite 142745776137)	passed	2026-11-29T17:01:00Z	completed/success
+
+$ scripts/tests/assignee-check.test.sh
+FAIL gh pr create (got '127', want '1')
+FAIL gh pr create: names the line (got '1', want '0')
+FAIL with an equals sign (got '127', want '1')
+FAIL with an equals sign: names the line (got '1', want '0')
+FAIL in double quotes (got '127', want '1')
+FAIL in double quotes: names the line (got '1', want '0')
+FAIL in single quotes (got '127', want '1')
+FAIL in single quotes: names the line (got '1', want '0')
+FAIL the short flag (got '127', want '1')
+FAIL the short flag: names the line (got '1', want '0')
+FAIL the short flag, joined (got '127', want '1')
+FAIL the short flag, joined: names the line (got '1', want '0')
+FAIL an edit (got '127', want '1')
+FAIL an edit: names the line (got '1', want '0')
+FAIL second in a list (got '127', want '1')
+FAIL second in a list: names the line (got '1', want '0')
+FAIL in a contract (got '127', want '1')
+FAIL in a contract: names the line (got '1', want '0')
+FAIL in Go code (got '127', want '1')
+FAIL in Go code: names the line (got '1', want '0')
+FAIL Go arguments (got '127', want '1')
+FAIL Go arguments: names the line (got '1', want '0')
+FAIL a continued line (got '127', want '1')
+FAIL a continued line: names the line (got '1', want '0')
+FAIL a name with a space (got '127', want '1')
+FAIL a name with a space: names the line (got '1', want '0')
+FAIL the owner by name (got '127', want '0')
+FAIL a mention of the word alone (got '127', want '0')
+FAIL another login that starts so (got '127', want '0')
+FAIL taking the agent off (got '127', want '0')
+FAIL an item's record (got '127', want '0')
+FAIL a vendored file (got '127', want '0')
+FAIL not a git work tree (got '127', want '2')
+FAIL usage (got '127', want '2')
+FAIL this repo is clean (got '127', want '0')
+FAIL make lint runs it (got '1', want '0')
+assignee-check: 0 passed, 36 failed

@@ -23,8 +23,21 @@
 #                        with a runner or a step, any other failure, or a run
 #                        from another app keeps FAILED-THEN-PASSED. A job read
 #                        that fails, or a job not in that shape, is exit 2
+#     passed (superseded) the suite's latest attempt, and every earlier one that
+#                        failed, was cancelled before it started, as above, and
+#                        a newer run of the same check succeeded (#301): the same workflow (actions/runs?
+#                        check_suite_id=<suite>, its workflow_id) and job name,
+#                        a higher check run id, in a suite of its own, as a
+#                        workflow that reacts to pull request events makes.
+#                        "Succeeded" is success, not skipped or neutral. Its
+#                        line names the job ids and the newer suite, and the
+#                        summary names the check. While the only such newer run
+#                        hasn't finished, it is pending, and neither --late nor
+#                        --required-only lets it go: it has never passed. A workflow that can't
+#                        be read, or not in that shape, is exit 2
 #     FAILED             the latest attempt failed (any other conclusion;
-#                        status failure or error)
+#                        status failure or error), but for the case above: so a
+#                        check cancelled and never run again still blocks
 #     pending            the latest attempt hasn't finished (status pending)
 #   No check runs at all is pending, even when commit statuses pass (#44 N3);
 #   a failed status still fails. The combined status with no statuses, and
@@ -161,13 +174,21 @@ read_checks() {
           then . else error("not a statuses answer") end) as $s
     | ([ $r[].check_runs[] | {name, key: ((.check_suite.id // "-" | tostring) + "/" + .name), suite: (.check_suite.id // "-" | tostring),
          id, pass: pass_run, fail: fail_run, latest: (.status + "/" + (.conclusion // "-")), done: (.completed_at // "-"),
-         queue_cancel: (.conclusion == "cancelled" and (.app | type) == "object" and .app.slug == "github-actions")} ]
+         queue_cancel: (.conclusion == "cancelled" and (.app | type) == "object" and .app.slug == "github-actions"),
+         ok: (.status == "completed" and .conclusion == "success"),
+         actions: ((.app | type) == "object" and .app.slug == "github-actions" and (.id | type) == "number" and (.check_suite.id | type) == "number")} ]
      + [ $s[][] | {name: .context, key: ("status/" + .context), suite: "status", id,
          pass: (.state == "success"), fail: (.state | IN("failure", "error")), latest: ("status/" + .state), done: (.updated_at // "-"),
-         queue_cancel: false} ])
+         queue_cancel: false, ok: false, actions: false} ])
     | (group_by(.name) | map({key: .[0].name, value: (map(.suite) | unique | length)}) | from_entries) as $suites
-    | group_by(.key)[]
-    | sort_by(.id) as $a | $a[-1] as $l | [ $a[:-1][] | select(.fail) ] as $f
+    | (group_by(.key) | map(sort_by(.id))) as $groups
+    | $groups[] as $a | $a[-1] as $l | [ $a[:-1][] | select(.fail) ] as $f
+    # Newer runs of a cancelled check in suites of their own (#301), those that
+    # succeeded first, then those not finished: "<suite>:passed", "<suite>:pending".
+    | (if $l.queue_cancel and $l.actions and all($f[]; .queue_cancel)
+       then [ $groups[][-1] | select(.actions and .name == $l.name and .suite != $l.suite and .id > $l.id) ]
+            | map(select(.ok) | .suite + ":passed") + map(select((.pass or .fail) | not) | .suite + ":pending")
+       else [] end) as $newer
     | (if $l.fail then "FAILED"
        elif ($l.pass | not) then "pending"
        elif ($f | length) > 0 then "FAILED-THEN-PASSED"
@@ -179,48 +200,94 @@ read_checks() {
         # cancel. A pending check that failed before in any other way: "failed".
         (if ($v == "FAILED-THEN-PASSED" or $v == "pending") and ($f | length) > 0
          then (if all($f[]; .queue_cancel) then ($f | map(.id | tostring) | join(",")) elif $v == "pending" then "failed" else "-" end)
-         else "-" end) ]
+         elif ($newer | length) > 0 then ($f + [$l] | map(.id | tostring) | join(","))
+         else "-" end),
+        # The suite, and the newer runs to compare its workflow with (#301).
+        $l.suite, ($newer | join(",")) ]
     # An empty field is "-": read with IFS=tab collapses empty fields and
     # would shift the columns (#200 review 1 F1).
     | map(if . == null or . == "" then "-" else tostring end) | @tsv'
 }
 
+# never_started NAME IDS: 0 when each job in IDS (comma-separated) was cancelled
+# with no runner and 0 steps, 1 when one had a runner or a step. A job that
+# can't be read, or isn't a cancelled job with a runner_name (string or null)
+# and a steps list, is 2 (K1).
+never_started() {
+  local id j rc=0
+  for id in ${2//,/ }; do
+    if ! j="$(net gh api "repos/${repo}/actions/jobs/${id}" 2>&1)"; then
+      echo "merge-checks: reading job ${id} of $1 failed (${j})" >&2; return 2; fi
+    jq -e --argjson id "${id}" 'type == "object" and .id == $id and .conclusion == "cancelled" and has("runner_name")
+        and (.runner_name == null or (.runner_name | type) == "string") and (.steps | type) == "array"' < <(printf '%s\n' "${j}") >/dev/null 2>&1 \
+      || { echo "merge-checks: job ${id} of $1 is not a cancelled job with runner_name and steps; can't tell capacity" >&2; return 2; }
+    [[ "$(jq -r '(.runner_name // "") == "" and (.steps | length) == 0' < <(printf '%s\n' "${j}"))" == true ]] || rc=1
+  done
+  return "${rc}"
+}
+
+# workflow_of NAME SUITE: prints the id of the workflow whose run made SUITE
+# (#301). An answer that isn't that suite's one run is 2 (K1).
+workflow_of() {
+  local j
+  if ! j="$(net gh api "repos/${repo}/actions/runs?check_suite_id=$2" 2>&1)"; then
+    echo "merge-checks: reading the workflow of $1, suite $2, failed (${j})" >&2; return 2; fi
+  jq -er --argjson s "$2" 'if type == "object" and .total_count == 1 and (.workflow_runs | type) == "array" and (.workflow_runs | length) == 1
+      and .workflow_runs[0].check_suite_id == $s and (.workflow_runs[0].workflow_id | type) == "number"
+      then .workflow_runs[0].workflow_id else error("no") end' < <(printf '%s\n' "${j}") 2>/dev/null \
+    || { echo "merge-checks: the workflow of $1, suite $2, isn't one run with its workflow_id; can't tell if a newer run is the same check" >&2; return 2; }
+}
+
+# superseded NAME SUITE NEWER: prints the first entry of NEWER (read_checks's
+# "<suite>:passed,<suite>:pending") whose run is of SUITE's workflow, or nothing.
+superseded() {
+  local own other n
+  own="$(workflow_of "$1" "$2")" || return 2
+  for n in ${3//,/ }; do
+    other="$(workflow_of "$1" "${n%%:*}")" || return 2
+    [[ "${other}" != "${own}" ]] || { printf '%s\n' "${n}"; return 0; }
+  done
+}
+
 # capacity: reads the job of each listed attempt (#200). A FAILED-THEN-PASSED
-# check whose every listed job has no runner and 0 steps becomes passed, with a
-# note; any job with a runner or a step leaves it as it was. A job that can't be
-# read, or isn't a cancelled job with a runner_name (string or null) and a steps
-# list, is exit 2 (K1): never capacity. Under --required-only a pending check's
-# earlier attempts are read the same way (#289); without it they change nothing,
-# so no job is read. Lines in: read_checks's; out: base, name, verdict, latest,
-# done, "capacity", "failed" (pending, after a failure that wasn't capacity) or "-".
+# check whose every listed job never started becomes passed, with a note; any
+# other job leaves it as it was. Under --required-only a pending check's earlier
+# attempts are read the same way (#289); without it they change nothing, so no
+# job is read. A FAILED check with newer runs in other suites, whose failed
+# attempts all never started, is passed when one of the same workflow succeeded,
+# and pending when one hasn't finished (#301). Lines in: read_checks's; out:
+# base, name, verdict, latest, done, "capacity", "superseded", "failed" (pending,
+# after a failure that wasn't capacity), "unproven" (pending on a newer run in
+# another suite: held whatever the options) or "-".
 capacity() {
-  local base name verdict latest fin ids id j cap
-  while IFS=$'\t' read -r base name verdict latest fin ids; do
+  local base name verdict latest fin ids suite newer cap rc hit
+  while IFS=$'\t' read -r base name verdict latest fin ids suite newer; do
     [[ -n "${name}" ]] || continue
     cap="-"
     if [[ "${verdict}" == pending && ${req_only} -eq 1 && "${ids}" == failed ]]; then cap=failed
-    elif [[ ( "${verdict}" == FAILED-THEN-PASSED || ( "${verdict}" == pending && ${req_only} -eq 1 ) ) && -n "${ids}" && "${ids}" != "-" ]]; then
-      cap=capacity
-      for id in ${ids//,/ }; do
-        if ! j="$(net gh api "repos/${repo}/actions/jobs/${id}" 2>&1)"; then
-          echo "merge-checks: reading job ${id} of ${name} failed (${j})" >&2; return 2; fi
-        jq -e --argjson id "${id}" 'type == "object" and .id == $id and .conclusion == "cancelled" and has("runner_name")
-            and (.runner_name == null or (.runner_name | type) == "string") and (.steps | type) == "array"' < <(printf '%s\n' "${j}") >/dev/null 2>&1 \
-          || { echo "merge-checks: job ${id} of ${name} is not a cancelled job with runner_name and steps; can't tell capacity" >&2; return 2; }
-        [[ "$(jq -r '(.runner_name // "") == "" and (.steps | length) == 0' < <(printf '%s\n' "${j}"))" == true ]] || cap="-"
-      done
-      if [[ "${verdict}" == pending ]]; then
-        if [[ "${cap}" == capacity ]]; then cap="-"; else cap=failed; fi
-      elif [[ "${cap}" == capacity ]]; then
-        verdict=passed; latest="${latest}; capacity: job ${ids//,/, } cancelled in the runner queue (no runner, 0 steps)"
-      fi
+    elif [[ -n "${ids}" && "${ids}" != "-" && ( "${verdict}" != pending || ${req_only} -eq 1 ) ]]; then
+      rc=0; never_started "${name}" "${ids}" || rc=$?
+      [[ ${rc} -ne 2 ]] || return 2
+      case "${verdict}:${rc}" in
+        pending:1) cap=failed ;;
+        FAILED-THEN-PASSED:0)
+          cap=capacity; verdict=passed; latest="${latest}; capacity: job ${ids//,/, } cancelled in the runner queue (no runner, 0 steps)" ;;
+        FAILED:0)
+          hit="$(superseded "${name}" "${suite}" "${newer}")" || return 2
+          case "${hit}" in
+            *:passed) cap=superseded; verdict=passed
+              latest="${latest}; superseded: job ${ids//,/, } cancelled before it started (no runner, 0 steps), a newer run passed (suite ${hit%%:*})" ;;
+            *:pending) cap=unproven; verdict=pending
+              latest="${latest}; job ${ids//,/, } cancelled before it started, a newer run hasn't finished (suite ${hit%%:*})" ;;
+          esac ;;
+      esac
     fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${base}" "${name}" "${verdict}" "${latest}" "${fin}" "${cap}"
   done
 }
 
 evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
-  local lines rc=0 base name verdict latest done cap caps="" i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 n_runs=0 out="" lates="" others="" l
+  local lines rc=0 base name verdict latest done cap caps="" supers="" i verdicts missing n_pass=0 n_pend=0 n_fail=0 n_acc=0 n_runs=0 out="" lates="" others="" l
   lines="$(read_checks)" || { echo "merge-checks: reading ${repo}@${sha} failed" >&2; return 2; }
   lines="$(capacity < <(printf '%s\n' "${lines}"))" || return 2
   # A cited name that has no check yet is pending on every read under --wait
@@ -242,18 +309,19 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
   while IFS=$'\t' read -r base name verdict latest done cap; do
     [[ -n "${name}" ]] || continue
     [[ "${cap}" == capacity ]] && caps="${caps:+${caps}, }${name}"
+    [[ "${cap}" == superseded ]] && supers="${supers:+${supers}, }${name}"
     if [[ "${verdict}" == FAILED-THEN-PASSED ]]; then
       for i in ${acc_names[@]+"${!acc_names[@]}"}; do
         [[ "${acc_names[$i]}" == "${base}" ]] && { verdict="ACCEPTED"; latest="${latest} flaky, tracked in ${acc_urls[$i]}"; }
       done
     fi
-    if [[ "${verdict}" == pending ]]; then
+    if [[ "${verdict}" == pending && "${cap}" != unproven ]]; then
       for l in ${late_names[@]+"${late_names[@]}"}; do
         [[ "${l}" == "${base}" ]] && { verdict="pending (late)"; break; }
       done
     fi
     if [[ "${verdict}" == pending && "${cap}" == failed ]]; then latest="${latest}; an earlier attempt failed"
-    elif [[ "${verdict}" == pending && ${req_only} -eq 1 ]]; then
+    elif [[ "${verdict}" == pending && ${req_only} -eq 1 && "${cap}" != unproven ]]; then
       verdict="pending (not required)"
       for l in "${req_names[@]}"; do [[ "${l}" == "${base}" ]] && verdict=pending; done
     fi
@@ -288,6 +356,7 @@ evaluate() { # -> prints the lines and summary; returns 0, 1, 3 or 2
   [[ -z "${lates}" ]] || printf '; late: %s (not finished; the merge waits for it if main requires it)' "${lates}"
   [[ -z "${others}" ]] || printf '; not required: %s (not finished; it holds nothing)' "${others}"
   [[ -z "${caps}" ]] || printf '; capacity: %s (cancelled in the runner queue, re-run passed)' "${caps}"
+  [[ -z "${supers}" ]] || printf '; superseded: %s (cancelled before it started, a newer run passed)' "${supers}"
   [[ ${n_commits} -eq 0 || -n "${bad_commits}" ]] || printf '; commits: %s, all by the agent account' "${n_commits}"
   [[ ${n_runs} -gt 0 ]] || printf '; no check runs yet'
   printf '\n'
