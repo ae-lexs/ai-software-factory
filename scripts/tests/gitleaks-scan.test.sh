@@ -138,7 +138,7 @@ for want in --root -M --diff-merges=separate --no-textconv --no-ext-diff; do
   printf '%-4s %-62s\n' "${s}" "gitleaks's --log-opts has ${want}"
 done
 
-# #295 review 1 F3: the staged guard counts each file's added lines, whatever its
+# factory#295 review 1 F3: the staged guard counts each file's added lines, whatever its
 # name. A name that starts with a tab gives an empty field, as a rename does.
 staged() { # name expected-exit dir [settings file]
   out="$(cd "$3" && GIT_CONFIG_GLOBAL="${4:-/dev/null}" PATH="${T}/bin:${PATH}" STUB_OUT='1:00AM INF scanned ~0 bytes (0) in 1ms\n1:00AM INF no leaks found' "${HERE}/gitleaks-scan.sh" staged 2>&1)"; rc=$?
