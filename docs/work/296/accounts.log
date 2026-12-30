@@ -1,0 +1,13 @@
+# What gh answers, by config folder, on the operator's Mac (2026-12-30T01:49:47Z)
+GH_CONFIG_DIR=<home>/.config/gh gh api user --jq .login
+ae-lexs
+GH_CONFIG_DIR=<home>/.config/gh-agents gh api user --jq .login
+aelexs-aiagents
+with no GH_CONFIG_DIR:
+ae-lexs
+
+# The login git would push with (gh is the credential helper for github.com; only the username line is kept)
+GH_CONFIG_DIR=<home>/.config/gh
+username=ae-lexs
+GH_CONFIG_DIR=<home>/.config/gh-agents
+username=aelexs-aiagents
