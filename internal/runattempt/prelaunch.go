@@ -117,10 +117,12 @@ func hookCommand(p string) (string, error) {
 // prelaunch is what the check needs of one attempt.
 type prelaunch struct {
 	prefix, rec, workdir, id string
-	clockCmd                 string   // the clock hook's command, or ""
-	settings                 []string // the settings files the child loads
-	env                      []string // the child's environment
-	dir                      string   // where the commands run; "" for workdir
+	clockCmd                 string        // the clock hook's command, or ""
+	settings                 []string      // the settings files the child loads
+	env                      []string      // the child's environment
+	dir                      string        // where the commands run; "" for workdir
+	account                  string        // the agent account: whose gh the child's must be (#296)
+	netLimit                 time.Duration // one gh call's limit
 	// note writes one line to the attempt's pre-launch log (#215 done-when
 	// 7); nil writes nothing.
 	note func(format string, a ...any)
@@ -200,6 +202,36 @@ func (p prelaunch) check(ctx context.Context) error {
 			return refuse("the %s hook %s (%s), run without the settings' env: %v", h.event, h.command, h.file, err)
 		}
 		p.notef("deletion guard: %s (%s) denied the planted delete from / and without the settings' env too", h.command, h.file)
+	}
+	// The settings' env can hold another GH_CONFIG_DIR or a token, and Claude
+	// Code drops that env with a settings file it finds invalid, so the account
+	// must be the agent's both with it and without.
+	if err := p.checkAccount(ctx); err != nil {
+		return refuse("%v", err)
+	}
+	if len(p.env) != len(base) {
+		p.env = base
+		if err := p.checkAccount(ctx); err != nil {
+			return refuse("without the settings' env, %v", err)
+		}
+	}
+	p.notef("gh account: %s", p.account)
+	return nil
+}
+
+// checkAccount asks gh who it is, exactly as the child would (#296): through
+// the prefix, in the child's folder and environment. Anything but the agent
+// account's login is an error that names what gh answered.
+func (p prelaunch) checkAccount(ctx context.Context) error {
+	r, err := p.run(ctx, "gh api user --jq .login", nil, p.netLimit)
+	if err != nil {
+		return fmt.Errorf("the child's gh account can't be read (want %s): %w", p.account, err)
+	}
+	if r.exit != 0 {
+		return fmt.Errorf("the child's gh account can't be read (want %s): %s", p.account, r)
+	}
+	if got := strings.TrimSpace(r.stdout); !strings.EqualFold(got, p.account) {
+		return fmt.Errorf("the child's gh account is %q, not FACTORY_AGENT_ACCOUNT %s; log that account in under FACTORY_AGENT_GH_CONFIG_DIR", got, p.account)
 	}
 	return nil
 }

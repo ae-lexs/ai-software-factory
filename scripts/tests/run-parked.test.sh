@@ -99,6 +99,7 @@ FACTORY_REPORTS="${F}/notes/reports"
 FACTORY_NOTES_REPO="${F}/notes"
 FACTORY_SCRATCH_ROOT="${F}/scratch"
 FACTORY_AGENT_ACCOUNT=fixture-agent
+FACTORY_AGENT_GH_CONFIG_DIR="${F}/home"
 FACTORY_COMMIT_IDENTITIES="1+fixture-agent@users.noreply.github.com"
 CFG
   stub "${F}/bin/gh" <<'SH'

@@ -194,7 +194,11 @@ with no child. The guard must also give its deny when run from another folder
 absolute) and without the settings' env. A guard found in the user settings is
 copied into OUT/overlay.json: Claude Code drops every hook of a settings file
 that holds one value it finds invalid, without an error, and the copy is in a
-file of its own. Anything else unexpected is exit 3 too, naming the command: a
+file of its own. Then the gh account (factory#296): the login gh api user gives, run the same way,
+must be FACTORY_AGENT_ACCOUNT; run again without the settings' env when
+they set one. Any other answer, none, or no gh is exit 3 naming what it got.
+It asks gh alone: a git push is the same account only where git's credential
+helper for github.com is gh. Anything else unexpected is exit 3 too, naming the command: a
 hook group that is null, has no hooks list, a key other than matcher and hooks,
 or a matcher that is not text; an env value or a statusMessage that is not
 text; a hook that can't run, takes longer than its timeout (60 s when it sets none),
@@ -279,7 +283,10 @@ GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME and GIT_COMMITTER_EMAIL:
 the agent account's identity (factory#222; factory config agent-identity), read
 from the config file only, so git in the child uses neither the caller's
 identity nor the machine's. No git config file is written. A config that gives
-no single identity is exit 3 before the clone is read. A child that sets
+no single identity is exit 3 before the clone is read. And GH_CONFIG_DIR, the
+agent account's gh config folder (factory#296), from the config file's
+FACTORY_AGENT_GH_CONFIG_DIR only, never the caller's: exit 3 when it is unset
+or no folder. A child that sets
 another identity itself is not stopped here: gate-check.sh and merge-checks.sh
 refuse its commits. Never --bare, never bypassPermissions.
 
@@ -502,12 +509,23 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	if err != nil {
 		return "", "", fail(NotReady, "%v", err)
 	}
+	// Whose GitHub account the child acts as (#296): with no GH_CONFIG_DIR its
+	// gh, and git's pushes through gh's credential helper, would be the
+	// machine's own login, a person's.
+	ghDir, err := cfg.AgentGHConfigDir()
+	if err != nil {
+		return "", "", fail(NotReady, "%v", err)
+	}
 	deny := cfg.Values[denyKey]
 	if f.denyFile != "" {
 		if err = sameBytes(f.denyFile, deny); err != nil {
 			return "", "", fail(Usage, "--deny-file %s: %v", f.denyFile, err)
 		}
 		deny = f.denyFile
+	}
+	ghLimit, err := netcall.For("gh", nil, o.Env.Getenv(netcall.LimitVar))
+	if err != nil {
+		return "", "", fail(NotReady, "%v", err)
 	}
 	var sandboxed []byte
 	if f.sandbox != "" {
@@ -556,6 +574,7 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 		"FACTORY_HOME": snap, "FACTORY_CONFIG": cfg.Path,
 		"PUBLIC_ARTIFACT_DENY_FILE": deny, "FACTORY_SESSION_ID": id,
 		"GIT_AUTHOR_NAME": agent, "GIT_AUTHOR_EMAIL": email, "GIT_COMMITTER_NAME": agent, "GIT_COMMITTER_EMAIL": email,
+		"GH_CONFIG_DIR": ghDir,
 	}
 	if f.sandbox != "" {
 		if set["TMPDIR"], err = makeScratch(f.out); err != nil {
@@ -618,7 +637,7 @@ func run(ctx context.Context, args []string, o Opts) (id, out string, err error)
 	n := &noter{w: lf}
 	filled, err := prelaunchChecks(ctx, f, n, prelaunch{
 		prefix: set["CLAUDE_CODE_SHELL_PREFIX"], rec: rec, workdir: f.workdir, id: id, clockCmd: clockCmd, env: env,
-		settings: []string{user, settings}, note: n.notef,
+		settings: []string{user, settings}, account: agent, netLimit: ghLimit, note: n.notef,
 	}, prompt, id)
 	if err != nil {
 		return "", "", err

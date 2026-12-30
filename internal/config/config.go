@@ -31,10 +31,10 @@ const (
 
 // The scalar keys, in `env`'s output order (factory#114 D7 appends FACTORY_HOME;
 // factory#178 adds FACTORY_AGENT_ACCOUNT and factory#172 FACTORY_COMMIT_IDENTITIES
-// before it, so FACTORY_HOME stays last).
+// and factory#296 FACTORY_AGENT_GH_CONFIG_DIR before it, so FACTORY_HOME stays last).
 var scalars = []string{
 	"PUBLIC_ARTIFACT_DENY_FILE", "FACTORY_PROMPTS", "FACTORY_REPORTS", "FACTORY_NOTES_REPO",
-	"FACTORY_TRACKER_BUDGET", "FACTORY_SCRATCH_ROOT", "FACTORY_PROJECTS_ROOT", "FACTORY_DELETE_ROOTS", "FACTORY_AGENT_ACCOUNT", "FACTORY_COMMIT_IDENTITIES", "FACTORY_HOME",
+	"FACTORY_TRACKER_BUDGET", "FACTORY_SCRATCH_ROOT", "FACTORY_PROJECTS_ROOT", "FACTORY_DELETE_ROOTS", "FACTORY_AGENT_ACCOUNT", "FACTORY_AGENT_GH_CONFIG_DIR", "FACTORY_COMMIT_IDENTITIES", "FACTORY_HOME",
 }
 
 const reposKey = "FACTORY_REPOS"
@@ -280,6 +280,32 @@ func (c *Config) AgentIdentity() (name, email string, err error) {
 	return "", "", ref("FACTORY_COMMIT_IDENTITIES lists %d noreply addresses of %s; keep one", n, name)
 }
 
+// AgentGHConfigDir is the gh config folder of the agent account (factory#296),
+// FACTORY_AGENT_GH_CONFIG_DIR: what a child gets as GH_CONFIG_DIR. It is read
+// from the file alone, so the caller's environment never chooses whose GitHub
+// account a child acts as, and it must be a folder that exists: gh reads a
+// missing one as nobody logged in.
+func (c *Config) AgentGHConfigDir() (string, error) {
+	ref := func(format string, a ...any) error {
+		return &Error{Refused, fmt.Sprintf("factory-config: REFUSED %s: no gh config folder for the agent account: ", c.Path) + fmt.Sprintf(format, a...)}
+	}
+	d := c.File["FACTORY_AGENT_GH_CONFIG_DIR"]
+	if d == "" {
+		return "", ref("FACTORY_AGENT_GH_CONFIG_DIR is unset or empty in the file")
+	}
+	if !filepath.IsAbs(d) {
+		return "", ref("FACTORY_AGENT_GH_CONFIG_DIR is %q, not an absolute path", d)
+	}
+	fi, err := os.Stat(d)
+	if err != nil {
+		return "", ref("FACTORY_AGENT_GH_CONFIG_DIR can't be read: %v", err)
+	}
+	if !fi.IsDir() {
+		return "", ref("FACTORY_AGENT_GH_CONFIG_DIR is %s, not a folder", d)
+	}
+	return d, nil
+}
+
 // IsHelp reports whether args ask for the help text, which needs no config
 // and no pin check.
 func IsHelp(args []string) bool {
@@ -326,6 +352,9 @@ Keys (example: docs/ADOPTING.md §6):
       (read them through delete-roots, which checks them; factory#130)
   FACTORY_AGENT_ACCOUNT=<login>       the gh account agents work as; factory preflight
       (scripts/preflight.sh) refuses another one (factory#178)
+  FACTORY_AGENT_GH_CONFIG_DIR=<dir>   the gh config folder where that login is logged
+      in: every run-attempt child's GH_CONFIG_DIR. From the file only, never the
+      environment; without it factory run and run-attempt refuse (factory#296)
   FACTORY_COMMIT_IDENTITIES="<email> <email>"  the author and committer emails
       .githooks/pre-push lets through; unset or empty refuses every push (factory#172).
       It lists everyone who may push from this machine. The agent account's own
