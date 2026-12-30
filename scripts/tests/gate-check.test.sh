@@ -60,6 +60,19 @@ printf '[status]\n\tshowUntrackedFiles = no\n[color]\n\tui = always\n' >"${T}/se
 ( export GIT_CONFIG_GLOBAL="${T}/settings"; run "${DIRTY}" ); rc=$?
 if [[ ${rc} -eq 2 && "$(tail -n 1 "${OUT}/gate-${DIRTY}.log")" == "gate-check: FAIL ${DIRTY} dirty-after" ]]; then ok; else bad "dirty, showUntrackedFiles=no: rc=${rc}: $(tail -n 3 "${OUT}/gate-${DIRTY}.log" 2>/dev/null)"; fi
 
+# Review 1 F1 of #295: nor does a person's own ignore file, or a setting on submodules.
+printf '*\n' >"${T}/ignore"; printf '[core]\n\texcludesFile = %s\n' "${T}/ignore" >"${T}/settings"
+( export GIT_CONFIG_GLOBAL="${T}/settings"; run "${DIRTY}" ); rc=$?
+if [[ ${rc} -eq 2 && "$(tail -n 1 "${OUT}/gate-${DIRTY}.log")" == "gate-check: FAIL ${DIRTY} dirty-after" ]]; then ok; else bad "dirty, core.excludesFile: rc=${rc}: $(tail -n 3 "${OUT}/gate-${DIRTY}.log" 2>/dev/null)"; fi
+S="${T}/subrepo"; g clone -q "${R}" "${S}"; g -C "${S}" checkout -q -b s
+g init -q "${T}/inner"; g -C "${T}/inner" commit -q --allow-empty -m i
+printf '%s\n' "$(printf 'test:\n%sgit init -q sub && git -C sub -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m other\nlint:\n%secho lint ok\n' "${TAB}" "${TAB}")" >"${S}/Makefile"
+g -C "${S}" add Makefile; g -C "${S}" update-index --add --cacheinfo "160000,$(git -C "${T}/inner" rev-parse HEAD),sub"
+g -C "${S}" commit -q -m submodule; SUB="$(git -C "${S}" rev-parse HEAD)"; g -C "${S}" update-ref refs/remotes/origin/main "${SUB}"
+printf '[diff]\n\tignoreSubmodules = all\n' >"${T}/settings"
+( export GIT_CONFIG_GLOBAL="${T}/settings"; "${G}" --repo "${S}" --out "${OUT}" --targets "test lint" "${SUB}" >"${T}/stdout" 2>&1 ); rc=$?
+if [[ ${rc} -eq 2 && "$(tail -n 1 "${OUT}/gate-${SUB}.log")" == "gate-check: FAIL ${SUB} dirty-after" ]]; then ok; else bad "a moved submodule, diff.ignoreSubmodules=all: rc=${rc}: $(tail -n 5 "${OUT}/gate-${SUB}.log" 2>/dev/null) $(cat "${T}/stdout")"; fi
+
 # Dirty: a target that writes into the tree fails, exit 2.
 run "${DIRTY}"; rc=$?
 if [[ ${rc} -eq 2 && "$(tail -n 1 "${OUT}/gate-${DIRTY}.log")" == "gate-check: FAIL ${DIRTY} dirty-after" ]]; then ok; else bad "dirty: rc=${rc}: $(tail -n 3 "${OUT}/gate-${DIRTY}.log" 2>/dev/null)"; fi

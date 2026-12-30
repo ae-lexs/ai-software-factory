@@ -138,5 +138,30 @@ for want in --root -M --diff-merges=separate --no-textconv --no-ext-diff; do
   printf '%-4s %-62s\n' "${s}" "gitleaks's --log-opts has ${want}"
 done
 
+# #295 review 1 F3: the staged guard counts each file's added lines, whatever its
+# name. A name that starts with a tab gives an empty field, as a rename does.
+staged() { # name expected-exit dir [settings file]
+  out="$(cd "$3" && GIT_CONFIG_GLOBAL="${4:-/dev/null}" PATH="${T}/bin:${PATH}" STUB_OUT='1:00AM INF scanned ~0 bytes (0) in 1ms\n1:00AM INF no leaks found' "${HERE}/gitleaks-scan.sh" staged 2>&1)"; rc=$?
+  if [[ ${rc} -eq $2 ]]; then pass=$((pass+1)); s=PASS; else fail=$((fail+1)); s=FAIL; fi
+  printf '%-4s %-62s want=%s got=%s\n' "${s}" "$1" "$2" "${rc}"
+  [[ ${s} == PASS ]] || printf '%s\n' "${out}" | sed 's/^/       /'
+}
+TABNAME="$(printf '\tname')"
+git init -q -b main "${T}/st"; echo a >"${T}/st/${TABNAME}"; printf '1\n2\n3\n4\n5\n6\n' >"${T}/st/f"; echo z >"${T}/st/zz"
+g "${T}/st" add -A; g "${T}/st" commit -q -m c1
+git clone -q "${T}/st" "${T}/st2"; git clone -q "${T}/st" "${T}/st3"; git clone -q "${T}/st" "${T}/st4"
+g "${T}/st" rm -q -- "${TABNAME}"; echo y >>"${T}/st/zz"; g "${T}/st" add -A
+staged "staged: a line added after a name that starts with a tab"  1 "${T}/st"
+g "${T}/st2" mv f g; echo y >>"${T}/st2/zz"; g "${T}/st2" add -A
+staged "staged: a line added after a rename"                       1 "${T}/st2"
+g "${T}/st3" mv f g
+staged "staged: a rename alone adds nothing"                       0 "${T}/st3"
+staged "staged: a rename alone, diff.renames=false"                0 "${T}/st3" "${T}/global.gitconfig"
+# The history count skips a rename's two names, whatever they look like.
+g "${T}/st4" mv f ':100644 100644 a b M'; g "${T}/st4" commit -q -m rename
+g "${T}/st4" mv ':100644 100644 a b M' 'commit abc'; g "${T}/st4" commit -q -m rename-again
+echo y >"${T}/st4/$(printf 'n\n:1 1 a b A')"; g "${T}/st4" add -A; g "${T}/st4" commit -q -m odd-name
+run_case "history: names that look like git's own lines (2 of 4)" 0 "${T}/st4" "$(scanned 2)" 0
+
 echo "gitleaks-scan: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

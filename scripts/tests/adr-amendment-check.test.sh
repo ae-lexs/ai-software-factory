@@ -103,6 +103,12 @@ run_case adr-deleted             fail "ADR deleted" e_delete_adr
 run_case name-with-an-accent     fail R1 e_accent
 run_case name-with-a-quote       fail R1 e_quote
 run_case name-with-a-tab         fail R1 e_tab
+# #295 review 1 F4: git can't list the changes. Not "no ADR changed".
+REAL_GIT="$(command -v git)"; mkdir -p "${T}/badgit"
+printf '#!/usr/bin/env bash\nif [[ "$1" == diff ]]; then echo "fatal: stub" >&2; exit 128; fi\nexec "%s" "$@"\n' "${REAL_GIT}" >"${T}/badgit/git"; chmod +x "${T}/badgit/git"
+KEEP="${PATH}"; PATH="${T}/badgit:${PATH}"
+run_case the-list-cannot-be-read fail "can't be listed" e_silent
+PATH="${KEEP}"
 echo "== passing cases"
 run_case proper-amendment        pass "" e_proper
 run_case changelog-only-edit     pass "" e_changelog_only
